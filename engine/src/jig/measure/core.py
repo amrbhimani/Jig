@@ -180,8 +180,8 @@ def _off_axis(p, loc, d):
 def holes(shape) -> dict:
     """Round holes: full concave cylinders grouped by axis, with counterbores and countersinks.
 
-    Each hole: entry point on the axis, axis pointing into the part, diameter, depth, through or
-    blind. Non-round holes (hex bores, slots) are not listed; partial cylinders (slot ends,
+    Each hole: id (H1, H2, ... by centre: x, then y, then z), entry point (position_mm), centre
+    and both ends on the axis, axis pointing into the part, diameter, depth, through or blind. Non-round holes (hex bores, slots) are not listed; partial cylinders (slot ends,
     grooves, fillets) are not holes.
     """
     from jig.part.selectors import face_normal, face_point
@@ -252,21 +252,27 @@ def holes(shape) -> dict:
             entry_hi = hi_open
         entry_t = t1 if entry_hi else t0
         axis = tuple(-c for c in d) if entry_hi else d
+        exit_t = t0 if entry_hi else t1
         hole = {
             "position_mm": list(pt(entry_t)),
+            "center_mm": list(pt((t0 + t1) / 2)),
+            "ends_mm": [list(pt(entry_t)), list(pt(exit_t))],
             "axis": list(axis),
-            "d_mm": 2 * rmin,
+            "diameter_mm": 2 * rmin,
             "depth_mm": t1 - t0,
             "through": through,
         }
         for c in bigger:
             depth = (t1 - c["t0"]) if entry_hi else (c["t1"] - t0)
             if c["type"] == "cylindrical":
-                hole["counterbore"] = {"d_mm": 2 * c["r"], "depth_mm": depth}
+                hole["counterbore"] = {"diameter_mm": 2 * c["r"], "depth_mm": depth}
             else:
-                hole["countersink"] = {"d_mm": 2 * c["rmax"], "angle_deg": 2 * math.degrees(abs(c["semi"]))}
+                hole["countersink"] = {"diameter_mm": 2 * c["rmax"], "angle_deg": 2 * math.degrees(abs(c["semi"]))}
         out.append(hole)
-    out.sort(key=lambda h: tuple(round(v, 6) for v in h["position_mm"]))
+    # H1, H2, ... by hole centre sorted by x, then y, then z (0.001 mm), the order jig.render's
+    # drawings use for their hole labels
+    out.sort(key=lambda h: tuple(round(v, 3) for v in h["center_mm"]))
+    out = [{"id": f"H{i}", **h} for i, h in enumerate(out, 1)]
     return {"holes": out, "count": len(out), "note": "round holes only"}
 
 

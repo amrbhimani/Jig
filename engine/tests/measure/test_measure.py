@@ -42,7 +42,7 @@ def test_holes_plate(plate):
     h = m.holes(plate)
     assert h["count"] == 2
     for hole in h["holes"]:
-        assert hole["d_mm"] == pytest.approx(4.4) and hole["depth_mm"] == pytest.approx(5) and hole["through"]
+        assert hole["diameter_mm"] == pytest.approx(4.4) and hole["depth_mm"] == pytest.approx(5) and hole["through"]
         assert hole["axis"] == pytest.approx([0, 0, -1]) and hole["position_mm"][2] == pytest.approx(5)
 
 
@@ -52,7 +52,7 @@ def test_holes_counterbore_and_blind():
     assert len(holes) == 9
     cb = [h for h in holes if "counterbore" in h]
     assert len(cb) == 4
-    assert cb[0]["counterbore"]["d_mm"] == pytest.approx(7.5) and cb[0]["counterbore"]["depth_mm"] == pytest.approx(3)
+    assert cb[0]["counterbore"]["diameter_mm"] == pytest.approx(7.5) and cb[0]["counterbore"]["depth_mm"] == pytest.approx(3)
     assert {round(abs(c), 6) for h in cb for c in h["position_mm"][:2]} == {8.0}
     fence = m.holes(m.load_shape(PARTS / "fence-wall.yaml"))["holes"]
     assert len(fence) == 4 and all(h["through"] for h in fence)  # through the 4 mm end plate
@@ -73,7 +73,7 @@ def test_slots_and_grooves_are_not_holes():
 def test_countersink_listed():
     holes = m.holes(m.load_shape(PARTS / "electronics-cup.yaml"))["holes"]
     assert len(holes) == 2
-    assert holes[0]["countersink"]["d_mm"] == pytest.approx(6.4) and holes[0]["countersink"]["angle_deg"] == pytest.approx(90)
+    assert holes[0]["countersink"]["diameter_mm"] == pytest.approx(6.4) and holes[0]["countersink"]["angle_deg"] == pytest.approx(90)
 
 
 def test_distance_and_inside(plate):
@@ -116,7 +116,7 @@ def test_cli_measure(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["mass_g"] > 0 and out["sections"][0]["area_mm2"] == pytest.approx(
         math.pi / 4 * (10**2 - 5.2**2), rel=1e-6)
-    assert out["holes"][0]["d_mm"] == pytest.approx(5.2)
+    assert out["holes"][0]["diameter_mm"] == pytest.approx(5.2)
 
 
 def test_cli_build(capsys, tmp_path):
@@ -130,3 +130,14 @@ def test_cli_build(capsys, tmp_path):
     assert out["bbox_mm"][5] == pytest.approx(25) and step.is_file()
     assert main(["build", str(PARTS / "motor-bracket.yaml"), "--set", "nope=1"]) == 1
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "unknown_param"
+
+
+def test_hole_ids_follow_centre_order_and_ends_span_the_depth():
+    out = m.holes(m.load_shape(PARTS / "motor-bracket.yaml"))["holes"]
+    assert [h["id"] for h in out] == [f"H{i}" for i in range(1, 16)]
+    keys = [tuple(round(v, 3) for v in h["center_mm"]) for h in out]
+    assert keys == sorted(keys)
+    for h in out:
+        a, b = h["ends_mm"]
+        assert math.dist(a, b) == pytest.approx(h["depth_mm"])
+        assert [(x + y) / 2 for x, y in zip(a, b)] == pytest.approx(h["center_mm"])
