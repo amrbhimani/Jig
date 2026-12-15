@@ -61,7 +61,7 @@ Shared files, edited only as described:
 - **In memory:** the common currency is a build123d shape (`build123d.Shape`, `Part`, `Compound`). Any function that takes geometry accepts one; any function that makes geometry returns one. Nothing depends on another module's private classes.
 - **On disk:** exact geometry as OpenCascade `.brep` (fast to load) and `.step` (portable); meshes as binary `.stl` or `.npz`. A function that takes geometry also accepts a path to a `.brep` or `.step` file.
 - **Commands:** a module adds CLI commands by providing `jig/<module>/cli.py` with `register(subparsers)`. Each handler returns a dict.
-- **Public API:** each module lists its public functions in its `__init__.py` docstring, with one line each. Everything else is private and may change.
+- **Public API:** each module lists its public functions in its `__init__.py` docstring, with one line each. Everything else is private and may change. Short usage notes per module are in `docs/modules/`; read the ones you build on.
 
 ## The part format in one paragraph
 
