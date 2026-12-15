@@ -112,3 +112,20 @@ def test_loft_fallback_builds_natively():
     neck = s["volume_mm3"] - 20 * 20 * 3
     assert circ(10) * 12 < neck < 100 * 12
     assert r.features[-1].fusion["fusion_supported"] is False
+
+
+def test_coverage_block():
+    base = 60 * 30 * 10
+    blind = 3 * circ(6) * 4                  # three flat-bottom holes
+    boss = 0.5 * pi * 6 ** 2 * 5            # half-round boss, revolve 180 degrees
+    foot = 40 * 3 * 2                       # extruded downward (reverse)
+    half_pins = 6 * 0.5 * circ(8) * 10      # pockets cut by the pins, which are kept as bodies
+    pins = 6 * circ(8) * 10
+    pocket = 8 * 4 * 3 - 4 * (1 - pi / 4) * 1 * 3   # pocket minus its four corner fillets
+    side = 2 * circ(3) * 8                  # side hole and its mirror
+    volume = base - blind + boss + foot - half_pins + pins - pocket - side
+    r = check("coverage-block.yaml", volume, [-30, -19, -2, 30, 19, 15])
+    assert r.summary()["bodies"] == 7
+    assert sorted(r.state.bodies) == sorted(["Base", "Pin", "Pin copies 1", "Pin copies 2", "Pin mirror 1",
+                                             "Pin mirror 2", "Pin mirror 3"])
+    assert len(r.features) >= 20

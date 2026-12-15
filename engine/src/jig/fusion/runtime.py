@@ -388,12 +388,44 @@ class Runner(object):
         return coll([self.body(n) for n in f['bodies']])
 
     def after_copy(self, feat, f):
-        if f.get('bodies') and f.get('new_bodies'):
-            made = list(feat.bodies)
-            names = list(f['new_bodies'])
-            for b, n in zip(made[-len(names):], names):
-                b.name = n
-                self.bodies[n] = b
+        """Name the bodies a pattern or mirror made. Fusion's feature.bodies also lists the source
+        bodies, so the new ones are found as unknown bodies and matched to the native copies by
+        volume and centre of mass."""
+        fps = f.get('new_body_fps') or []
+        if not fps:
+            return
+        root = self.design.rootComponent
+        known = set(b.entityToken for b in self.bodies.values() if b.isValid)
+        cands = [root.bRepBodies.item(i) for i in range(root.bRepBodies.count)]
+        cands = [b for b in cands if b.entityToken not in known]
+        for fp in fps:
+            best, best_s = None, 1e99
+            for b in cands:
+                pp = b.physicalProperties
+                s = dist(mmv(pp.centerOfMass), fp['centroid_mm']) + abs(pp.volume * 1000.0 - fp['volume_mm3']) / max(fp['volume_mm3'], 1.0)
+                if s < best_s:
+                    best, best_s = b, s
+            if best is None or best_s > 1e-3:
+                raise Exception('feature %r: no new body matches the native copy %r (best %.5f)' % (f['name'], fp['name'], best_s))
+            best.name = fp['name']
+            self.bodies[fp['name']] = best
+            cands.remove(best)
+
+    def add_copy(self, coll_, inp, f):
+        """Add a pattern or mirror. Copies of features use 'identical' compute (each copy is the
+        original tool, as in the native build). Fusion refuses 'identical' when a copy lands
+        off the body (PATTERN_FEATURES_NO_PASTE_INT_EDGES); then 'adjust' is tried, and the row
+        notes it so the self-check comparison shows any difference."""
+        if not f.get('features'):
+            return coll_.add(inp), {}
+        P = adsk.fusion.PatternComputeOptions
+        inp.patternComputeOption = P.IdenticalPatternCompute
+        try:
+            return coll_.add(inp), {}
+        except RuntimeError as err:
+            inp.patternComputeOption = P.AdjustPatternCompute
+            feat = coll_.add(inp)
+            return feat, {'compute': 'adjust', 'notes': ['identical compute refused: %s' % str(err).split('//')[-1].strip()[:120]]}
 
     def do_pattern(self, f):
         root = self.design.rootComponent
@@ -407,13 +439,15 @@ class Runner(object):
             d2 = f['direction2'].lstrip('+')
             s2 = f['spacing2']['e'] if not d2.startswith('-') else '-(%s)' % f['spacing2']['e']
             inp.setDirectionTwo(axes[d2.lstrip('-')], VI(f['count2']['e'], 'number'), VI(s2))
-        if f.get('features'):
-            inp.patternComputeOption = adsk.fusion.PatternComputeOptions.IdenticalPatternCompute
-        pf = root.features.rectangularPatternFeatures.add(inp)
+        else:
+            # Fusion's input starts with a second direction of its own; a one-direction pattern
+            # must say it has a single row (found by the coverage block: 9 copies instead of 3)
+            inp.quantityTwo = adsk.core.ValueInput.createByReal(1)
+        pf, extra = self.add_copy(root.features.rectangularPatternFeatures, inp, f)
         pf.name = f['name']
         self.features[f['name']] = pf
         self.after_copy(pf, f)
-        return pf, {}
+        return pf, extra
 
     def do_circular_pattern(self, f):
         root = self.design.rootComponent
@@ -422,27 +456,23 @@ class Runner(object):
         inp.quantity = VI(f['count']['e'], 'number')
         inp.totalAngle = VI(f['angle']['e'], 'angle')
         inp.isSymmetric = False
-        if f.get('features'):
-            inp.patternComputeOption = adsk.fusion.PatternComputeOptions.IdenticalPatternCompute
-        pf = root.features.circularPatternFeatures.add(inp)
+        pf, extra = self.add_copy(root.features.circularPatternFeatures, inp, f)
         pf.name = f['name']
         self.features[f['name']] = pf
         self.after_copy(pf, f)
-        return pf, {}
+        return pf, extra
 
     def do_mirror(self, f):
         root = self.design.rootComponent
         plane = {'XY': root.xYConstructionPlane, 'XZ': root.xZConstructionPlane, 'YZ': root.yZConstructionPlane}[f['plane']]
         inp = root.features.mirrorFeatures.createInput(self.entities(f), plane)
-        if f.get('features'):
-            inp.patternComputeOption = adsk.fusion.PatternComputeOptions.IdenticalPatternCompute
         if f.get('bodies') and f.get('join'):
             inp.isCombine = True
-        mf = root.features.mirrorFeatures.add(inp)
+        mf, extra = self.add_copy(root.features.mirrorFeatures, inp, f)
         mf.name = f['name']
         self.features[f['name']] = mf
         self.after_copy(mf, f)
-        return mf, {}
+        return mf, extra
 
     def do_combine(self, f):
         root = self.design.rootComponent

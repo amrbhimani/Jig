@@ -26,7 +26,7 @@ from jig.part import build
 PARTS = Path(__file__).parents[2] / "examples" / "parts"
 RECORDED = Path(__file__).parent / "recorded"
 EXPORTED = ["motor-bracket", "motor-plate", "pulley-blank", "spacer", "fence-wall", "electronics-cup",
-            "loft-fallback"]
+            "loft-fallback", "coverage-block"]
 
 
 @pytest.fixture

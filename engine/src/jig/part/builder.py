@@ -610,6 +610,8 @@ class Builder:
             state.tools[f.name] = new_tools
             state.groups[f.name] = {"faces": faces}
             return {"features": f.features, **describe}
+        from build123d import CenterOf
+
         made = []
         for bname in f.bodies:
             if bname not in state.bodies:
@@ -627,7 +629,9 @@ class Builder:
                     state.bodies[nm] = _one_solid(moved, f"feature {f.name!r}", f.name)
                     made.append(nm)
                     k += 1
-        return {"bodies": f.bodies, "new_bodies": made, **describe}
+        fps = [{"name": nm, "volume_mm3": state.bodies[nm].volume,
+                "centroid_mm": list(state.bodies[nm].center(CenterOf.MASS))} for nm in made]
+        return {"bodies": f.bodies, "new_bodies": made, "new_body_fps": fps, **describe}
 
     def _pattern(self, f, state: State) -> dict:
         from build123d import Location
