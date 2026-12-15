@@ -7,7 +7,7 @@ Public API:
     counts(shape)                            {faces, edges, bodies}
     mass_properties(shape, density_g_cm3)    {volume_mm3, mass_g, com_mm, inertia_g_mm2}
     centre_of_mass(shape)                    {com_mm}
-    holes(shape)                             round holes: position, axis, diameter, depth, through
+    holes(shape)                             round holes H1.. by centre: ends, axis, diameter_mm, depth, through
     min_distance(a, b)                       {distance_mm, point_a_mm, point_b_mm[, overlap]}
     point_inside(shape, point_mm)            {where: inside|outside|on_surface, inside}
     min_wall(shape)                          thinnest wall by inward normal rays (approximate)
