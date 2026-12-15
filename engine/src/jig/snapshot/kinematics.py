@@ -1,0 +1,275 @@
+"""Links and forward kinematics through the joint graph (numpy only).
+
+How occurrences are grouped into links (sets that always move together):
+
+1. Rigid joints and rigid groups join their occurrences.
+2. A child occurrence is carried by its parent (Fusion stores children relative to the parent),
+   unless the child, or something rigidly joined to it, is one side of a non-rigid joint; then
+   the joint, not the parent, decides where it is.
+3. Suppressed joints are ignored.
+
+Which side of a joint moves: the side that reaches a grounded link through the other joints
+stays put and the other side moves. If neither side reaches ground, occurrence_two stays put
+(Fusion's convention). If the two sides are connected another way, the joint closes a loop and
+cannot be moved on its own (error ``closed_loop``).
+
+A pose maps joint names to values (one number for one-degree-of-freedom joints, or a dict of
+dof name -> value). Joints left out stay at their saved value. Each joint's motion is applied
+about its saved axis, and transforms compose from ground outward, so a joint carried by another
+joint (a flywheel on a turret) moves with it.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Mapping
+
+import numpy as np
+
+from jig.core import JigError
+from jig.snapshot import transforms as tf
+from jig.snapshot.models import Joint, Occurrence, RigidGroup, RotateDof, SlideDof
+
+PoseValues = Mapping[str, float | Mapping[str, float]]
+
+
+class _UnionFind:
+    def __init__(self, n: int) -> None:
+        self.p = list(range(n))
+
+    def find(self, a: int) -> int:
+        while self.p[a] != a:
+            self.p[a] = self.p[self.p[a]]
+            a = self.p[a]
+        return a
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            if ra < rb:
+                self.p[rb] = ra
+            else:
+                self.p[ra] = rb
+
+
+def joint_delta(joint: Joint, values: Mapping[str, float] | float | None) -> np.ndarray:
+    """4x4 motion of occurrence_one's side relative to occurrence_two's side, in the robot frame
+    of the saved pose, for the given values (absolute joint values, not offsets)."""
+    if values is None:
+        return np.eye(4)
+    if not isinstance(values, Mapping):
+        if len(joint.dofs) != 1:
+            raise JigError(
+                "joint_needs_named_values",
+                f"joint {joint.name!r} has {len(joint.dofs)} degrees of freedom; give name.dof=value",
+                joint=joint.name,
+                dofs=[d.name for d in joint.dofs],
+            )
+        values = {joint.dofs[0].name: float(values)}
+    known = {d.name for d in joint.dofs}
+    unknown = sorted(set(values) - known)
+    if unknown:
+        raise JigError("unknown_dof", f"joint {joint.name!r} has no dof {unknown}", joint=joint.name, dofs=sorted(known))
+    slides = np.eye(4)
+    rots = np.eye(4)
+    for d in joint.dofs:
+        if d.name not in values:
+            continue
+        v = float(values[d.name])
+        if isinstance(d, RotateDof):
+            lo, hi, cur, unit = d.min_deg, d.max_deg, d.value_deg, "deg"
+        else:
+            lo, hi, cur, unit = d.min_mm, d.max_mm, d.value_mm, "mm"
+        eps = 1e-9
+        if (lo is not None and v < lo - eps) or (hi is not None and v > hi + eps):
+            raise JigError(
+                "joint_value_out_of_limits",
+                f"{joint.name} {d.name} = {v} {unit} is outside its limits",
+                joint=joint.name,
+                dof=d.name,
+                **{f"value_{unit}": v, f"min_{unit}": lo, f"max_{unit}": hi},
+            )
+        delta = v - cur
+        if delta == 0:
+            continue
+        if isinstance(d, SlideDof):
+            slides = slides @ tf.translation(*(np.asarray(d.axis) * delta))
+        else:
+            rots = rots @ tf.rotation(d.axis, delta, d.origin_mm)
+    return slides @ rots
+
+
+class KinematicGraph:
+    """Links and joint graph for one snapshot. Build once; ask for placements per pose."""
+
+    def __init__(self, occurrences: list[Occurrence], joints: list[Joint], rigid_groups: list[RigidGroup]) -> None:
+        self.occurrences = occurrences
+        self.index = {o.id: i for i, o in enumerate(occurrences)}
+        self.joints = {j.name: j for j in joints if not j.suppressed}
+        for j in self.joints.values():
+            for side in (j.occurrence_one, j.occurrence_two):
+                if side not in self.index:
+                    raise JigError("joint_unknown_occurrence", f"joint {j.name!r} names unknown occurrence {side!r}", joint=j.name, occurrence=side)
+        for g in rigid_groups:
+            for o in g.occurrences:
+                if o not in self.index:
+                    raise JigError("rigid_group_unknown_occurrence", f"rigid group {g.name!r} names unknown occurrence {o!r}", group=g.name, occurrence=o)
+        n = len(occurrences)
+        uf = _UnionFind(n)
+        for j in self.joints.values():
+            if j.type == "rigid":
+                uf.union(self.index[j.occurrence_one], self.index[j.occurrence_two])
+        for g in rigid_groups:
+            ids = [self.index[o] for o in g.occurrences]
+            for i in ids[1:]:
+                uf.union(ids[0], i)
+        jointed_roots = {
+            uf.find(self.index[side])
+            for j in self.joints.values()
+            if j.type != "rigid"
+            for side in (j.occurrence_one, j.occurrence_two)
+        }
+        for o in occurrences:
+            if o.parent is None:
+                continue
+            if uf.find(self.index[o.id]) in jointed_roots:
+                continue
+            uf.union(self.index[o.id], self.index[o.parent])
+        roots = sorted({uf.find(i) for i in range(n)})
+        self.link_ids = {r: k for k, r in enumerate(roots)}
+        self.link_of = [self.link_ids[uf.find(i)] for i in range(n)]
+        self.link_members: list[list[str]] = [[] for _ in roots]
+        for i, o in enumerate(occurrences):
+            self.link_members[self.link_of[i]].append(o.id)
+        self.link_grounded = [any(occurrences[self.index[m]].grounded for m in mem) for mem in self.link_members]
+        # joint edges between links
+        self.edges: dict[int, list[tuple[str, int]]] = {}
+        for j in self.joints.values():
+            if j.type == "rigid":
+                continue
+            a = self.link_of[self.index[j.occurrence_two]]
+            b = self.link_of[self.index[j.occurrence_one]]
+            if a == b:
+                continue  # both sides already rigid together: the joint cannot move
+            self.edges.setdefault(a, []).append((j.name, b))
+            self.edges.setdefault(b, []).append((j.name, a))
+        self._roots = self._find_roots()
+        self._moves_cache: dict[str, list[str]] = {}
+
+    # ------------------------------------------------------------ structure
+
+    def _find_roots(self) -> list[int]:
+        """Grounded links first, then one root per joint-connected group with no ground."""
+        roots = [k for k, g in enumerate(self.link_grounded) if g]
+        reached = self._reach(roots, skip=None)
+        for j in self.joints.values():
+            if j.type == "rigid":
+                continue
+            a = self.link_of[self.index[j.occurrence_two]]
+            if a not in reached:
+                roots.append(a)
+                reached |= self._reach([a], skip=None)
+        return roots
+
+    def _reach(self, starts: list[int], skip: str | None) -> set[int]:
+        seen = set(starts)
+        q = deque(starts)
+        while q:
+            k = q.popleft()
+            for name, other in self.edges.get(k, ()):
+                if name == skip or other in seen:
+                    continue
+                seen.add(other)
+                q.append(other)
+        return seen
+
+    def link_index(self, occurrence_id: str) -> int:
+        return self.link_of[self.index[occurrence_id]]
+
+    def moving_links(self, joint_name: str) -> set[int]:
+        j = self._joint(joint_name)
+        if j.type == "rigid":
+            return set()
+        a = self.link_of[self.index[j.occurrence_two]]
+        b = self.link_of[self.index[j.occurrence_one]]
+        if a == b:
+            return set()
+        from_b = self._reach([b], skip=j.name)
+        from_a = self._reach([a], skip=j.name)
+        roots = set(self._roots)
+        if b in from_a:
+            raise JigError("closed_loop", f"joint {j.name!r} is part of a closed loop and cannot move on its own", joint=j.name)
+        if roots & from_b and not roots & from_a:
+            return from_a
+        return from_b
+
+    def moved_by(self, joint_name: str) -> list[str]:
+        """Occurrence ids that move when this joint moves (saved order)."""
+        if joint_name not in self._moves_cache:
+            links = self.moving_links(joint_name)
+            self._moves_cache[joint_name] = [o.id for i, o in enumerate(self.occurrences) if self.link_of[i] in links]
+        return self._moves_cache[joint_name]
+
+    def _joint(self, name: str) -> Joint:
+        try:
+            return self.joints[name]
+        except KeyError:
+            raise JigError("unknown_joint", f"no joint named {name!r}", joint=name, joints=sorted(self.joints)) from None
+
+    # ------------------------------------------------------------ placements
+
+    def link_transforms(self, pose: PoseValues | None) -> list[np.ndarray]:
+        """Motion of every link from the saved pose (4x4 each)."""
+        pose = dict(pose or {})
+        for name in pose:
+            self._joint(name)
+        deltas = {name: joint_delta(self.joints[name], v) for name, v in pose.items()}
+        n_links = len(self.link_members)
+        T: list[np.ndarray | None] = [None] * n_links
+        tree_joints: set[str] = set()
+        for r in self._roots:
+            if T[r] is not None:
+                continue
+            T[r] = np.eye(4)
+            q = deque([r])
+            while q:
+                k = q.popleft()
+                for name, other in self.edges.get(k, ()):
+                    if name in tree_joints or T[other] is not None:
+                        continue
+                    tree_joints.add(name)
+                    j = self.joints[name]
+                    d = deltas.get(name)
+                    if d is None:
+                        T[other] = T[k]
+                    elif self.link_of[self.index[j.occurrence_one]] == other:
+                        T[other] = T[k] @ d
+                    else:
+                        T[other] = T[k] @ tf.inverse(d)
+                    q.append(other)
+        for k in range(n_links):
+            if T[k] is None:
+                T[k] = np.eye(4)
+        # joints that close loops must agree with the tree
+        for name, j in self.joints.items():
+            if j.type == "rigid" or name in tree_joints:
+                continue
+            a = self.link_of[self.index[j.occurrence_two]]
+            b = self.link_of[self.index[j.occurrence_one]]
+            if a == b:
+                continue
+            want = T[a] @ deltas.get(name, np.eye(4))
+            if not np.allclose(want, T[b], atol=1e-6):
+                raise JigError("closed_loop", f"joint {name!r} closes a loop; this pose would break it", joint=name)
+        return T  # type: ignore[return-value]
+
+    def placements(self, saved: list[np.ndarray], pose: PoseValues | None) -> list[np.ndarray]:
+        """World placements of all occurrences for a pose (saved placements in occurrence order)."""
+        if not pose:
+            return list(saved)
+        T = self.link_transforms(pose)
+        out = []
+        for i, m in enumerate(saved):
+            t = T[self.link_of[i]]
+            out.append(m if t is None or np.array_equal(t, np.eye(4)) else t @ m)
+        return out
