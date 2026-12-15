@@ -1,0 +1,38 @@
+[project]
+name = "jig"
+version = "0.1.0"
+description = "Jig engine: headless robot snapshot, audit, part building, checks and Fusion export."
+license = "MIT"
+authors = [{ name = "Jig contributors" }]
+requires-python = ">=3.12"
+dependencies = [
+    "build123d>=0.14.0",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
+
+[project.scripts]
+jig = "jig.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: takes more than a few seconds",
+    "fusion: needs a running Fusion with the MCP (never run in CI)",
+]
+addopts = "-m 'not fusion'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
