@@ -1,0 +1,115 @@
+jig_part: 0
+name: Coverage block
+description: >
+  Not a robot part: a 21-feature block that exercises the Fusion paths the five bench parts do
+  not (blind flat-bottom holes, a half revolve, a reverse extrude and cut, patterned and mirrored
+  bodies, a combine that keeps its tools, features aimed at one body, a mirrored hole). It is also
+  the 20-feature timing check for the Fusion export.
+material: PETG
+params:
+  - {name: block_l, value: 60, unit: mm, comment: Block length along X}
+  - {name: block_w, value: 30, unit: mm, comment: Block width along Y}
+  - {name: block_h, value: 10, unit: mm, comment: Block height}
+  - {name: pitch, value: 20, unit: mm, comment: Spacing of the holes and pins along X}
+  - {name: hole_d, value: 6, unit: mm, comment: Blind hole diameter}
+  - {name: hole_depth, value: 4, unit: mm, comment: Blind hole depth (flat bottom)}
+  - {name: hole_y, value: -7, unit: mm, comment: Blind hole row position along Y}
+  - {name: boss_r, value: 6, unit: mm, comment: Half-round boss radius}
+  - {name: boss_h, value: 5, unit: mm, comment: Half-round boss height}
+  - {name: foot_l, value: 40, unit: mm, comment: Foot rib length}
+  - {name: foot_t, value: 3, unit: mm, comment: Foot rib thickness}
+  - {name: foot_h, value: 2, unit: mm, comment: Foot rib height below the block}
+  - {name: pin_d, value: 8, unit: mm, comment: Locating pin diameter}
+  - {name: pocket_l, value: 8, unit: mm, comment: Pocket length}
+  - {name: pocket_w, value: 4, unit: mm, comment: Pocket width}
+  - {name: pocket_depth, value: 3, unit: mm, comment: Pocket depth}
+  - {name: pocket_r, value: 1, unit: mm, comment: Pocket corner radius}
+  - {name: side_d, value: 3, unit: mm, comment: Side hole diameter}
+  - {name: side_depth, value: 8, unit: mm, comment: Side hole depth}
+features:
+  - sketch: Base profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [block_l, block_w]}
+  - extrude: Base
+    sketch: Base profile
+    distance: block_h
+  - sketch: Blind hole point
+    on: Base.top
+    entities:
+      - point: [-pitch, hole_y]
+  - hole: Blind hole
+    sketch: Blind hole point
+    d: hole_d
+    depth: hole_depth
+  - pattern: Blind holes
+    features: [Blind hole]
+    direction: X
+    count: 3
+    spacing: pitch
+  - sketch: Boss profile
+    plane: XZ
+    entities:
+      - rect: {corner: [0, block_h], size: [boss_r, boss_h]}
+  - revolve: Boss
+    sketch: Boss profile
+    axis: Z
+    angle: 180
+  - sketch: Foot profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [foot_l, foot_t]}
+  - extrude: Foot
+    sketch: Foot profile
+    distance: foot_h
+    direction: reverse
+  - sketch: Pin profile
+    plane: XY
+    entities:
+      - circle: {center: [-pitch, block_w / 2], d: pin_d}
+  - extrude: Pin
+    sketch: Pin profile
+    distance: block_h
+    op: new
+  - pattern: Pin copies
+    bodies: [Pin]
+    direction: X
+    count: 3
+    spacing: pitch
+  - mirror: Pin mirror
+    bodies: [Pin, Pin copies 1, Pin copies 2]
+    plane: XZ
+  - combine: Pin pockets
+    target: Base
+    tools: [Pin, Pin copies 1, Pin copies 2, Pin mirror 1, Pin mirror 2, Pin mirror 3]
+    op: cut
+    keep_tools: true
+  - plane: Pocket level
+    base: XY
+    offset: block_h
+  - sketch: Pocket profile
+    plane: Pocket level
+    entities:
+      - rect: {center: [-pitch, 7], size: [pocket_l, pocket_w]}
+  - cut: Pocket
+    sketch: Pocket profile
+    distance: pocket_depth
+    direction: reverse
+    body: Base
+  - fillet: Pocket corners
+    edges: edges(parallel=Z, within=Pocket.sides)
+    count: 4
+    radius: pocket_r
+    body: Base
+  - sketch: Side hole point
+    on: Base.right
+    entities:
+      - point: [0, block_h / 2]
+  - hole: Side hole
+    sketch: Side hole point
+    d: side_d
+    depth: side_depth
+    body: Base
+  - mirror: Side hole mirror
+    features: [Side hole]
+    plane: YZ

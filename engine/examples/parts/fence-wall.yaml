@@ -1,0 +1,70 @@
+jig_part: 0
+name: Funnel fence wall
+description: >
+  Simplified left funnel fence from the bench fence plan: a 3.5 mm wall whose face runs at
+  18.9 degrees to the u axis and rounds a 4 mm radius at the throat, an end plate with four
+  M4 holes, and a relief cut along the top so the intake stars clear. Part frame: X = u
+  (across the robot), Y back from the frame front, Z up from the bed.
+material: PETG
+params:
+  - {name: height, value: 92, unit: mm, comment: Wall height}
+  - {name: throat_u, value: 52, unit: mm, comment: Throat arc centre u}
+  - {name: throat_y, value: 39.8, unit: mm, comment: Throat arc centre Y}
+  - {name: face_r, value: 4, unit: mm, comment: Throat radius on the ball face}
+  - {name: wall_t, value: 3.5, unit: mm, comment: Wall thickness behind the face}
+  - {name: plate_u, value: 152, unit: mm, comment: Inner face of the end plate}
+  - {name: plate_t, value: 4, unit: mm, comment: End plate thickness}
+  - {name: plate_y, value: 20, unit: mm, comment: End plate depth along Y}
+  - {name: face_tu, value: 50.7043303272074, unit: mm, comment: Face tangent point u (from the 18.9 degree angle)}
+  - {name: face_tv, value: 36.015658564689815, unit: mm, comment: Face tangent point Y}
+  - {name: back_tu, value: 51.838041290900925, unit: mm, comment: Back tangent point u}
+  - {name: back_tv, value: 39.326957320586224, unit: mm, comment: Back tangent point Y}
+  - {name: face_ya, value: 1.334399110758767, unit: mm, comment: Face Y where it meets the end plate}
+  - {name: back_ya, value: 5.033853887585082, unit: mm, comment: Back Y where it meets the end plate}
+  - {name: m4_d, value: 4.4, unit: mm, comment: M4 clearance hole}
+  - {name: relief_u0, value: 99, unit: mm, comment: Relief cut start along the top}
+  - {name: relief_u1, value: 136, unit: mm, comment: Relief cut start along its bottom}
+  - {name: relief_z, value: 66, unit: mm, comment: Relief cut bottom height}
+features:
+  - sketch: Wall plan
+    plane: XY
+    entities:
+      - line: {from: [plate_u, face_ya], to: [face_tu, face_tv]}
+      - arc: {from: [throat_u - face_r, throat_y], to: [face_tu, face_tv], center: [throat_u, throat_y]}
+      - line: {from: [throat_u - face_r, throat_y], to: [throat_u - face_r + wall_t, throat_y]}
+      - arc: {from: [throat_u - face_r + wall_t, throat_y], to: [back_tu, back_tv], center: [throat_u, throat_y]}
+      - line: {from: [back_tu, back_tv], to: [plate_u, back_ya]}
+      - line: {from: [plate_u, back_ya], to: [plate_u, face_ya]}
+  - extrude: Wall
+    sketch: Wall plan
+    distance: height
+  - sketch: End plate plan
+    plane: XY
+    entities:
+      - rect: {corner: [plate_u, 0], size: [plate_t, plate_y]}
+  - extrude: End plate
+    sketch: End plate plan
+    distance: height
+  - sketch: End plate hole points
+    on: End plate.right
+    entities:
+      - point: [12, 15.5]
+      - point: [12, 29.3]
+      - point: [12, 65.3]
+      - point: [12, 85.5]
+  - hole: End plate holes
+    sketch: End plate hole points
+    d: m4_d
+    depth: plate_t
+  - sketch: Relief profile
+    plane: XZ
+    entities:
+      - line: {from: [relief_u0, height + 1], to: [relief_u0, height]}
+      - line: {from: [relief_u0, height], to: [relief_u1, relief_z]}
+      - line: {from: [relief_u1, relief_z], to: [plate_u, relief_z]}
+      - line: {from: [plate_u, relief_z], to: [plate_u, height + 1]}
+      - line: {from: [plate_u, height + 1], to: [relief_u0, height + 1]}
+  - cut: Star relief
+    sketch: Relief profile
+    through_all: true
+    direction: symmetric
