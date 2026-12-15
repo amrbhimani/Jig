@@ -84,22 +84,105 @@ def edge_type(edge) -> str:
     return t
 
 
+def plane_of(face):
+    """(point, outward unit normal) of a planar face, read from its surface (no meshing)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    ax = BRepAdaptor_Surface(face.wrapped).Plane().Axis()
+    o, d = ax.Location(), ax.Direction()
+    n = (d.X(), d.Y(), d.Z())
+    if face.wrapped.Orientation() == TopAbs_REVERSED:
+        n = (-n[0], -n[1], -n[2])
+    return (o.X(), o.Y(), o.Z()), n
+
+
+def _axis_surface(face):
+    """(point on axis, axis direction, radius, half angle) of a cylindrical or conical face."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    a = BRepAdaptor_Surface(face.wrapped)
+    if face_type(face) == "cylindrical":
+        g = a.Cylinder()
+        r, ang = g.Radius(), 0.0
+    else:
+        g = a.Cone()
+        r, ang = g.RefRadius(), g.SemiAngle()
+    ax = g.Axis()
+    o, d = ax.Location(), ax.Direction()
+    return (o.X(), o.Y(), o.Z()), (d.X(), d.Y(), d.Z()), r, ang
+
+
+def _same_axis_surface(a, b) -> bool:
+    (oa, da, ra, aa), (ob, db, rb, ab) = a, b
+    dot = _dot(da, db)
+    if abs(abs(dot) - 1) > 1e-6:
+        return False
+    off = (ob[0] - oa[0], ob[1] - oa[1], ob[2] - oa[2])
+    t = _dot(off, da)
+    perp = (off[0] - t * da[0], off[1] - t * da[1], off[2] - t * da[2])
+    if _dot(perp, perp) > 1e-10:
+        return False
+    if aa == 0 and ab == 0:
+        return abs(ra - rb) < 1e-5
+    # cones: same apex and the same half angle (axis direction may be flipped)
+    import math
+
+    def apex(o, d, r, ang):
+        k = r / math.tan(ang)
+        return (o[0] - k * d[0], o[1] - k * d[1], o[2] - k * d[2])
+
+    if abs(abs(aa) - abs(ab)) > 1e-9:
+        return False
+    pa, pb = apex(oa, da, ra, aa), apex(ob, db, rb, ab)
+    return sum((x - y) ** 2 for x, y in zip(pa, pb)) < 1e-10
+
+
+class Surfaces:
+    """Tool faces prepared once for many `lies_on` tests: planes as point and normal, other
+    surfaces as their underlying geometry."""
+
+    def __init__(self, faces):
+        from OCP.BRep import BRep_Tool
+
+        self.planes = []
+        self.others = []
+        for t in faces:
+            ft = face_type(t)
+            if ft == "planar":
+                self.planes.append(plane_of(t))
+            elif ft in ("cylindrical", "conical"):
+                self.others.append((ft, _axis_surface(t)))
+            else:
+                self.others.append((ft, BRep_Tool.Surface_s(t.wrapped)))
+
+
 def lies_on(face, tool_faces) -> bool:
     """True when `face` lies on the surface of one of `tool_faces` (the whole surface, not just the
-    original patch, so a face merged with a flush neighbour still counts)."""
-    from OCP.BRep import BRep_Tool
+    original patch, so a face merged with a flush neighbour still counts). Pass a `Surfaces` when
+    testing many faces against the same tools."""
+    tools = tool_faces if isinstance(tool_faces, Surfaces) else Surfaces(tool_faces)
+    ft = face_type(face)
+    if ft == "planar":
+        o, n = plane_of(face)
+        for to, tn in tools.planes:
+            if abs(abs(_dot(n, tn)) - 1) < 1e-6 and abs(_dot(tn, (o[0] - to[0], o[1] - to[1], o[2] - to[2]))) < 1e-5:
+                return True
+        return False
+    others = [s for t, s in tools.others if t == ft]
+    if not others:
+        return False
+    if ft in ("cylindrical", "conical"):
+        mine = _axis_surface(face)
+        return any(_same_axis_surface(mine, other) for other in others)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.gp import gp_Pnt
 
     p = face_point(face)
     gp = gp_Pnt(p.X, p.Y, p.Z)
-    ft = face_type(face)
-    for t in tool_faces:
-        if face_type(t) != ft:
-            continue
-        proj = GeomAPI_ProjectPointOnSurf(gp, BRep_Tool.Surface_s(t.wrapped))
-        on_surface = proj.NbPoints() and proj.LowerDistance() < 1e-5
-        if on_surface and (ft != "planar" or abs(abs(_dot(face_normal(face, p), face_normal(t))) - 1) < 1e-6):
+    for surf in others:
+        proj = GeomAPI_ProjectPointOnSurf(gp, surf)
+        if proj.NbPoints() and proj.LowerDistance() < 1e-5:
             return True
     return False
 
@@ -121,20 +204,20 @@ def resolve_group(ref: str, shape, groups: dict, where: str):
                        ref=ref, features=sorted(groups))
     fg = groups[feat]
     if grp in DIR_GROUPS:
-        tool = fg.get("faces", [])
+        tool = Surfaces(fg.get("faces", []))
         want = DIR_GROUPS[grp]
         out = []
         for f in shape.faces():
             if face_type(f) != "planar":
                 continue
-            n = face_normal(f)
+            n = plane_of(f)[1]
             if _dot(n, want) > 1 - 1e-6 and lies_on(f, tool):
                 out.append(f)
         return out
     if grp not in fg:
         raise JigError("bad_selector", f"{where}: {feat!r} has no face group {grp!r}; it has "
                        f"{', '.join(sorted(set(fg) | set(DIR_GROUPS)))}", ref=ref)
-    tool = fg[grp]
+    tool = Surfaces(fg[grp])
     return [f for f in shape.faces() if lies_on(f, tool)]
 
 
@@ -190,7 +273,8 @@ def _select_one(rule: str, shape, groups, env, units, where, want):
             if what == "faces":
                 items = [it for it in items if any(it.is_same(g) for g in gf)]
             else:
-                items = [it for it in items if _edge_in(it, gf, shape, key == "within")]
+                adj = _edge_faces(shape)
+                items = [it for it in items if _edge_in(it, gf, adj, key == "within")]
         elif key in ("max", "min"):
             extreme.append((key, _axis(value, False, where)))
         else:
@@ -277,9 +361,28 @@ def _radius(it):
     return BRepAdaptor_Surface(it.wrapped).Cylinder().Radius()
 
 
-def _edge_in(edge, group_faces, shape, both: bool) -> bool:
-    adj = [f for f in shape.faces() if any(edge.is_same(e) for e in f.edges())]
-    hits = [any(f.is_same(g) for g in group_faces) for f in adj]
+def _edge_faces(shape):
+    """Map from each edge of `shape` to the faces that share it (built once per selector)."""
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.collections import (
+        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as EdgeMap,
+    )
+
+    m = EdgeMap()
+    TopExp.MapShapesAndAncestors_s(shape.wrapped, TopAbs_EDGE, TopAbs_FACE, m)
+    return m
+
+
+def _edge_in(edge, group_faces, adj, both: bool) -> bool:
+    if not adj.Contains(edge.wrapped):
+        return False
+    lst = adj.FindFromKey(edge.wrapped)
+    # iterating an OCP list from Python is slow (milliseconds); a solid's edge has one or two faces
+    faces = [lst.First()] if lst.Size() == 1 else [lst.First(), lst.Last()]
+    if lst.Size() > 2:
+        faces = list(lst)
+    hits = [any(f.IsSame(g.wrapped) for g in group_faces) for f in faces]
     return all(hits) and bool(hits) if both else any(hits)
 
 

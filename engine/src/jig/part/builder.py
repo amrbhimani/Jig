@@ -550,7 +550,7 @@ class Builder:
             raise JigError("kernel_failed", f"{kind} {f.name!r} of {size.value} mm failed on {len(edges)} edges "
                            f"({type(err).__name__}); try a smaller size or fewer edges", feature=f.name) from None
         new = _one_solid(new, f"{kind} {f.name!r}", f.name)
-        old_faces = body.faces()
+        old_faces = sel.Surfaces(body.faces())
         state.bodies[target] = new
         state.groups[f.name] = {"faces": [x for x in new.faces() if not sel.lies_on(x, old_faces)]}
         key = "radius" if kind == "fillet" else "distance"
@@ -577,7 +577,7 @@ class Builder:
             raise JigError("kernel_failed", f"shell {f.name!r} of {t.value} mm failed ({type(err).__name__}); "
                            "try a thinner wall", feature=f.name) from None
         new = _one_solid(new, f"shell {f.name!r}", f.name)
-        old = body.faces()
+        old = sel.Surfaces(body.faces())
         state.bodies[target] = new
         state.groups[f.name] = {"faces": [x for x in new.faces() if not sel.lies_on(x, old)]}
         return {"faces": fps, "thickness": vjson(t), "body": target}
