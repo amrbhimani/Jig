@@ -1,0 +1,14 @@
+{
+  "_about": "Measured pull-out and torque-out of threads in printed plastic, as collected in plugin/skills/ftc-print/references/inserts.md section 2. All CNC Kitchen (Stefan Hermann) tests on solid (100% infill) samples; kilograms as published, newtons derived in code (x 9.80665). Each value is a mean of a few samples from one test, not a minimum. Where a torque-out was given as a range the lower end is stored. null = not measured.",
+  "tests": {
+    "M3/heat_set_insert/PLA": {"pullout_kg": 181, "torque_out_Nm": 3.0, "torque_note": "3-4 N·m; the bolt failed first, so the insert's own limit is higher", "setup": "ruthex insert, 4.0 mm hole, 100% infill Prusament PLA, 0.15 mm layers", "source": "https://www.cnckitchen.com/blog/threaded-inserts-for-3d-prints-cheap-vs-expensive"},
+    "M3/screw_into_plastic/PLA": {"pullout_kg": 142, "torque_out_Nm": 1.0, "torque_note": "about 1 N·m; plastic threads failed", "setup": "M3 into a 2.7 mm hole, 100% infill Prusament PLA", "source": "https://www.cnckitchen.com/blog/threaded-inserts-for-3d-prints-cheap-vs-expensive"},
+    "M3/heat_set_insert/PETG": {"pullout_kg": 119, "torque_out_Nm": 3.0, "torque_note": "insert spun", "setup": "ruthex insert, 4 perimeters, 100% infill, washer", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"},
+    "M3/screw_into_plastic/PETG": {"pullout_kg": 118, "torque_out_Nm": 1.0, "torque_note": "PETG threads sheared", "setup": "4 perimeters, 100% infill", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"},
+    "M3/helicoil/PETG": {"pullout_kg": 120, "torque_out_Nm": 1.0, "torque_note": "plastic threads sheared", "setup": "4 perimeters, 100% infill", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"},
+    "M3/nut_side_pocket/PETG": {"pullout_kg": 86, "torque_out_Nm": 2.0, "torque_note": "about 2 N·m", "setup": "hex nut slid in from the side; the nut sheared through the part", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"},
+    "M3/nut_far_pocket/PETG": {"pullout_kg": 166, "torque_out_Nm": 2.0, "torque_note": "about 2 N·m", "setup": "hex nut in a pocket on the far side; large crater", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"}
+  },
+  "methods": ["heat_set_insert", "screw_into_plastic", "helicoil", "nut_side_pocket", "nut_far_pocket"],
+  "preload_note": {"text": "An M3 bolt at 1 N·m gives more than 1500 N of preload at a friction coefficient of 0.14.", "source": "https://www.cnckitchen.com/blog/helicoils-threaded-insets-and-embedded-nuts-in-3d-prints-strength-amp-strength-assessment"}
+}

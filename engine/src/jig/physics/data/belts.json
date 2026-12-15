@@ -1,0 +1,27 @@
+{
+  "_about": "Timing belt profiles and printed-belt team data. Profile pitch and heights from the Gates Light Power & Precision manual as collected in plugin/skills/ftc-parts/references/standards.md section 6. Printed-belt values from plugin/skills/ftc-cad/references/printed-belts.md and plugin/skills/ftc-print/references/tpu.md section 4.",
+  "profiles": {
+    "GT2_2mm": {"pitch_mm": 2, "belt_height_mm": 1.52, "tooth_height_mm": 0.76, "source": "Gates LPP manual p.16, https://www.maxiparts.com.au/Documents/Supplier/Gates/light-power-and-precision-manual.pdf"},
+    "GT2_3mm": {"pitch_mm": 3, "belt_height_mm": 2.41, "tooth_height_mm": 1.14, "source": "Gates LPP manual p.16, https://www.maxiparts.com.au/Documents/Supplier/Gates/light-power-and-precision-manual.pdf"},
+    "HTD_3M": {"pitch_mm": 3, "belt_height_mm": 2.41, "tooth_height_mm": 1.22, "source": "Gates LPP manual p.40, https://www.maxiparts.com.au/Documents/Supplier/Gates/light-power-and-precision-manual.pdf"},
+    "HTD_5M": {"pitch_mm": 5, "belt_height_mm": 3.81, "tooth_height_mm": 2.08, "source": "Gates LPP manual p.40, https://www.maxiparts.com.au/Documents/Supplier/Gates/light-power-and-precision-manual.pdf"}
+  },
+  "vendor_pitch_diameters": {
+    "_about": "Published pitch diameters, used to check that teeth x pitch / pi matches the vendor (ftc-parts gobilda.md section on belts).",
+    "gobilda_htd5_16T": {"teeth": 16, "pitch_mm": 5, "pitch_diameter_mm": 25.46, "source": "https://www.gobilda.com/3417-series-5mm-htd-pitch-set-screw-pinion-timing-belt-pulley-8mm-rex-bore-16-tooth/"},
+    "gobilda_htd5_24T": {"teeth": 24, "pitch_mm": 5, "pitch_diameter_mm": 38.2, "source": "https://www.gobilda.com/3411-series-5mm-htd-pitch-aluminum-hub-mount-timing-belt-pulley-14mm-bore-24-tooth/"},
+    "gobilda_htd5_48T": {"teeth": 48, "pitch_mm": 5, "pitch_diameter_mm": 76.4, "source": "https://www.gobilda.com/3415-series-5mm-htd-pitch-hub-mount-timing-belt-pulley-14mm-bore-48-tooth/"},
+    "gobilda_gt2_20T": {"teeth": 20, "pitch_mm": 2, "pitch_diameter_mm": 12.7, "source": "https://www.gobilda.com/2mm-pitch-gt2-pinion-timing-pulley-8mm-rex-bore-20-tooth/"},
+    "gobilda_gt2_60T": {"teeth": 60, "pitch_mm": 2, "pitch_diameter_mm": 38.2, "source": "https://www.gobilda.com/2mm-pitch-gt2-hub-mount-timing-belt-pulley-14mm-bore-60-tooth/"}
+  },
+  "printed_belt": {
+    "effective_area_12mm_finned_mm2": 30,
+    "plain_backing_area_12mm_mm2": 19,
+    "backing_thickness_mm": 1.6,
+    "recommended_short_percent": 0.5,
+    "max_short_percent_without_strip_test": 1.0,
+    "failed_short_percent": 2.0,
+    "status": "One FTC team's values: the 30 mm² area includes teeth and fin roots for a 12 mm finned HTD 5M belt; 0.5% short is a team rule after a 2%-short belt stalled the motor, not yet confirmed by a working belt.",
+    "source": "plugin/skills/ftc-cad/references/printed-belts.md 'Length and tension'; plugin/skills/ftc-print/references/tpu.md section 4"
+  }
+}

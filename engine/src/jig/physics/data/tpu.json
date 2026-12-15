@@ -1,0 +1,66 @@
+{
+  "_about": "Flexible filaments, as collected in plugin/skills/ftc-print/references/tpu.md section 1. modulus_MPa is the Young's modulus where the maker gives one; makers test differently (ISO 527, ISO 37, ASTM D638) so ratios between makers are approximate. A '100% modulus' (stress at 100% strain) is not a Young's modulus and is kept apart, never used as E. null = not on the sheet.",
+  "grades": {
+    "bambu_tpu_95a": {
+      "name": "Bambu TPU 95A", "shore": "95A", "modulus_MPa": 9.2, "modulus_z_MPa": null,
+      "tensile_xy_MPa": 29.6, "tensile_z_MPa": null, "modulus_100pct_MPa": null,
+      "source": "Bambu TPU 95A TDS, https://cdn.shopify.com/s/files/1/0645/5876/0155/files/Bambu_TPU_95A_Technical_Data_Sheet.pdf"
+    },
+    "bambu_tpu_95a_hf": {
+      "name": "Bambu TPU 95A HF", "shore": "95A", "modulus_MPa": 9.8, "modulus_z_MPa": 7.4,
+      "tensile_xy_MPa": 27.3, "tensile_z_MPa": 22.3, "modulus_100pct_MPa": null,
+      "source": "Bambu TPU 95A HF TDS V1.0 (reseller copy), https://www.additive-x.com/shop/mpattachments/file/viewonline/id/823/product_id/2584"
+    },
+    "bambu_tpu_for_ams": {
+      "name": "Bambu TPU for AMS", "shore": "68D", "modulus_MPa": 1190, "modulus_z_MPa": 600,
+      "tensile_xy_MPa": 22.4, "tensile_z_MPa": 11.2, "modulus_100pct_MPa": null,
+      "note": "Hard grade; only 31% elongation across the layers. Wrong for printed belts (printed-belts.md).",
+      "source": "Bambu TPU for AMS TDS, https://cdn.shopify.com/s/files/1/1339/4265/files/Bambu_TPU_for_AMS_Technical_Data_Sheet.pdf"
+    },
+    "polymaker_polyflex_tpu95": {
+      "name": "Polymaker PolyFlex TPU95", "shore": "95A", "modulus_MPa": 33.6, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": 11.1,
+      "source": "Polymaker wiki, https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/tpu/polyflex-tm-tpu95"
+    },
+    "polymaker_polyflex_tpu95_hf": {
+      "name": "Polymaker PolyFlex TPU95-HF", "shore": "95A", "modulus_MPa": null, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": 15.5,
+      "source": "Polymaker TDS V5.5, https://polymaker.com/wp-content/uploads/TDS_Polymaker_PolyFlex-TPU95-HF_V5.5_2025-12-29_EN.pdf"
+    },
+    "ninjatek_cheetah": {
+      "name": "NinjaTek Cheetah", "shore": "95A", "modulus_MPa": 26, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": null,
+      "source": "NinjaTek technical specs (ASTM D638), https://ninjatek.com/support/technical-specs/"
+    },
+    "ninjatek_ninjaflex": {
+      "name": "NinjaTek NinjaFlex", "shore": "85A", "modulus_MPa": 12, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": null,
+      "source": "NinjaTek technical specs, https://ninjatek.com/support/technical-specs/"
+    },
+    "ninjatek_armadillo": {
+      "name": "NinjaTek Armadillo", "shore": "75D", "modulus_MPa": 396, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": null,
+      "source": "NinjaTek technical specs, https://ninjatek.com/support/technical-specs/"
+    },
+    "overture_tpu": {
+      "name": "Overture TPU", "shore": "95A", "modulus_MPa": null, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": 9.3,
+      "source": "Overture TPU TDS, https://cdn.shopify.com/s/files/1/0207/3624/5824/files/OVERTURE_TPU_TDS_EN.pdf"
+    },
+    "prusament_tpu_95a": {
+      "name": "Prusament TPU 95A", "shore": "92A measured (sold as 95A)", "modulus_MPa": null, "modulus_z_MPa": null,
+      "tensile_xy_MPa": null, "tensile_z_MPa": null, "modulus_100pct_MPa": 8.9,
+      "source": "Prusament TPU 95A TDS, https://storage.googleapis.com/prusa3d-content-prod-14e8-wordpress-blog-prod/2025/05/ba179691-tds-prusament_tpu_95a_en.pdf"
+    }
+  },
+  "groups": {
+    "any_95a": {
+      "_about": "An unlabelled '95A' spool: every 95A grade above with a Young's modulus. Calculations report the softest and the stiffest.",
+      "members": ["bambu_tpu_95a", "bambu_tpu_95a_hf", "polymaker_polyflex_tpu95", "ninjatek_cheetah"]
+    },
+    "any_tpu": {
+      "_about": "An unlabelled 'TPU' spool of unknown hardness: every grade with a Young's modulus, from soft 85A to hard 68D.",
+      "members": ["bambu_tpu_95a", "bambu_tpu_95a_hf", "polymaker_polyflex_tpu95", "ninjatek_cheetah", "ninjatek_ninjaflex", "ninjatek_armadillo", "bambu_tpu_for_ams"]
+    }
+  }
+}

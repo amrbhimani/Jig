@@ -1,0 +1,13 @@
+{
+  "_about": "NSK basic load ratings. Where NSK's product pages (MC3/MC5 clearance variants) and NSK's catalog differ, the lower catalog value is stored; the static rating C0r agrees in both. 6700 and 6701 were not found in NSK's pages or catalogs, so they are absent.",
+  "bearings": {
+    "608": {"dynamic_Cr_N": 3300, "static_C0r_N": 1370, "source": "NSK Miniature Ball Bearings catalog, https://www.nsk.com/content/dam/nsk/am/en_us/documents/bearings-americas/Miniature%20Ball%20Bearings.pdf (product page https://www.nsk.com/engineering/608mc5-apn.html gives Cr 3650)"},
+    "MR85": {"dynamic_Cr_N": 310, "static_C0r_N": 120, "source": "NSK Miniature Ball Bearings catalog (product page https://www.nsk.com/engineering/mr85mc5-apn.html gives Cr 340)"},
+    "MR105": {"dynamic_Cr_N": 430, "static_C0r_N": 168, "source": "NSK Miniature Ball Bearings catalog (product page https://www.nsk.com/engineering/mr105mc5-apn.html gives Cr 475)"},
+    "MR128": {"dynamic_Cr_N": 545, "static_C0r_N": 274, "source": "NSK Miniature Ball Bearings catalog (product page https://www.nsk.com/engineering/mr128mc5-apn.html gives Cr 600)"},
+    "MR148": {"dynamic_Cr_N": 820, "static_C0r_N": 385, "source": "NSK Miniature Ball Bearings catalog (product page https://www.nsk.com/engineering/mr148mc3-apn.html gives Cr 900)"},
+    "6800": {"dynamic_Cr_N": 1890, "static_C0r_N": 840, "source": "https://www.nsk.com/engineering/6800-dgbb-sr.html (agrees with the NSK catalog)"},
+    "6801": {"dynamic_Cr_N": 2110, "static_C0r_N": 1040, "source": "https://www.nsk.com/engineering/6801-dgbb-sr.html (agrees with the NSK catalog)"},
+    "6802": {"dynamic_Cr_N": 2280, "static_C0r_N": 1260, "source": "https://www.nsk.com/engineering/6802-dgbb-sr.html (agrees with the NSK catalog)"}
+  }
+}

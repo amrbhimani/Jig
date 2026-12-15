@@ -1,0 +1,58 @@
+{
+  "_about": "Motor and servo ratings as collected in plugin/skills/ftc-mechanisms/references/motors-and-servos.md (vendor pages fetched 2026-12-15). Vendor values are kept in the vendor's unit; N·m values are derived (1 kg·cm = 0.0980665 N·m) in code. Motor figures are at 12 V and at the output shaft. null = not published.",
+  "motors": {
+    "gobilda_5203_1": {"name": "goBILDA 5203 Yellow Jacket 1:1", "part": "5203-2402-0001", "free_speed_rpm": 6000, "stall_torque_kgcm": 1.47, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/5203-series-yellow-jacket-motor-1-1-ratio-24mm-length-8mm-rex-shaft-6000-rpm-3-3-5v-encoder/"},
+    "gobilda_5203_3_7": {"name": "goBILDA 5203 Yellow Jacket 3.7:1", "part": "5203-2402-0003", "free_speed_rpm": 1620, "stall_torque_kgcm": 5.4, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_5_2": {"name": "goBILDA 5203 Yellow Jacket 5.2:1", "part": "5203-2402-0005", "free_speed_rpm": 1150, "stall_torque_kgcm": 7.9, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_13_7": {"name": "goBILDA 5203 Yellow Jacket 13.7:1", "part": "5203-2402-0014", "free_speed_rpm": 435, "stall_torque_kgcm": 18.7, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_19_2": {"name": "goBILDA 5203 Yellow Jacket 19.2:1", "part": "5203-2402-0019", "free_speed_rpm": 312, "stall_torque_kgcm": 24.3, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_26_9": {"name": "goBILDA 5203 Yellow Jacket 26.9:1", "part": "5203-2402-0027", "free_speed_rpm": 223, "stall_torque_kgcm": 38.0, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_50_9": {"name": "goBILDA 5203 Yellow Jacket 50.9:1", "part": "5203-2402-0051", "free_speed_rpm": 117, "stall_torque_kgcm": 68.4, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_71_2": {"name": "goBILDA 5203 Yellow Jacket 71.2:1", "part": "5203-2402-0071", "free_speed_rpm": 84, "stall_torque_kgcm": 93.6, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_99_5": {"name": "goBILDA 5203 Yellow Jacket 99.5:1", "part": "5203-2402-0100", "free_speed_rpm": 60, "stall_torque_kgcm": 133.2, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_139": {"name": "goBILDA 5203 Yellow Jacket 139:1", "part": "5203-2402-0139", "free_speed_rpm": 43, "stall_torque_kgcm": 185, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "gobilda_5203_188": {"name": "goBILDA 5203 Yellow Jacket 188:1", "part": "5203-2402-0188", "free_speed_rpm": 30, "stall_torque_kgcm": 250, "stall_current_A": 9.2, "free_current_A": 0.25, "voltage_V": 12, "source": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/ (product page per ratio)"},
+    "rev_hd_hex": {"name": "REV HD Hex Motor (bare)", "part": "REV-41-1291", "free_speed_rpm": 6000, "stall_torque_Nm": 0.105, "stall_current_A": 8.5, "free_current_A": 0.4, "voltage_V": 12, "source": "https://www.revrobotics.com/rev-41-1291/ ; https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor"},
+    "rev_hd_hex_up_5_23": {"name": "REV HD Hex + UltraPlanetary 5:1 nominal (5.23:1)", "part": null, "free_speed_rpm": 1147, "stall_torque_Nm": 0.55, "stall_current_A": 8.5, "free_current_A": 0.4, "voltage_V": 12, "note": "Speed and torque from REV's table; currents are the bare motor's (a gearbox does not change motor current at a given motor torque).", "source": "https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor"},
+    "rev_hd_hex_up_18_9": {"name": "REV HD Hex + UltraPlanetary 20:1 nominal (18.9:1)", "part": null, "free_speed_rpm": 317, "stall_torque_Nm": 1.98, "stall_current_A": 8.5, "free_current_A": 0.4, "voltage_V": 12, "note": "Currents are the bare motor's.", "source": "https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor"},
+    "rev_hd_hex_up_54_8": {"name": "REV HD Hex + UltraPlanetary 60:1 nominal (54.8:1)", "part": null, "free_speed_rpm": 109.5, "stall_torque_Nm": 5.75, "stall_current_A": 8.5, "free_current_A": 0.4, "voltage_V": 12, "note": "Currents are the bare motor's.", "source": "https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor"},
+    "rev_core_hex": {"name": "REV Core Hex Motor (72:1 built in)", "part": "REV-41-1300", "free_speed_rpm": 125, "stall_torque_Nm": 3.2, "stall_current_A": 4.4, "free_current_A": null, "voltage_V": 12, "note": "Free current not published.", "source": "https://www.revrobotics.com/rev-41-1300/ ; https://docs.revrobotics.com/duo-build/motion/motors/core-hex-motor"}
+  },
+  "servos": {
+    "gobilda_2000_torque": {"name": "goBILDA 2000 Dual Mode, Torque (25-2)", "part": "2000-0025-0002", "rows": [
+      {"voltage_V": 4.8, "s_per_60deg": 0.25, "stall_torque_kgcm": 17.2, "stall_current_A": 2.0},
+      {"voltage_V": 6.0, "s_per_60deg": 0.20, "stall_torque_kgcm": 21.6, "stall_current_A": 2.5},
+      {"voltage_V": 7.4, "s_per_60deg": 0.17, "stall_torque_kgcm": 25.2, "stall_current_A": 3.0}],
+      "source": "https://www.gobilda.com/2000-series-dual-mode-servo-25-2-torque/"},
+    "gobilda_2000_speed": {"name": "goBILDA 2000 Dual Mode, Speed (25-3)", "part": "2000-0025-0003", "rows": [
+      {"voltage_V": 4.8, "s_per_60deg": 0.11, "stall_torque_kgcm": 7.9, "stall_current_A": 2.0},
+      {"voltage_V": 6.0, "s_per_60deg": 0.09, "stall_torque_kgcm": 9.3, "stall_current_A": 2.5},
+      {"voltage_V": 7.4, "s_per_60deg": 0.07, "stall_torque_kgcm": 10.8, "stall_current_A": 3.0}],
+      "source": "https://www.gobilda.com/2000-series-dual-mode-servo-25-3-speed/"},
+    "gobilda_2000_super_speed": {"name": "goBILDA 2000 Dual Mode, Super Speed (25-4)", "part": "2000-0025-0004", "rows": [
+      {"voltage_V": 4.8, "s_per_60deg": 0.055, "stall_torque_kgcm": 4.0, "stall_current_A": 2.0},
+      {"voltage_V": 6.0, "s_per_60deg": 0.043, "stall_torque_kgcm": 4.7, "stall_current_A": 2.5},
+      {"voltage_V": 7.4, "s_per_60deg": 0.035, "stall_torque_kgcm": 5.4, "stall_current_A": 3.0}],
+      "source": "https://www.gobilda.com/2000-series-dual-mode-servo-25-4-super-speed/"},
+    "axon_max_mk2": {"name": "Axon MAX MK2", "part": "2004-0025-0002", "rows": [
+      {"voltage_V": 4.8, "s_per_60deg": 0.14, "stall_torque_kgcm": 28, "stall_current_A": 3.6},
+      {"voltage_V": 6.0, "s_per_60deg": 0.12, "stall_torque_kgcm": 34, "stall_current_A": 4.0},
+      {"voltage_V": 7.4, "s_per_60deg": 0.10, "stall_torque_kgcm": 39, "stall_current_A": 4.3},
+      {"voltage_V": 8.4, "s_per_60deg": 0.09, "stall_torque_kgcm": 45, "stall_current_A": 4.6}],
+      "source": "https://www.gobilda.com/axon-max-servo-mk2/"},
+    "axon_mini_mk2": {"name": "Axon MINI MK2", "part": "2004-0025-0001", "rows": [
+      {"voltage_V": 4.8, "s_per_60deg": 0.11, "stall_torque_kgcm": 20, "stall_current_A": 3.2},
+      {"voltage_V": 6.0, "s_per_60deg": 0.09, "stall_torque_kgcm": 25, "stall_current_A": 3.8},
+      {"voltage_V": 7.4, "s_per_60deg": 0.08, "stall_torque_kgcm": 30, "stall_current_A": 4.3},
+      {"voltage_V": 8.4, "s_per_60deg": 0.07, "stall_torque_kgcm": 33, "stall_current_A": 4.4}],
+      "source": "https://www.gobilda.com/axon-mini-servo-mk2/"},
+    "rev_smart_robot_servo": {"name": "REV Smart Robot Servo", "part": "REV-41-1097", "rows": [
+      {"voltage_V": 6.0, "s_per_60deg": 0.13, "stall_torque_kgcm": 13.5, "stall_current_A": 2.0}],
+      "source": "https://docs.revrobotics.com/rev-crossover-products/servo/srs"}
+  },
+  "hub_limits": {
+    "motor_port_continuous_A": 10, "motor_port_max_A": 20,
+    "servo_port_voltage_V": 5.0, "servo_pair_current_A": 2.0, "servo_total_current_A": 5.0,
+    "source": "https://docs.revrobotics.com/duo-control/control-system-overview/control-hub-basics (same values on the Expansion Hub page)"
+  }
+}
