@@ -1,0 +1,25 @@
+{
+  "about": "Read-only measurements of the bench robot CAD. Units mm. Frame: x across the robot (centre plane x = -156), y front (-) to back (+), z up; tiles at z = -163. 'method' says how each value was measured.",
+  "measurements": [
+    {"item": "Transfer channel inside width (rail inner faces)", "value": 96.52, "method": "face positions x = -107.74 and -204.26", "note": "the team notes say about 146 mm"},
+    {"item": "Funnel wings front face", "value": "flush with the frame front at y = -222", "method": "face positions", "note": "the 3.3 in overhang in the notes came from a loose occurrence bounding box"},
+    {"item": "Bearing inner faces on every transfer shaft", "value": "24.0 apart (x -167.98 to -144.02)", "method": "face positions"},
+    {"item": "Shaft A axis (y, z)", "value": [-171.29, -23.57], "method": "bearing bores"},
+    {"item": "Shaft B axis (y, z)", "value": [-70.89, 14.84], "method": "bearing bores"},
+    {"item": "Shaft C axis (y, z)", "value": [25.62, -100.68], "method": "bearing bores"},
+    {"item": "Shaft D axis (y, z)", "value": [103.40, -9.30], "method": "bearing bores", "note": "the shaft body for D sits 12 mm from its own bearings in the CAD; it is misplaced, the bearings are right"},
+    {"item": "Shaft E axis (y, z)", "value": [-10.67, 103.89], "method": "bearing bores"},
+    {"item": "Shaft F axis (y, z)", "value": [143.27, 103.88], "method": "bearing bores"},
+    {"item": "Back plate front face", "value": "y = 179.0, solid from z = 42 to 142", "method": "ray casts every 2 mm"},
+    {"item": "Deck underside", "value": "z = 152.0", "method": "face position", "note": "the deck is HIDDEN in the saved view but is on the robot"},
+    {"item": "Turret ring bottom", "value": "z = 145.0, bore 94 across, centre y = 67", "method": "face positions", "note": "the turret is HIDDEN in the saved view but is on the robot"},
+    {"item": "Rear frame channel (goBILDA 1121 low-side U-channel) top-front corner", "value": [107.6, -91.5], "method": "face positions (y, z)"},
+    {"item": "Current transfer whips", "value": "surgical tubing, 75 mm long, tip radius 82.5 mm about each shaft", "method": "body measurement"},
+    {"item": "Whip tip interference today", "value": {"E into deck": 34, "F into back plate": 45, "C into tiles": 20}, "method": "exact minimum distance, mm of overlap", "note": "the whips rub these surfaces every turn"},
+    {"item": "Intake roller star radius", "value": 56.0, "method": "body measurement"},
+    {"item": "Intake roller axis in the CAD (stowed) pose", "value": "48 mm from shaft A", "method": "axis positions", "note": "the deployed pose is not modelled"},
+    {"item": "Stopper gate finger", "value": "z = 134.8 to 137.8, pivots about a vertical axis", "method": "body measurement"},
+    {"item": "Transfer motors", "value": "two goBILDA 5203-2402-0005 (5.2:1, 1150 rpm), 24T to 16T, so 1725 rpm at every transfer shaft", "method": "part numbers in CAD"},
+    {"item": "Motors used on the robot", "value": "8 of 8", "method": "count of motor occurrences"}
+  ]
+}

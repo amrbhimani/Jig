@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: belt-material-choice
+expected_outcome: |
+  TPU, with reasons nylon and ABS fail on a small pulley, plus the grade and feeding notes.
+
+  Origin: A one-line material question asked between build steps.

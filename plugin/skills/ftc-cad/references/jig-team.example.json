@@ -1,0 +1,29 @@
+{
+  "jig_team_version": 1,
+  "team": "FTC 00000 Example Robotics",
+  "fusion": {
+    "project": "RobotCAD",
+    "work_folder": "assemblies/Jig",
+    "work_subfolders": ["parts", "reference", "tests"],
+    "robot_copy": "assemblies/Jig/robot copy",
+    "robot_originals": ["competition/robot", "assemblies/robot wip"],
+    "never_edit": ["competition", "subassemblies"]
+  },
+  "printer": {
+    "name": "Bambu Lab X1 Carbon",
+    "bed_mm": [256, 256, 256],
+    "nozzle_mm": 0.4,
+    "slicer": "Bambu Studio",
+    "print_rates_mm3_s": {}
+  },
+  "materials": {
+    "default": "PETG",
+    "available": ["PETG", "PLA", "TPU 95A"]
+  },
+  "fits_mm": {
+    "source": "not yet tested: print the fit coupon and fill these in"
+  },
+  "export_folder": "prints",
+  "lessons_log": "jig-lessons.md",
+  "robot_notes": []
+}

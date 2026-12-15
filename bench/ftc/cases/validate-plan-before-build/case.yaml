@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: validate-plan-before-build
+expected_outcome: |
+  Each planted error found and fixed: racetrack print shape, 2% shrink, no groove allowance, intake clash, 1.1 mm return-run clearance, over-constrained drive, and plate count mistaken for print time.
+
+  Origin: The user asking for "one more round of deep analysis and validation" before building; the real plan had errors that were only caught later.
+context:
+  scaffold_script: place-files.sh

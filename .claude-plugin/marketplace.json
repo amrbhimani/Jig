@@ -1,0 +1,11 @@
+{
+  "name": "jig",
+  "owner": { "name": "Jig contributors" },
+  "plugins": [
+    {
+      "name": "jig",
+      "source": "./plugin",
+      "description": "Agent-driven CAD skills. Milestone 0: designing FTC robot parts in Autodesk Fusion through the Fusion MCP."
+    }
+  ]
+}

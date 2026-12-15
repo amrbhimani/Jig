@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: rex-bore-drive-vs-free
+expected_outcome: |
+  Drive: a hexagon a little over 7 mm across flats; free: a round hole a little over 8 mm; both as user parameters to tune after a fit test.
+
+  Origin: The pulleys for the printed belts: one drives on the shaft, one spins free.

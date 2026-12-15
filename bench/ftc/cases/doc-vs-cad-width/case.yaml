@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: doc-vs-cad-width
+expected_outcome: |
+  96.52 mm from the measured face positions, with the note that the team doc is wrong and a design value a few tenths inside the rail faces.
+
+  Origin: A design number taken from the team doc turned out wrong in CAD (146 vs 96.52 mm), and a rounded printout hid 0.5 mm.
+context:
+  scaffold_script: place-files.sh

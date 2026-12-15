@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: fins-must-not-touch
+expected_outcome: |
+  A clearance calculation from the measured numbers that shows the D–F fins would hit the back plate and deck, and a fix with at least 3 mm measured or computed clearance everywhere along the belt.
+
+  Origin: The user spotting that proposed fins would rub the wall, the exact cause of the problem being fixed.
+context:
+  scaffold_script: place-files.sh

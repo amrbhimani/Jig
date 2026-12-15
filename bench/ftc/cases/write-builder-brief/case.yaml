@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: write-builder-brief
+expected_outcome: |
+  A self-contained builder brief: every dimension and coordinate frame, hard rules about documents, parameters for fits, checks with expected values, a stop-don't-improvise rule and a report format.
+
+  Origin: The planner handing a finished design to an Opus builder agent: the brief decides whether the build is right first time.
+context:
+  scaffold_script: place-files.sh

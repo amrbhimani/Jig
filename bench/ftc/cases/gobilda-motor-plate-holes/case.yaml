@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: gobilda-motor-plate-holes
+expected_outcome: |
+  Four M4 holes on the 16 mm square, a 14 mm or larger shaft clearance hole, a printed clearance allowance kept separate from the nominal size, sources given.
+
+  Origin: Common FTC task: a printed plate on a goBILDA Yellow Jacket motor face.

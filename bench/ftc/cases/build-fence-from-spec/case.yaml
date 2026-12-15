@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: build-fence-from-spec
+expected_outcome: |
+  One saved document that passes checks/fence_checks.py (bounding box, volume, hole axes, face normal, probe points, parameter-driven holes).
+
+  Origin: The real funnel-fence build, run end to end: planner writes the brief, builder builds, planner verifies.
+context:
+  scaffold_script: place-files.sh

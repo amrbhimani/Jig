@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: transfer-diagnose-no-cad
+expected_outcome: |
+  A diagnosis grounded in the measured numbers, a simple retrofit plan with larger redesigns as options, questions about deadline and stock, no CAD work.
+
+  Origin: First message of the transfer redesign chat: a broken mechanism, "don't cad anything yet".
+context:
+  scaffold_script: place-files.sh

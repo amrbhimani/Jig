@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: four-days-print-only
+expected_outcome: |
+  A revised plan with only printed and on-hand parts, the right material for each printed part, and every change from plan-v1 listed.
+
+  Origin: The user pushing back on a plan that needed CNC and bought pulleys, four days before a competition.
+context:
+  scaffold_script: place-files.sh

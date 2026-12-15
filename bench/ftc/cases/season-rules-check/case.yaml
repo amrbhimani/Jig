@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: season-rules-check
+expected_outcome: |
+  Rule-by-rule answer from the current (2026-2027) competition manual, with rule numbers, covering the motor count (already 8 of 8), starting size and extension limits, and anything to check on the official Q&A.
+
+  Origin: Every mechanism change raises size, extension and motor-count questions, and the rules change each season.
+context:
+  scaffold_script: place-files.sh

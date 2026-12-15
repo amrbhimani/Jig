@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fusion-parallel-builds
+expected_outcome: |
+  No: Fusion has one active document shared by every script, so builds run one at a time and every write script checks the active document; a model recommendation with a reason.
+
+  Origin: The user asking which model to use for builder subagents and whether two can build at once.

@@ -1,0 +1,11 @@
+*-workspace/
+.DS_Store
+__pycache__/
+study-desk-carousel/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.jig-cache/
+robots/
+out/
