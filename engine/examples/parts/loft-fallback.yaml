@@ -1,0 +1,31 @@
+jig_part: 0
+name: Loft fallback check
+description: >
+  A square base lofted to a round top. Loft is not in the version 1 Fusion feature set, so
+  the Fusion script imports a STEP body from the loft on. Used to prove that path.
+params:
+  - {name: base_w, value: 20, unit: mm, comment: Square base side}
+  - {name: base_t, value: 3, unit: mm, comment: Base plate thickness}
+  - {name: top_d, value: 10, unit: mm, comment: Round top diameter}
+  - {name: rise, value: 12, unit: mm, comment: Height of the round top above the base}
+features:
+  - sketch: Base profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [base_w, base_w]}
+  - extrude: Base
+    sketch: Base profile
+    distance: base_t
+  - plane: Top level
+    base: XY
+    offset: base_t + rise
+  - sketch: Top profile
+    plane: Top level
+    entities:
+      - circle: {center: [0, 0], d: top_d}
+  - sketch: Neck profile
+    on: Base.top
+    entities:
+      - rect: {center: [0, 0], size: [base_w / 2, base_w / 2]}
+  - loft: Neck
+    sketches: [Neck profile, Top profile]

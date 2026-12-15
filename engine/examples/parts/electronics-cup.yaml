@@ -1,0 +1,41 @@
+jig_part: 0
+name: Electronics cup
+description: >
+  Open-top box for a small sensor board: rounded corners, 2 mm walls, two countersunk M3
+  holes in the floor. Bed face on Z = 0.
+material: PETG
+params:
+  - {name: box_l, value: 30, unit: mm, comment: Outside length along X}
+  - {name: box_w, value: 20, unit: mm, comment: Outside width along Y}
+  - {name: box_h, value: 15, unit: mm, comment: Outside height}
+  - {name: corner_r, value: 3, unit: mm, comment: Outside corner radius}
+  - {name: wall, value: 2, unit: mm, comment: Wall and floor thickness}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance hole}
+  - {name: sink_d, value: 6.4, unit: mm, comment: Countersink diameter for an M3 flat head}
+  - {name: hole_x, value: 8, unit: mm, comment: Floor holes distance from the centre}
+features:
+  - sketch: Box profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [box_l, box_w]}
+  - extrude: Box
+    sketch: Box profile
+    distance: box_h
+  - fillet: Corners
+    edges: edges(parallel=Z)
+    count: 4
+    radius: corner_r
+  - shell: Hollow
+    faces: Box.top
+    count: 1
+    thickness: wall
+  - sketch: Floor hole points
+    on: Box.bottom
+    entities:
+      - point: [-hole_x, 0]
+      - point: [hole_x, 0]
+  - hole: Floor holes
+    sketch: Floor hole points
+    d: m3_d
+    depth: wall
+    countersink: {d: sink_d, angle: 90}

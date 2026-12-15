@@ -471,7 +471,7 @@ class Builder:
                 raise JigError("bad_loft", f"feature {f.name!r}: each lofted sketch needs one outline with no holes",
                                feature=f.name, sketch=s)
             wires.append(regs[0].outer_wire())
-        tool = Solid.make_loft(wires)
+        tool = Solid.loft(wires)
         op = self._default_op(f, state)
         body = self._apply(f, state, op, tool, f.body)
         state.groups[f.name] = {"faces": list(tool.faces())}

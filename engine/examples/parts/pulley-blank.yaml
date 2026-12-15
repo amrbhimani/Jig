@@ -1,0 +1,59 @@
+jig_part: 0
+name: Pulley 16T drive
+description: >
+  16-tooth printed belt pulley with a 7.2 mm hex drive bore (from the bench pulley brief).
+  Axis along +Z, bottom face on Z = 0. Cross-section: flange rim, 45 degree cone, belt track,
+  cone, rim. Tooth grooves are straight, parallel to the axis, over the track only.
+material: PETG
+params:
+  - {name: teeth, value: 16, unit: '', comment: Number of tooth grooves}
+  - {name: od, value: 23.865, unit: mm, comment: Belt track outside diameter}
+  - {name: flange_d, value: 29, unit: mm, comment: Flange diameter}
+  - {name: length, value: 19.8, unit: mm, comment: Total length along the axis}
+  - {name: track_z0, value: 3.6, unit: mm, comment: Height where the belt track starts}
+  - {name: groove_r, value: 1.8, unit: mm, comment: Groove radius}
+  - {name: groove_rc, value: 11.3824, unit: mm, comment: Distance from the axis to each groove centre}
+  - {name: hex_af, value: 7.2, unit: mm, comment: Hex bore across flats (5 mm hex shaft plus print allowance)}
+  - {name: bore_chamfer, value: 0.4, unit: mm, comment: Chamfer on both ends of the bore}
+features:
+  - sketch: Cross section
+    plane: XZ
+    entities:
+      - line: {from: [0, 0], to: [flange_d / 2, 0]}
+      - line: {from: [flange_d / 2, 0], to: [flange_d / 2, track_z0 - (flange_d - od) / 2]}
+      - line: {from: [flange_d / 2, track_z0 - (flange_d - od) / 2], to: [od / 2, track_z0]}
+      - line: {from: [od / 2, track_z0], to: [od / 2, length - track_z0]}
+      - line: {from: [od / 2, length - track_z0], to: [flange_d / 2, length - track_z0 + (flange_d - od) / 2]}
+      - line: {from: [flange_d / 2, length - track_z0 + (flange_d - od) / 2], to: [flange_d / 2, length]}
+      - line: {from: [flange_d / 2, length], to: [0, length]}
+      - line: {from: [0, length], to: [0, 0]}
+  - revolve: Pulley
+    sketch: Cross section
+    axis: Z
+  - sketch: Hex profile
+    plane: XY
+    entities:
+      - polygon: {center: [0, 0], sides: 6, across_flats: hex_af}
+  - cut: Hex bore
+    sketch: Hex profile
+    through_all: true
+    direction: normal
+  - plane: Track start
+    base: XY
+    offset: track_z0
+  - sketch: Groove profile
+    plane: Track start
+    entities:
+      - circle: {center: [groove_rc, 0], r: groove_r}
+  - cut: Groove
+    sketch: Groove profile
+    distance: length - 2 * track_z0
+    direction: normal
+  - circular_pattern: Grooves
+    features: [Groove]
+    axis: Z
+    count: teeth
+  - chamfer: Bore chamfers
+    edges: edges(line, perpendicular=Z, of=Hex bore.sides)
+    count: 12
+    distance: bore_chamfer
