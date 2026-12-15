@@ -71,6 +71,10 @@ def find_holes(shape) -> list[dict]:
                       "axis": ad.tolist(), "ends_mm": [(a0 + ad * t0).tolist(),
                                                        (a0 + ad * t1).tolist()],
                       "center_mm": (a0 + ad * (t0 + t1) / 2).tolist()})
+    return _number(holes)
+
+
+def _number(holes: list[dict]) -> list[dict]:
     holes.sort(key=lambda h: tuple(round(c, 3) for c in h["center_mm"]))
     for i, h in enumerate(holes):
         h["id"] = f"H{i + 1}"
@@ -154,7 +158,13 @@ def line_drawing(items, out_dir, *, name: str = "part", views=("top", "iso", "fr
     lo, hi = np.array(tuple(bb.min)), np.array(tuple(bb.max))
     size = hi - lo
     center = (lo + hi) / 2
-    hole_list = find_holes(shape) if holes is True else (list(holes) if holes else [])
+    if holes is True:  # per part, so coaxial holes in different parts stay apart
+        hole_list = []
+        for it, s in zip(items, shapes):
+            hole_list += [dict(h, part=it.name) for h in find_holes(s)]
+        _number(hole_list)
+    else:
+        hole_list = list(holes) if holes else []
     feats = []
     for lab in labels or []:
         if "point" in lab:
@@ -294,8 +304,8 @@ def line_drawing(items, out_dir, *, name: str = "part", views=("top", "iso", "fr
     img.save(png, compress_level=3)
     result = {"pictures": [{"kind": "drawing", "views": [str(v) for v in views],
                             "path": str(png), "time_s": time.perf_counter() - t0}],
-              "holes": [{"id": h["id"], "diameter_mm": h["diameter_mm"],
-                         "center_mm": h["center_mm"]} for h in hole_list],
+              "holes": [{k: h[k] for k in ("id", "part", "diameter_mm", "center_mm") if k in h}
+                        for h in hole_list],
               "labels": label_count, "size_mm": size.tolist(),
               "hlr_s": sum(c["hlr_s"] for c in cam_info.values())}
     if svg:

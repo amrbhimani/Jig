@@ -132,8 +132,8 @@ def _rasterize(sv: np.ndarray, tris: np.ndarray, w: int, h: int,
     Scanline spans: each triangle is cut into pixel rows, each row into its exact covered
     pixel run, so the work is proportional to covered pixels (not bounding boxes).
     `keep(px, py, z) -> bool mask` can drop fragments (clip planes)."""
-    zbuf = np.full(w * h, np.inf)
-    tid = np.full(w * h, -1, dtype=np.int64)
+    zbuf = np.full(w * h, np.inf, dtype=np.float32)  # float32: ample for mm-scale depths
+    tid = np.full(w * h, -1, dtype=np.int32)
     if len(tris) == 0:
         return tid.reshape(h, w), zbuf.reshape(h, w)
     a, b, c = sv[tris[:, 0]], sv[tris[:, 1]], sv[tris[:, 2]]
@@ -187,6 +187,7 @@ def _rasterize(sv: np.ndarray, tris: np.ndarray, w: int, h: int,
             if keep is not None:
                 k = keep(fx, fy, z)
                 pix, z, t = pix[k], z[k], t[k]
+            z = z.astype(np.float32)
             np.minimum.at(zbuf, pix, z)
             win = z <= zbuf[pix]
             tid[pix[win]] = t[win]
@@ -357,8 +358,8 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
     opaque_idx = [i for i, ly in enumerate(layers) if ly.opacity >= 0.999]
     opaque = [layers[i] for i in opaque_idx]
     ghosts = [ly for ly in layers if ly.opacity < 0.999]
-    zbuf = np.full((h, w), np.inf)
-    owner_px = np.full((h, w), -1, dtype=np.int64)
+    zbuf = np.full((h, w), np.inf, dtype=np.float32)
+    owner_px = np.full((h, w), -1, dtype=np.int32)
     if opaque:
         v, t, n, col, own = _merge(opaque, camera)
         cam = camera.project(v)

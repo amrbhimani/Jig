@@ -151,6 +151,7 @@ def scene_view(focus, context, out_path, *, view="iso", context_style: str = "gh
                size_px: int = 1024, zoom: str = "focus", title: str | None = None,
                ssaa: int = 2) -> dict:
     """New parts in solid colour, in place among their neighbours drawn ghosted or grey.
+    A focus part whose own colour is grey or near-black is drawn in a palette colour.
 
     zoom: "focus" frames the new parts with some of the robot around them; "all" fits all."""
     t0 = time.perf_counter()
@@ -162,7 +163,12 @@ def scene_view(focus, context, out_path, *, view="iso", context_style: str = "gh
     fmesh, t1 = _meshes(focus)
     cmesh, t2 = _meshes(context)
     cam = camera_for(view)
-    layers = _layers(focus, fmesh)
+    layers = []
+    for i, (it, m) in enumerate(zip(focus, fmesh)):
+        col = it.rgb(PALETTE[i % len(PALETTE)])
+        if np.ptp(col) < 0.25 or col.max() < 0.3:  # grey or near-black: would not stand out
+            col = an_rgb(PALETTE[i % len(PALETTE)])
+        layers.append(Layer(m, col, 1.0))
     grey = an_rgb(CONTEXT_GREY)
     for m in cmesh:
         if context_style == "ghost":
