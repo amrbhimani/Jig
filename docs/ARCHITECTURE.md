@@ -80,3 +80,44 @@ A part is a YAML file: a `params` block (name, value, unit, comment), then an or
 - Stay inside your module's folders. If you need something from another module that does not exist yet, write the smallest stand-in inside your own tests and say so in the report.
 - Measure, don't assume: timings and sizes in your report come from running the code on this machine.
 - Finish with a report: what exists, the public API, test counts, measured timings against the spec section 10 targets, decisions taken, what is not done, and what you need from other modules.
+
+## Contract between the audit and the pipeline
+
+The fit stage of the pipeline is the audit pointed at new parts, so both use one interface. `jig.audit` owns it; `jig.pipeline` calls it and never reimplements a geometric check.
+
+```python
+from jig.audit import run
+
+report = run(
+    snap,                 # a loaded snapshot, or an overlay that adds new parts to one
+    checks=None,          # None = all; or names such as ["interference", "motion", "clearance"]
+    focus=None,           # None = whole robot; or occurrence ids: only findings that involve them
+    poses=None,           # None = the audit picks its own samples; or a list of pose dicts
+    floor_mm=3.0,         # clearance floor for moving parts against fixed structure
+    pictures_dir=None,    # where to write one picture per finding; None = no pictures
+)
+report.findings   # list of dicts, ranked, most serious first
+report.unknowns   # list of dicts: what the CAD cannot show, never mixed into findings
+report.checked    # what was actually examined: counts, poses sampled, pairs tested, time_s
+```
+
+A finding is a plain dict:
+
+```python
+{
+  "id": "interference-0007",      # stable for the same robot and settings
+  "check": "motion",              # which check produced it
+  "severity": "blocker",          # blocker | warning | note
+  "confidence": "measured",       # measured | sampled | inferred
+  "parts": ["occ-id-a", "occ-id-b"],
+  "names": ["Whip shaft C", "Deck plate"],
+  "pose": {"Intake": 42.0},       # joint values at which it happens; {} for the saved pose
+  "numbers": {"overlap_depth_mm": 3.4, "overlap_volume_mm3": 120.5},  # unit-suffixed
+  "limit": {"clearance_mm": 3.0}, # what the number was compared with, when there is one
+  "hidden_involved": True,        # a part hidden in the saved view takes part
+  "picture": "path/to.png",       # or None
+  "summary": "One sentence a student can act on."
+}
+```
+
+An overlay is a snapshot plus extra occurrences (a new part's shape and placement, attached to an existing occurrence so it moves with that occurrence's joints). It offers the same methods as a loaded snapshot and lives in `engine/src/jig/snapshot/overlay.py`.
