@@ -125,3 +125,43 @@ def test_bearing_reactions(run, fails):
         safety_factor=2,
     )
     fails("zero_load", "bearing_load", span_mm=40, loads=[{"position_mm": 60, "force_N": 0}])
+
+
+def test_metal_shaft_and_named_bearing(run):
+    # REV 5 mm hex (SUS303 annealed, yield 172): shear yield 0.577 * 172 = 99.24 MPa;
+    # 1 N·m on the 5 mm inscribed round: 16000 / (pi 125) = 40.74 MPa -> SF 2.436
+    out = run(
+        "shaft_torsion",
+        shape="hex",
+        across_flats_mm=5,
+        torque_Nm=1,
+        material="stainless_303_annealed",
+        safety_factor=2,
+    )
+    assert out["limit"] == pytest.approx(0.577 * 172)
+    assert out["value"] == pytest.approx(16000 / (math.pi * 125))
+    # 608 bearing C0r 1370 N (NSK), 150 N max reaction -> SF 9.13
+    out = run(
+        "bearing_load",
+        span_mm=40,
+        loads=[{"position_mm": 60, "force_N": 100}],
+        bearing="608",
+        safety_factor=2,
+    )
+    assert out["limit"] == 1370 and out["safety_factor"] == pytest.approx(1370 / 150)
+    # 6700 is not sourced: refused, not guessed
+    from jig.core import JigError
+
+    with pytest.raises(JigError):
+        run(
+            "bearing_load",
+            span_mm=40,
+            loads=[{"position_mm": 60, "force_N": 100}],
+            bearing="6700",
+            safety_factor=2,
+        )
+
+
+def test_class_12_9_shear_is_unknown(run):
+    out = run("bolt_shear", size="M4", property_class="12.9", load_N=500, safety_factor=2)
+    assert out["status"] == "unknown"

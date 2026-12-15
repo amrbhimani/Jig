@@ -272,7 +272,7 @@ def insert_pullout(
             limit = test["pullout_kg"] * G
     r.values["pullout_limit_N"] = limit
     r.checks.append(Check("pullout_force", "N", F, limit, req, src))
-    r.warnings.append(
+    r.assumptions.append(
         "an M3 bolt tightened to 1 N·m gives over 1500 N of preload; count it in load_N"
     )
     return r

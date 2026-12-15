@@ -4,7 +4,7 @@ torque, belt tooth shear, gear tooth forces, the Lewis bending check, and ratio 
 Belt pitch diameter d = z p / pi (Gates manuals). Effective tension Te = T / r. Printed-belt
 pretension: Hooke's law, T = strain x E x A, as in plugin/skills/ftc-print/references/tpu.md
 section 4. Gear forces: Wt = 2T/d, Wr = Wt tan(phi). Lewis: sigma = Kv Wt / (F m Y), metric form
-of Shigley, Mechanical Engineering Design, eq. 14-2 with the form factor Y of Table 14-2.
+of the Lewis equation in Shigley, Mechanical Engineering Design, ch. 14, with the form factor Y of Shigley Table 14-2.
 """
 
 from __future__ import annotations
@@ -445,7 +445,7 @@ def lewis_bending(
     wt = 2 * T * 1000.0 / d
     y, why = _lewis_y(z, phi)
     gdb = data("gears")
-    r = Result(formula="sigma = Kv Wt / (F m Y) (Lewis, Shigley eq. 14-2, metric)")
+    r = Result(formula="sigma = Kv Wt / (F m Y) (Lewis equation, metric form, Shigley ch. 14)")
     kv = 1.0
     if speed_rpm is not None:
         v = math.pi * d / 1000.0 * number("speed_rpm", speed_rpm) / 60.0

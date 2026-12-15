@@ -1,0 +1,29 @@
+{
+  "_about": "Bolt property values. ISO 898-1:2013 (carbon steel) Tables 3 and 4 and ISO 3506-1:2020 (stainless) Table 2, read from the copies named in each source; shear factor alpha_v from EN 1993-1-8 Table 3.4 (shear plane through the thread), read from secondary copies that quote the table. goBILDA and REV do not state the property class of their screws (product pages say only 'Steel, Zinc-Plated' / 'Corrosion Resistant Zinc Plated Steel'), so the class is always the caller's input. null = not given by the standard.",
+  "stress_area_mm2": {
+    "M3": {"value": 5.03, "source": "ISO 898-1:2013 Table 4, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf"},
+    "M4": {"value": 8.78, "source": "ISO 898-1:2013 Table 4, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf"},
+    "M5": {"value": 14.2, "source": "ISO 898-1:2013 Table 4, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf"},
+    "M6": {"value": 20.1, "source": "ISO 898-1:2013 Table 4, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf"},
+    "M2.5": {"value": 3.39, "source": "Not tabulated in ISO 898-1; computed from the ISO 898-1 formula by https://threadspec.org/metric/m2.5/ (3.391 on https://mechanicalc.com/reference/fastener-size-tables)"}
+  },
+  "property_classes": {
+    "4.8": {"proof_MPa": 310, "tensile_MPa": 420, "yield_MPa": null, "shear_alpha_v": 0.5,
+            "note": "ISO 898-1 gives no yield for 4.8, only Rpf 340 MPa",
+            "source": "ISO 898-1:2013 Table 3 (iTeh copy above); alpha_v EN 1993-1-8 Table 3.4 via https://files-ask.hilti.com/original/ld/ldhrjqf0nt.pdf"},
+    "8.8": {"proof_MPa": 580, "tensile_MPa": 800, "yield_MPa": 640, "shear_alpha_v": 0.6,
+            "note": "d <= 16 mm",
+            "source": "ISO 898-1:2013 Table 3, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf; alpha_v EN 1993-1-8 Table 3.4 via https://files-ask.hilti.com/original/ld/ldhrjqf0nt.pdf and https://orangebook.arcelormittal.com/node/170"},
+    "10.9": {"proof_MPa": 830, "tensile_MPa": 1040, "yield_MPa": 940, "shear_alpha_v": 0.5,
+             "source": "ISO 898-1:2013 Table 3, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf; alpha_v EN 1993-1-8 Table 3.4 via https://files-ask.hilti.com/original/ld/ldhrjqf0nt.pdf"},
+    "12.9": {"proof_MPa": 970, "tensile_MPa": 1220, "yield_MPa": 1100, "shear_alpha_v": null,
+             "note": "EN 1993-1-8 Table 3.4 does not cover class 12.9: shear capacity is unknown",
+             "source": "ISO 898-1:2013 Table 3, https://cdn.standards.iteh.ai/samples/60610/e211f7b6697643f192d041ceceb1f2be/ISO-898-1-2013.pdf"},
+    "A2-50": {"proof_MPa": null, "tensile_MPa": 500, "yield_MPa": 210, "shear_alpha_v": null,
+              "note": "stainless: tension checked against Rp0.2; no sourced shear factor",
+              "source": "ISO 3506-1:2020 Table 2 (copy), https://fpg-co.com/Standards/ISO%203506-1-2020.pdf"},
+    "A2-70": {"proof_MPa": null, "tensile_MPa": 700, "yield_MPa": 450, "shear_alpha_v": null,
+              "note": "stainless: tension checked against Rp0.2; no sourced shear factor",
+              "source": "ISO 3506-1:2020 Table 2 (copy), https://fpg-co.com/Standards/ISO%203506-1-2020.pdf"}
+  }
+}

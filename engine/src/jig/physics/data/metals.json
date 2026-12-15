@@ -1,0 +1,22 @@
+{
+  "_about": "Metals for shafts, keys and structure. Specified minimums where a standard gives them (Aluminum Association), otherwise a mill datasheet's minimum. goBILDA states only 'Stainless Steel' for its REX and D shafts (no grade); REV states SUS303 for its hex shaft. Modulus is a typical value. null = not sourced.",
+  "materials": {
+    "al_6061_t6": {"name": "Aluminium 6061-T6 extrusion (0.250 in and thicker)", "yield_MPa": 241, "tensile_MPa": 262, "modulus_MPa": 68900,
+                   "basis": "Aluminum Association specified minimum, 35 / 38 ksi converted",
+                   "note": "The thin-section (under 0.250 in) row was not read; goBILDA and REV parts are thinner, so treat as an estimate for them",
+                   "source": "Aluminum Association Table 11.1, https://www.aluminum.org/sites/default/files/2022-12/Table_11.1.pdf; modulus (typical) https://quickparts.com/wp-content/uploads/2024/05/Aluminum-6061.pdf"},
+    "al_6063_t5": {"name": "Aluminium 6063-T5 extrusion (REV 15 mm extrusion)", "yield_MPa": 110, "tensile_MPa": 152, "modulus_MPa": 68900,
+                   "basis": "Aluminum Association specified minimum up to 0.500 in, 16 / 22 ksi converted",
+                   "source": "Aluminum Association Table 11.1, https://www.aluminum.org/sites/default/files/2022-12/Table_11.1.pdf; modulus (typical) https://quickparts.com/wp-content/uploads/2024/05/Aluminium-6063-T5.pdf"},
+    "al_6063_t6": {"name": "Aluminium 6063-T6 extrusion (REV U channel)", "yield_MPa": 172, "tensile_MPa": 207, "modulus_MPa": 68900,
+                   "basis": "Aluminum Association specified minimum, 25 / 30 ksi converted",
+                   "source": "Aluminum Association Table 11.1, https://www.aluminum.org/sites/default/files/2022-12/Table_11.1.pdf; modulus (typical) https://www.aerospacemetals.com/wp-content/uploads/2023/06/Aluminum-6063-T6.pdf"},
+    "al_5052_h32": {"name": "Aluminium 5052-H32 sheet (REV UltraPlanetary brackets)", "yield_MPa": 160, "tensile_MPa": 215, "modulus_MPa": 70300,
+                    "basis": "0.2% proof stress minimum (ASTM B209 sheet, 'for information only')",
+                    "source": "Aluminium Development Council of Australia spec sheet, https://connect.grimco.com/hubfs/Aluminum_MILL_Spec_Sheet%20(1)%20(1).pdf?hsLang=en; modulus (typical) https://Protolabs.com/media/iw0mfa0k/datasheet-sm-aluminum5052-h32.pdf"},
+    "stainless_303_annealed": {"name": "Stainless 303, annealed (REV hex shaft is SUS303)", "yield_MPa": 172, "tensile_MPa": 517, "modulus_MPa": null,
+                               "basis": "Ulbrich annealed minimum, 25 / 75 ksi; cold-drawn bar is stronger (Swiss Steel 303 UGIMA: 206-310 MPa yield)",
+                               "note": "Grade of goBILDA shafts not published; using 303 annealed for them is an assumption. Modulus not sourced: deflection is unknown",
+                               "source": "Ulbrich 303 datasheet, https://www.ulbrich.com/uploads/data-sheets/303-Stainless-Steel-Wire-UNS-S30300-wire.pdf"}
+  }
+}
