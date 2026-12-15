@@ -33,10 +33,10 @@ Install size added: **0 MB**. The z-buffer is plain numpy; Pillow (12 MB) was al
 | Labelled line drawing, 4 views, PNG and SVG | 0.19 s |
 | Section (straight-on and cut-away) | 0.41 s |
 | Before and after | 0.51 s |
-| Robot stand-in (1,000 instances): 4 views and sheet | 2.7 s on 2 threads (4.4 s on 1) |
-| Robot stand-in: 3 views | 2.2 s |
-| Robot stand-in: scene view, 3 parts in place among 997 ghosts | 1.2 s |
-| Peak memory, whole process, robot run | 1.59 GB on 2 threads, 1.25 GB on 1 (of which 0.42 GB is the kernel import); target 4 GB |
+| Robot stand-in (1,000 instances): 4 views and sheet | 2.7 to 3.1 s on 2 threads (4.4 s on 1) |
+| Robot stand-in: 3 views | 2.2 to 2.7 s (run to run) |
+| Robot stand-in: scene view, 3 parts in place among 997 ghosts | 1.2 to 1.4 s |
+| Peak memory, whole process, robot run | 1.6 GB on 2 threads, 1.25 GB on 1 (of which 0.42 GB is the kernel import); target 4 GB |
 
 ## Decision
 
