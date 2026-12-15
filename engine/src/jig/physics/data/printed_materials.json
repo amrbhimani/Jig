@@ -1,0 +1,165 @@
+{
+  "_about": "Rigid FDM filaments. Values are the maker's technical data sheet numbers as collected in plugin/skills/ftc-print/references/materials.md (read December 2026); each entry names its sheet and URL. Test bars are solid (100% infill), some annealed and dried, so they are for comparing materials, not for sizing a part on their own: allowable() applies the across-layer rule and the infill knock-down below. null means the sheet does not give the value.",
+  "materials": {
+    "bambu_pla_basic": {
+      "name": "Bambu PLA Basic", "family": "PLA",
+      "tensile_xy_MPa": 35, "tensile_z_MPa": 31, "modulus_xy_MPa": 2580, "modulus_z_MPa": null,
+      "hdt_045_C": 57, "hdt_18_C": 54,
+      "source": "Bambu PLA Basic TDS V3.0, https://store.bblcdn.com/s1/default/58b85d0f3db94878854a28fdb8a0006e/Bambu_PLA_Basic_Technical_Data_Sheet.pdf"
+    },
+    "polymaker_polylite_pla": {
+      "name": "Polymaker PolyLite PLA", "family": "PLA",
+      "tensile_xy_MPa": 52.3, "tensile_z_MPa": 40.5, "modulus_xy_MPa": 3427, "modulus_z_MPa": null,
+      "hdt_045_C": 60, "hdt_18_C": 58,
+      "source": "Polymaker PolyLite PLA TDS V5.4, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_PLA_TDS_EN_V5.4.pdf"
+    },
+    "prusament_pla": {
+      "name": "Prusament PLA", "family": "PLA",
+      "tensile_xy_MPa": 51, "tensile_z_MPa": null, "modulus_xy_MPa": 2300, "modulus_z_MPa": null,
+      "hdt_045_C": 55, "hdt_18_C": 55,
+      "note": "Prusament gives no ISO Z tensile value; its interlayer adhesion (17 MPa, in-house method) is not comparable and is not used.",
+      "source": "Prusament PLA TDS v1.1, https://www.prusa3d.com/file/808277/prusament-pla-technical-data-sheet.pdf"
+    },
+    "bambu_petg_basic": {
+      "name": "Bambu PETG Basic", "family": "PETG",
+      "tensile_xy_MPa": 51, "tensile_z_MPa": 35, "modulus_xy_MPa": 2780, "modulus_z_MPa": null,
+      "hdt_045_C": 71, "hdt_18_C": 68,
+      "source": "Bambu PETG Basic TDS V3.0, https://store.bblcdn.com/s7/default/696ec1d873084d049c735f3defc4610c/Bambu_PETG_Basic_Technical_Data_Sheet.pdf"
+    },
+    "bambu_petg_hf": {
+      "name": "Bambu PETG HF", "family": "PETG",
+      "tensile_xy_MPa": 34, "tensile_z_MPa": 23, "modulus_xy_MPa": 1810, "modulus_z_MPa": null,
+      "hdt_045_C": 69, "hdt_18_C": 62,
+      "source": "Bambu PETG HF TDS V1.0, https://store.bblcdn.com/3a230e260a3a47c2b0db0156e07eef91.pdf"
+    },
+    "polymaker_polylite_petg": {
+      "name": "Polymaker PolyLite PETG", "family": "PETG",
+      "tensile_xy_MPa": 50.8, "tensile_z_MPa": 42.8, "modulus_xy_MPa": 2117, "modulus_z_MPa": null,
+      "hdt_045_C": 78, "hdt_18_C": 75,
+      "source": "Polymaker PolyLite PETG TDS V5.4, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_PETG_TDS_EN_V5.4.pdf"
+    },
+    "prusament_petg": {
+      "name": "Prusament PETG", "family": "PETG",
+      "tensile_xy_MPa": 47, "tensile_z_MPa": null, "modulus_xy_MPa": 1500, "modulus_z_MPa": null,
+      "hdt_045_C": 68, "hdt_18_C": 68,
+      "note": "No ISO Z tensile value on the sheet.",
+      "source": "Prusament PETG TDS v1.1, https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf"
+    },
+    "bambu_abs": {
+      "name": "Bambu ABS", "family": "ABS",
+      "tensile_xy_MPa": 33, "tensile_z_MPa": 28, "modulus_xy_MPa": 2200, "modulus_z_MPa": null,
+      "hdt_045_C": 87, "hdt_18_C": 84,
+      "source": "Bambu ABS TDS V3.0, https://store.bblcdn.com/s7/default/23b4cf2b83d5470bb96d19970b5f3ae8/Bambu_ABS_Technical_Data_Sheet_V3.pdf"
+    },
+    "polymaker_polylite_abs": {
+      "name": "Polymaker PolyLite ABS", "family": "ABS",
+      "tensile_xy_MPa": 33.4, "tensile_z_MPa": 29.7, "modulus_xy_MPa": 2247, "modulus_z_MPa": null,
+      "hdt_045_C": 100, "hdt_18_C": 98,
+      "source": "Polymaker PolyLite ABS TDS V5.4/5.5, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ABS_TDS_EN_V5.4.pdf"
+    },
+    "bambu_asa": {
+      "name": "Bambu ASA", "family": "ASA",
+      "tensile_xy_MPa": 37, "tensile_z_MPa": 31, "modulus_xy_MPa": 2450, "modulus_z_MPa": null,
+      "hdt_045_C": 100, "hdt_18_C": 92,
+      "source": "Bambu ASA TDS V3.0, https://store.bblcdn.com/ad7b08230c164e72856cffbe06bb7dc9.pdf"
+    },
+    "polymaker_asa": {
+      "name": "Polymaker ASA", "family": "ASA",
+      "tensile_xy_MPa": 43.8, "tensile_z_MPa": 32, "modulus_xy_MPa": 2379, "modulus_z_MPa": null,
+      "hdt_045_C": 103, "hdt_18_C": 100,
+      "source": "Polymaker ASA TDS V5.4/6.0, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyLite_ASA_TDS_EN_V5.4.pdf"
+    },
+    "prusament_asa": {
+      "name": "Prusament ASA", "family": "ASA",
+      "tensile_xy_MPa": 42, "tensile_z_MPa": null, "modulus_xy_MPa": 1600, "modulus_z_MPa": null,
+      "hdt_045_C": 93, "hdt_18_C": 86,
+      "note": "No ISO Z tensile value on the sheet.",
+      "source": "Prusament ASA TDS v1.1 (2024), https://storage.googleapis.com/prusa3d-content-prod-14e8-wordpress-prusament-prod/2024/05/bc8551ef-tds_prusament-asa_2024_en.pdf"
+    },
+    "bambu_paht_cf": {
+      "name": "Bambu PAHT-CF", "family": "PA-CF",
+      "tensile_xy_MPa": 92, "tensile_z_MPa": 47, "modulus_xy_MPa": 3860, "modulus_z_MPa": 2180,
+      "hdt_045_C": 194, "hdt_18_C": 170,
+      "note": "Dry values. Nylon loses much of its strength when wet (materials.md section 6).",
+      "source": "Bambu PAHT-CF TDS V3.0, https://store.bblcdn.com/7166b20bc68f4c87b32c972b856eeb4b.pdf"
+    },
+    "bambu_pa6_cf": {
+      "name": "Bambu PA6-CF", "family": "PA-CF",
+      "tensile_xy_MPa": 102, "tensile_z_MPa": 48, "modulus_xy_MPa": 4430, "modulus_z_MPa": 2170,
+      "hdt_045_C": 186, "hdt_18_C": 164,
+      "note": "Dry values; the maker says PA6-CF loses strength and stiffness after absorbing water.",
+      "source": "Bambu PA6-CF TDS V3.0, https://store.bblcdn.com/b2abc59ac250492b979a52f1ce3e61b3.pdf"
+    },
+    "polymaker_fiberon_pa6_cf20": {
+      "name": "Polymaker Fiberon PA6-CF20 (dry)", "family": "PA-CF",
+      "tensile_xy_MPa": 109.3, "tensile_z_MPa": 54.0, "modulus_xy_MPa": 8637, "modulus_z_MPa": 3760,
+      "hdt_045_C": 215, "hdt_18_C": 173,
+      "note": "Dry. Wet (48 h in 60 °C water): XY 54.7 MPa, Z 25.5 MPa, see polymaker_fiberon_pa6_cf20_wet.",
+      "source": "Polymaker Fiberon PA6-CF20 TDS V1.1, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/TDS_FIBERON_PA6-CF20_V1.1_EN.pdf"
+    },
+    "polymaker_fiberon_pa6_cf20_wet": {
+      "name": "Polymaker Fiberon PA6-CF20 (wet, 5.3% moisture)", "family": "PA-CF",
+      "tensile_xy_MPa": 54.7, "tensile_z_MPa": 25.5, "modulus_xy_MPa": null, "modulus_z_MPa": null,
+      "hdt_045_C": null, "hdt_18_C": null,
+      "note": "The sheet gives wet modulus only as about 29% of dry; not used.",
+      "source": "Polymaker Fiberon PA6-CF20 TDS V1.1, https://cdn.shopify.com/s/files/1/0548/7299/7945/files/TDS_FIBERON_PA6-CF20_V1.1_EN.pdf"
+    },
+    "polymaker_polymide_copa": {
+      "name": "Polymaker PolyMide CoPA (dry)", "family": "PA",
+      "tensile_xy_MPa": 78.0, "tensile_z_MPa": 45.8, "modulus_xy_MPa": 2703, "modulus_z_MPa": 2209,
+      "hdt_045_C": 111, "hdt_18_C": 70,
+      "note": "Wet: XY 34.3 MPa, Z 13.7 MPa (wetting method not stated), see polymaker_polymide_copa_wet.",
+      "source": "Polymaker PolyMide CoPA TDS V5.5 (2026-01-06), https://polymaker.com/wp-content/uploads/lana-downloads/TDS_Polymaker_PolyMide-CoPA_V5.5_2026-01-06_EN.pdf"
+    },
+    "polymaker_polymide_copa_wet": {
+      "name": "Polymaker PolyMide CoPA (wet)", "family": "PA",
+      "tensile_xy_MPa": 34.3, "tensile_z_MPa": 13.7, "modulus_xy_MPa": null, "modulus_z_MPa": null,
+      "hdt_045_C": null, "hdt_18_C": null,
+      "source": "Polymaker PolyMide CoPA TDS V5.5 (2026-01-06), https://polymaker.com/wp-content/uploads/lana-downloads/TDS_Polymaker_PolyMide-CoPA_V5.5_2026-01-06_EN.pdf"
+    },
+    "prusament_pa11_cf": {
+      "name": "Prusament PA11-CF", "family": "PA-CF",
+      "tensile_xy_MPa": 42, "tensile_z_MPa": null, "modulus_xy_MPa": 2500, "modulus_z_MPa": null,
+      "hdt_045_C": 192, "hdt_18_C": 152,
+      "note": "No ISO Z tensile value on the sheet.",
+      "source": "Prusament PA11 CF TDS v1.0, https://prusament.com/wp-content/uploads/2022/08/TDS_PA11CFB.pdf"
+    },
+    "bambu_pc": {
+      "name": "Bambu PC", "family": "PC",
+      "tensile_xy_MPa": 62, "tensile_z_MPa": 56, "modulus_xy_MPa": 2110, "modulus_z_MPa": null,
+      "hdt_045_C": 112, "hdt_18_C": 117,
+      "note": "HDT at 1.8 MPa above HDT at 0.45 MPa as printed on the sheet; probably swapped. The lower value is used for heat warnings.",
+      "source": "Bambu PC TDS V2.0, https://store.bblcdn.com/a52afdccddfd448583d119587122c8c5.pdf"
+    },
+    "prusament_pc_blend": {
+      "name": "Prusament PC Blend", "family": "PC",
+      "tensile_xy_MPa": 63, "tensile_z_MPa": null, "modulus_xy_MPa": 1900, "modulus_z_MPa": null,
+      "hdt_045_C": 113, "hdt_18_C": 93,
+      "source": "Prusament PC Blend TDS v1.1, https://www.prusa3d.com/file/690443/technical-data-sheet-prusament_pcblend.pdf"
+    },
+    "prusament_pc_blend_cf": {
+      "name": "Prusament PC Blend CF", "family": "PC",
+      "tensile_xy_MPa": 64, "tensile_z_MPa": null, "modulus_xy_MPa": 2600, "modulus_z_MPa": null,
+      "hdt_045_C": 114, "hdt_18_C": 106,
+      "source": "Prusament PC Blend CF TDS v2.0, https://prusament.com/wp-content/uploads/2023/04/TDS_Prusament-PCCF_2023_EN.pdf"
+    }
+  },
+  "hobby_across_ratio": {
+    "_about": "Strength across the layers as a share of strength along them, measured on hobby printers with ordinary settings (lower than the makers' annealed ISO bars). The across-layer allowable is the lower of the maker's Z value and this ratio times the maker's XY value. Source: plugin/skills/ftc-print/references/orientation-and-loads.md section 1.",
+    "PLA": {"ratio": 0.55, "source": "CNC Kitchen, Prusament hooks standing vs lying: PLA 40 vs 73 kg, https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament"},
+    "PETG": {"ratio": 0.46, "source": "CNC Kitchen, Prusament hooks: PETG 25 vs 55 kg, https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament"},
+    "ASA": {"ratio": 0.29, "source": "CNC Kitchen, Prusament hooks in an open room: ASA 17 vs 57 kg, https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament"},
+    "ABS": {"ratio": 0.54, "source": "CNC Kitchen, eSUN ABS bars printed in the open: 54% of flat, https://www.cnckitchen.com/blog/does-a-heated-chamber-make-your-3d-prints-stronger"},
+    "default": {"ratio": 0.5, "source": "Design rule 'about half' in orientation-and-loads.md section 1, drawn from the CNC Kitchen tests above; used for PA, PA-CF and PC, which have no hobby test of their own"}
+  },
+  "infill_knockdown": {
+    "_about": "Tensile strength of a part with partial infill as a share of solid. Only one source gives numbers: ABS tensile bars, so applying it to other materials is an assumption. Linear interpolation between points; below 20% infill there is no data.",
+    "points_percent_ratio": [[20, 0.4286], [50, 0.5385], [100, 1.0]],
+    "source": "Fernandez-Vicente et al. 2016, ABS bars: 20% infill 15.6 MPa, 50% 19.6 MPa, 100% 36.4 MPa (ratios derived), https://handandmachine.org/classes/computational_fabrication/wp-content/uploads/2024/12/EffectofInfillparameters_Preprint.pdf"
+  },
+  "heat": {
+    "_about": "Warning band below the heat deflection temperature at 0.45 MPa. The 20 °C band is a Jig design choice following 'stay well below it under constant load' (materials.md section 2); it is not a sourced limit.",
+    "warn_within_C": 20,
+    "source": "Jig design choice, not a sourced limit (see _about)"
+  }
+}
