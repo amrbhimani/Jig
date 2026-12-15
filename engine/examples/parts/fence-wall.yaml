@@ -48,10 +48,10 @@ features:
   - sketch: End plate hole points
     on: End plate.right
     entities:
-      - point: [5, 15.5]
-      - point: [5, 29.3]
-      - point: [5, 65.3]
-      - point: [5, 85.5]
+      - point: [12, 15.5]
+      - point: [12, 29.3]
+      - point: [12, 65.3]
+      - point: [12, 85.5]
   - hole: End plate holes
     sketch: End plate hole points
     d: m4_d
