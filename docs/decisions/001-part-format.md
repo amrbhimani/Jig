@@ -100,16 +100,16 @@ Every part was exported to Fusion through the MCP, one script at a time, as a ne
 
 | Part | Worst volume difference (relative) | Worst bbox difference (mm) | Faces (native/Fusion) | Sketches fully constrained | Fusion: features / total (s) |
 |---|---|---|---|---|---|
-| motor-bracket | 5.5e-15 | 3.6e-15 | 41/41 | 4/4 | 0.44 / 8.8 |
-| motor-plate | 3.4e-15 | 3.6e-15 | 27/27 | 4/4 | 0.13 / 9.7 |
-| pulley-blank | 7.4e-14 | 3.6e-15 | 88/88 | 3/3 | 0.18 / 4.9 |
+| motor-bracket | 5.5e-15 | 3.6e-15 | 41/41 | 4/4 | 0.87 / 17.0 |
+| motor-plate | 3.4e-15 | 3.6e-15 | 27/27 | 4/4 | 0.13 / 17.6 |
+| pulley-blank | 7.4e-14 | 3.6e-15 | 88/88 | 3/3 | 0.17 / 16.1 |
 | spacer | 4.3e-14 | 0 | 7/7 | 2/2 | 0.04 / 4.5 |
 | fence-wall | 1.7e-15 | 1.4e-14 | 18/18 | 4/4 | 0.19 / 5.3 |
 | electronics-cup | 4.0e-16 | 0 | 23/23 | 2/2 | 0.10 / 6.0 |
 | loft-fallback (STEP from "Neck") | 2.7e-11 | 1.0e-7 | 12/12 | 3/3 | 0.14 / 8.1 |
 | coverage-block (21 features, 7 bodies) | 7.8e-15 | 8.9e-16 | 63/63 | 7/7 | 0.40 / 12.6 |
 
-The targets were 1e-4 relative volume, 0.001 mm bbox and identical face counts. Most of the total time is the cloud save (2–6.6 s). Building the features takes under 0.5 s. The 21-feature coverage block is the spec's 20-feature case: 12.6 s including the self-check, against a 60 s target. The time per MCP call adds about 2–4 s.
+The targets were 1e-4 relative volume, 0.001 mm bbox and identical face counts. Most of the total time is the cloud save: 2–16 s, varying from run to run (the last three runs, made one after another, each took about 15 s). Building the features takes under 0.5 s. The 21-feature coverage block is the spec's 20-feature case: 12.6 s including the self-check, against a 60 s target. The time per MCP call adds about 2–4 s.
 
 The coverage block exists because the five bench parts never used some Fusion paths. Running it found two runtime bugs, both fixed before the run recorded above:
 - A one-direction rectangular pattern kept Fusion's default second row, giving 9 copies instead of 3.
