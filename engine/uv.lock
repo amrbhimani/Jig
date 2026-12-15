@@ -467,6 +467,7 @@ source = { editable = "." }
 dependencies = [
     { name = "build123d" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -481,6 +482,7 @@ dev = [
 requires-dist = [
     { name = "build123d", specifier = ">=0.14.0" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0.5" },
 ]
