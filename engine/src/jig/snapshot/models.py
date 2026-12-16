@@ -67,6 +67,8 @@ class Manifest(_Model):
     issues: list[ImportIssue] = []
     mesh_tolerance_mm: float | None = None
     mesh_angular_tolerance_deg: float | None = None
+    source_up_axis: Literal["+x", "-x", "+y", "-y", "+z", "-z"] | None = None  # up in the source CAD's own frame
+    source_to_robot: list[float] | None = None  # 16 floats: the rotation applied to the source frame to make z up
 
     @model_validator(mode="after")
     def _one_root(self) -> Manifest:
@@ -134,6 +136,8 @@ class Component(_Model):
     geometry: Geometry | None = None  # None for a component with no bodies (pure sub-assembly)
     source: SourceCheck | None = None
     description: str | None = None
+    source_id: str | None = None  # the source CAD's persistent component id (matches parts across re-imports)
+    fingerprint: str | None = None  # hash of the source's own numbers; changes when the part's geometry does
 
     @field_validator("id")
     @classmethod
