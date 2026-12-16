@@ -1,0 +1,22 @@
+{
+ "fingerprint": "2f33bbfa66abe473cce3645ef8906eb4fdd3717f152f1baaae3fe596908f1ce0",
+ "result": {
+  "id": "R13",
+  "kind": "keep_out",
+  "limit": {
+   "overlap_volume_mm3": 0.0
+  },
+  "measured": {
+   "overlap_volume_mm3": 0.0,
+   "poses_checked": 73,
+   "worst_pose": {}
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "fit",
+  "status": "pass",
+  "time_s": 0.078218
+ },
+ "shape_fingerprint": "b7aa48384b80977c6ad6a0b3d13db4755e45cb91c85cae1bf30b1be6ff957363"
+}

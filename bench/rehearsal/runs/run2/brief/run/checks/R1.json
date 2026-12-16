@@ -1,0 +1,37 @@
+{
+ "fingerprint": "052a9248293c846fc1f98298b9f110c34463067272f02921791316daa51d6e2b",
+ "result": {
+  "id": "R1",
+  "kind": "bounding_box",
+  "limit": {
+   "min_mm": [
+    -36.0,
+    -46.3,
+    0.0
+   ],
+   "size_mm": [
+    72.0,
+    92.6,
+    15.0
+   ],
+   "tolerance_mm": 0.1
+  },
+  "measured": {
+   "min_mm": [
+    -36.0,
+    -46.3,
+    0.0
+   ],
+   "size_mm": [
+    72.0,
+    92.6,
+    15.0
+   ]
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

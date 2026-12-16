@@ -1,0 +1,14 @@
+---
+description: Show the latest Jig result for a brief (key numbers, three pictures, what changed since the plan), or the before/after of the last edit
+argument-hint: "[brief folder or job name; empty = the most recent]"
+---
+
+Load the `jig-show` skill and follow "The summary" and "The three pictures".
+
+Which brief: $ARGUMENTS (empty = the brief folder under the team's `jig.briefs_dir` whose `run/summary.json` changed most recently).
+
+1. Read `run/summary.json`. If the run has not passed every stage, say which stage stopped and why, with the numbers; do not present it as done.
+2. If `run/pictures/` is missing or older than the last run, draw them: `check` with `--stage all --pictures` (all checks are reused; only pictures are drawn).
+3. Present the summary, look at each picture, send them, and list what changed since the plan and the risks the user accepted.
+
+Read-only: no brief change, no rebuild of parts, no Fusion.

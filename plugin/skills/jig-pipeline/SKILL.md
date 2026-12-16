@@ -1,0 +1,78 @@
+---
+name: jig-pipeline
+description: "How the Jig planner runs the build-and-verify pipeline after a brief is frozen: which agent runs each stage (builder, fit checker, physics checker, reviewer), what each is given (file paths only, never another agent's reasoning), how failures loop back to the builder with one failure and its numbers, when the pipeline stops and goes back to the user (two failed loops on one requirement, a requirement that cannot be met, the token budget), and what the planner checks in the run folder before believing a stage passed. Use it right after freezing a brief, and after every approved edit."
+---
+
+# Running the pipeline (spec 6.4)
+
+Stages exchange files in the run folder, never conversation. You (the planner) start each agent with paths, read the engine's files to decide what happens next, and never forward one agent's reasoning to another.
+
+## The folder
+
+```
+<brief dir>/brief.json, brief.md        frozen contract (brief.lock.json, versions/)
+<brief dir>/parts/<part id>.yaml        written by the builder only
+<brief dir>/run/                        written by the engine: summary.json, state.json,
+                                        stage-part|fit|physics.json, checks/<id>.json, built/,
+                                        style-profile.json, presentation.json, pictures/
+<brief dir>/run/reports/<role>.md       each agent's short report (its findings, not its reasoning)
+```
+
+## Budget and models
+
+- Models per role come from `jig-team.json` `agents.<role>.model` (defaults: builder `opus` at medium effort, fit checker `opus`, physics checker `haiku`, reviewer `fable`). Pass the model in the Agent call when the team set one.
+- Token budget per run: `jig-team.json` `agents.token_budget_per_run` (default 400000 tokens for all subagents together: one build and both checkers measured about 240,000 in the rehearsal, so 250,000 left no room for one edit). Every Agent result reports its `total_tokens`; keep a running total in `run/reports/budget.json` (and when you pass `--tokens-used` to `check`, pass only the tokens spent since the previous `check` call: the engine adds each value to its counter, so passing the running total counts it twice; a rehearsal planner did that and the engine read 558,658 for 322,111 spent) (`{"budget": N, "used": {"builder-1": n, ...}, "total": n}`). Before starting any agent, add its expected cost (the last run of the same role, or about 85,000 tokens) to the total; if that would go over the budget, or the total already is: stop, tell the user what passed, what is left, what it has cost and what the next agents would cost, and ask before starting them (a rehearsal planner at 501,965 of 550,000 started two checkers it expected to end near 670,000 because the limit "had not been reached yet"). Running the fit or physics stage yourself instead of a fresh checker is the user's choice, made for one named run: offer it as its own option next to the fresh checkers' token cost, and never carry an earlier choice over to a later build or an edit (a rehearsal planner turned "rerun the one style check yourself" into running every fit and physics check itself after the part changed). When you do run a stage yourself, the presentation says so in its first line, and the result is never called "fully checked": say "checked by the engine; fit (or physics) not reviewed by a fresh checker".
+- Every agent also has a hard turn limit in its definition (`maxTurns`), enforced by Claude Code.
+
+## Stage 1: build
+
+Start `jig:builder` with only:
+
+```
+Brief: <abs>/brief.json (frozen; read brief.md for the frame and intent)
+Parts folder: <abs>/parts     Run folder: <abs>/run
+Team config: <abs>/jig-team.json
+Loop: 1. Failure to fix: none
+```
+
+Not the snapshot (the builder works in the part frame), not your conversation, not your plan notes. When it returns, read `run/summary.json` and `run/stage-part.json` yourself:
+
+- `stages.part.status == "pass"` and every part-stage check present: go on.
+- `status == "stopped"`, or the builder reports a requirement it cannot meet: stop. Take it to the user with the requirement, the measured number and the limit (`back_to_planner`, `next_failure`). Offer the brief change that would fix it, with its consequence in numbers. Never loosen a test to make it pass.
+- `fail`: start the builder again (loop 2) with exactly one failure: the `next_failure` message from `summary.json`, verbatim, with its numbers. One failure per loop.
+
+## Stages 2 and 3: fit and physics, in fresh contexts
+
+When the part stage passes, start both checkers in the same message so they run side by side:
+
+- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config.
+- `jig:physics-checker` with: brief path, parts folder, run folder, team config.
+
+Each gets a fresh context: never paste the builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
+
+- Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder that one failure (loop n+1), then rerun the stage that failed.
+- Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
+
+## Stage 3b: the reviewer, only when needed
+
+Start `jig:reviewer` (strongest model) only when at least one of these holds:
+
+- `summary.json` `to_reviewer` is not empty (physics fail, borderline margin within 20% of the required factor, or unknown);
+- a fit clearance is within 1 mm above its floor;
+- a stage failed twice, or the builder says a requirement cannot be met.
+
+Give it the brief, the run folder and the snapshot path, and the list of check ids that triggered it. It returns whether the concept does its job, and what it would change.
+
+## The loop rules (enforced by the engine where it can)
+
+- Each `jig check` call is one loop. A check that fails in two loops with its brief inputs unchanged makes the next call return `status: "stopped"` with `back_to_planner`: the engine refuses to go on. Bring it to the user.
+- An approved brief edit gives the affected checks fresh loops; part-file changes do not.
+- `jig check` refuses an unfrozen brief, or one changed since its approval (`brief_not_approved`): nobody can build to a contract the user did not approve.
+
+## Stage 4: present
+
+When every stage passes (or the user accepted what does not): `check --stage all --pictures` (all checks are reused; only the pictures are drawn), then the `jig-show` skill.
+
+## After an edit
+
+`brief_diff` names the checks the edit reaches. Rerun only the stages that hold them: the builder if a part-stage check or a part's params changed, then the fit and physics checkers for theirs. Reused checks stay reused; say which reran.

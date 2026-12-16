@@ -1,0 +1,51 @@
+{
+ "brief": "Transfer paddle rotor",
+ "failures": [],
+ "lowest_margin": {
+  "check": "R15",
+  "governing": "root_bending_stress",
+  "required": 2.0,
+  "safety_factor": 115.3494,
+  "status": "borderline"
+ },
+ "parts": [
+  {
+   "bbox_mm": [
+    64.0,
+    20.0,
+    72.0
+   ],
+   "mass_g": 34.1576,
+   "name": "Paddle rotor",
+   "part": "paddle-rotor",
+   "volume_mm3": 27998.025
+  }
+ ],
+ "pictures": [
+  {
+   "files": [
+    "run/pictures/parts/paddle-rotor_drawing.png",
+    "run/pictures/parts/paddle-rotor_drawing.svg"
+   ],
+   "kind": "part",
+   "part": "paddle-rotor",
+   "what": "Paddle rotor alone, holes labelled as in the checks"
+  },
+  {
+   "files": [
+    "run/pictures/in-place.png"
+   ],
+   "kind": "in_place",
+   "neighbours": 20,
+   "what": "new parts in colour among 20 neighbouring parts (saved pose)"
+  }
+ ],
+ "rerun": [],
+ "status": "review",
+ "tightest_clearance": null,
+ "time_s": 4.1564,
+ "to_reviewer": [
+  "R15"
+ ],
+ "worst_clash": null
+}

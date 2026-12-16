@@ -1,0 +1,19 @@
+{
+ "fingerprint": "70e32aae352b4822306766df41963ce1a7a7d2dbeed6659a1b3eaa9d6c34fb79",
+ "result": {
+  "id": "R2",
+  "kind": "volume_range",
+  "limit": {
+   "max_mm3": 17800.0,
+   "min_mm3": 15000.0
+  },
+  "measured": {
+   "volume_mm3": 15375.490591
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

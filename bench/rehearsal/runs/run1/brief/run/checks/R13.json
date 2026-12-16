@@ -1,0 +1,21 @@
+{
+ "fingerprint": "25a1105958f563b25549aff14634c4932464ef74a900b9564e8dbd2e24c0219d",
+ "result": {
+  "id": "R13",
+  "kind": "keep_out",
+  "limit": {
+   "overlap_volume_mm3": 0.0
+  },
+  "measured": {
+   "overlap_volume_mm3": 0.0,
+   "poses_checked": 73,
+   "worst_pose": {}
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "fit",
+  "status": "pass",
+  "time_s": 0.08868
+ }
+}

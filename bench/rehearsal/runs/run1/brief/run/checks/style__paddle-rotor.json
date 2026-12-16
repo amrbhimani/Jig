@@ -1,0 +1,53 @@
+{
+ "fingerprint": "2700df3cf02f55dd310468745a124131ce372e22bbff3f0a5ef2b4a217a058a7",
+ "result": {
+  "id": "style:paddle-rotor",
+  "kind": "style",
+  "limit": {
+   "fasteners": [
+    "M4"
+   ],
+   "printed_wall_min_mm": 3.5,
+   "profile_pitch_mm": 8.0
+  },
+  "measured": {
+   "differences": [
+    {
+     "accepted": "3 mm paddles must flex, approved by the user (plan 2026-12-15, accepted again after the fit stage)",
+     "item": "wall",
+     "min_wall_mm": 3.0,
+     "robot_median_mm": 13.5,
+     "robot_min_mm": 3.5,
+     "text": "Paddle rotor has a 3.00 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50)"
+    },
+    {
+     "accepted": "no fillets on the part; the hub's round surface between the paddles (10 mm radius) is counted as fillets; accepted by the user after the fit stage",
+     "count": 2,
+     "item": "fillets",
+     "robot_parts_with": 0,
+     "robot_printed_parts": 4,
+     "text": "Paddle rotor has 2 fillets; none of the robot's 4 printed parts have any"
+    }
+   ],
+   "info": {
+    "edges": {
+     "chamfer_angles_deg": [],
+     "chamfers": 0,
+     "fillet_radii_mm": [
+      10.0
+     ],
+     "fillets": 2
+    },
+    "hole_sizes": {},
+    "min_wall_mm": 3.0,
+    "mounts_to": "2106-4008-1200 8mm REX Shaft (120mm):1"
+   }
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "fit",
+  "status": "pass",
+  "time_s": 1.154435
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "fingerprint": "4a98d675161c0d40525e36c579429f39067e046c17540f6320933b108cbc1bc8",
+ "result": {
+  "id": "R5",
+  "kind": "bed_fit",
+  "limit": {
+   "allow_rotation": true,
+   "bed_mm": [
+    256.0,
+    256.0,
+    256.0
+   ],
+   "margin_mm": 5.0
+  },
+  "measured": {
+   "footprint_mm": [
+    47.376154,
+    47.376154
+   ],
+   "height_mm": 72.0,
+   "rotation_on_bed_deg": 45.0
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

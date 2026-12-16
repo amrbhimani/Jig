@@ -1,0 +1,1 @@
+{"api_calls": 13, "tool_calls": 13, "active_s": 75.8, "turns": 3, "models": ["claude-opus-5-5"], "input_tokens": 26, "cache_write_tokens": 82192, "cache_read_tokens": 869186, "output_tokens": 5604, "processed_tokens": 957008}
