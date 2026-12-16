@@ -114,6 +114,6 @@ def register(sub) -> None:
     p = sub.add_parser("fusion-candidates-script", help="write the read-only script that lists the team project's documents")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--out", help="JSON to write (default: robots/candidates.json next to jig-local.json)")
-    p.add_argument("--budget-s", type=float, default=45.0)
+    p.add_argument("--budget-s", type=float, default=38.0, help="seconds per run (default 38; one MCP call times out at about 60)")
     p.add_argument("--local-config")
     p.set_defaults(func=_candidates_script)
