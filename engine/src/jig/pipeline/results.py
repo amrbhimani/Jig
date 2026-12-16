@@ -67,9 +67,13 @@ def headline(r: dict) -> dict | None:
     if kind == "tool_access":
         rows = m.get("screws") or []
         need = lim.get("driver_length_mm") or {}
-        pairs = [(x["clear_length_mm"], need.get(x["screw"])) for x in rows if need.get(x["screw"])]
-        if pairs:
-            v, n = min(pairs, key=lambda p: p[0] / p[1])
+        rows = [x for x in rows if need.get(x["screw"])]
+        if rows:
+            x = min(rows, key=lambda x: x["clear_length_mm"] / need[x["screw"]])
+            v, n = x["clear_length_mm"], need[x["screw"]]
+            if not x.get("blocked_by") and v >= n:
+                # the clear length is measured up to the driver's length: nothing in the way, no margin to rank
+                return {"value": v, "limit": n, "unit": "mm", "what": "clear driver length (nothing in the way)", "margin_ratio": None}
             return {"value": v, "limit": n, "unit": "mm", "what": "clear driver length", "margin_ratio": _ratio(v, n, True)}
     return None
 
