@@ -3,8 +3,9 @@
 and a run() entry point to this file's text.
 
 What it does, in order:
-1. asserts the active hub and the sandbox project (names from jig-local.json at run time, never
-   stored in the script), checks the target folder is one of the allowed sandbox folders;
+1. asserts the active hub and project and the folder it saves in: the work folder and subfolder from
+   jig-team.json, pinned to the sandbox when jig-local.json names one (names read at run time,
+   never stored in the script; the rules are target.py's, pasted below with guard_runtime.py);
 2. creates a NEW design document, asserts it is the active one, sets units to mm;
 3. adds user parameters with comments;
 4. makes each feature in the plan's order with the part file's names: sketches whose points,
@@ -13,7 +14,7 @@ What it does, in order:
 5. after every feature records volume, bounding box and face count (the self-check);
 6. a feature outside the supported set: imports the native result as STEP from that point on,
    removes the Fusion bodies made so far, and reports which feature stopped it;
-7. saves the document into the sandbox folder and prints one JSON document.
+7. saves the document into that folder and prints one JSON document.
 
 Do not catch exceptions here: the error text is the diagnosis.
 """
@@ -82,30 +83,9 @@ class Runner(object):
 
     # ----- safety -----
     def guard(self):
-        cfg = json.load(open(self.plan['local_config'], 'r', encoding='utf-8'))['fusion']
-        hub = self.app.data.activeHub
-        if hub is None or hub.name != cfg['sandbox_hub']:
-            raise Exception('Refusing to run: the active hub is not the sandbox hub named in jig-local.json')
-        proj = None
-        for i in range(hub.dataProjects.count):
-            p = hub.dataProjects.item(i)
-            if p.name == cfg['sandbox_project'] and (not cfg.get('sandbox_project_id') or p.id == cfg['sandbox_project_id']):
-                proj = p
-        if proj is None:
-            raise Exception('Refusing to run: the sandbox project is not in the active hub')
-        if self.app.data.activeProject is None or self.app.data.activeProject.id != proj.id:
-            self.app.data.activeProject = proj
-        if self.app.data.activeProject.id != proj.id or self.app.data.activeProject.name != cfg['sandbox_project']:
-            raise Exception('Refusing to run: could not make the sandbox project active')
-        if proj.name == cfg.get('team_project_read_only') or hub.name == cfg.get('team_hub_read_only'):
-            raise Exception('Refusing to run: the sandbox names match the read-only team names')
-        folder_name = self.plan['folder']
-        if folder_name not in ('parts', 'export-checks') or folder_name not in cfg.get('sandbox_folders', []):
-            raise Exception('Refusing to run: folder %r is not an allowed sandbox folder' % folder_name)
-        folder = proj.rootFolder.dataFolders.itemByName(folder_name)
-        if folder is None:
-            raise Exception('Refusing to run: sandbox folder %r does not exist' % folder_name)
-        return proj, folder
+        """Asserts hub, project and the folder new documents go in (guard_runtime.py, pasted below:
+        jig-team.json's work folder, pinned to the sandbox by jig-local.json)."""
+        return new_doc_target(self.app, self.plan)
 
     # ----- measuring -----
     def all_bodies(self):
@@ -879,7 +859,8 @@ def _is_simple(text):
 
 
 def live_params(plan):
-    """Change user parameters in an already-made sandbox document, recompute, measure, restore."""
+    """Change user parameters in an already-made Jig document (asserted to be in the work folder and
+    off the never-edit list), recompute, measure, restore."""
     t0 = time.time()
     r = Runner(plan)
     proj, folder = r.guard()
@@ -887,10 +868,8 @@ def live_params(plan):
     doc = app.activeDocument
     if doc is None or doc.dataFile is None:
         raise Exception('the active document is not a saved document')
-    df = doc.dataFile
-    if df.parentProject.id != proj.id or df.parentFolder.name != plan['folder'] or df.name != plan['doc_name']:
-        raise Exception('Refusing to run: the active document is not %r in the sandbox folder %r'
-                        % (plan['doc_name'], plan['folder']))
+    t = load_target(plan)
+    doc, df = active_doc(app, proj, path_of(folder), plan['doc_name'], t)
     r.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
     ups = r.design.userParameters
     before = {}

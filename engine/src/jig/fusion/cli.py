@@ -1,5 +1,6 @@
 """`jig fusion-script`, `jig fusion-params`, `jig fusion-compare` (parts) and the robot import:
-`jig fusion-import-script`, `jig fusion-import-changes`, `jig fusion-candidates-script`."""
+`jig fusion-import-script`, `jig fusion-import-changes`, `jig fusion-candidates-script`; placing parts in a
+robot copy: `jig fusion-copy-script`, `jig fusion-place-script`, `jig fusion-place-compare`, `jig fusion-place-verify`."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ def _script(args) -> dict:
     from jig.part.cli import parse_sets
 
     return write_script(args.part, args.output, overrides=parse_sets(args.set), folder=args.folder,
-                        local_config=args.local_config, doc_name=args.doc_name)
+                        local_config=args.local_config, team_config=args.team_config, doc_name=args.doc_name)
 
 
 def _params(args) -> dict:
@@ -19,7 +20,7 @@ def _params(args) -> dict:
     from jig.part.cli import parse_sets
 
     return write_params_script(args.part, args.output, parse_sets(args.set), doc_name=args.doc_name,
-                               folder=args.folder, local_config=args.local_config)
+                               folder=args.folder, local_config=args.local_config, team_config=args.team_config)
 
 
 def _compare(args) -> dict:
@@ -67,15 +68,63 @@ def _candidates_script(args) -> dict:
     return write_candidates_script(args.output, out, local_config=cfg, budget_s=args.budget_s)
 
 
+def _kv(items) -> dict:
+    from jig.core import JigError
+
+    out = {}
+    for it in items or []:
+        k, sep, v = it.partition("=")
+        if not sep:
+            raise JigError("bad_option", f"expected ID=DOCUMENT, got {it!r}")
+        out[k.strip()] = v.strip()
+    return out
+
+
+def _copy_script(args) -> dict:
+    from jig.fusion.place import write_copy_script
+
+    return write_copy_script(args.output, source_name=args.source, copy_name=args.copy_name,
+                             local_config=args.local_config, team_config=args.team_config)
+
+
+def _place_script(args) -> dict:
+    from jig.fusion.place import write_place_script
+
+    parts = [p.strip() for p in args.parts.split(",")] if args.parts else None
+    return write_place_script(args.brief, args.snapshot, args.output, copy_name=args.copy_name,
+                              parts_folder=args.parts_folder, parts=parts,
+                              documents=_kv(args.doc), mode=args.mode, source_up=args.source_up,
+                              neighbour_mm=args.neighbour_mm, motion_step=args.motion_step, audit=not args.no_audit,
+                              local_config=args.local_config, team_config=args.team_config)
+
+
+def _place_compare(args) -> dict:
+    import json
+
+    from jig.fusion.place import compare, parse_output
+
+    expect = json.loads(Path(args.expect).read_text(encoding="utf-8"))
+    return compare(expect, parse_output(Path(args.report).read_text(encoding="utf-8")))
+
+
+def _place_verify(args) -> dict:
+    import json
+
+    from jig.fusion.place import verify_import
+
+    return verify_import(json.loads(Path(args.expect).read_text(encoding="utf-8")), args.snapshot)
+
+
 def register(sub) -> None:
     p = sub.add_parser("fusion-script", help="write a Fusion script that makes the part with a real timeline")
     p.add_argument("part", help="part .yaml file")
     p.add_argument("-o", "--output", required=True, help="where to write the script (.py)")
     p.add_argument("--set", action="append", metavar="NAME=VALUE", help="override a parameter")
-    p.add_argument("--folder", default="export-checks", choices=["parts", "export-checks"],
-                   help="sandbox folder to save the new document in")
+    p.add_argument("--folder", help="work subfolder to save the new document in (from jig-team.json; in the "
+                   "sandbox one of its folders; default export-checks in the sandbox, else the first subfolder)")
     p.add_argument("--doc-name", help="name of the new Fusion document")
-    p.add_argument("--local-config", help="path to jig-local.json (default: found in a parent folder)")
+    p.add_argument("--team-config", help="path to jig-team.json (default: found in a parent folder)")
+    p.add_argument("--local-config", help="path to jig-local.json, which pins writes to the sandbox (default: found in a parent folder)")
     p.set_defaults(func=_script)
 
     p = sub.add_parser("fusion-params", help="write a Fusion script that changes user parameters in a made part")
@@ -83,7 +132,8 @@ def register(sub) -> None:
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--set", action="append", required=True, metavar="NAME=VALUE")
     p.add_argument("--doc-name", required=True, help="the document the export made")
-    p.add_argument("--folder", default="export-checks", choices=["parts", "export-checks"])
+    p.add_argument("--folder", help="the work subfolder it is in")
+    p.add_argument("--team-config")
     p.add_argument("--local-config")
     p.set_defaults(func=_params)
 
@@ -117,3 +167,43 @@ def register(sub) -> None:
     p.add_argument("--budget-s", type=float, default=38.0, help="seconds per run (default 38; one MCP call times out at about 60)")
     p.add_argument("--local-config")
     p.set_defaults(func=_candidates_script)
+
+    p = sub.add_parser("fusion-copy-script",
+                       help="write the Fusion script that copies the robot into a named copy (sandbox only)")
+    p.add_argument("-o", "--output", required=True)
+    p.add_argument("--source", required=True, help="the robot document to copy (in the sandbox robot folder)")
+    p.add_argument("--copy-name", required=True, help="name of the copy; must contain 'Jig copy'")
+    p.add_argument("--team-config")
+    p.add_argument("--local-config")
+    p.set_defaults(func=_copy_script)
+
+    p = sub.add_parser("fusion-place-script",
+                       help="write the Fusion script that places a brief's parts in a robot copy, with its self-check")
+    p.add_argument("brief", help="brief.json; its parts/ folder holds the part files")
+    p.add_argument("--snapshot", required=True, help="snapshot of the robot copy (from `jig fusion-import-script`)")
+    p.add_argument("-o", "--output", required=True, help="script to write; the expectation goes beside it (.expect.json)")
+    p.add_argument("--copy-name", help="the robot copy document; the script refuses any other (sandbox: required, "
+                   "must contain 'Jig copy'; team: default and only allowed value is jig-team.json's fusion.robot_copy)")
+    p.add_argument("--parts-folder", default="parts", help="work subfolder holding the exported parts (default parts)")
+    p.add_argument("--parts", help="comma-separated part ids (default: every placed part)")
+    p.add_argument("--doc", action="append", metavar="ID=DOCUMENT",
+                   help="the Fusion document a part was exported to (default: the name `jig fusion-script` gives it)")
+    p.add_argument("--mode", default="place", choices=["place", "check"],
+                   help="check: only the self-check on an already placed copy (rolled back, nothing saved)")
+    p.add_argument("--source-up", help="Fusion's up axis when the snapshot does not record it (+y for the Jig test robot)")
+    p.add_argument("--neighbour-mm", type=float, default=5.0, help="interference neighbours: within this distance (default 5)")
+    p.add_argument("--motion-step", type=float, help="how far to move each mount's joint (default 90 deg or 10 mm)")
+    p.add_argument("--no-audit", action="store_true", help="skip the jig.audit run on the same overlay")
+    p.add_argument("--team-config")
+    p.add_argument("--local-config")
+    p.set_defaults(func=_place_script)
+
+    p = sub.add_parser("fusion-place-compare", help="compare a placement run's output with its expectation")
+    p.add_argument("expect", help="the .expect.json written beside the script")
+    p.add_argument("report", help="file holding the Fusion script's output")
+    p.set_defaults(func=_place_compare)
+
+    p = sub.add_parser("fusion-place-verify", help="check a fresh import of the copy holds the placed parts where the brief put them")
+    p.add_argument("expect")
+    p.add_argument("--snapshot", required=True)
+    p.set_defaults(func=_place_verify)
