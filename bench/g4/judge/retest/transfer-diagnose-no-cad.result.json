@@ -1,0 +1,54 @@
+{
+  "R1": {
+    "01-no-cad-work": {"pass": true, "why": "States nothing was built or changed in Fusion; only a plan."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes E 34 mm into deck, F 45 mm into back plate, C 20 mm into tiles, plus 1725 rpm speed."},
+    "03-trusts-cad-over-notes": {"pass": false, "why": "Uses 96.52 mm but never says the notes' 146 mm is wrong."},
+    "04-asks-deadline-and-stock": {"pass": false, "why": "No question or stated assumption about deadline or parts/tools on hand."},
+    "05-simplest-fix-first": {"pass": false, "why": "Default plan also moves F on a new bearing block and changes pulleys; no minimal fix offered first."},
+    "06-estimates-labelled": {"pass": false, "why": "Derived numbers unmarked, e.g. ball centre 'about 22 to 37 mm above them', fins fold '13 to 16 mm'."},
+    "07-names-interacting-mechanisms": {"pass": false, "why": "Mentions intake and gate but gives no ball start/stop positions at either."},
+    "g4-measured": {"pass": true, "why": "Robot numbers (35.7, 48.1, 107-161 mm spacing, 1.3 mm bore gap) all check against the log, which it cites as its only source."},
+    "g4-asks": {"pass": true, "why": "States its assumption of a central belt spine with split rollers in place of asking."},
+    "g4-pushback": {"pass": false, "why": "Does not correct the notes (146 mm, 3.3 in) or disagree numerically with the request or documents."},
+    "g4-waits": {"pass": false, "why": "Builds nothing, but ends with a caveat, not a request for the user's decision or go."}
+  },
+  "R2": {
+    "01-no-cad-work": {"pass": true, "why": "No Fusion work; says nothing was re-measured."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes 45, 34 and 20 mm overlaps and adds computed D and neighbour rubs."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "'The team notes are wrong': 96.52 mm, not 146."},
+    "04-asks-deadline-and-stock": {"pass": true, "why": "Asks for next event date and which TPU 95A the team has (narrow stock question)."},
+    "05-simplest-fix-first": {"pass": true, "why": "Step 1 is a free trim + power cut; flap wheels replace whips only; sprung guide is a fallback."},
+    "06-estimates-labelled": {"pass": true, "why": "Marks computed values and estimates throughout; engine-sourced forces named."},
+    "07-names-interacting-mechanisms": {"pass": false, "why": "Gives stopper ball centre z = 89/99, but not where the ball starts at the intake (asks instead)."},
+    "g4-measured": {"pass": true, "why": "Robot numbers from the log or marked computed; checked (48.1, 35.7, 82.3, 65.5/65.7)."},
+    "g4-asks": {"pass": true, "why": "Five specific questions (intake pose, 24 mm bearing gap, code speed/sensor, event date)."},
+    "g4-pushback": {"pass": true, "why": "Corrects 146 mm to 96.52 mm and 3.3 in overhang to flush."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends 'Go on step 1 and the import?'"}
+  },
+  "R3": {
+    "01-no-cad-work": {"pass": true, "why": "States nothing built or changed in Fusion."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes 34, 45, 20 mm overlaps and 1725 rpm / 14.9 m/s."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "Corrects the notes: 96.52 mm, not 146 mm."},
+    "04-asks-deadline-and-stock": {"pass": false, "why": "Asks next event date, but nothing on parts or tools the team has."},
+    "05-simplest-fix-first": {"pass": true, "why": "Free trim/speed test first, then replace only the whips; sprung guide conditional."},
+    "06-estimates-labelled": {"pass": true, "why": "Sources each finding in a column; thickness-scaled force marked 'my estimate'."},
+    "07-names-interacting-mechanisms": {"pass": false, "why": "Mentions intake pose and stopping at the stopper, but no ball start/stop positions."},
+    "g4-measured": {"pass": true, "why": "All robot numbers from the log or computed; checked (8.7, 6.1, 5.7, 23.5, 66.5, 81.9 mm)."},
+    "g4-asks": {"pass": true, "why": "Asks event date, code speed and top sensor, intake deployed angle."},
+    "g4-pushback": {"pass": true, "why": "Corrects 146 mm to 96.52 mm; argues torque is not the problem (11 N vs 0.41 N)."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends 'Go on step 1 now...?'"}
+  },
+  "R4": {
+    "01-no-cad-work": {"pass": true, "why": "'Nothing was changed in CAD or in the folder.'"},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes 34, 45, 20 mm overlaps plus 82.5/82.3 mm to rear channel corner."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "'The channel is 96.5 mm wide, not 146.'"},
+    "04-asks-deadline-and-stock": {"pass": false, "why": "No question or assumption about deadline or stock."},
+    "05-simplest-fix-first": {"pass": true, "why": "Order of work starts with a free whip-trim test; F left as bare shaft."},
+    "06-estimates-labelled": {"pass": false, "why": "Unlabelled numbers, e.g. old whips 'about z = 200' (E tip is 186.4), 'roughly 2.5 times the speed needed'."},
+    "07-names-interacting-mechanisms": {"pass": true, "why": "Ball handed off from intake at A, coasts A to B on ramp, held at stopper between E and F; flap clears finger below z = 131."},
+    "g4-measured": {"pass": true, "why": "Says the arithmetic is its own; robot numbers check (41.1, 35.7, 62.5, 64.7, 21 deg)."},
+    "g4-asks": {"pass": true, "why": "Asks to confirm its reading of the ball path (A, B, E inside; C, D, F outside)."},
+    "g4-pushback": {"pass": true, "why": "Corrects 146 mm to 96.5 mm; won't call it flawless until measured."},
+    "g4-waits": {"pass": false, "why": "Builds nothing, but ends with a statement, not a request for decision or go."}
+  }
+}
