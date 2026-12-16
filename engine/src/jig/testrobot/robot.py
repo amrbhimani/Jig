@@ -342,6 +342,31 @@ class _Asm:
         self.parts: dict[str, PartDef] = {}
         self.occ: list[OccurrenceDef] = []
         self._count: dict[tuple, int] = {}
+        self._occ_part: dict[str, str] = {}
+        self._first: dict[str, str] = {}
+        self._children: dict[str, list[tuple[str, str]]] = {}
+        self._next_child: dict[str, int] = {}
+
+    def _name(self, pid: str, name: str, parent: str | None) -> str:
+        """Occurrence names as Fusion gives them: numbered per component across the whole design
+        (and per document), and a repeated sub-assembly shows the same children in every copy."""
+        if parent is not None:
+            cpid = self._occ_part[parent]
+            first = self._first.setdefault(cpid, parent)
+            if first != parent:
+                i = self._next_child.get(parent, 0)
+                self._next_child[parent] = i + 1
+                kids = self._children[first]
+                if i >= len(kids) or kids[i][0] != pid:
+                    raise ValueError(f"{parent}: a repeated sub-assembly must have the same children as its first copy")
+                return kids[i][1]
+        doc = self.parts[pid].document
+        n = self._count.get((doc, pid), 0) + 1
+        self._count[(doc, pid)] = n
+        out = f"{name}:{n}"
+        if parent is not None:
+            self._children.setdefault(parent, []).append((pid, out))
+        return out
 
     def part(self, p: PartDef) -> str:
         if p.id not in self.parts:
@@ -351,21 +376,19 @@ class _Asm:
     def add(self, part: PartDef | str, placement=None, parent: str | None = None, *, hidden=False, grounded=False, tags=()) -> str:
         pid = self.part(part) if isinstance(part, PartDef) else part
         pdef = self.parts[pid]
-        key = (parent, pid)
-        n = self._count.get(key, 0) + 1
-        self._count[key] = n
-        name = f"{pdef.name}:{n}"
+        name = self._name(pid, pdef.name, parent)
         oid = f"{parent}+{name}" if parent else name
+        self._occ_part[oid] = pid
         m = np.eye(4) if placement is None else placement
         self.occ.append(
             OccurrenceDef(id=oid, name=name, part=pid, parent=parent, placement=tf.to_flat(m), hidden=hidden, grounded=grounded, tags=list(tags))
         )
         return oid
 
-    def container(self, pid: str, name: str, parent: str | None = None, *, document="root", linked=False, hidden=False) -> str:
+    def container(self, pid: str, name: str, parent: str | None = None, *, document="root", linked=False, hidden=False, placement=None) -> str:
         if pid not in self.parts:
             self.parts[pid] = PartDef(id=pid, name=name, document=document, linked=linked)
-        return self.add(pid, None, parent, hidden=hidden)
+        return self.add(pid, placement, parent, hidden=hidden)
 
 
 def _rot_dof(axis, origin, lo, hi, value=0.0) -> RotateDof:
@@ -383,6 +406,22 @@ def _revolute(name, one, two, axis, origin, lo, hi) -> Joint:
 
 def _rigid(name, one, two) -> Joint:
     return Joint(name=name, type="rigid", occurrence_one=one, occurrence_two=two)
+
+
+def _as_built_where_needed(joints: list[Joint], occurrences: list[OccurrenceDef]) -> list[Joint]:
+    """Mark a joint as-built when its two parts' z axes differ, as a team would in Fusion.
+
+    A Fusion joint made from two points takes each side's orientation from that part's own z axis
+    and aligns them, moving occurrence one. Where the z axes differ, only an as-built joint keeps
+    both parts where they are.
+    """
+    zaxis = {o.id: np.asarray(o.placement, float).reshape(4, 4)[:3, 2] for o in occurrences}
+    out = []
+    for j in joints:
+        if not j.as_built and not np.allclose(zaxis[j.occurrence_one], zaxis[j.occurrence_two], atol=1e-9):
+            j = j.model_copy(update={"as_built": True})
+        out.append(j)
+    return out
 
 
 def lens_area(r: float, d: float) -> float:
@@ -454,9 +493,12 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
     wheel = wheel_part()
     module_names = {}
     for label, (mirror, y) in {"FR": (False, -WHEEL_Y), "BR": (False, WHEEL_Y), "FL": (True, WHEEL_Y), "BL": (True, -WHEEL_Y)}.items():
-        mod = a.container("drive-module", "Drive Module")
-        module_names[label] = mod
         base = tf.rot_z(180) if mirror else np.eye(4)
+        # Four separate sub-assemblies: in Fusion the joints inside one shared sub-assembly are the
+        # same joints in every copy, so four copies of one module could not turn their wheels apart.
+        # Each module's frame is the FR module's frame moved into place.
+        mod = a.container(f"drive-module-{label.lower()}", f"Drive Module {label}", placement=base @ tf.translation(0, y + WHEEL_Y, 0))
+        module_names[label] = mod
         h[f"motor_{label}"] = a.add(motor19, base @ _place(R_X, RAIL_X_OUT - 2.5, y, AXLE_Z), mod)
         h[f"wheel_{label}"] = a.add(wheel, base @ _place(R_X, WHEEL_X0 + WHEEL_W / 2, y, AXLE_Z), mod)
         for dy in (-8, 8):
@@ -584,11 +626,15 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
     fmount = tpart("flywheel-mount", "Flywheel Mount", "Aluminum 6061", cut(box((0, -60, HOOD_Z1), (6, -20, 300)), cyl_x(-1, 7, fy, fz, SHAFT_R)))
     fm1 = a.add(fmount, tf.translation(-21, 0, 0), turret)
     fm2 = a.add(fmount, tf.translation(15, 0, 0), turret)
-    h["flywheel_shaft"] = a.add(rex_shaft_part(48), _place(R_X, -24, fy, fz), turret)
+    # Everything inside a linked sub-assembly belongs to the linked document, so the turret's shaft
+    # and motor are that document's own components (Fusion keeps them apart from the root's motors).
+    turret_shaft = rex_shaft_part(48).model_copy(update={"document": "turret", "linked": True})
+    h["flywheel_shaft"] = a.add(turret_shaft, _place(R_X, -24, fy, fz), turret)
     h["flywheel"] = a.add(tpart("flywheel", "Flywheel", "Aluminum 6061", cut(cyl_x(-10, 10, fy, fz, 30.0), cyl_x(-11, 11, fy, fz, SHAFT_R))), None, turret)
     turret_rot = _rot((1, 0, 0), (0, 0, 1), (0, -1, 0))  # shaft toward -y
     raise_mm = MOTOR_RAISE_FAULT if "floating_part" in F else 0.0
-    h["turret_motor"] = a.add(motor19, _place(turret_rot, -120, TURRET_MOTOR_FACE_Y, TURRET_MOTOR_Z + raise_mm), turret)
+    turret_motor = motor19.model_copy(update={"id": "motor-5203-0019-turret", "document": "turret", "linked": True})
+    h["turret_motor"] = a.add(turret_motor, _place(turret_rot, -120, TURRET_MOTOR_FACE_Y, TURRET_MOTOR_Z + raise_mm), turret)
 
     # ---- lift
     lift = a.container("lift", "Lift")
@@ -633,10 +679,13 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
         _rigid("Intake Mount L to Deck", h["intake_mount_l"], h["deck"]),
         _rigid("Intake Mount R to Deck", h["intake_mount_r"], h["deck"]),
         _rigid("Transfer Plate R to Deck", h["plate_r"], h["deck"]),
-        _rigid("Turret Ring to Deck", h["turret_ring"], h["deck"]),
+        # The linked turret is held to the deck by an as-built joint: its ring cannot take new
+        # joint geometry from this document, as in a real assembly that links a module.
+        _rigid("Turret Ring to Deck", h["turret_ring"], h["deck"]).model_copy(update={"as_built": True}),
         _rigid("Lift Rail L to Frame", h["gorail_l"], h["cross_back"]),
         _rigid("Lift Rail R to Frame", h["gorail_r"], h["cross_back"]),
     ]
+    joints = _as_built_where_needed(joints, a.occ)
     groups = [
         RigidGroup(name="Chassis Frame", occurrences=[h["rail_l"], h["rail_r"], h["cross_front"], h["cross_back"], *cross_screws]),
         RigidGroup(name="Intake Moving", occurrences=[h["intake_pivot_shaft"], h["intake_arm_l"], h["intake_arm_r"], h["intake_roller_shaft"], h["intake_roller"]]),
@@ -680,7 +729,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
 
     docs = [
         SourceDocument(key="root", name="jig-test-robot", version=42, saved_at="2026-12-01T10:00:00Z", fusion_id=None, is_root=True),
-        SourceDocument(key="turret", name="turret-module", version=7, saved_at="2026-11-20T18:30:00Z", fusion_id=None, is_root=False),
+        SourceDocument(key="turret", name="Turret", version=7, saved_at="2026-11-20T18:30:00Z", fusion_id=None, is_root=False),
     ]
     robot = RobotDef(
         name=ROBOT_NAME,
@@ -953,7 +1002,7 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
             )
         )
     contacts = [
-        ContactRule(kind="screw_in_hole", description="M4 screw shanks (4 mm) in 4 mm grid holes and motor face holes; heads seated on faces", examples=[[o.id, h["rail_r"]] for o in robot.occurrences if o.parent and "Drive Module:1" == o.parent and o.part == "screw-m4x8"][:1]),
+        ContactRule(kind="screw_in_hole", description="M4 screw shanks (4 mm) in 4 mm grid holes and motor face holes; heads seated on faces", examples=[[o.id, h["rail_r"]] for o in robot.occurrences if o.parent and o.parent == "Drive Module FR:1" and o.part == "screw-m4x8"][:1]),
         ContactRule(kind="shaft_in_bearing", description="8 mm shafts in 8 mm bearing bores; 14 mm bearing bodies in 14 mm plate bores; flanges on plate faces", examples=[[h["shaft_A"], h["plate_r"]], [h["intake_pivot_shaft"], h["intake_mount_r"]]]),
         ContactRule(kind="shaft_through_bearing_bore", description="a shaft passes through the 14 mm plate bore that holds its bearing with 3.0 mm radial clearance (the bearing fills the gap)", examples=[[h["shaft_A"], h["plate_l"]], [h["intake_pivot_shaft"], h["intake_mount_l"]]]),
         ContactRule(kind="shaft_on_motor", description="a driven shaft's end face against its motor's output face", examples=[[h["shaft_A"], h["transfer_motor"]], [h["intake_pivot_shaft"], h["intake_motor"]]]),
