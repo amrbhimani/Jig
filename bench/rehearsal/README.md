@@ -21,8 +21,8 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | `runs/run2b` to `run2d` | blind checker tests on a copy of run 2's passed part with a defect no engine check sees |
 | `runs/run2e` | targeted planner retests 2e and 2f of the pipeline-skill fixes, on a copy of run 2 after the edit build |
 
-Each run folder has `driver-log.md` (one row per turn or agent run, with model, time, tokens and
-what happened), `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
+`run1` and `run2` have `driver-log.md` (one row per turn or agent run, with model, time, tokens and
+what happened; the rows for 2b to 2f are in run 2's log). Each run folder has `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
 `brief/` (brief.md, brief.json, versions, part files, run state and reports; no built geometry) and
 `jig-lessons.after.md`.
 
