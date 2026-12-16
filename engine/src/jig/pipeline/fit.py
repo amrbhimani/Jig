@@ -22,6 +22,7 @@ from jig.pipeline.partcheck import (
     overlap_volume,
 )
 
+
 def _res(check_id, kind, parts, status, measured, limit, message=None, **extra) -> dict:
     out = {"id": check_id, "kind": kind, "stage": "fit", "parts": parts, "status": status, "measured": measured, "limit": limit}
     if status != "pass" and message:

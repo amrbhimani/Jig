@@ -7,7 +7,6 @@ import math
 
 from jig.measure.core import _solids, point_inside
 
-
 # ---------- holes ----------
 
 def _axis_of(face):
