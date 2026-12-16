@@ -1,0 +1,252 @@
+{
+ "checks": [
+  {
+   "id": "R1",
+   "kind": "bounding_box",
+   "limit": {
+    "min_mm": [
+     -32.0,
+     -10.0,
+     0.0
+    ],
+    "size_mm": [
+     64.0,
+     20.0,
+     72.0
+    ],
+    "tolerance_mm": 0.1
+   },
+   "measured": {
+    "min_mm": [
+     -32.0,
+     -10.0,
+     0.0
+    ],
+    "size_mm": [
+     64.0,
+     20.0,
+     72.0
+    ]
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "kind": "points",
+   "limit": {
+    "points": 10
+   },
+   "measured": {
+    "points": [
+     {
+      "name": "bore centre is open",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore open at the bed face",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore open at the top",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "hub wall",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "paddle +x",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "paddle -x",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "paddle is 3 mm thick, not more",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "paddle runs the full length",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "paddle +x reaches 30 mm",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "paddle -x reaches 30 mm",
+      "want": "inside",
+      "where": "inside"
+     }
+    ]
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R3",
+   "kind": "volume_range",
+   "limit": {
+    "max_mm3": 32200.0,
+    "min_mm3": 23800.0
+   },
+   "measured": {
+    "volume_mm3": 27998.025014
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R4",
+   "kind": "material",
+   "limit": {
+    "material": "TPU"
+   },
+   "measured": {
+    "material": "TPU"
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R5",
+   "kind": "bed_fit",
+   "limit": {
+    "allow_rotation": true,
+    "bed_mm": [
+     256.0,
+     256.0,
+     256.0
+    ],
+    "margin_mm": 5.0
+   },
+   "measured": {
+    "footprint_mm": [
+     47.376154,
+     47.376154
+    ],
+    "height_mm": 72.0,
+    "rotation_on_bed_deg": 45.0
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R6",
+   "kind": "print_orientation",
+   "limit": {
+    "min_contact_area_mm2": 300.0
+   },
+   "measured": {
+    "bed_contact_area_mm2": 388.861459
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R7",
+   "kind": "min_wall",
+   "limit": {
+    "min_mm": 2.5
+   },
+   "measured": {
+    "method": "approximate, an upper bound",
+    "min_wall_mm": 3.0
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R8",
+   "kind": "mass_limit",
+   "limit": {
+    "density_g_cm3": 1.22,
+    "max_g": 40.0
+   },
+   "measured": {
+    "mass_g": 34.157591,
+    "volume_mm3": 27998.025014
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R9",
+   "kind": "parameter_drives",
+   "limit": {
+    "feature": "Paddles",
+    "param": "tip_radius",
+    "test_value": 27.0
+   },
+   "measured": {
+    "feature_volume_change_mm3": {
+     "base": 9520.255119,
+     "test": 7360.255119
+    },
+    "param_values": {
+     "base": 32.0,
+     "test": 27.0
+    }
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "part",
+   "status": "pass"
+  }
+ ],
+ "counts": {
+  "borderline": 0,
+  "fail": 0,
+  "pass": 9,
+  "unknown": 0
+ },
+ "rerun": [],
+ "stage": "part",
+ "status": "pass",
+ "time_s": 0.000251
+}

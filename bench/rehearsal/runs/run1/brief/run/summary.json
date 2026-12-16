@@ -1,0 +1,65 @@
+{
+ "brief": "Transfer paddle rotor",
+ "brief_sha256": "e333d9957c35a2f65a71df7e521d6ca0107c88111be54842d79c35a6771b5fdb",
+ "brief_version": 3,
+ "failures": [],
+ "loop": 13,
+ "loops": {},
+ "rebuilt": [],
+ "rerun": [],
+ "reused": [
+  "R1",
+  "R10",
+  "R11",
+  "R12",
+  "R13",
+  "R14",
+  "R15",
+  "R16",
+  "R2",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+  "R8",
+  "R9",
+  "style:paddle-rotor"
+ ],
+ "stages": {
+  "fit": {
+   "counts": {
+    "borderline": 0,
+    "fail": 0,
+    "pass": 7,
+    "unknown": 0
+   },
+   "status": "pass"
+  },
+  "part": {
+   "counts": {
+    "borderline": 0,
+    "fail": 0,
+    "pass": 9,
+    "unknown": 0
+   },
+   "status": "pass"
+  },
+  "physics": {
+   "counts": {
+    "borderline": 1,
+    "fail": 0,
+    "pass": 0,
+    "unknown": 0
+   },
+   "status": "review"
+  }
+ },
+ "status": "review",
+ "time_s": 0.025977,
+ "to_reviewer": [
+  "R15"
+ ],
+ "token_budget": 500000,
+ "tokens_used": 322111
+}

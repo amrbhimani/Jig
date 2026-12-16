@@ -85,3 +85,41 @@ def test_part_file_on_plate(tmp_path):
     assert list(e[0]["bed_normal"]) == [0, 0, 1]
     r = export_plate([str(f)], tmp_path / "p.3mf", (100, 100, 100))
     assert check_plate(r["path"], (100, 100, 100))["problems"] == []
+
+
+def test_print_time_estimate_matches_its_formula():
+    """A 20 mm cube, 3 walls of 0.45 mm, 15 % infill, PETG at 12 mm3/s, 0.2 mm layers."""
+    import build123d as bd
+
+    from jig.export import estimate_print_time, print_rate_mm3_s
+
+    cube = bd.Box(20, 20, 20, align=(bd.Align.MIN, bd.Align.MIN, bd.Align.MIN))
+    r = estimate_print_time([{"name": "cube", "shape": cube}])
+    shell = 6 * 400 * 1.35
+    infill = (8000 - shell) * 0.15
+    want_s = 360 + shell / 6 + infill / 12 + 100 * 4
+    assert r["hours"] * 3600 == pytest.approx(want_s, rel=1e-6)
+    assert r["layers_count"] == 100
+    assert r["low_hours"] < r["hours"] < r["high_hours"]
+    assert r["estimate"] is True
+    assert print_rate_mm3_s("bambu_tpu_95a") == 3.0
+    assert print_rate_mm3_s("bambu_petg_basic") == 12.0
+    assert print_rate_mm3_s("Prusament PLA") == 15.0
+    # more infill takes longer; a thin part is all shell
+    assert estimate_print_time([{"shape": cube}], infill_percent=50)["hours"] > r["hours"]
+    with pytest.raises(JigError):
+        estimate_print_time([{"shape": cube}], layer_height_mm=0)
+
+
+def test_plate_command_reports_the_estimate(tmp_path, capsys):
+    from jig.cli import main
+
+    out = tmp_path / "plate.3mf"
+    assert main(["plate", str(EXAMPLES / "spacer.yaml") + "=2", "--bed-mm", "256", "256", "256",
+                 "-o", str(out)]) == 0
+    import json
+
+    d = json.loads(capsys.readouterr().out)
+    pt = d["print_time_estimate"]
+    assert pt["low_hours"] < pt["hours"] < pt["high_hours"]
+    assert "slicer" in pt["method"]

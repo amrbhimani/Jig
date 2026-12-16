@@ -31,8 +31,13 @@ def test_symmetric_clash_is_reported_the_same_whatever_the_boolean_noise(tmp_pat
     from jig.audit.checks import combined
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load
+    from jig.testrobot.write import make_snapshot
 
-    snap = load(_robot_dir(tmp_path_factory, "fault-combined_pose_clash", faults={"combined_pose_clash"}) / "snapshot")
+    # Not `from conftest import ...`: with the whole suite collected, another folder's conftest wins.
+    out = tmp_path_factory.getbasetemp() / "robots" / "fault-combined_pose_clash"
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out, faults={"combined_pose_clash"})
+    snap = load(out / "snapshot")
     ctx = Ctx(snap, Options(workers=1))
     tasks, _ = combined.plan(ctx)
     orig = geom.common
@@ -53,14 +58,3 @@ def test_symmetric_clash_is_reported_the_same_whatever_the_boolean_noise(tmp_pat
         assert c["worst"][0] == pytest.approx(180.0, abs=1e-3)
         assert c["range1"] == pytest.approx([136.04, 223.96], abs=0.01)
         assert c["range2"] == pytest.approx([83.0, 153.0], abs=0.01)
-
-
-def _robot_dir(factory, name: str, **kwargs):
-    """The session's shared test robot folder (the conftest helper of the same name; imported
-    here by value because `conftest` resolves to another folder's module in a full run)."""
-    from jig.testrobot.write import make_snapshot
-
-    out = factory.getbasetemp() / "robots" / name
-    if not (out / "ground-truth.json").is_file():
-        make_snapshot(out, **kwargs)
-    return out

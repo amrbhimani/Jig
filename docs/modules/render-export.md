@@ -51,6 +51,13 @@ reads a plate back and checks it. A .yaml part file may carry `print_orientation
 level (read here, until the part schema has it). CLI: `jig plate a.yaml b.step=3
 --bed-mm 256 256 256 -o plate.3mf`.
 
+Print time: `jig plate` also prints `print_time_estimate` (hours, with a low-high band of -40 %
+to +60 %), from geometry only: shell volume (surface area x `--walls` lines of 0.45 mm) at half
+the material's solid flow, infill (`--infill-percent`) at the solid flow, a few seconds per
+layer (`--layer-mm`) and six minutes of start-up. Rates per material are rough (PLA 15, PETG 12,
+TPU 3 mm3/s); `--rate-mm3-s` overrides. Not yet compared with a slicer; the slicer's figure
+wins. Python: `estimate_print_time(layout_plate(...))` or `export_plate(..., estimate={})`.
+
 ## Viewer (jig.viewer)
 
 `jig view <part file | snapshot dir> [-o viewer.html] [--pose J=v ...] [--report audit.json]`

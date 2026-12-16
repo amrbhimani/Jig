@@ -1,0 +1,94 @@
+{
+ "checks": [
+  {
+   "assumptions": [
+    "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
+    "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
+   ],
+   "calc": "fin_bending",
+   "id": "R15",
+   "kind": "load_calc",
+   "margin": {
+    "governing": "root_bending_stress",
+    "limit": 29.6,
+    "required_safety_factor": 2.0,
+    "safety_factor": 115.349436,
+    "unit": "MPa",
+    "value": 0.256612
+   },
+   "measured": {},
+   "message": "R15 Paddle rotor: root_bending_stress 0.26 MPa against 29.60 MPa allowed gives a safety factor of 115.35, within 20% of the required 2.",
+   "parts": [
+    "paddle-rotor"
+   ],
+   "result": {
+    "assumptions": [
+     "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
+     "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
+    ],
+    "calc": "fin_bending",
+    "checks": [
+     {
+      "limit_MPa": 29.6,
+      "limit_source": "Bambu TPU 95A TDS, https://cdn.shopify.com/s/files/1/0645/5876/0155/files/Bambu_TPU_95A_Technical_Data_Sheet.pdf",
+      "name": "root_bending_stress",
+      "required_safety_factor": 2.0,
+      "safety_factor": 115.349436,
+      "status": "pass",
+      "value_MPa": 0.256612
+     }
+    ],
+    "formula": "cantilever with tip deflection: F = 3 E I d / L^3; sigma_root = 3 E t d / (2 L^2)",
+    "governing": "root_bending_stress",
+    "inputs": {
+     "deflection_mm": 3,
+     "length_mm": 22,
+     "safety_factor": 2.0,
+     "thickness_mm": 3,
+     "tpu_grade": "bambu_tpu_95a",
+     "width_mm": 72
+    },
+    "limit": 29.6,
+    "required_safety_factor": 2.0,
+    "safety_factor": 115.349436,
+    "status": "borderline",
+    "unit": "MPa",
+    "value": 0.256612,
+    "values": {
+     "by_grade": {
+      "bambu_tpu_95a": {
+       "modulus_MPa": 9.2,
+       "root_stress_MPa": 0.256612,
+       "tip_force_N": 1.25973
+      }
+     },
+     "deflection_to_length_ratio": 0.136364,
+     "root_strain_ratio": 0.027893,
+     "root_stress_max_MPa": 0.256612,
+     "tip_force_max_N": 1.25973,
+     "tip_force_min_N": 1.25973
+    },
+    "warnings": [
+     "tip deflection is 14% of the length: beyond small-deflection theory (a Jig judgement, not a sourced limit); the force is rough, test the fin"
+    ]
+   },
+   "reused": true,
+   "stage": "physics",
+   "status": "borderline",
+   "to_reviewer": true
+  }
+ ],
+ "counts": {
+  "borderline": 1,
+  "fail": 0,
+  "pass": 0,
+  "unknown": 0
+ },
+ "rerun": [],
+ "stage": "physics",
+ "status": "review",
+ "time_s": 5.1e-05,
+ "to_reviewer": [
+  "R15"
+ ]
+}

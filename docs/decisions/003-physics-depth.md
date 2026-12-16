@@ -1,6 +1,7 @@
 # 003: How far closed-form physics goes, and where finite-element analysis is needed
 
-Status: proposed, 2026-12-15. Feeds spec open decision 4 ("Physics depth"), which is to be
+Status: accepted for version 1 on 2026-12-16, with one case still open (see "Status after
+Milestone 2" at the end). First written 2026-12-15. Feeds spec open decision 4 ("Physics depth"), which is to be
 settled from Milestone 2's planted-defect results. This record says what the version 1
 closed-form module (`engine/src/jig/physics/`) covers well, what it covers only roughly, and
 what needs a finite-element (FE) tool later, with the reasoning.
@@ -77,3 +78,16 @@ irregular-bracket case, provided:
 The decision to revisit is therefore measurable: count the planted physics defects caught by
 the closed-form stage plus the reviewer in Milestone 2, and add FE only for the case types that
 were missed.
+
+## Status after Milestone 2 (2026-12-16)
+
+- **Accepted:** closed form for version 1. The planted-defect suite
+  (`engine/tests/pipeline/defects.py`, nine defects) passes, and its one physics defect (a hub
+  relieved to a 4 mm hex, safety factor 1.09 against the brief's requirement) is caught by the
+  physics stage with its number.
+- **Still open:** the condition above asked for at least one planted bracket whose failure is at
+  a stress concentration closed form cannot see. That defect was not written, so whether the
+  reviewer catches it from the stated assumption, and therefore whether linear FE is needed for
+  irregular brackets, is not yet measured. Until it is, irregular brackets stay in the
+  "needs finite-element analysis later" row, and the physics stage reports them with the
+  stress-concentration assumption for the reviewer.

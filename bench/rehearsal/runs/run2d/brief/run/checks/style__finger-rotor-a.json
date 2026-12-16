@@ -1,0 +1,43 @@
+{
+ "fingerprint": "f73dae5572a4a035daf26f8ab050ba6b0ac8398b5e342b74f885a3d31d00c3e4",
+ "result": {
+  "id": "style:finger-rotor-a",
+  "kind": "style",
+  "limit": {
+   "fasteners": [
+    "M4"
+   ],
+   "printed_wall_min_mm": 3.5,
+   "profile_pitch_mm": 8.0
+  },
+  "measured": {
+   "differences": [
+    {
+     "item": "wall",
+     "min_wall_mm": 2.5,
+     "robot_median_mm": 13.5,
+     "robot_min_mm": 3.5,
+     "text": "Finger rotor A has a 2.50 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50)"
+    }
+   ],
+   "info": {
+    "edges": {
+     "chamfer_angles_deg": [],
+     "chamfers": 0,
+     "fillet_radii_mm": [],
+     "fillets": 0
+    },
+    "hole_sizes": {},
+    "min_wall_mm": 2.5,
+    "mounts_to": "2106-4008-1200 8mm REX Shaft (120mm):1"
+   }
+  },
+  "message": "style:finger-rotor-a: Finger rotor A has a 2.50 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50). Fix it, or the planner lists it in style.accepted with a reason.",
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "fit",
+  "status": "fail",
+  "time_s": 1.645127
+ }
+}

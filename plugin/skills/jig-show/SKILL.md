@@ -1,0 +1,46 @@
+---
+name: jig-show
+description: "How the Jig planner shows a checked result and handles edits: a short summary with the key numbers (tests passed, tightest clearance, lowest margin, mass, print plates and time), the three pictures (parts alone with labelled features, parts in place among neighbours, close-up of the tightest clearance or highest stress), what changed since the plan, and edits as changes to the brief, checked with numbers before agreeing, rerunning only what they reach, with before and after pictures. Use it after the pipeline passes, when the user asks to see the part, and whenever they ask to change a built part ('make the fins longer', 'move H3'); /jig:show loads it."
+---
+
+# Showing results and handling edits (spec 6.5)
+
+## The summary
+
+Lead with the answer, then the numbers that let the user say yes, change it, or stop. From the run folder (`run/summary.json`, `run/presentation.json`, `run/stage-*.json`), never from an agent's words:
+
+```
+Built and checked: <n> parts, <p>/<p> part tests, <f>/<f> fit tests, <k>/<k> physics checks.
+Tightest clearance: <x> mm, <part> to <neighbour> at <pose> (floor <floor> mm).
+Lowest margin: <check>: factor <sf> against <required> (<governing>).
+Mass: <g> g. Print: <plates> plates, about <time> (<source of the estimate>).
+Changed since the plan you approved: <list, or "nothing">.
+Risks you accepted: <list with numbers, or "none">.
+```
+
+Say which checks were reused and which reran, after an edit. Report unknowns as unknowns. Print time: say whether it is a slicer estimate or a rough guess from volume.
+
+## The three pictures
+
+From `check --stage all --pictures` (`run/pictures/`):
+
+1. **The parts alone, features labelled**: `pictures/parts/<part>_drawing.png` (holes numbered H1, H2... as in the checks, so "make H3 bigger" means one hole).
+2. **In place in the robot**, neighbours shown: `pictures/in-place.png`.
+3. **The close-up** of the tightest clearance (`closeup-clearance.png`) or the highest-stress spot (`closeup-margin.png`), whichever matters more.
+
+If the close-up is missing because the brief checks moving parts with `keep_out` boxes only (they report overlap, not distance), say so: there is no measured tightest clearance, and any clearance you quote is a calculation. The in-place picture draws the robot as it is in the snapshot: when the new part replaces an occurrence, say which neighbours it does not show (in a rehearsal it left out the whips that clashed).
+
+Newer engines (written against their help, **not yet rehearsed**), when `jig --help` lists them: `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
+
+Send them as files the user can open (absolute paths as links; if the session has a tool to send files to the user, use it so they reach a phone). Look at each picture before you send it and say in one line what it shows. If a picture is missing, say so; do not describe a picture you did not look at.
+
+## Edits
+
+An edit is a change to the brief, never a quiet change to a part file.
+
+1. **Restate it** as a brief change: which part, which param or requirement, from what to what.
+2. **Check it with numbers before agreeing.** Find what it reaches: a longer fin changes its clearance, its bending margin, its print fit. Measure or calculate the new value (`robot_measure.py distance --pose` at the tightest pose from `presentation.json`, the audit for a whole motion, `physics_run` for a load). If it breaks a limit in the brief, say so with the number and offer the nearest version that meets it, with its number: "+5 mm leaves 0.8 mm to the deck, under the 3 mm floor; +2 mm leaves 3.1 mm. Do that?"
+3. **On the user's yes**: change `brief.json` and `brief.md` (add the change to "Changed from the plan"), `brief_validate`, `brief_diff` (it names the checks the edit reaches), `brief_freeze` with `by: "user"`, and run the pipeline again (`jig-pipeline` skill). Only reached checks rerun.
+4. **Show before and after**: the engine keeps the previous build in `run/built/previous/`, and the picture set draws a before/after for parts rebuilt in the last run. Give the changed numbers side by side (old, new, limit).
+
+Never apply an edit the user has not approved, and never apply a different edit than the one approved without asking.

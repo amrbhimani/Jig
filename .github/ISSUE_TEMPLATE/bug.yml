@@ -1,0 +1,39 @@
+name: Wrong result or crash
+description: A command gave a wrong number, a wrong finding, a bad picture, or crashed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If you can, show the problem on the test robot (`jig testrobot make robot`) or an example
+        part, so nothing from your team's robot has to be shared. Never attach your robot snapshot
+        to a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Jig version
+      description: Output of `jig --version`
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What it printed
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and how you know
+      description: For a wrong number, say how you measured it (Fusion, calipers, a datasheet).
+    validations:
+      required: true

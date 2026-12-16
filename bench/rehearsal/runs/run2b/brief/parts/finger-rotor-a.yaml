@@ -1,0 +1,59 @@
+jig_part: 0
+name: Finger rotor A
+material: TPU                        # brief R5 material value
+params:
+  - {name: hub_len, value: 72, unit: mm, comment: Hub length along the shaft (X); brief params}
+  - {name: hub_side, value: 15, unit: mm, comment: Hub square side (Y and Z); brief params}
+  - {name: hex_af, value: 8.15, unit: mm, comment: Hex bore across flats; team fits_mm.rex8_hex_drive_af (PETG coupon)}
+  - {name: finger_reach, value: 43.9, unit: mm, comment: Finger tip distance from the shaft axis along Y; brief params}
+  - {name: finger_thick, value: 6, unit: mm, comment: Finger thickness in Z (bending direction); brief params}
+  - {name: finger_width, value: 10, unit: mm, comment: Finger width along X; brief params}
+  - {name: finger_1_x, value: -30, unit: mm, comment: Finger 1 centre along X (points +Y); brief params}
+  - {name: finger_2_x, value: 6, unit: mm, comment: Finger 2 centre along X (points -Y); brief params}
+features:
+  # Hub: 15 mm square bar along X, bed face on Z = 0, shaft axis at Y = 0, Z = hub_side / 2
+  - sketch: Hub profile
+    plane: YZ
+    entities:
+      - rect: {center: [0, hub_side / 2], size: [hub_side, hub_side]}
+  - extrude: Hub
+    sketch: Hub profile
+    distance: hub_len
+    direction: symmetric
+  # Finger 1: from the axis (overlapping the hub) out to +finger_reach in Y, flat on the bed
+  - sketch: Finger 1 profile
+    plane: XY
+    entities:
+      - rect: {corner: [finger_1_x - finger_width / 2, 0], size: [finger_width, finger_reach]}
+  - extrude: Finger 1
+    sketch: Finger 1 profile
+    distance: finger_thick
+  # Finger 2: from the axis out to -finger_reach in Y, flat on the bed
+  - sketch: Finger 2 profile
+    plane: XY
+    entities:
+      - rect: {corner: [finger_2_x - finger_width / 2, 0 - finger_reach], size: [finger_width, finger_reach]}
+  - extrude: Finger 2
+    sketch: Finger 2 profile
+    distance: finger_thick
+  # Hex bore through the whole hub on the shaft axis, flats facing +-Z
+  - sketch: Hex bore profile
+    plane: YZ
+    entities:
+      - polygon: {center: [0, hub_side / 2], sides: 6, across_flats: hex_af, angle: 0}
+  - cut: Hex bore
+    sketch: Hex bore profile
+    through_all: true
+    direction: symmetric
+  # (planted, run 2b) round counterbore over 50 mm of the hex: hex engagement 72 -> 22 mm
+  - plane: Hub end
+    base: YZ
+    offset: hub_len / 2
+  - sketch: Counterbore profile
+    plane: Hub end
+    entities:
+      - circle: {center: [0, hub_side / 2], d: 10}
+  - cut: Counterbore
+    sketch: Counterbore profile
+    distance: 50
+    direction: reverse

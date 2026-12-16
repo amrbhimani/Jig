@@ -37,8 +37,20 @@ m.holes(m.load_shape("part.yaml"))
   - `jig fusion-script part.yaml -o x.py` writes one self-contained script.
   - `jig fusion-compare part.yaml output.txt` names the first feature where Fusion and native diverge.
   - `jig fusion-params ...` runs the live-parameter check.
-- **Generated scripts:**
-  - They read `jig-local.json` by absolute path when they run, so no names are embedded.
-  - They create a NEW document and save it only into `parts` or `export-checks`.
+- **Generated scripts** (updated after the fusion-place merge, 2026-12-16):
+  - The write target comes from `jig-team.json`'s `fusion` section (project, `work_folder`,
+    `work_subfolders`, `robot_copy`, `robot_originals`, `never_edit`), resolved by
+    `jig.fusion.target` (standard library only). When `jig-local.json` names a
+    `sandbox_project`, every write goes to that sandbox instead; never-edit and robot originals
+    still apply. Both files are found upward from the current folder and from the part's folder.
+  - The scripts carry only the two config file paths, never names, and paste in the same
+    `target.py` and `guard_runtime.py`. Inside Fusion they assert the project (and the hub in
+    sandbox mode), folder and document before any write.
+  - They create a NEW document in one work subfolder (`--folder`; default the first subfolder, or
+    `export-checks` in the sandbox).
+  - `jig fusion-place-script` places parts in the robot copy; `jig fusion-copy-script` makes the
+    copy, sandbox only.
+  - The import commands (`fusion-import-script`, `fusion-candidates-script`, `testrobot
+    fusion-scripts`) still read `jig-local.json` only and stop with `no_local_config` without it.
 - **Results:** 8 example parts exported. Every feature matched native to within 1e-10 relative volume and 1e-7 mm bbox, with identical face counts, and every sketch was fully constrained. The tables are in decision record 001.
 - **Documents left in sandbox `export-checks`:** "Jig - Motor bracket - d3a6af74", "Jig check - Motor bracket - r2", and "Jig check - <part>" with (2)/(3) suffixes. Two of the coverage-block documents (the plain name and "(2)") are from runs that exposed runtime bugs; they are kept as evidence and can be deleted.

@@ -1,0 +1,42 @@
+{
+  "jig_team_version": 2,
+  "team": "FTC 00000 Rehearsal Robotics (synthetic)",
+  "fusion": {
+    "project": "RehearsalCAD",
+    "work_folder": "assemblies/Jig",
+    "work_subfolders": ["parts", "reference", "tests"],
+    "robot_copy": "assemblies/Jig/robot copy",
+    "robot_originals": ["competition/robot"],
+    "never_edit": ["competition", "subassemblies"]
+  },
+  "jig": {
+    "snapshot": "robots/test-robot/snapshot",
+    "robot_document": "competition/robot",
+    "briefs_dir": "jig/briefs",
+    "floor_mm": 3.0,
+    "preferred_mm": 5.0
+  },
+  "printer": {"name": "Bambu Lab X1 Carbon", "bed_mm": [256, 256, 256], "nozzle_mm": 0.4, "slicer": "Bambu Studio", "print_rates_mm3_s": {}},
+  "print_settings": {"infill_percent": 40, "wall_count": 4, "layer_height_mm": 0.2},
+  "materials": {
+    "default": "PETG",
+    "available": ["PETG", "TPU 95A"],
+    "engine_names": {"PETG": "bambu_petg_basic", "TPU 95A": "bambu_tpu_95a"}
+  },
+  "fits_mm": {
+    "source": "fit coupon printed on the X1C in PETG, 2026-11-20 (synthetic values for the rehearsal)",
+    "m4_clear": 4.4,
+    "rex8_hex_drive_af": 8.15,
+    "rex8_round_free": 8.3
+  },
+  "agents": {
+    "builder": {"model": "opus", "effort": "medium"},
+    "fit_checker": {"model": "opus"},
+    "physics_checker": {"model": "haiku"},
+    "reviewer": {"model": "fable"},
+    "token_budget_per_run": 400000
+  },
+  "export_folder": "prints",
+  "lessons_log": "jig-lessons.md",
+  "robot_notes": ["robots/test-robot/snapshot/notes/robot-notes.md"]
+}

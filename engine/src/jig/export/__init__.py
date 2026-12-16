@@ -16,13 +16,18 @@ Public API:
 - layout_plate(parts, bed_mm): the same layout without writing a file.
 - check_plate(path, bed_mm, spacing_mm): read a plate back: inside the bed, on z = 0, apart.
 - orientation_matrix(bed_normal, bed_x=None): part frame to bed frame rotation.
+- estimate_print_time(plate, layer_height_mm=0.2, infill_percent=15, wall_count=3,
+  material="PETG", rate_mm3_s=None): a rough print time for a laid-out plate, with a band
+  (-40 % to +60 %, not yet compared with a slicer). export_plate(..., estimate={}) adds it.
+- print_rate_mm3_s(material): the rough solid flow used for a material name.
 """
 
 _EXPORTS = {n: "jig.export.formats" for n in (
     "export_step", "export_stl", "export_3mf", "export_brep", "export", "read_back",
     "round_trip", "FORMATS")}
 _EXPORTS.update({n: "jig.export.plate" for n in (
-    "export_plate", "layout_plate", "check_plate", "orientation_matrix")})
+    "export_plate", "layout_plate", "check_plate", "orientation_matrix", "estimate_print_time",
+    "print_rate_mm3_s")})
 
 __all__ = list(_EXPORTS)
 

@@ -1,0 +1,37 @@
+{
+ "fingerprint": "3ec61d8a42b087b75dc407a3354305e00d924960cab9f28d9cbdba7f9b405257",
+ "result": {
+  "id": "R1",
+  "kind": "bounding_box",
+  "limit": {
+   "min_mm": [
+    -32.0,
+    -10.0,
+    0.0
+   ],
+   "size_mm": [
+    64.0,
+    20.0,
+    72.0
+   ],
+   "tolerance_mm": 0.1
+  },
+  "measured": {
+   "min_mm": [
+    -32.0,
+    -10.0,
+    0.0
+   ],
+   "size_mm": [
+    64.0,
+    20.0,
+    72.0
+   ]
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

@@ -1,6 +1,6 @@
 ---
 name: jig-part-format
-description: "How to write a Jig part file: the YAML feature list (parameters, sketches, extrude, cut, revolve, hole, fillet, chamfer, shell, patterns, mirror, combine) that Jig builds headlessly and exports to Fusion as a real timeline. Covers every feature kind with an example, the sketch coordinate frames, the face and edge selector rules, and each error code with its fix. Use it whenever you write, edit or debug a part .yaml for `jig build` or the Jig MCP `build` tool, even if the user only says 'model this part' or 'make a bracket'."
+description: "Reference for writing and debugging Jig part files (.yaml feature lists that `jig build` builds headlessly). Use it whenever you write or fix a part file."
 ---
 
 # The Jig part format
@@ -14,7 +14,7 @@ Units: lengths in mm, angles in degrees. Model a printed part with its bed face 
 ```yaml
 jig_part: 0
 name: Spacer plate
-material: PETG                       # optional
+material: PETG                       # optional; if the brief has a `material` requirement, copy its `material` value character for character (the engine compares the exact string: "TPU 95A" fails a brief that says "TPU")
 params:                              # optional; every size should be a parameter
   - {name: plate_w, value: 40, unit: mm, comment: Length along X}
   - {name: plate_h, value: 30, unit: mm, comment: Width along Y}

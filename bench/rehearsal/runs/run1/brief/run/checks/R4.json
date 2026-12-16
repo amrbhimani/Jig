@@ -1,0 +1,18 @@
+{
+ "fingerprint": "0f1963939295b472b168340a4f0e5a8d29da08e7b16aaf2ac8be88632c4d8b28",
+ "result": {
+  "id": "R4",
+  "kind": "material",
+  "limit": {
+   "material": "TPU"
+  },
+  "measured": {
+   "material": "TPU"
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

@@ -1,59 +1,60 @@
 ---
 name: ftc-cad
-description: "How to do FTC robot CAD in Autodesk Fusion through the Fusion MCP without the usual mistakes: a gated process (understand, measure, plan, wait for go, validate, build, check, export, report), fixed safety rules that keep Claude out of the team's own robot files, tested helper scripts for exact clearances of spinning parts and finned belts, interference, bed fit, volume and 3MF export, parametric generators for printed TPU ring belts and HTD pulleys, Fusion API gotchas, and a done checklist. Use it before ANY Fusion work for an FTC or robotics team: reading or measuring the robot CAD, designing, modelling or changing a part or mechanism, checking whether something fits, clears or clashes, preparing or exporting parts for 3D printing, or answering whether a design will fit or print, even if the user doesn't say 'skill', 'Fusion' or 'FTC'. Not for Onshape, OpenSCAD or CadQuery work."
+description: "The rules and process for FTC robot CAD with Jig: parts are planned in conversation, built and checked headlessly by the Jig engine from a frozen brief, and Autodesk Fusion is touched only to import the robot and to send finished parts back. Holds the hard-won rules (measure before stating, hidden parts count, check moving parts through their whole motion, never change an approved decision silently, a known clash is a blocker, keep it simple near a deadline, the team's files are sacred), the team settings file (jig-team.json), the Fusion helper library and Fusion API gotchas for the two Fusion steps, and the done checklist for a printed part. Use it before any robot CAD work for an FTC or robotics team: reading or measuring the robot, designing or changing a part, checking fit or clearance, preparing parts for printing, or any Fusion read or write, even if the user doesn't say 'skill', 'Fusion' or 'FTC'. Not for Onshape, OpenSCAD or CadQuery work."
 ---
 
-# FTC CAD in Fusion
+# FTC CAD with Jig
 
-Most CAD mistakes an agent makes on a robot come from habits, not missing knowledge: stating numbers before measuring them, changing an approved choice without saying so, checking a spinning part where it sits instead of over a full turn, and never checking that a part can actually print. Each rule below exists because one of those habits cost a real FTC team a print, a wrong part or a change to their competition CAD. Follow the steps in order, and keep the reason in mind when a case doesn't quite fit the rule.
+Most CAD mistakes an agent makes on a robot come from habits, not missing knowledge: stating numbers before measuring them, changing an approved choice without saying so, checking a spinning part where it sits instead of over a full turn, and never checking that a part can actually print. Each rule below exists because one of those habits cost a real FTC team a print, a wrong part or a change to their competition CAD. Keep the reason in mind when a case doesn't quite fit the rule.
 
-Related skills in this plugin, use them where they apply:
+## Where the work happens
 
-- **ftc-parts**: dimensions of goBILDA, REV and standard hardware, each with its source. Take every bought-part dimension from there, never from memory.
-- **ftc-print**: print rules: orientation for strength, walls, tolerances, materials, fit coupons, heat-set inserts.
-- **ftc-mechanisms**: patterns and checks for intakes, slides, arms, wrists and drivetrains.
-- **ftc-rules**: robot size limits and legal parts from the current season's game manual.
+| Step | Done by | Tooling |
+|---|---|---|
+| Import the robot | planner, `/jig:import-robot` | Fusion MCP (read-only) → Jig snapshot |
+| Audit, measure, plan, argue, brief | planner (`jig-planner`, `jig-audit`, `jig-brief`) | Jig engine on the snapshot |
+| Build, check fit, style and physics, pictures | builder and checker agents (`jig-pipeline`) | Jig engine, no Fusion |
+| Send parts back | planner, `/jig:send-to-fusion` | Jig Fusion script writer + Fusion MCP |
+
+Parts are never modelled in Fusion by hand or by script during design: the engine builds them from part files, measures them exactly, sweeps every joint, and has no single active document, so checks run in parallel. Fusion has one active document and runs one script at a time, about 1 to 60 s per call.
+
+Related skills: **ftc-parts** (bought-part dimensions with sources: never from memory), **ftc-print** (orientation, walls, fits, materials, inserts, TPU), **ftc-mechanisms** (patterns and checks for intakes, slides, arms, drivetrains, transfers), **ftc-rules** (size limits and legal parts, current season).
 
 ## Before anything: the team settings
 
-Team-specific values (the Fusion project, the one folder Claude may write in, the robot files it must never touch, the printer and bed, materials, fit results, export folder) live in `jig-team.json` at the root of the folder Claude Code runs in. Look for it there, then in parent folders.
-
-- **Found:** read it, and read the team's lessons log it names (`lessons_log`).
-- **Not found:** this is a first run. Stop and set it up with the user before any Fusion work, following `references/team-config.md` (what to ask, why each value matters, the template). The helpers refuse to write anything without it, because without a declared work folder there is no safe place to build.
-
-## Read first
-
-1. The team's lessons log (`lessons_log` in `jig-team.json`), every time. It holds this team's past mistakes and their rules.
-2. `references/fusion-api-gotchas.md` before writing any Fusion script.
-3. **ftc-print** before designing or exporting any printed part, and `references/printed-belts.md` before any printed belt or pulley.
-4. Files in `robot_notes`, if any. They are a cheap starting point, not proof: measure in CAD any number a design depends on. A team write-up once gave a channel as 146 mm wide; the CAD showed 96 mm.
+Team values live in `jig-team.json` at the root of the folder Claude Code runs in (or a parent): Fusion project, work folder, robot documents and copy, never-edit list, printer and bed, materials, fit results, lessons log, snapshot and brief folders, model tiers and token budget. Found: read it, and read the lessons log it names, every time. Not found: stop and set it up with the user (`references/team-config.md`). Without a declared work folder there is no safe place to write.
 
 ## Fixed rules
 
-- **Write only inside the team's work folder.** Never build in or edit the team's robot files, sub-assemblies, or anything under `never_edit`. Those are the team's real CAD; changing them changes the robot for everyone, and a Claude session has done exactly that to a team's sub-assembly. Work in the robot copy and the work folder's subfolders. `fcad.guard_write()` enforces this; it is the first line of every write script.
-- **Never edit a linked component in place,** even inside the copy. A copied assembly still links the team's sub-assemblies, so editing a linked component edits the team's file. Hiding or removing an occurrence in the copy is fine.
-- **Check which robot is current first.** Run `fcad.robot_versions()`. The newest save is not always the competition robot (a teammate may be saving future changes), and the copy can fall behind. If an original is newer than the copy, or there are two candidates, ask which one to design against.
-- **Ask before any Fusion read or write** unless the user already approved that work in this conversation. A user once had to interrupt because they were in the middle of editing. Never save a document unless the user approved the build, and say when you save.
-- **Never change an approved decision silently.** That covers shape, orientation, material, plate layout, bore type and part count. If a better idea comes up, stop and ask. A belt's print shape was once switched inside a list of "savings" without a flag, and the team lost a print.
-- **Measure before you state a number.** Don't quote a clearance, length or count until it is measured in CAD. In an options list, mark every unmeasured number "estimate". Print anything a part mates with to 0.01 mm: whole millimetres hid a 0.52 mm difference once.
-- **A known clash is a blocker.** Fix it, or get an explicit "build anyway". A plain "yes, build" is not that: name the open clash in the question before building, not in the report afterwards.
-- **One active document.** Fusion has one active document shared by every caller, and a switch mid-build sends geometry into the wrong file. Run Fusion work one script at a time, never from parallel agents, and ask the user not to click around in Fusion during a build.
-- **Keep it simple, and match the deadline.** Propose the fewest new parts that solve the stated problem; offer complex versions only as options. Ask about the deadline and stock first. With under a week to a competition, design only for 3D printing with what the team owns and normal robotics-room parts. A first plan once listed CNC plates to buy for a team four days out.
+- **The team's files are sacred.** Never edit, save or close the team's robot files, sub-assemblies, or anything under `never_edit`. Changing them changes the robot for everyone, and a Claude session has done exactly that to a team's sub-assembly. Jig reads them, and writes only new documents in the work folder and, on request, into the robot copy.
+- **Never edit a linked component in place,** even inside the copy: a copied assembly still links the team's sub-assemblies, so editing a linked component edits the team's file.
+- **Check which robot is current** before importing (`fcad.robot_versions()`). The newest save is not always the competition robot (a teammate may be saving future changes), and the copy can fall behind. Two candidates: ask.
+- **Ask before any Fusion read or write** the user has not approved in this conversation. A user once had to interrupt because they were in the middle of editing. Never save a document without approval, and say when you save.
+- **Never change an approved decision silently:** shape, orientation, material, plate layout, bore type, part count. A belt's print shape was once switched inside a list of "savings" without a flag, and the team lost a print.
+- **Measure before you state a number.** In the snapshot, with the engine. In an options list mark every unmeasured number "estimate". Print anything a part mates with to 0.01 mm: whole millimetres hid a 0.52 mm difference once.
+- **Documents are a starting point, the CAD is the evidence.** A team write-up gave a channel as 146 mm wide; the CAD showed 96 mm. The audit reports a note that contradicts the CAD as an unknown: ask which is real.
+- **Hidden parts are still on the robot.** Robot copies often hide the deck, plates, turret or intake in their saved view. The engine includes hidden parts by default; never exclude them to make a check pass.
+- **Locate shafts from bores, not shaft bodies:** a shaft body once sat 12 mm from its own bearings (the audit's modelling check reports shafts off their bores).
+- **Static is not spinning.** A wheel 7.9 mm from a plate where it sits came within 3.7 mm over a full turn. Every moving part is checked through its whole motion (the brief's `clearance` with `motions`; the audit sweeps every joint), both runs of every belt, at least 3 mm (5 mm preferred).
+- **A known clash is a blocker.** Fix it, or get an explicit "build anyway" with the open clash named in your question. A plain "yes, build" is not that.
+- **Keep it simple, and match the deadline.** The fewest new parts that solve the stated problem; complex versions only as options. Ask about the deadline and stock first. Under a week to an event: only 3D printing with what the team owns. A first plan once listed CNC plates to buy for a team four days out.
+- **Flexible parts are modelled in their free state** (belts as round rings, printed short by a calculated amount), never stretched into their installed shape: a belt modelled stretched could not be printed, and one printed 2% short stalled the motor. Check the tension against the motor (`physics_run belt_pretension_vs_motor`).
+- **Every fit carries its allowance from the start**: the team's `fits_mm` coupon results, or **ftc-print**'s starting values marked untested. Mating grooves printed with no allowance are in a real team's lessons log.
 
-## The process (stop at each gate)
+## The process
 
-1. **Understand.** What problem, which mechanism, what deadline, what stock and printer. List every existing mechanism the new part meets: gates, sensors, the real pose of moving mechanisms, and what the code does. For each, say where the game piece starts and stops; a plan that relied on throwing pieces through a gate never said that pieces wait at rest there. Ask about code behaviour, poses and stock rather than assuming them.
-2. **Measure.** Read the CAD with read-only scripts (`readOnly: true`), starting with `fcad.expect_doc(robot_copy=True)`. Locate shafts from bearing bores, not shaft bodies (a shaft body can sit 12 mm from its bearings). Use faces, exact distances and ray casts, never loose bounding boxes. Take bought-part sizes from **ftc-parts**. Write down each number you will design around.
-3. **Plan.** The fewest new parts, with measured numbers, material, print orientation and how each part mounts. Show a drawing if asked. **Gate: wait for the user's "go".**
-4. **Validate the plan before calling it final.** Every moving tip gets `spin_clearance` (single shaft) or `belt_clearance` (belt fins, both runs) against nearby structure, hidden parts included, with at least 3 mm clearance (5 mm preferred). Check every mechanism the part meets at both ends of its travel. Measure every length and count; on one design, five errors (a 0.7 mm clearance quoted as 2 mm, fins too short, guessed tooth counts, a belt too wide, two driven shafts on one toothed belt) were caught only in a late validation pass. Check the robot still meets the size limits (**ftc-rules**) if the part changes its outline. Any clash found here goes back to the user before building.
-5. **Build.** Every write script starts with `fcad.guard_write()`; new documents go in a subfolder from `work_folder(sub)`. Model printed parts in print orientation, bed face on Z = 0. Flexible parts are modelled in their relaxed free state (belts as round rings); the installed shape goes in a separate `... - as installed - reference only` file. Drive sketches from user parameters, so the parameters really control the part (script-computed sketch points don't follow parameters; sketch one feature with parameter dimensions and pattern it). Put each fit value in its own user parameter with its source in the comment.
-6. **Check.** Run the done checklist below on every part.
-7. **Export.** Each printed body as 3MF (`export_3mf`), with its volume and a print-time estimate.
-8. **Report.** Material, quantity, plates, time (say if it is the helpers' rough guess rather than the slicer's), which fit values were coupon results and which were untested starting values, any open risks, and **everything that changed since the approved plan.** Add any new mistake to the team's lessons log the same day, with what happened, why, and the rule that stops it.
+The `jig-planner` skill is the process: understand, measure, plan, validate, gate on "go", brief, build and check, present, edits, lessons. Fusion appears only in the two steps below.
 
-## The helper library
+## Fusion steps (import, send back)
 
-Helpers live in `scripts/fcad.py` in this skill's folder (the base directory shown when the skill loads; if it isn't shown, find it with `find ~/.claude -path '*ftc-cad/scripts/fcad.py'`). Fusion runs scripts in its own process, so load the helpers and the team settings from absolute paths at the top of every script:
+Read `references/fusion-api-gotchas.md` before writing or running any Fusion script. The hooks in this plugin refuse a script that does not assert the active document, a write that saves without the work-folder guard or names a protected path, a second script while one runs, Fusion calls from subagents, and hub file deletes, moves and renames; every write asks the user.
+
+- **Import** (`/jig:import-robot`): read-only scripts, one at a time, each starting with `fcad.expect_doc(...)` or the engine's own guard. The engine's import script refuses any document but the one named.
+- **Send back** (`/jig:send-to-fusion`): the engine's `fusion_script` writes one self-contained script per part: it asserts the hub, project and active document, creates a NEW document, builds a real timeline with user parameters, saves only into an allowed folder, and prints a self-check that `fusion_compare` reads.
+
+### The Fusion helper library
+
+`scripts/fcad.py` in this skill's folder, for the Fusion steps and for read-only checks in Fusion. Fusion runs scripts in its own process, so load helpers and team settings from absolute paths:
 
 ```python
 import sys, importlib
@@ -63,84 +64,43 @@ fcad.use_team('/abs/path/to/jig-team.json')
 
 def run(_context: str):
     fcad.expect_doc(robot_copy=True)
-    fcad.doc_info()
+    print(fcad.doc_info())
 ```
 
-- **Reload, then `use_team`:** Fusion keeps modules loaded between runs, so always reload; the reload clears the settings, so `use_team` comes after it.
-- **Units:** helpers take and print mm. Fusion works in cm internally.
-- **Read-only:** set `readOnly: true` on every script that only measures. Exports, `fit_view` and temporary measuring bodies still work in read-only scripts.
-- **No try/except** around helper calls: the error text is the diagnosis.
+Reload, then `use_team` (the reload clears the settings). Helpers take and print mm (Fusion works in cm). Set `readOnly: true` on every script that only reads. No try/except around helper calls: the error text is the diagnosis.
 
 | Function | Use it for |
 |---|---|
-| `use_team(path)` | Load `jig-team.json`. Required before any folder, guard or export helper. |
-| `expect_doc(name=None, robot_copy=False)` | First line of every script, read-only ones too: raises unless the active document is the one you mean. Fusion's active document can switch on its own, and a check in the wrong file reports 0 bodies, which reads like a pass. |
-| `guard_write(new_doc=False)` | First line of every write script: raises unless the active document is inside the work folder and not under `never_edit` or a robot original. |
+| `use_team(path)` | Load `jig-team.json`; required before folder, guard and export helpers |
+| `expect_doc(name=None, robot_copy=False)` | First line of every script: raises unless the active document is the one you mean. Fusion's active document can switch on its own, and a check in the wrong file reports 0 bodies, which reads like a pass |
+| `guard_write(new_doc=False)` | First line of every write script: raises unless the active document is in the work folder and not under `never_edit` or a robot original |
 | `robot_versions()` | Latest version and save date of the robot originals and the copy, without opening them |
-| `doc_info()` | Active document, its folder, whether it is inside the work folder, saved state, unhealthy timeline features |
-| `work_folder(sub=None, create=False)` | The work folder or an allowed subfolder (subfolders created when missing; the work folder itself only with `create=True`, after the user agrees) |
-| `find_file(path)` | A file in the team project by path, without opening it |
-| `find_bodies(pattern, visible_only=True)` | Bodies whose occurrence path and name match a regex |
-| `gap(a, b)` | Exact minimum distance between two bodies, in their current pose |
-| `nearest(body, within_mm, exclude, visible_only)` | Closest other bodies to one body, in their current pose |
-| `spin_clearance(axis_pt, axis_dir, radius, half_len, exclude, visible_only)` | **Exact** worst case for a spinning part (wheel, roller, fins round one shaft) over a full turn. Separates parts in its path from parts beside it. About 5-30 s. |
-| `belt_clearance(p1, p2, axis_dir, tip_radius, half_width, exclude, visible_only)` | **Exact** worst case for fins or cleats on a belt between two equal pulleys: both straight runs and both wraps. About 6 s per belt. |
-| `sweep(...)` | Ray-cast version of `spin_clearance`. It can miss thin edges between rays, so use it only as a second look. |
-| `interference(patterns)` | Clashes between matching bodies, by name, volume and position |
-| `bed_fit(bodies=None, bed_mm=None)` | Size against the team printer's bed (`printer.bed_mm`), bed face at Z = 0, height. Warns about hidden solid bodies. |
-| `volume(bodies=None, material=None, copies=1)` | Volume and a rough print-time guess |
-| `export_3mf(bodies=None, folder=None)` | One 3MF per body to `export_folder`, mesh refinement High |
-| `fit(key, default, material=None)` | A fit value from `fits_mm` (the team's coupon results; `by_material` for a non-default material), else the starting value, printed either way |
-| `params()` | User parameters with expressions |
-| `fit_view()` | Zoom to fit before a `current` screenshot |
+| `doc_info()` | Active document, folder, inside the work folder or not, saved state, unhealthy timeline features |
+| `work_folder(sub=None, create=False)` | The work folder or an allowed subfolder |
+| `find_file(path)`, `params()`, `fit_view()` | A file by path without opening it; user parameters; zoom to fit before a screenshot |
+| `gap`, `nearest`, `spin_clearance`, `belt_clearance`, `interference`, `bed_fit`, `volume`, `export_3mf` | Measuring and exporting inside Fusion, when the user asks for a check on their own Fusion design rather than a Jig part. The engine does these on Jig parts; tested on a real robot to within 0.1 mm of hand measurement |
 
-The measuring, printing and export helpers were tested on a real FTC robot; the clearance helpers matched clearances measured by hand to within 0.1 mm. The team-settings layer (`use_team`, `guard_write`, `expect_doc`, `work_folder`, `find_file`, `robot_versions`, `fit`) is newer; see "Status" at the end.
+The Fusion generators `ring_belt.py` and `timing_pulley.py` (TPU ring belt, HTD pulley) predate the engine. Use them only when the user asks to build in Fusion directly; Jig parts are written in the part format and sent back with `fusion_script`.
 
-**Measuring tips:**
-- **Hidden parts are still on the robot.** Robot copies often hide the deck, plates, turret or intake in their saved view. Pass `visible_only=False` to clearance checks and exclude the moving part itself, its shaft, bearings, spacers, pulleys and parts already removed, by regex, for example `r'my new part|bearing|shaft|spacer|pulley'`.
-- **Static versus spinning:** `gap` and `nearest` measure parts where they sit now. For anything that rotates use `spin_clearance` or `belt_clearance`: one wheel read 7.9 mm static and 3.7 mm worst case.
-- **Beside versus in the path:** the spin and belt helpers list "beside it" separately. For a roller that covers only part of a wall, clip the wall to the roller's span before trusting a small number.
-- **Zero bodies is a failure.** `spin_clearance` and `belt_clearance` raise if they checked 0 bodies; `nearest` warns. Find out why before calling anything clear.
-- **One heavy check per script:** the MCP call times out after about 60 s, and a timed-out call may still be running.
-
-**Generators** make a new document each, parametric, in print orientation, saved into a work subfolder. Load the helpers as above, then run the generator from disk and override its `CFG`:
-
-```python
-import sys, importlib
-sys.path.insert(0, '/abs/path/to/ftc-cad/scripts')
-import fcad; importlib.reload(fcad)
-fcad.use_team('/abs/path/to/jig-team.json')
-path = '/abs/path/to/ftc-cad/scripts/ring_belt.py'
-exec(compile(open(path).read(), path, 'exec'))
-CFG.update({'name': 'Transfer belt - PRINT - 59 teeth', 'folder': 'parts', 'teeth': 59, 'fins': 8, 'fin_len_mm': 53})
-```
-
-- `ring_belt.py`: TPU timing belt as a round ring, printed 0.5% short by default (fin height is never shrunk), optional fin root fillets. Changing `Teeth`, `FinCount` or `FinLength` rebuilds it correctly. Read `references/printed-belts.md` first: tension, strip and deflection tests.
-- `timing_pulley.py`: HTD pulley, hex or round bore for 8 mm REX, 45° flanges, axis vertical. Bore and groove sizes come from `fits_mm` when the team has coupon results. Changing `Teeth` or `FlangeDia` rebuilds it.
-- **Fit coupon:** there is one, in **ftc-print** (`scripts/fit_coupon.py`, with goBILDA, REV, insert and horizontal-hole presets, and the procedure). Print it once per printer and material and record the results in `fits_mm`; `timing_pulley.py` and `fcad.fit` read them.
-
-**Screenshots:** use the connector's read tool, not a script: `queryType: "screenshot"`. New documents are Y-up, so `top` looks at a flat part edge-on; use `front` for a part lying on XY. For a fitted view, run `fcad.fit_view()` and then take the screenshot with `direction: "current"`. Look from at least two views before calling a part done.
+**Screenshots:** the connector's read tool, `queryType: "screenshot"`. New documents are Y-up, so `top` looks at a flat part edge-on; use `front`. For a fitted view run `fcad.fit_view()` first and take the screenshot with `direction: "current"`.
 
 ## Done checklist for a printed part
 
-1. Fits the team printer's bed in print orientation, measured over fins and flanges (`bed_fit`). No stray hidden bodies in the PRINT file; if there are, the visible one must be the real print version (a file once held the wrong body visible and the right one hidden).
-2. No interference with nearby bodies, with each mechanism it meets at both ends of its travel (`interference`).
-3. Every moving tip has a measured clearance of 3 mm or more against structure, hidden parts included, return runs included (`spin_clearance`, `belt_clearance`).
-4. Mating features carry their fit allowance from the start (bores, hex, grooves, slots, holes): the team's `fits_mm` or **ftc-print**, with bought-part sizes from **ftc-parts**.
-5. Flexible part: the PRINT file is in its free shape; anything stretched on has a calculated tension and a test the team can run.
-6. Bed face at Z = 0, no supports needed (or listed), load along the layers.
-7. Timeline healthy, and user parameters drive the geometry (`doc_info`, `params`).
-8. Screenshots from two views, actually looked at.
-9. Exported as 3MF, volume and time reported.
+Each item is a requirement in the brief, checked by a stage; a missing one is a hole in the contract.
+
+1. Fits the team printer's bed in print orientation (`bed_fit`, part stage), measured over fins and flanges.
+2. No clash with anything near it, hidden parts included, with each mechanism it meets at both ends of its travel (`clearance`, `keep_out`, fit stage).
+3. Every moving tip at least 3 mm from structure through its whole motion, return runs included (`clearance` with `motions`, fit stage).
+4. Mating features carry their fit allowance (`holes`, `interface` with diameters from `fits_mm` or **ftc-print**, bought-part sizes from **ftc-parts**).
+5. Flexible parts in their free shape, with a calculated tension and a test the team can run (`load_calc` `belt_pretension_vs_motor`).
+6. Bed face down, no supports (or listed), load along the layers (`print_orientation`, physics stage rates across the layers).
+7. Parameters drive the geometry the team will change (`parameter_drives`).
+8. Pictures looked at: parts alone, in place, close-up (stage 4).
+9. Exported as 3MF (`export --to 3mf`; several parts on one bed: `plate` in newer engines, not yet rehearsed), volume and print time reported (say if the time is a rough guess).
 10. Changes since the approved plan listed for the user.
-11. Rules check: if the change affects robot size, reach, actuators or bought mechanisms, run **ftc-rules** (its `references/rules-check.md`) and include its table.
+11. If the part changes the robot's size, reach, actuators or bought mechanisms: **ftc-rules** check (`references/rules-check.md`) and the audit's rules check.
 
-## When the Fusion MCP is not connected
+## When the engine or Fusion is not available
 
-Say so, and don't guess at what the CAD contains. You can still plan from the user's description, **ftc-parts** and the team's notes, with every number marked "estimate" until measured, and you can prepare scripts to run once Fusion is back. Do not report a design as checked.
-
-## Status
-
-The process, rules and measuring helpers come from a team's tested `fusion-cad` skill. The generic version changed the folder, guard and export code to read `jig-team.json`, added `expect_doc`, `robot_versions`, `find_file` and `fit`, and made the clearance helpers fail on a 0-body check. That new code has been run against a stub of the Fusion API, not yet inside Fusion; if a team-settings helper raises an API error, report it as a bug in this skill.
-
-Not built yet: the six helpers **ftc-mechanisms** asks for (`motion_sweep`, `set_pose` / `restore_pose`, `extent` / `envelope`, `joints_report`, `gravity_torque`, `belt_clearance2`; specs in its `references/helpers-needed.md`). They wait until the Fusion MCP is connected and they can be tested on a real robot. Until then, do those checks by hand with the existing helpers (for example `spin_clearance` at several poses the user sets) and say in the report that they were sampled, not swept.
+- Engine tools missing: say so and how to start it (`jig-planner` `references/engine.md`). Plan from the user's description, **ftc-parts** and team notes, with every number marked "estimate"; do not report anything as checked.
+- Fusion MCP not connected: everything except import and send-back still works on the last snapshot; say which snapshot and how old it is.

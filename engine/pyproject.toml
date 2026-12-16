@@ -1,10 +1,30 @@
 [project]
-name = "jig"
+# "jig" on PyPI is an unrelated project, so the distribution is "jig-cad".
+# The import package and the command are both still "jig". See docs/decisions/011-distribution-name.md.
+name = "jig-cad"
 version = "0.1.0"
-description = "Jig engine: headless robot snapshot, audit, part building, checks and Fusion export."
+description = "Jig engine: headless robot snapshot, audit, part building, checks and Fusion export for robotics teams."
+readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Jig contributors" }]
 requires-python = ">=3.12"
+keywords = ["cad", "robotics", "ftc", "build123d", "fusion", "mcp", "3d-printing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Education",
+    "Intended Audience :: Manufacturing",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
 dependencies = [
     "build123d>=0.14.0",
     "mcp>=1.20",
@@ -13,6 +33,12 @@ dependencies = [
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
 ]
+
+[project.urls]
+Homepage = "https://github.com/amrbhimani/Jig"
+Documentation = "https://github.com/amrbhimani/Jig/tree/main/docs/guide"
+Issues = "https://github.com/amrbhimani/Jig/issues"
+Changelog = "https://github.com/amrbhimani/Jig/blob/main/CHANGELOG.md"
 
 [project.scripts]
 jig = "jig.cli:main"
@@ -34,6 +60,13 @@ cache-keys = [
     { file = "src/**/*.js" },
     { file = "src/**/*.css" },
 ]
+
+[tool.uv.build-backend]
+# The distribution is jig-cad; the package it installs is jig (engine/src/jig).
+module-name = "jig"
+# Data files inside src/jig (physics data, rules, viewer assets, FORMAT.md, Fusion runtimes)
+# are part of the module and go into the wheel; tests and examples go into the sdist only.
+source-include = ["tests/**", "examples/**"]
 
 [dependency-groups]
 dev = [

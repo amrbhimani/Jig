@@ -1,0 +1,69 @@
+{
+ "fingerprint": "1d5fc5e7052a138fdea76724ea36c3dc50afa35b8a1d348a3a42016cf8d0f591",
+ "result": {
+  "id": "R2",
+  "kind": "points",
+  "limit": {
+   "points": 10
+  },
+  "measured": {
+   "points": [
+    {
+     "name": "bore centre is open",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore open at the bed face",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore open at the top",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "hub wall",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "paddle +x",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "paddle -x",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "paddle is 3 mm thick, not more",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "paddle runs the full length",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "paddle +x reaches 30 mm",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "paddle -x reaches 30 mm",
+     "want": "inside",
+     "where": "inside"
+    }
+   ]
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

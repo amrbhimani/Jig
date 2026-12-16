@@ -1,0 +1,66 @@
+{
+ "brief": "Finger rotor, shaft A",
+ "failures": [
+  {
+   "id": "style:finger-rotor-a",
+   "message": "style:finger-rotor-a: Finger rotor A has a 2.50 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50). Fix it, or the planner lists it in style.accepted with a reason.",
+   "stage": "fit"
+  }
+ ],
+ "lowest_margin": {
+  "check": "R22",
+  "governing": "bore_bearing_pressure",
+  "required": 2.0,
+  "safety_factor": 4.7104,
+  "status": "pass"
+ },
+ "parts": [
+  {
+   "bbox_mm": [
+    72.0,
+    87.8,
+    15.0
+   ],
+   "mass_g": 18.7581,
+   "name": "Finger rotor A",
+   "part": "finger-rotor-a",
+   "volume_mm3": 15375.4906
+  }
+ ],
+ "pictures": [
+  {
+   "files": [
+    "<scratch>/rehearsal/run2b/team/jig/briefs/finger-rotor-a/run/pictures/parts/finger-rotor-a_drawing.png",
+    "<scratch>/rehearsal/run2b/team/jig/briefs/finger-rotor-a/run/pictures/parts/finger-rotor-a_drawing.svg"
+   ],
+   "kind": "part",
+   "part": "finger-rotor-a",
+   "what": "Finger rotor A alone, holes labelled as in the checks"
+  },
+  {
+   "files": [
+    "<scratch>/rehearsal/run2b/team/jig/briefs/finger-rotor-a/run/pictures/in-place.png"
+   ],
+   "kind": "in_place",
+   "neighbours": 20,
+   "what": "new parts in colour among 20 neighbouring parts (saved pose)"
+  }
+ ],
+ "rerun": [
+  "R11",
+  "R12",
+  "R13",
+  "R14",
+  "R15",
+  "R16",
+  "R17",
+  "R18",
+  "R19",
+  "style:finger-rotor-a"
+ ],
+ "status": "fail",
+ "tightest_clearance": null,
+ "time_s": 0.9119,
+ "to_reviewer": [],
+ "worst_clash": null
+}

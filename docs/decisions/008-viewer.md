@@ -1,4 +1,4 @@
-# 007: The 3D viewer
+# 008: The 3D viewer
 
 Date: 2026-12-15. Module: `jig.viewer`. Spec: 6.5, G7, section 10.
 

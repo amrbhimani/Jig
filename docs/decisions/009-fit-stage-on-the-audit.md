@@ -1,4 +1,4 @@
-# 007: The fit stage on the real audit
+# 009: The fit stage on the real audit
 
 Date: 2026-12-15. Modules: `jig.pipeline`, `jig.audit`. Spec: 6.2-6.5, G7, section 10.
 
