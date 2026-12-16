@@ -1,0 +1,47 @@
+{
+ "jig_brief": 0,
+ "name": "Transfer fin and drive hub",
+ "purpose": "A stiff PETG fin on the shaft A whip hub that pushes the ball, and a printed hub that takes the transfer drive torque from an 8 mm REX hex shaft. Built for the Jig test robot.",
+ "frame": "Robot frame of the snapshot: mm, origin on the tile top under the robot centre, x across (right +), y front (-) to back (+), z up.",
+ "snapshot": "jig testrobot make <dir> --clean, snapshot folder",
+ "team": {
+  "printer": {"name": "Bambu X1C", "bed_mm": [256, 256, 256], "source": "S5"},
+  "print_settings": {"infill_percent": 100, "wall_count": 4, "source": "S5"}
+ },
+ "sources": [
+  {"id": "S1", "kind": "snapshot", "ref": "shaft A axis at y -60, z 70; whip hub radius 7.5; deck underside z 120 (hidden, on the robot); Transfer A spins 0-360"},
+  {"id": "S2", "kind": "vendor", "ref": "goBILDA 2106 8 mm REX shaft: 8 mm across the flats"},
+  {"id": "S3", "kind": "user", "ref": "fin 36.5 mm long, 6 wide, 3 thick, at x 15-21 between the whips; ball pushes 2 N at the tip; hub 24 mm round, 15 mm long"},
+  {"id": "S4", "kind": "derived", "ref": "torque at the hub: 2.0 N m (motor stall through the 24T:16T stage, rounded up)"},
+  {"id": "S5", "kind": "team_config", "ref": "jig-team.json printer and print settings"},
+  {"id": "S6", "kind": "derived", "ref": "hub volume from the design, about 5950 mm3, +-10%"}
+ ],
+ "parts": [
+  {"id": "fin", "name": "Transfer fin", "material": "bambu_petg_basic", "density_g_cm3": 1.27, "params": {"fin_len": 36.5},
+   "print_orientation": {"bed_normal": [0, -1, 0], "source": "S3"},
+   "placement": {"matrix": [1,0,0,18, 0,1,0,-60, 0,0,1,77.5, 0,0,0,1], "attach_to": "Transfer:1+Whip Hub:1", "source": "S1"}},
+  {"id": "drive-hub", "name": "Drive hub", "material": "bambu_petg_basic", "density_g_cm3": 1.27,
+   "print_orientation": {"bed_normal": [0, 0, -1], "source": "S3"},
+   "note": "Not placed: the test robot's shafts are drawn round, so the hub is checked as a part and for its load only."}
+ ],
+ "motions": [
+  {"name": "Shaft A turn", "joint": "Transfer A", "range": {"start": 0, "stop": 330, "step": 30}, "source": "S1"}
+ ],
+ "requirements": [
+  {"id": "R1", "kind": "bounding_box", "part": "fin", "size_mm": [6, 3, 36.5], "source": "S3"},
+  {"id": "R2", "kind": "clearance", "min_mm": 3, "motions": ["Shaft A turn"], "parts": ["fin"], "source": "S1",
+   "text": "The fin clears everything fixed (the hidden deck included) by 3 mm through a full turn of shaft A."},
+  {"id": "R3", "kind": "load_beam", "part": "fin", "root_point_mm": [0, 0, 0.5], "beam_axis": [0, 0, 1], "load_direction": [0, 1, 0],
+   "length_mm": 36, "load_N": 2, "safety_factor": 2, "source": "S3",
+   "text": "The fin carries a 2 N push at its tip with a safety factor of 2."},
+  {"id": "R4", "kind": "parameter_drives", "part": "fin", "param": "fin_len", "test_value": 40, "feature": "Fin", "source": "S3"},
+  {"id": "R5", "kind": "material", "part": "fin", "material": "PETG", "source": "S3"},
+  {"id": "R6", "kind": "bounding_box", "part": "drive-hub", "size_mm": [24, 24, 15], "source": "S3"},
+  {"id": "R7", "kind": "volume_range", "part": "drive-hub", "min_mm3": 5350, "max_mm3": 6550, "source": "S6"},
+  {"id": "R8", "kind": "load_hex_bore", "part": "drive-hub", "axis_point_mm": [0, 0, 7.5], "axis": [0, 0, 1], "across_flats_mm": 8,
+   "torque_Nm": 2.0, "safety_factor": 2, "source": "S4",
+   "text": "The hex bore carries 2.0 N m with a safety factor of 2."},
+  {"id": "R9", "kind": "print_orientation", "part": "drive-hub", "min_contact_area_mm2": 350, "source": "S3"},
+  {"id": "R10", "kind": "bed_fit", "part": "fin", "source": "S5"}
+ ]
+}

@@ -1,0 +1,59 @@
+jig_part: 0
+name: Sensor bracket
+description: >
+  L bracket that bolts to the top of the right drive rail through four M4 grid holes and holds
+  the sensor plate on an upright tab. Part frame: origin on the rail top between the four
+  holes, axes as the robot's (x across, y back, z up), base face on Z = 0.
+material: PETG
+params:
+  - {name: base_t, value: 4, unit: mm, comment: Base plate thickness}
+  - {name: grid, value: 8, unit: mm, comment: goBILDA hole grid pitch}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance hole (team fit test)}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance hole for the sensor plate}
+  - {name: tab_t, value: 4, unit: mm, comment: Tab thickness}
+  - {name: tab_h, value: 36, unit: mm, comment: Tab height above the base}
+  - {name: gusset_h, value: 16, unit: mm, comment: Gusset height}
+  - {name: sensor_z, value: 28, unit: mm, comment: Height of the sensor plate holes}
+features:
+  - sketch: Base profile
+    plane: XY
+    entities:
+      - rect: {corner: [-16, -16], size: [36, 32]}
+  - extrude: Base
+    sketch: Base profile
+    distance: base_t
+  - sketch: Tab profile
+    on: Base.top
+    entities:
+      - rect: {corner: [-16, -16], size: [tab_t, 32]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: tab_h
+  - sketch: Gusset profile
+    on: Base.top
+    entities:
+      - rect: {corner: [-12, 12], size: [16, 4]}
+      - rect: {corner: [-12, -16], size: [16, 4]}
+  - extrude: Gussets
+    sketch: Gusset profile
+    distance: gusset_h
+  - sketch: Base hole points
+    on: Base.bottom
+    entities:
+      - point: [-grid, -grid]
+      - point: [-grid, grid]
+      - point: [grid, -grid]
+      - point: [grid, grid]
+  - hole: Base holes
+    sketch: Base hole points
+    d: hole_d
+    through_all: true
+  - sketch: Tab hole points
+    on: Tab.left
+    entities:
+      - point: [-grid, sensor_z]
+      - point: [grid, sensor_z]
+  - hole: Tab holes
+    sketch: Tab hole points
+    d: m3_d
+    through_all: true
