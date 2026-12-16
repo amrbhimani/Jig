@@ -141,7 +141,8 @@ class Runner:
                 (bdir / f"{p.id}.brep").replace(bdir / "previous" / f"{p.id}.brep")
             try:
                 if file_hashes.get(p.id) is None:
-                    raise JigError("part_file_missing", f"part {p.id!r}: no file {p.filename!r} in the parts folder", part=p.id)
+                    raise JigError("part_file_missing", f"part {p.id!r}: no file {p.filename!r} in the parts folder", part=p.id,
+                                   fix=f"write the part file {p.filename!r}, or point --parts at the folder that holds it")
                 br = build_part(p, self.parts_dir, cache)
                 shape = br.shape() if br is not None else load_shape(self.parts_dir / p.filename)
             except JigError as e:

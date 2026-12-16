@@ -39,11 +39,13 @@ def build_part(part, parts_dir: Path, cache=None):
 
     path = Path(parts_dir) / part.filename
     if not path.is_file():
-        raise JigError("part_file_missing", f"part {part.id!r}: no file {part.filename!r} in {str(parts_dir)!r}", part=part.id)
+        raise JigError("part_file_missing", f"part {part.id!r}: no file {part.filename!r} in {str(parts_dir)!r}", part=part.id,
+                       fix=f"write the part file {part.filename!r}, or point --parts at the folder that holds it")
     if path.suffix.lower() in (".yaml", ".yml"):
         return build(path, {k: str(v) for k, v in part.params.items()} or None, cache=cache)
     if part.params:
-        raise JigError("part_params_need_yaml", f"part {part.id!r}: the brief fixes parameters, so the part must be a .yaml part file", part=part.id)
+        raise JigError("part_params_need_yaml", f"part {part.id!r}: the brief fixes parameters, so the part must be a .yaml part file", part=part.id,
+                       fix="write the part as a .yaml part file, or remove params from the brief's part")
     return None
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from jig.audit.next_step import NEXT, with_next_step
 from jig.core import JigError
 
 TOP = 10
@@ -45,24 +46,26 @@ def _focus_ids(snap, values):
     return out
 
 
+@with_next_step
 def _main(args: argparse.Namespace) -> dict:
     if args.target[0] == "score":
         if len(args.target) != 3:
-            raise JigError("bad_arguments", "usage: jig audit score <report.json> <ground-truth.json>")
+            raise JigError("bad_arguments", "usage: jig audit score <report.json> <ground-truth.json>",
+                           fix="give a report written by `jig audit --out` and the robot's ground-truth.json")
         from jig.audit.scoring import score
 
         for f in args.target[1:]:
             if not Path(f).is_file():
-                raise JigError("file_not_found", f"no file {f}", path=f)
+                raise JigError("file_not_found", f"no file {f}", path=f, fix="check the path")
         return {"ok": True, **score(args.target[1], args.target[2])}
     if len(args.target) != 1:
-        raise JigError("bad_arguments", "usage: jig audit <snapshot-dir> [options]")
+        raise JigError("bad_arguments", "usage: jig audit <snapshot-dir> [options]", fix="give one snapshot folder; options go after it (`jig audit -h`)")
     from jig.audit import run
     from jig.snapshot.loader import load
 
     snap_dir = Path(args.target[0])
     if not snap_dir.is_dir():
-        raise JigError("snapshot_not_found", f"no snapshot folder {snap_dir}", path=str(snap_dir))
+        raise JigError("snapshot_not_found", f"no snapshot folder {snap_dir}", path=str(snap_dir), fix=NEXT["snapshot_not_found"])
     snap = load(snap_dir)
     checks = [c.strip() for c in args.checks.split(",") if c.strip()] if args.checks else None
     report = run(
