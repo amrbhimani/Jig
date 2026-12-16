@@ -56,6 +56,24 @@ def test_write_with_guard_asks(tmp_path):
     assert d["permissionDecision"] == "ask" and "WRITE" in d["permissionDecisionReason"]
 
 
+CANDIDATES = '# ruff: noqa\n"""Runs inside Autodesk Fusion, read-only. Lists the documents."""\ndef run(_c):\n    print("JIG_CANDIDATES {}")\n'
+IMPORT_HIDDEN = ('# ruff: noqa\n"""Runs inside Autodesk Fusion, read-only except the hidden pass below."""\n'
+                 "class R:\n    def guard(self):\n        pass\ndef run(_c):\n    R().guard()\n")
+
+
+def test_candidate_listing_needs_no_document_only_when_read_only(tmp_path):
+    assert call("fusion-pre", script(CANDIDATES, read_only=True), tmp_path) is None
+    d = call("fusion-pre", script(CANDIDATES, read_only=False), tmp_path)
+    assert d["permissionDecision"] == "deny"
+
+
+def test_write_reason_quotes_the_scripts_own_description(tmp_path):
+    d = call("fusion-pre", script(IMPORT_HIDDEN), tmp_path)
+    assert d["permissionDecision"] == "ask"
+    assert "read-only except the hidden pass" in d["permissionDecisionReason"]
+    assert "ruff" not in d["permissionDecisionReason"]
+
+
 def test_save_without_folder_guard_is_denied(tmp_path):
     src = "def run(_c):\n    fcad.expect_doc()\n    doc.saveAs('x', f, '', '')\n"
     d = call("fusion-pre", script(src), tmp_path)

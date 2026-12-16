@@ -33,6 +33,13 @@ ASSERT_PATTERNS = [
     r"\.guard\s*\(\s*\)",          # jig fusion-script / fusion-import-script runtimes
     r"#\s*jig:\s*asserts-active-document",  # marker for other generated scripts
 ]
+# A read-only script that never touches the active document may skip the assertion when it is one
+# of these (textual, like the rest): the jig fusion-candidates-script listing reads the hub's
+# folders only, and opens nothing.
+READ_ONLY_NO_DOC_PATTERNS = [
+    r"\bJIG_CANDIDATES\b",                      # jig fusion-candidates-script
+    r"#\s*jig:\s*no-active-document",           # marker for other generated read-only scripts
+]
 # Saving is allowed only from a script that also proves where it saves.
 SAVE_GUARD_PATTERNS = [r"\bguard_write\s*\(", r"\bwork_folder\s*\(", r"\.guard\s*\(\s*\)"]
 SAVE_PATTERNS = [r"\.saveAs\s*\(", r"\.save\s*\(", r"\.close\s*\(\s*True"]
@@ -50,6 +57,19 @@ def out(decision: str, reason: str) -> None:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                              "permissionDecision": decision,
                                              "permissionDecisionReason": "Jig safety: " + reason}}))
+
+
+def describe(script: str) -> str:
+    """The script's own first line about itself: its docstring's first line, else its first comment
+    that is not a linter directive."""
+    m = re.search(r'^\s*(?:#[^\n]*\n\s*)*(?:"""|\'\'\')\s*([^\n]+)', script)
+    if m:
+        return m.group(1).strip()
+    for ln in script.splitlines():
+        t = ln.strip()
+        if t.startswith("#") and not re.match(r"#\s*(ruff|noqa|type:|pylint|flake8|-\*-)", t):
+            return t.strip("# ").strip()
+    return ""
 
 
 def data_dir() -> Path:
@@ -116,7 +136,8 @@ def fusion_pre(h: dict) -> None:
         return out("deny", f"Fusion featureType {ft!r} is not part of Jig's work (only scripts and document open/close/save are).")
     script = obj.get("script") or ""
     read_only = bool(obj.get("readOnly"))
-    if not any(re.search(p, script) for p in ASSERT_PATTERNS):
+    exempt = read_only and any(re.search(p, script) for p in READ_ONLY_NO_DOC_PATTERNS)
+    if not exempt and not any(re.search(p, script) for p in ASSERT_PATTERNS):
         return out("deny", "every Fusion script must assert the active document first (fcad.expect_doc(...) or fcad.guard_write(...) from ftc-cad, or a script written by jig fusion-script / fusion-import-script). Add it and retry.")
     for pat, why in FORBIDDEN:
         if re.search(pat, script):
@@ -135,8 +156,7 @@ def fusion_pre(h: dict) -> None:
     if held:
         return out("deny", held)
     if not read_only:
-        first = next((ln.strip("# ").strip() for ln in script.splitlines() if ln.strip().startswith("#")), "")
-        return out("ask", f"a Fusion WRITE script ({'saves a document' if saves else 'does not save'}; asserts the active document). {first[:120]} Approve only if the user agreed to this write.")
+        return out("ask", f"a Fusion WRITE script ({'saves a document' if saves else 'does not save'}; asserts the active document). {describe(script)[:160]} Approve only if the user agreed to this write.")
     return None  # read-only script with an assertion: normal permission rules
 
 

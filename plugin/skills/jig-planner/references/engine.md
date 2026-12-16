@@ -8,7 +8,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@38ef1a97591dbc2fb372cd17bdf3ef47aa924d93#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@9d661ddb23feb2b235b7759d7c43983b40a24e1a#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
@@ -32,9 +32,10 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `render` | `jig render FILE [--views iso front top right sheet drawing] [--out DIR]` | pictures of one part |
 | `export` | `jig export FILE --to 3mf/stl/step/brep` | print and CAD files, re-imported and compared |
 | `fusion_script`, `fusion_params`, `fusion_compare` | | send-to-Fusion only (`/jig:send-to-fusion`) |
-| `testrobot_make`, `testrobot_faults` | | the synthetic test robot with planted faults |
+| `testrobot_make`, `testrobot_faults`, `testrobot_roundtrip`, `testrobot_fusion_scripts`, `testrobot_fusion_motion_script` | | the synthetic test robot with planted faults (development only) |
+| `snapshot_bench` | | timing of a snapshot load (development only) |
 
-Newer engine tools (on `main` after the pinned commit; written against their help text, **not yet rehearsed** with the plugin). Use one only if `server_status` or `jig --help` lists it; the pin in `.mcp.json` must move to a commit that has them.
+Newer engine tools (in the pinned engine and checked against its help text, but **not yet rehearsed** with the plugin: the rehearsal ran on an older engine). If one fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
 
 | Tool | `jig` command | Use |
 |---|---|---|
@@ -54,7 +55,7 @@ Errors come back as `{"ok": false, "error": {"code", "message", ...}}` with the 
 The engine has no tool yet for arbitrary measurements between robot parts, so this skill ships a read-only script that uses the engine's snapshot loader and exact distance. Run it with the engine's Python (same source as the server):
 
 ```bash
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@38ef1a97591dbc2fb372cd17bdf3ef47aa924d93#subdirectory=engine}" \
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@9d661ddb23feb2b235b7759d7c43983b40a24e1a#subdirectory=engine}" \
   python "<this skill's folder>/scripts/robot_measure.py" <snapshot> <what> ...
 ```
 
