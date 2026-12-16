@@ -30,7 +30,17 @@ parts/<id>.step     exact geometry per unique component, as it arrived
 cache/<id>.brep     OpenCascade BREP of the same shape, written by prepare
 meshes/vertices.npy float32 (N, 3), every component's coarse mesh, part frame
 meshes/triangles.npy uint32 (M, 3), indices local to each component's vertex block
+fusion/             only in a Fusion import: what the import script wrote (below)
 ```
+
+A Fusion import folder also holds `fusion/`: `scan.json` (everything the script read: the
+assembly tree with placements in Fusion's own frame, documents and versions, bodies with
+Fusion's numbers, joints, rigid groups, the up vector), `export-state.json` (which STEP files are
+written, by part fingerprint), `progress.log` (one line per step, kept when a run is cut off),
+and `hidden-pass.json` (what the hidden-part pass changed and rolled back). `prepare` turns
+`scan.json` into `manifest.json`, `structure.json` and `motion.json` first, so a raw Fusion
+import holds only `fusion/` and `parts/`. A re-import with `previous` copies unchanged parts'
+STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says what changed.
 
 ## Stages
 
@@ -50,6 +60,8 @@ meshes/triangles.npy uint32 (M, 3), indices local to each component's vertex blo
 | `default_material` | The material the source gives new bodies, so the audit can flag parts left at it. |
 | `issues[]` | `code`, `message` and the component, occurrence or joint concerned. |
 | `mesh_tolerance_mm`, `mesh_angular_tolerance_deg` | How coarse the meshes are. |
+| `source_up_axis` | Up in the source CAD's own frame (`"+y"` for a Fusion design made Y-up), read from its top view. Null for native snapshots. |
+| `source_to_robot` | 16 floats: the rotation applied to every source placement, point and axis to make z up. A Y-up Fusion design maps (x, y, z) to (x, -z, y), so its front view (+z) faces -y. |
 
 ## structure.json
 
@@ -63,6 +75,8 @@ meshes/triangles.npy uint32 (M, 3), indices local to each component's vertex blo
 | `bodies[]` | `name`, `material` (null: none recorded), `density_g_per_cm3`, `mass_g`, `volume_mm3`, `hidden`. |
 | `geometry` | `step`, `brep` (relative paths) and `mesh` (offsets into the mesh arrays, and the mesh's part-frame box). Null for a pure sub-assembly. |
 | `source` | The source CAD's own numbers for the part: `volume_mm3`, `bbox_min_mm`, `bbox_max_mm`, `face_count`, `com_mm`, `mass_g`, `area_mm2`. `verify` recomputes these. |
+| `source_id` | The source CAD's persistent component id (Fusion's `Component.id`); the same part across re-imports. |
+| `fingerprint` | Hash of the source's own numbers (body names, materials, volumes, areas, faces, box). It changes when the part's geometry does; a re-import fetches only parts whose fingerprint changed. |
 
 `occurrences[]`, one per instance, parents before children:
 
@@ -117,6 +131,19 @@ compares claims with the CAD.
 recomputes volume (0.01 % relative), bounding box (0.01 mm), face count (exact), centre of
 mass (0.01 mm) and body count (exact) against `source`, listing every disagreeing part.
 
+## Fusion import issues
+
+Codes the Fusion import adds to `manifest.issues` (besides `prepare`'s own): `geometry_not_exported`
+(no STEP yet: run the script again, or the hidden pass), `bodies_and_children` (a component with
+its own bodies and sub-components), `surface_bodies` and `mesh_bodies` (not imported),
+`root_bodies` (bodies in the root component, not imported), `linked_out_of_date` (an older
+version of a linked document is in use), `occurrence_suppressed`, `joint_type_unknown`,
+`joint_side_not_imported` (a joint to the root component or to something the scan did not see),
+`joint_name_repeated`, `joint_locked`, `joint_unhealthy`, `joint_no_limits` (a degree of freedom
+with no limit, or only one), `joint_in_shared_subassembly` (Fusion moves every copy together;
+the snapshot moves each on its own), `joint_without_geometry`, `rigid_group_suppressed`,
+`rigid_group_unknown_occurrence`.
+
 ## What version 1.0 does not hold yet
 
 - Named poses and Fusion position snapshots (only the saved pose and joint values).
@@ -127,3 +154,7 @@ mass (0.01 mm) and body count (exact) against `source`, listing every disagreein
   test robot.
 - A continuous joint is written with limits 0..360 by the test robot; a real import of a joint
   with no limits writes `limits: "none"`.
+- Whether a Fusion rigid group was made with "include children" (Fusion's API does not say).
+- Part numbers and descriptions typed into Fusion's component properties, unless the import
+  script is written with `--read-properties` (about 1 s per part); part numbers are parsed
+  from names either way.
