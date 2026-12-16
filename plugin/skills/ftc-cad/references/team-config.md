@@ -46,7 +46,7 @@ in one message, with the defaults shown, and say why each one matters:
     `jig/briefs`). If the team's repository is public, the snapshot folder must be git-ignored:
     it holds their robot.
 13. **Agents**: the default model tiers (builder `opus` at medium effort, fit checker `opus`,
-    physics checker `haiku`, reviewer `fable`) and the token budget per run (default 250,000
+    physics checker `haiku`, reviewer `fable`) and the token budget per run (default 400,000
     tokens for all agents of one build). Change them only if the user asks; say what it costs.
 
 Then write the file from the template (`references/jig-team.example.json`), show it to the user,

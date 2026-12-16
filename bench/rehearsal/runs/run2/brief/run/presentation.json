@@ -1,0 +1,52 @@
+{
+ "brief": "Finger rotor, shaft A",
+ "failures": [],
+ "lowest_margin": {
+  "check": "R22",
+  "governing": "bore_bearing_pressure",
+  "required": 2.0,
+  "safety_factor": 4.7104,
+  "status": "pass"
+ },
+ "parts": [
+  {
+   "bbox_mm": [
+    72.0,
+    87.8,
+    15.0
+   ],
+   "mass_g": 20.0401,
+   "name": "Finger rotor A",
+   "part": "finger-rotor-a",
+   "volume_mm3": 16426.3028
+  }
+ ],
+ "pictures": [
+  {
+   "files": [
+    "<run>/team/jig/briefs/finger-rotor-a/run/pictures/parts/finger-rotor-a_drawing.png",
+    "<run>/team/jig/briefs/finger-rotor-a/run/pictures/parts/finger-rotor-a_drawing.svg"
+   ],
+   "kind": "part",
+   "part": "finger-rotor-a",
+   "what": "Finger rotor A alone, holes labelled as in the checks"
+  },
+  {
+   "files": [
+    "<run>/team/jig/briefs/finger-rotor-a/run/pictures/in-place.png"
+   ],
+   "kind": "in_place",
+   "neighbours": 20,
+   "what": "new parts in colour among 20 neighbouring parts (saved pose)"
+  }
+ ],
+ "rerun": [],
+ "status": "review",
+ "tightest_clearance": null,
+ "time_s": 3.5539,
+ "to_reviewer": [
+  "R20",
+  "R21"
+ ],
+ "worst_clash": null
+}

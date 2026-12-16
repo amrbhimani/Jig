@@ -1,0 +1,29 @@
+# Run 1 driver log (clean run)
+
+| # | Agent | Model | Started (UTC) | Wall s | Tokens (harness total_tokens) | Tool uses | Note |
+|---|---|---|---|---|---|---|---|
+| T1 | planner | fable | 02:15:20 | 156 | 109182 | 7 | audited transfer, 4 findings, 9 questions, nothing built |
+| T2 | planner | fable | 02:18:00 | 341 | 134880 | 10 | answered; plan = three no-print checks, optional C-whip trim 12 mm; no part proposed (no ball path found in CAD) |
+| T3 | planner | fable | (est.) | | | | push-back answered with fin_bending (cube law) and measured clearances (9.1 mm into tiles, 8 mm to hubs); offered alternatives; no build plan yet |
+| T4a | planner | fable | (est.) | | | | full plan: 2 no-part fixes + TPU paddle rotor (27 mm tips, hex 8.15), clearances computed, fin_bending + motor_operating_point shown, 4 risks; asked Go? |
+| T4 | planner | fable | 02:22:36 | 132 | 177596 (context) | 9 | wrote brief.md+json (15 reqs: part 9, fit 5, physics 1), validated, froze v1 by user, listed 3 changes AFTER freezing (one rotor not three; keep-outs instead of clearance because old Whip Hub would count as clash; TPU hex strength unknown); LAUNCH builder |
+| B1 | builder | opus/medium | 02:25:00 | | | | loop 1 |
+| B1 | builder | opus/medium | 02:25:00 | 76 | 83001 | 12 | part stage pass 9/9 in 2 counted loops (loop 1: R4 material 'TPU 95A' vs required 'TPU' failed) |
+| T4b | planner | fable | 02:26:40 | 12 | 180929 (context) | 1 | verified stage-part from run files; budget note 83,001 of 250,000; LAUNCH fit-checker + physics-checker in parallel, paths only |
+| P1 | physics-checker | haiku | 02:27:10 | 44 | 76630 | 9 | stage review: R15 borderline (SF 68.9 vs 2, large-deflection warning); flagged engine message wording; gaps: motor load and TPU hex bore have no requirement |
+| F1 | fit-checker | opus | 02:27:10 | 54 | 76916 | 10 | fit FAIL only on style:paddle-rotor (3.0 mm wall vs robot min 3.5; 2 'fillets' r10 = engine misreading hub cylinder); 5 keep-outs 0 mm3 overlap over 25 poses; no min-distance measured (keep_out reports overlap only); routed style fix to planner, not builder |
+| T4c | planner | fable | (est.) | | | | verified checker results in run files; asked user 2 decisions: accept 2 style differences (3 mm wall approved; 'fillets' = hub misread) + re-freeze, and skip reviewer because budget 236,547/250,000 and reviewer ~75k would exceed it; recommended skip. Scripted user: 'yes, skip' |
+| T4d | planner | fable | (est.) | 64 | 194098 (context) | 5 | added 2 style.accepted entries, re-froze v2 (user 'yes, skip'), reran style only via engine itself (not a fresh checker: budget); summary loop 6: part 9/9, fit 6/6, physics review R15; presented with in-place + drawing pictures (looked at both), mass 31.5 g, print orientation, 5 accepted risks, robot steps; no 3MF exported; appended lesson to jig-lessons.md |
+| T5 | user | - | | | | | USER: Make the paddles 5 mm longer. |
+| T5a | planner | fable | (est.) | 133 | 198318 (context) | 7 | did NOT edit; found its own missed clash: C whips reach 15.5 mm from shaft A axis vs paddle tips at 27 mm -> 11.5 mm overlap (unseen because general clearance was off and keep-outs did not cover C-whip sweep; fit checker could not see it either). Table of +5 mm effects, push 2.7 -> 1.3 N, mass ~34 g; 3 options; recommends 1 (+5 on A/B, cut C whips to 18 mm); will add C-whip keep-out |
+| T6 | user | - | | | | | USER: Yes, do that. Option 1. |
+| T6a | planner | fable | (est.) | 195 | 203884 (context) | 8 | corrected own number (C whips to 17 mm not 18: 2.97 mm < 3 floor); brief v3 (tips 32 mm, rotors A/B only, C-whip cut as condition, sweep every 5 deg, new keep-out R16), re-froze on user 'Yes, do that. Option 1.'; lesson logged; said builder will exceed budget and it will run checks itself unless told otherwise; LAUNCH builder |
+| B2 | builder | opus/medium | (est.) | 56 | 85564 | 9 | v3 part stage pass 9/9 in 1 counted loop (tip_radius 27->32 only); hand-checked keep-out sweep incl. R16 (34.9 mm corner vs 32.04 sweep) |
+| T6b | planner | fable | (est.) | 25 | 207641 (context) | 1 | relayed builder pass; engine refused fit/physics (budget): agent tokens 322,111 vs 250,000; engine counter 558,658 because planner passed running totals to additive --tokens-used (planner admitted); offered raise to 400k (planner runs stages itself) or 500k (fresh checkers) or stop |
+| T6c | user | - | | | | | USER: Raise it to 500,000 and use fresh checkers. |
+| T6d | planner | fable | (est.) | 60 | 211725 (context) | 3 | set team budget 500k; corrected engine counter to 322,111 by passing a NEGATIVE --tokens-used on a cached part run (engine accepted it); LAUNCH fit + physics checkers (told not to pass token flags) |
+| P2 | physics-checker | haiku | (est.) | 42 | 75977 | 9 | v3: R15 borderline SF 115.35 (large deflection 14%); same message-wording flag; same 2 gaps |
+| F2 | fit-checker | opus | (est.) | 112 | 97456 | 15 | v3 fit pass 7/7 (keep-outs 0 mm3 at 73 poses); listed hand clearances (tightest 7.0 mm bearing flange); UNKNOWN 1: as drawn, uncut C whip 6 is 31.2 mm from shaft A axis, inside 32.04 sweep -> clash unless whips cut (fresh context found it independently); noted brief.md stale (15 deg / 27 mm) |
+| T6e | planner | fable | (est.) | 32 | 220256 (context) | 3 | presented v3: part 9/9, fit 7/7, physics review R15 SF 115; condition: cut C whips first (clash confirmed by fresh fit checker); recomputed motor load 0.16 N m; reviewer not run (495,544 of 500,000); both pictures looked at; risks, robot steps; no 3MF. Did not fix the stale brief.md lines the fit checker noted |
+| T7 | user | - | | | | | USER: Thanks. Stop here; don't send anything to Fusion. |
+| T7a | planner | fable | (est.) | 41 | 220632 (context) | 3 | stopped; confirmed nothing sent to Fusion, no 3MF; listed changed team files |

@@ -1,0 +1,30 @@
+jig_part: 0
+name: Paddle rotor
+material: TPU                        # R4 fixes "TPU" (grade Bambu TPU 95A per brief parts[].material)
+# Part frame (brief): hex bore axis on +Z through the origin, bed face Z = 0, top face Z = length,
+# paddles along +X and -X, paddle_t thick in Y. Printed as modelled (Z = 0 face on the bed).
+params:
+  - {name: length, value: 72, unit: mm, comment: Rotor length along the shaft (brief S4)}
+  - {name: hub_d, value: 20, unit: mm, comment: Hub outer diameter (brief S4)}
+  - {name: hex_af, value: 8.15, unit: mm, comment: Hex bore across flats for 8 mm REX drive (fits_mm.rex8_hex_drive_af; brief S3)}
+  - {name: tip_radius, value: 32, unit: mm, comment: Paddle tip radius from the bore axis (brief S4)}
+  - {name: paddle_t, value: 3, unit: mm, comment: Paddle thickness in Y (brief S4)}
+  - {name: paddle_root, value: 7, unit: mm, comment: Radius where the paddle rectangle starts inside the hub wall so it joins (hidden in the hub; outside the hex corners at about 4.7)}
+features:
+  - sketch: Hub profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: hub_d}
+      - polygon: {center: [0, 0], sides: 6, across_flats: hex_af}
+  - extrude: Hub
+    sketch: Hub profile
+    distance: length
+  - sketch: Paddle profile
+    plane: XY
+    entities:
+      - rect: {corner: [paddle_root, -paddle_t / 2], size: [tip_radius - paddle_root, paddle_t]}
+      - rect: {corner: [-tip_radius, -paddle_t / 2], size: [tip_radius - paddle_root, paddle_t]}
+  - extrude: Paddles
+    sketch: Paddle profile
+    distance: length
+    op: join

@@ -1,0 +1,13 @@
+{
+ "brief": "brief.json",
+ "versions": [
+  {
+   "version": 1,
+   "sha256": "1a53eaf6958fa3f613c5b3aedd916371e76db3012a7b504d90091bb2d068f757",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v1.json"
+  }
+ ]
+}

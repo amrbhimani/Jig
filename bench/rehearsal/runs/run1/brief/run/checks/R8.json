@@ -1,0 +1,20 @@
+{
+ "fingerprint": "cb0bed95be04cd489029ff0565cf150ea8ee27025257e0bb2cd99793246c19f2",
+ "result": {
+  "id": "R8",
+  "kind": "mass_limit",
+  "limit": {
+   "density_g_cm3": 1.22,
+   "max_g": 40.0
+  },
+  "measured": {
+   "mass_g": 34.157591,
+   "volume_mm3": 27998.025014
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

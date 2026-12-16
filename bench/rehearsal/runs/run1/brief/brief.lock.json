@@ -1,0 +1,29 @@
+{
+ "brief": "brief.json",
+ "versions": [
+  {
+   "version": 1,
+   "sha256": "bff6efd3278aaa9f18cd5759406364c7cc06740fa3876a50b076c725d62d8e72",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v1.json"
+  },
+  {
+   "version": 2,
+   "sha256": "abfa1368f58bb864b0ed3222c2d2dc88aa0be7fce9fa017a2541e8a3bca8b963",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v2.json"
+  },
+  {
+   "version": 3,
+   "sha256": "e333d9957c35a2f65a71df7e521d6ca0107c88111be54842d79c35a6771b5fdb",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v3.json"
+  }
+ ]
+}

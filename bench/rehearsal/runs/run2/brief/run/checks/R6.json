@@ -1,0 +1,29 @@
+{
+ "fingerprint": "1992f0450170e136f79beeca0f3248092e399482b8657e668322d565a6379a09",
+ "result": {
+  "id": "R6",
+  "kind": "bed_fit",
+  "limit": {
+   "allow_rotation": true,
+   "bed_mm": [
+    256.0,
+    256.0,
+    256.0
+   ],
+   "margin_mm": 5.0
+  },
+  "measured": {
+   "footprint_mm": [
+    80.289341,
+    80.284275
+   ],
+   "height_mm": 15.0,
+   "rotation_on_bed_deg": 12.25
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

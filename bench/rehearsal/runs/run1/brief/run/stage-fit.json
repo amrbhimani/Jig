@@ -1,0 +1,179 @@
+{
+ "checks": [
+  {
+   "id": "R10",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.12957
+  },
+  {
+   "id": "R11",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.089418
+  },
+  {
+   "id": "R12",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.089631
+  },
+  {
+   "id": "R13",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.08868
+  },
+  {
+   "id": "R14",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.09059
+  },
+  {
+   "id": "R16",
+   "kind": "keep_out",
+   "limit": {
+    "overlap_volume_mm3": 0.0
+   },
+   "measured": {
+    "overlap_volume_mm3": 0.0,
+    "poses_checked": 73,
+    "worst_pose": {}
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 0.089977
+  },
+  {
+   "id": "style:paddle-rotor",
+   "kind": "style",
+   "limit": {
+    "fasteners": [
+     "M4"
+    ],
+    "printed_wall_min_mm": 3.5,
+    "profile_pitch_mm": 8.0
+   },
+   "measured": {
+    "differences": [
+     {
+      "accepted": "3 mm paddles must flex, approved by the user (plan 2026-12-15, accepted again after the fit stage)",
+      "item": "wall",
+      "min_wall_mm": 3.0,
+      "robot_median_mm": 13.5,
+      "robot_min_mm": 3.5,
+      "text": "Paddle rotor has a 3.00 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50)"
+     },
+     {
+      "accepted": "no fillets on the part; the hub's round surface between the paddles (10 mm radius) is counted as fillets; accepted by the user after the fit stage",
+      "count": 2,
+      "item": "fillets",
+      "robot_parts_with": 0,
+      "robot_printed_parts": 4,
+      "text": "Paddle rotor has 2 fillets; none of the robot's 4 printed parts have any"
+     }
+    ],
+    "info": {
+     "edges": {
+      "chamfer_angles_deg": [],
+      "chamfers": 0,
+      "fillet_radii_mm": [
+       10.0
+      ],
+      "fillets": 2
+     },
+     "hole_sizes": {},
+     "min_wall_mm": 3.0,
+     "mounts_to": "2106-4008-1200 8mm REX Shaft (120mm):1"
+    }
+   },
+   "parts": [
+    "paddle-rotor"
+   ],
+   "reused": true,
+   "stage": "fit",
+   "status": "pass",
+   "time_s": 1.154435
+  }
+ ],
+ "counts": {
+  "borderline": 0,
+  "fail": 0,
+  "pass": 7,
+  "unknown": 0
+ },
+ "rerun": [],
+ "stage": "fit",
+ "status": "pass",
+ "time_s": 0.000205
+}

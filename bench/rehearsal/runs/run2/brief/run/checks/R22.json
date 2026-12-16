@@ -1,0 +1,82 @@
+{
+ "fingerprint": "ce48b9f9ce1c21dfd834cac07063d6e9c369df4576161ecde0aecb39b3cdd078",
+ "result": {
+  "assumptions": [
+   "shear allowable = 0.5 x tensile allowable (Tresca, cautious)",
+   "no published model or test for printed polygon bores: this is a contact estimate",
+   "the limit for contact pressure is the tensile allowable, a stand-in (no published compressive or bearing test of printed plastic)",
+   "bore fits the shaft with no play; a loose bore rocks and digs in at the corners (failure-modes.md row 10)",
+   "allowable stress given by the caller (e.g. from the team's coupon test)"
+  ],
+  "calc": "hex_bore_printed",
+  "id": "R22",
+  "kind": "load_calc",
+  "margin": {
+   "governing": "bore_bearing_pressure",
+   "limit": 0.92,
+   "required_safety_factor": 2.0,
+   "safety_factor": 4.7104,
+   "unit": "MPa",
+   "value": 0.195312
+  },
+  "measured": {},
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "result": {
+   "assumptions": [
+    "shear allowable = 0.5 x tensile allowable (Tresca, cautious)",
+    "no published model or test for printed polygon bores: this is a contact estimate",
+    "the limit for contact pressure is the tensile allowable, a stand-in (no published compressive or bearing test of printed plastic)",
+    "bore fits the shaft with no play; a loose bore rocks and digs in at the corners (failure-modes.md row 10)",
+    "allowable stress given by the caller (e.g. from the team's coupon test)"
+   ],
+   "calc": "hex_bore_printed",
+   "checks": [
+    {
+     "limit_MPa": 0.92,
+     "limit_source": "given by the caller",
+     "name": "bore_bearing_pressure",
+     "required_safety_factor": 2.0,
+     "safety_factor": 4.7104,
+     "status": "pass",
+     "value_MPa": 0.195312
+    },
+    {
+     "limit_MPa": 0.46,
+     "limit_source": "given by the caller",
+     "name": "bore_corner_shear",
+     "required_safety_factor": 2.0,
+     "safety_factor": 29.596316,
+     "status": "pass",
+     "value_MPa": 0.015542
+    }
+   ],
+   "formula": "flats: triangular pressure on half of each of 6 flats, peak p = 6T/(s^2 L); corners: shear on the corner cylinder, tau = T/(2 pi Rc^2 L), Rc = s/sqrt3",
+   "governing": "bore_bearing_pressure",
+   "inputs": {
+    "across_flats_mm": 8,
+    "allowable_MPa": 0.92,
+    "engagement_mm": 72,
+    "infill_percent": 40.0,
+    "safety_factor": 2.0,
+    "torque_Nm": 0.15
+   },
+   "limit": 0.92,
+   "required_safety_factor": 2.0,
+   "safety_factor": 4.7104,
+   "status": "pass",
+   "unit": "MPa",
+   "value": 0.195312,
+   "values": {
+    "corner_radius_mm": 4.618802,
+    "corner_shear_MPa": 0.015542,
+    "flat_length_mm": 4.618802,
+    "flat_peak_pressure_MPa": 0.195312
+   }
+  },
+  "stage": "physics",
+  "status": "pass",
+  "to_reviewer": false
+ }
+}

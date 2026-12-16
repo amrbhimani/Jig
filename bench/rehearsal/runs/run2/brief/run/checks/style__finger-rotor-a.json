@@ -1,0 +1,43 @@
+{
+ "fingerprint": "c4f90bf99edb79c9228a09ffd9befb6753862d60bffd5bf39614c5ad22df22ef",
+ "result": {
+  "id": "style:finger-rotor-a",
+  "kind": "style",
+  "limit": {
+   "fasteners": [
+    "M4"
+   ],
+   "printed_wall_min_mm": 3.5,
+   "profile_pitch_mm": 8.0
+  },
+  "measured": {
+   "differences": [
+    {
+     "accepted": "2.80 mm between the hex bore corners and the hub face, under the robot's thinnest printed wall (3.50 mm); the user accepted it on 2026-12-15 to keep the 15 mm hub: it passes the 2.0 mm floor (R8) and the bore load factor is 4.7 (R22)",
+     "item": "wall",
+     "min_wall_mm": 2.921952,
+     "robot_median_mm": 13.5,
+     "robot_min_mm": 3.5,
+     "text": "Finger rotor A has a 2.92 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50)"
+    }
+   ],
+   "info": {
+    "edges": {
+     "chamfer_angles_deg": [],
+     "chamfers": 0,
+     "fillet_radii_mm": [],
+     "fillets": 0
+    },
+    "hole_sizes": {},
+    "min_wall_mm": 2.921952,
+    "mounts_to": "2106-4008-1200 8mm REX Shaft (120mm):1"
+   }
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "fit",
+  "status": "pass",
+  "time_s": 1.016499
+ }
+}

@@ -11,7 +11,7 @@ The audit finds what the CAD can show and says plainly what it cannot (spec 6.2)
 
 - Whole robot: `audit` with the snapshot folder (`jig audit <snapshot> --pictures <dir> --out <report.json>`). On the test robot (100 occurrences, 22 joints) it takes about 40 s; a real robot can take minutes, so say so before you start.
 - One mechanism: add `focus` (occurrence ids from `robot_measure.py find`, repeat for each) and `checks` (e.g. `interference,motion,clearance,combined,modelling` for a jam). Only findings involving the focus parts come back.
-- Options: `floor_mm` (default 3) is the minimum moving clearance; `preferred_mm` (5) makes 3 to 5 mm a note. Use the team's values if `jig-team.json` sets them. `pictures` writes one picture per finding.
+- Options: `floor_mm` (default 3) is the minimum moving clearance; `preferred_mm` (5) makes 3 to 5 mm a note. Use the team's values if `jig-team.json` sets them. `pictures` writes one picture per finding. Newer engines (not yet rehearsed): `view <snapshot> --report <report.json> -o audit.html` puts every finding as a marker in a read-only 3D viewer, and `render --snapshot <dir> --show-hidden --near X,Y,Z,R` draws a finding with hidden parts shown.
 - The printed JSON holds counts by severity, the top 10 findings, every unknown and the report path. Read the full report file (`findings`, `unknowns`, `checked`) before you state anything beyond the top 10.
 
 ## Reading a finding

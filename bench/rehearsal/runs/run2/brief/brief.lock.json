@@ -1,0 +1,21 @@
+{
+ "brief": "brief.json",
+ "versions": [
+  {
+   "version": 1,
+   "sha256": "1a53eaf6958fa3f613c5b3aedd916371e76db3012a7b504d90091bb2d068f757",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v1.json"
+  },
+  {
+   "version": 2,
+   "sha256": "f1c090c601314135087412837833a7f6620d23decc84246d07a523ff7b8c96e2",
+   "approved_by": "user",
+   "approved_on": "2026-12-15",
+   "note": null,
+   "file": "versions/brief-v2.json"
+  }
+ ]
+}

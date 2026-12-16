@@ -27,12 +27,25 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `brief_validate`, `brief_freeze`, `brief_diff` | `jig brief validate / freeze --by user / diff` | the contract |
 | `build` | `jig build PART.yaml [--set n=v] [--brep OUT]` | build one part file |
 | `measure` | `jig measure FILE [--holes] [--min-wall] [--point x,y,z] [--distance FILE] [--section z=5]` | exact numbers of one part |
-| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N]` | the pipeline stages |
+| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call |
 | `style` | `jig style SNAPSHOT [--part FILE --placement JSON --attach-to OCC]` | the robot's style profile, and how a part differs |
 | `render` | `jig render FILE [--views iso front top right sheet drawing] [--out DIR]` | pictures of one part |
 | `export` | `jig export FILE --to 3mf/stl/step/brep` | print and CAD files, re-imported and compared |
 | `fusion_script`, `fusion_params`, `fusion_compare` | | send-to-Fusion only (`/jig:send-to-fusion`) |
 | `testrobot_make`, `testrobot_faults` | | the synthetic test robot with planted faults |
+
+Newer engine tools (on `main` after the pinned commit; written against their help text, **not yet rehearsed** with the plugin). Use one only if `server_status` or `jig --help` lists it; the pin in `.mcp.json` must move to a commit that has them.
+
+| Tool | `jig` command | Use |
+|---|---|---|
+| `render` with `--snapshot` | `jig render --snapshot DIR [--pose J=V ...] [--focus NAME ...] [--near X,Y,Z,R] [--show-hidden] [--color-by subsystem/material] [--strip JOINT --strip-values V ...]` | pictures of the robot itself: a finding in context, hidden parts shown, a joint's motion as a strip |
+| `view` | `jig view SOURCE [-o viewer.html] [--pose J=V ...] [--report audit-report.json] [--include-reference]` | one self-contained, read-only HTML 3D viewer of a part, a snapshot, or audit findings as markers |
+| `plate` | `jig plate PART.yaml ... --bed-mm X Y [Z] [-o plate.3mf] [--spacing-mm 5]` | lay parts out on the bed in their print orientation, as one 3MF |
+| `fusion_candidates_script` | `jig fusion-candidates-script -o FILE [--out JSON] [--budget-s 38]` | read-only Fusion script that lists the team project's documents (resumable) |
+| `fusion_import_script` | `jig fusion-import-script -o FILE --doc-name NAME [--project P] [--out DIR] [--previous DIR] [--budget-s 40] [--read-properties] [--hidden-pass]` | the import: read pass (read-only, resumable), then the hidden pass only if parts are hidden |
+| `fusion_import_changes` | `jig fusion-import-changes PREVIOUS CURRENT` | what changed between two imports of the same robot |
+
+The engine's `check --pictures` draws the spec's picture set (`picture_set` in the engine); newer engines also return short stage results and a `fix` field on every error: follow the `fix`.
 
 Errors come back as `{"ok": false, "error": {"code", "message", ...}}` with the numbers needed to fix them. Never retry an error unchanged.
 

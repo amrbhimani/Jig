@@ -1,0 +1,18 @@
+{
+ "fingerprint": "204d878995b6d896a3a86571863034c991331dae96224e350eeec525df18a5d6",
+ "result": {
+  "id": "R7",
+  "kind": "print_orientation",
+  "limit": {
+   "min_contact_area_mm2": 1600.0
+  },
+  "measured": {
+   "bed_contact_area_mm2": 1808.0
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

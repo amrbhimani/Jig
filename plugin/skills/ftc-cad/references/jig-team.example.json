@@ -41,7 +41,7 @@
     "fit_checker": {"model": "opus"},
     "physics_checker": {"model": "haiku"},
     "reviewer": {"model": "fable"},
-    "token_budget_per_run": 250000
+    "token_budget_per_run": 400000
   },
   "export_folder": "prints",
   "lessons_log": "jig-lessons.md",

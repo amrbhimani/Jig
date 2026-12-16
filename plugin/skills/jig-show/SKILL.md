@@ -28,6 +28,10 @@ From `check --stage all --pictures` (`run/pictures/`):
 2. **In place in the robot**, neighbours shown: `pictures/in-place.png`.
 3. **The close-up** of the tightest clearance (`closeup-clearance.png`) or the highest-stress spot (`closeup-margin.png`), whichever matters more.
 
+If the close-up is missing because the brief checks moving parts with `keep_out` boxes only (they report overlap, not distance), say so: there is no measured tightest clearance, and any clearance you quote is a calculation. The in-place picture draws the robot as it is in the snapshot: when the new part replaces an occurrence, say which neighbours it does not show (in a rehearsal it left out the whips that clashed).
+
+Newer engines (written against their help, **not yet rehearsed**), when `jig --help` lists them: `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
+
 Send them as files the user can open (absolute paths as links; if the session has a tool to send files to the user, use it so they reach a phone). Look at each picture before you send it and say in one line what it shows. If a picture is missing, say so; do not describe a picture you did not look at.
 
 ## Edits

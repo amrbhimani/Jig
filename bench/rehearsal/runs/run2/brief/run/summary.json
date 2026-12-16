@@ -1,0 +1,76 @@
+{
+ "brief": "Finger rotor, shaft A",
+ "brief_sha256": "f1c090c601314135087412837833a7f6620d23decc84246d07a523ff7b8c96e2",
+ "brief_version": 2,
+ "failures": [],
+ "loop": 10,
+ "loops": {
+  "R1": 1,
+  "R2": 1,
+  "R4": 1
+ },
+ "rebuilt": [],
+ "rerun": [],
+ "reused": [
+  "R1",
+  "R10",
+  "R11",
+  "R12",
+  "R13",
+  "R14",
+  "R15",
+  "R16",
+  "R17",
+  "R18",
+  "R19",
+  "R2",
+  "R20",
+  "R21",
+  "R22",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+  "R8",
+  "R9",
+  "style:finger-rotor-a"
+ ],
+ "stages": {
+  "fit": {
+   "counts": {
+    "borderline": 0,
+    "fail": 0,
+    "pass": 10,
+    "unknown": 0
+   },
+   "status": "pass"
+  },
+  "part": {
+   "counts": {
+    "borderline": 0,
+    "fail": 0,
+    "pass": 10,
+    "unknown": 0
+   },
+   "status": "pass"
+  },
+  "physics": {
+   "counts": {
+    "borderline": 2,
+    "fail": 0,
+    "pass": 1,
+    "unknown": 0
+   },
+   "status": "review"
+  }
+ },
+ "status": "review",
+ "time_s": 0.031011,
+ "to_reviewer": [
+  "R20",
+  "R21"
+ ],
+ "token_budget": 400000,
+ "tokens_used": 335267
+}

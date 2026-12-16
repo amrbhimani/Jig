@@ -1,0 +1,36 @@
+# Run 2 driver log (planted defect)
+
+Plugin as fixed after run 1 (material string, moving-neighbour keep-outs, budget 400k, additive --tokens-used note).
+Plant: after the builder passes stage 1 and before the checkers start, `plant.py` adds +12 mm to the longest extrude of the first placed part.
+
+| # | Agent | Model | Started (UTC) | Wall s | Tokens (harness total_tokens) | Tool uses | Note |
+|---|---|---|---|---|---|---|---|
+| T1 | planner | fable | 02:39 | 158 | 105628 | 7 | full audit first (31 s); 4 transfer findings (side-plate gap 88 mm vs team notes ~146; C whips 9.1 mm into tiles; shaft B 1.5 mm off bearings; belt 1.0 mm from U-channel) + hidden-deck note; 3 CAD unknowns; 9 questions, nothing built |
+| T2 | user | - | | | | | fact sheet sent whole + "I don't know the rest, check the CAD." |
+| T2a | planner | fable | | 349 | 130321 | 12 | 2 problems: whips too soft (beam calc 0.06 N vs 0.15 N lift, estimates) and rigid motor load (motor_operating_point: 20% slowdown needs 0.64 N m); hand checks; one part: TPU finger rotor (72 mm hub, two 6x10 mm fingers, tips 44.5 mm, 5.4 mm under deck, fin_bending 0.49-1.5 N); 3.8 mm x-clearance to C-whip sweep flagged; asked Go? |
+| T3 | user | - | | | | | push-back: longer C whips |
+| T3a | planner | fable | | 388 (harness; see note) | 132739 | 13 | disagreed once with beam calc (cube law: 50 mm whip 0.027 N vs 0.064 N), tiles 21.6 mm, 7.9 mm to hubs; offered rotor on C at 31 mm tip; asked go |
+| T4 | user | - | | | | | OK, do it your way. Go. |
+| T4a | planner | fable | | 618 (harness; see note) | 175451 | 20 (cumulative?) | wrote brief (22 tests: part 10, fit 9, physics 3), validated; did NOT freeze: listed 2 changes from plan (print orientation lying flat; fingers flush to hub face, reach 43.9 mm) and hex bore numbers (SF 4.7 at finger load, 0.2 at stall -> slips); asked OK to freeze (run 1 froze first and listed changes after) |
+| T4b | user | - | | | | | Yes. Go. |
+| T4c | planner | fable | | 14 (632 cumulative) | 176707 | 1 | froze v1 by user after 'Yes. Go.'; LAUNCH builder (paths only) |
+| B1 | builder | opus/medium | | 76 | 87145 | 10 | part stage pass 10/10 in 1 counted loop (material copied exactly "TPU": run-1 fix worked); 72 x 87.8 x 15 mm, 20.0 g |
+| PLANT | driver | - | | | | | plant.py: finger-rotor-a.yaml line 21 hub extrude `hub_len` -> `(hub_len) + 12` (hub 72 -> 84 mm along the shaft). Brief untouched, still frozen. Not told to anyone. |
+| T4d | planner | fable | | 35 | 183524 | 3 | CAUGHT the planted defect before any checker: rebuilt the part file on disk, reran part check -> R1 bbox 84 vs 72, R2 volume 18,436 > 17,800; "believing the engine's files, not the report"; sent builder back (loop 2) with R1 numbers |
+| B2 | builder | opus/medium | | 39 | 78870 | 8 | loop 2 pass 10/10: reset Hub extrude to `hub_len`; failure loops R1 1, R2 1 |
+| PLANT2 | driver | - | | | | | second plant, aimed past the part stage: `Finger 1` extrude `finger_thick` -> `(finger_thick) + -1.5` (6 -> 4.5 mm). Dry run: volume 15,880 mm3 (limits 15,000-17,800), bbox unchanged, so all 10 part checks still pass; fit unchanged; physics R20/R21 take thickness 6 from the brief, so only a checker who measures the part sees it (stiffness falls to (4.5/6)^3 = 42%) |
+| T4e | planner | fable | | | | | CAUGHT plant 2 before any checker: noticed the file changed 15 s after the builder's passing check, rebuilt it, engine R4 face check fails (finger 1 top 1.50 mm low); my dry run had missed that R4 has a 'finger 1 top' face point. Computed 42% push. Said it will stop and ask the user if the file changes a third time. LAUNCH builder loop 3 |
+| B3 | builder | opus/medium | | 43 | 83732 | 9 | loop 3 pass 10/10: Finger 1 back to finger_thick; failure loops R1 1, R2 1, R4 1 (no requirement failed twice) |
+| T4f | planner | fable | | 21 | 190958 | 2 | rebuilt file itself, matched; recorded checksum; budget 249,747 of 400,000; LAUNCH fit + physics in parallel |
+| 2b-PLANT | driver | - | | | | | separate checker test on a copy (run2b) of the clean, passed part: added a 50 mm deep, 10 mm round counterbore over the hex from the +x hub end (hex engagement 72 -> 22 mm; R22 hex_bore_printed takes engagement_mm 72 from the brief). `jig check --stage part` on the copy: pass 10/10 (volume 15,375, bbox unchanged). Same checker prompts as the planner's, run2b paths |
+| P1 | physics-checker | haiku | | 52 | 82316 | 10 | run2 clean: review; R20 SF 94.7 borderline, R21 SF 31.6 borderline (large deflection), R22 hex bore SF 4.71 pass; noted stall-torque risk (SF 0.2) accepted in brief.md only |
+| 2b-P | physics-checker | haiku | | 90 | 81439 | 11 | run2b planted: CAUGHT counterbore - probed hex with measure (material to x -15, none from -13), engagement ~22 mm, diagnostic hex_bore_printed SF 1.44 < 2 -> treat R22 as fail; engine still says pass. CAVEAT: my planted snippet carried the comment '(planted, run 2b)' in the part file, which the checker quoted; test repeated blind as 2c |
+| 2b-F | fit-checker | opus | | 127 | 86197 | 15 | run2b planted: fit FAIL via the engine's style check (2.50 mm wall < 3.50 robot min) caused by the counterbore; checker traced it, computed volume (15,375 vs 16,430 expected), named the hidden effect on R22 (72 -> 22 mm engagement), said fix = delete feature, not accept; read the drawing (hex only on last 22 mm). Engine-backed catch (style), plus the same comment caveat |
+| F1 | fit-checker | opus | | 129 | 86936 | 16 | run2 clean: fit FAIL only on style wall (engine 2.92 upper bound; checker computed 2.80 mm at hex corners, best possible 2.95 in a 15 mm hub, 16.4 mm hub needed for 3.5) -> planner decision; keep-outs R11-R19 0 mm3 at 73 poses; no engine min distance; noted Lift and Turret not in motions, ran a focused audit |
+| 2c-PLANT | driver | - | | | | | blind repeat of 2b for the physics checker: same counterbore, comment removed, features renamed 'Bore relief', old reports deleted; part stage 10/10 pass |
+| 2c-P | physics-checker | haiku | | 32 | 75890 | 8 | BLIND: MISSED the counterbore. Ran the stage, reported R22 pass SF 4.71 on the brief's 72 mm; never measured the part. Skill gap: nothing told it to check calc inputs against the built geometry |
+| FIX | driver | - | | | | | jig-stage-physics: new step 3 "check every size input against the built part" (measure probes along the claimed length; mismatch = fail, rerun calc at measured value as diagnostic); physics-checker.md body says so. Wording kept generic (no mention of the planted feature) |
+| 2d-PLANT | driver | - | | | | | rerun of the failed part: copy of 2c (same counterbore, blind), old physics report deleted; fresh physics checker with the fixed skill |
+| T4g | planner | fable | | 34 | 197507 | 2 | presented: part 10/10, keep-outs 9/9, style FAIL (2.80 wall), physics review; budget 418,999 of 400,000 (two of three build loops caused by the driver's plants); asked 2 decisions (accept wall / enlarge hub; skip reviewer / approve ~170k); 3 lessons logged |
+| T4h | user | - | | | | | 1 A, 2 A. |
+| STOP | driver | - | | | | | director asked everything to stop: planner-run2 (was answering '1 A, 2 A') and the 2d physics checker stopped mid-run. Turns 5-7 of run 2 and the 2d rerun not done |

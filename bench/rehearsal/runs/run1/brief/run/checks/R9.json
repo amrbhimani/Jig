@@ -1,0 +1,27 @@
+{
+ "fingerprint": "8869e9d9735cb386f2602ee6a88f3504f6d0aff5d7385653bd7e0ad825905a2d",
+ "result": {
+  "id": "R9",
+  "kind": "parameter_drives",
+  "limit": {
+   "feature": "Paddles",
+   "param": "tip_radius",
+   "test_value": 27.0
+  },
+  "measured": {
+   "feature_volume_change_mm3": {
+    "base": 9520.255119,
+    "test": 7360.255119
+   },
+   "param_values": {
+    "base": 32.0,
+    "test": 27.0
+   }
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}
