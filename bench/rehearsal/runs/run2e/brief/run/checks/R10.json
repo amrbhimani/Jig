@@ -1,0 +1,27 @@
+{
+ "fingerprint": "74cda125c1111837d14ad83efa19abafcee752e5241311f3346780d849dff9d8",
+ "result": {
+  "id": "R10",
+  "kind": "parameter_drives",
+  "limit": {
+   "feature": "Finger 1",
+   "param": "finger_reach",
+   "test_value": 40.0
+  },
+  "measured": {
+   "feature_volume_change_mm3": {
+    "base": 2328.0,
+    "test": 1950.0
+   },
+   "param_values": {
+    "base": 46.3,
+    "test": 40.0
+   }
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

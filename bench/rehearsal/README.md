@@ -18,7 +18,8 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | `collect.sh` | copies one run's transcripts, usage, brief records and lessons into `runs/<run>/`, with local paths replaced by `<repo>`, `<run>`, `<scratch>`, `<home>` |
 | `runs/run1/` | clean run, turns 1 to 7 |
 | `runs/run2/` | run with planted defects in the part file, turns 1 to 7 |
-| `runs/run2b`, `run2c`, `run2d`, `run2e`... | separate checker tests on a copy of run 2's passed part with a defect no engine check sees (see results) |
+| `runs/run2b` to `run2d` | blind checker tests on a copy of run 2's passed part with a defect no engine check sees |
+| `runs/run2e` | targeted planner retests 2e and 2f of the pipeline-skill fixes, on a copy of run 2 after the edit build |
 
 Each run folder has `driver-log.md` (one row per turn or agent run, with model, time, tokens and
 what happened), `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
