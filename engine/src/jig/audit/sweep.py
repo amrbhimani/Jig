@@ -1,6 +1,6 @@
 """Sweeping one joint through its range: which parts it brings close to or into others.
 
-Sampling (decision record 005): for a moving part A and a fixed part B, a point of A moves at most
+Sampling (decision record 006): for a moving part A and a fixed part B, a point of A moves at most
 v mm per unit of joint travel (v from the radius of A's swept box about the axis; 1 for a slide).
 While A and B are apart by d, nothing can touch before the joint moves d / v, so the next sample
 is placed there (conservative advancement) and no part, however thin, can be stepped over. While

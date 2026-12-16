@@ -58,5 +58,5 @@ writes one self-contained HTML file (no server, no network, read-only): orbit, p
 section plane along X, Y or Z; hidden parts (striped) and subsystems on or off; colour by
 subsystem or material; click a part, face (F1..) or hole (H1..) to copy its id; joint sliders
 from the snapshot's joint tree; audit findings as clickable markers that set the finding's
-pose and colour its parts. Plain WebGL2, no library (decision 007). Test robot page 1.25 MB,
+pose and colour its parts. Plain WebGL2, no library (decision 008). Test robot page 1.25 MB,
 1,000 occurrences 8.1 MB, first frame about 0.1 s in both.

@@ -60,7 +60,7 @@ jig snapshot verify robots/<name> --source both
 
 Python: `write_import_script`, `import_plan`, `convert` (scan.json to the raw snapshot JSON;
 `prepare` calls it), `changes`, `write_candidates_script`, `read_scan`, `up_axis`, `to_robot_matrix`.
-What the Fusion API gives and does not give is in docs/decisions/005-fusion-import.md.
+What the Fusion API gives and does not give is in docs/decisions/007-fusion-import.md.
 
 ## The test robot in Fusion (jig.testrobot.fusion)
 
