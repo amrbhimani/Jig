@@ -27,14 +27,18 @@ def test_ties_go_to_the_larger_value_in_the_sweep_frame():
 
 @pytest.mark.slow
 def test_symmetric_clash_is_reported_the_same_whatever_the_boolean_noise(tmp_path_factory, monkeypatch):
-    from conftest import robot_dir
-
     from jig.audit import geom
     from jig.audit.checks import combined
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load
 
-    snap = load(robot_dir(tmp_path_factory, "fault-combined_pose_clash", faults={"combined_pose_clash"}) / "snapshot")
+    from jig.testrobot.write import make_snapshot
+
+    # Not `from conftest import ...`: with the whole suite collected, another folder's conftest wins.
+    out = tmp_path_factory.getbasetemp() / "robots" / "fault-combined_pose_clash"
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out, faults={"combined_pose_clash"})
+    snap = load(out / "snapshot")
     ctx = Ctx(snap, Options(workers=1))
     tasks, _ = combined.plan(ctx)
     orig = geom.common
