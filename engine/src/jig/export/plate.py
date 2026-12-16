@@ -45,11 +45,10 @@ def orientation_matrix(bed_normal=(0, 0, -1), bed_x=None) -> np.ndarray:
 def _part_file(path: Path):
     """Build a .yaml part file; its optional top-level `print_orientation` ({bed_normal,
     bed_x}) is read here, since the part format itself has no such field yet."""
-    import yaml
-
     from jig.part import build
+    from jig.part.schema import read_yaml  # YAML 1.2 booleans, as the part loader reads
 
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = read_yaml(path.read_text(encoding="utf-8"))
     po = data.pop("print_orientation", None) if isinstance(data, dict) else None
     shape = build(data).shape()
     return shape, po, data.get("name") or path.stem
