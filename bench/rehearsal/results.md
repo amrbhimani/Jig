@@ -73,7 +73,7 @@ machine's long list of installed skills, from the rehearsal's general-purpose ag
 own share of a build (agent file, three skills, brief, part file, engine output, reasoning) is
 about 32,000 tokens. A real `jig:builder` gets only its listed tools, so its start is smaller.
 `clean-install.md` has the clean-config install and the plugin's own start cost (about 8 to 9k
-tokens); the clean `/jig:new-part` run itself could not be made from this session (no headless login).
+tokens); the clean `/jig:new-part` run was dropped by the owner's decision, so the targets below are as measured on the build machine.
 
 ## Reviewer, run once (2d part)
 
@@ -106,7 +106,7 @@ because Glob was not available to the emulated agent.
 
 | Measure | Target | Measured here |
 |---|---|---|
-| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above). Clean-install estimate 45-55k, still **not met**; not yet measured (`clean-install.md`) |
+| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above). Measured on the build machine only. **Estimate** for a clean install: 45-55k, still not met (`clean-install.md`, not measured) |
 | "Go" to a checked part with pictures | under 5 minutes | run 1: about 6 minutes from "go" (132 s writing, validating and freezing the brief, 76 s build, 54 s for the two checkers in parallel, about 100 s of planner turns); about 4 minutes from the frozen brief. Run 2's edit: 47 s build, about 3 minutes to the presentation, with the checks run by the planner |
 | Rebuild after one parameter change | under 1 s | an engine figure (not this module); the builder agent around it takes 47-56 s |
 
