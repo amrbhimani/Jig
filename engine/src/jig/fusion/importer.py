@@ -201,7 +201,8 @@ def convert(root: str | Path) -> dict:
     components = []
     for c in scan["components"]:
         bodies = [Body(name=b["name"], material=b["material"], density_g_per_cm3=b["density_g_per_cm3"], mass_g=b["mass_g"],
-                       volume_mm3=b["volume_mm3"], hidden=b["hidden"]) for b in c["bodies"]]
+                       volume_mm3=b["volume_mm3"], com_mm=tuple(b["com_mm"]) if b.get("com_mm") else None, hidden=b["hidden"])
+                  for b in c["bodies"]]
         geometry = source = None
         if c["bodies"]:
             step = f"{store.PARTS_DIR}/{c['id']}.step"

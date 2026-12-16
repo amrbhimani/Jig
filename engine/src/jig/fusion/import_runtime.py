@@ -120,7 +120,9 @@ class Scanner(object):
 
     # ---------- scan ----------
     def body_info(self, b):
-        pp = b.physicalProperties
+        # BRepBody.physicalProperties is low accuracy (0.1 % off on freeform parts, centres of mass
+        # 0.3 mm off on screws); very high matches an exact recomputation.
+        pp = b.getPhysicalProperties(adsk.fusion.CalculationAccuracy.VeryHighCalculationAccuracy)
         mat = b.material
         return {
             'name': b.name,
@@ -486,7 +488,18 @@ class Scanner(object):
                     opts = em.createSTEPExportOptions(tmp, comp)
                     if not em.execute(opts):
                         raise Exception('STEP export failed for component %r' % c['name'])
-                os.replace(tmp, path)
+                if step_has_solid(tmp):
+                    os.replace(tmp, path)
+                else:
+                    # Fusion wrote a STEP with no solid in it (seen for some mirrored components):
+                    # fall back to the bodies as meshes, which STL export does write.
+                    os.remove(tmp)
+                    self.log('step empty, meshing ' + c['id'])
+                    as_mesh = True
+                    files = part_files(parts, c, True)
+                    tag = 'mesh:' + c['fingerprint']
+                    self.export_mesh(c, comp, em, files)
+                    meshed += 1
             state[c['id']] = tag
             exported += 1
             exported_names.append(c['id'])
@@ -636,6 +649,13 @@ def unique_ids(names):
         taken.add(cand)
         out.append(cand)
     return out
+
+
+def step_has_solid(path):
+    """Whether a STEP file holds any solid (Fusion writes an empty one for geometry it skips)."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    return b'MANIFOLD_SOLID_BREP' in data or b'BREP_WITH_VOIDS' in data
 
 
 def part_files(parts, c, as_mesh):

@@ -67,6 +67,13 @@ def prepare(
                 continue
         shape = geo.unwrap(shape)
         n_solids = len(geo.solids(shape))
+        if n_solids > len(comp.bodies) > 0:
+            own = geo.own_solids(shape, comp.bodies)
+            if own is not None:
+                issues.append(ImportIssue(code="child_geometry_removed", component=comp.id, message=(
+                    f"the geometry file held {n_solids} solids; kept the {len(comp.bodies)} that are this component's own "
+                    "bodies (the others are its sub-components', imported with them)")))
+                shape, n_solids = own, len(comp.bodies)
         if n_solids != len(comp.bodies):
             issues.append(
                 ImportIssue(
@@ -138,4 +145,4 @@ def prepare(
     }
 
 
-_PREPARE_CODES = {"geometry_missing", "geometry_unreadable", "body_count_mismatch", "mesh_empty", "closed_loop", "joint_moves_nothing"}
+_PREPARE_CODES = {"child_geometry_removed", "geometry_missing", "geometry_unreadable", "body_count_mismatch", "mesh_empty", "closed_loop", "joint_moves_nothing"}

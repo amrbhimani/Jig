@@ -287,6 +287,36 @@ def area(shape: TopoDS_Shape) -> float:
     return p.Mass()
 
 
+def own_solids(shape: TopoDS_Shape, bodies) -> TopoDS_Shape | None:
+    """A component's own solids out of a file that also holds its children's (Fusion's STEP of a
+    component with bodies and sub-components holds both): for each body, the solid closest in
+    volume and centre of mass to the source's numbers. None if any body has no clear match."""
+    found = []
+    for b in solids(unwrap(shape)):
+        v, c = volume_and_centroid(b)
+        found.append((b, float(v), np.asarray(c, float)))
+    picked: list[int] = []
+    for body in bodies:
+        if not body.volume_mm3 or body.com_mm is None:
+            return None
+        best, score = None, None
+        for k, (_, v, c) in enumerate(found):
+            if k in picked:
+                continue
+            dv = abs(v - body.volume_mm3) / body.volume_mm3
+            dc = float(np.linalg.norm(c - np.asarray(body.com_mm, float)))
+            if dv > 0.01 or dc > 0.5:
+                continue
+            sc = dv * 100 + dc
+            if score is None or sc < score:
+                best, score = k, sc
+        if best is None:
+            return None
+        picked.append(best)
+    chosen = [found[k][0] for k in picked]
+    return chosen[0] if len(chosen) == 1 else make_compound(chosen)
+
+
 def measure(shape: TopoDS_Shape, densities_g_per_cm3: list[float | None] | None = None) -> dict:
     """Volume, bounding box, face count and centre of mass of a component's geometry.
 

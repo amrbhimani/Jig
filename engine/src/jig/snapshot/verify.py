@@ -4,7 +4,8 @@
 A mesh-only part (geometry.mesh_only: a hidden part that came across as triangles) is checked
 with tolerances sized by its mesh deviation d: volume within 2 d x area, box and centre of mass
 within the usual tolerance plus d, body count exactly; its face count cannot be compared and is
-listed under `approximate`, never as a pass."""
+listed under `approximate`, never as a pass. More faces than the source, with everything else
+matching, is a translation splitting closed faces at a seam: listed under `faces_split`."""
 
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ def verify(
     mismatches: list[dict] = []
     unchecked: list[dict] = []
     approximate: list[dict] = []
+    split: list[dict] = []
     checked = 0
     for comp in structure.components:
         if comp.geometry is None:
@@ -66,6 +68,8 @@ def verify(
                 continue
             try:
                 shape = geo.read_shape(root / rels[0]) if len(rels) == 1 else geo.read_stl_solids([root / r for r in rels])
+                if len(geo.solids(geo.unwrap(shape))) > len(comp.bodies) > 0:
+                    shape = geo.own_solids(shape, comp.bodies) or shape  # as prepare does: drop the children's solids
                 densities = [b.density_g_per_cm3 for b in comp.bodies]
                 m = geo.measure(shape, densities)
             except JigError as err:
@@ -73,6 +77,11 @@ def verify(
                 continue
             checked += 1
             bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm, mesh_dev)
+            if mesh_dev is None and m["face_count"] > comp.source.face_count and kind == kinds[0]:
+                # More faces than the source with the shape otherwise matching: the file format split
+                # faces (closed and periodic surfaces are cut at a seam). Noted, not a mismatch;
+                # fewer faces would mean lost geometry and is a mismatch.
+                split.append({"component": comp.id, "source_faces": comp.source.face_count, "measured_faces": m["face_count"]})
             if bad:
                 mismatches.append({"component": comp.id, "name": comp.name, "source": kind, "checks": bad})
     return {
@@ -82,6 +91,7 @@ def verify(
         "mismatches": mismatches,
         "unchecked": unchecked,
         "approximate": approximate,
+        "faces_split": split,
         "tolerances": {
             "volume_rel_ratio": volume_rel_tol,
             "volume_abs_mm3": VOLUME_ABS_TOL_MM3,
@@ -108,7 +118,7 @@ def _compare(comp, m: dict, vol_rel: float, bbox_tol: float, com_tol: float, mes
         diff = max(abs(a - b) for a, b in zip(m[key], src))
         if diff > bbox_tol:
             bad.append({"what": key, "source": list(src), "measured": list(m[key]), "diff": diff, "tolerance": bbox_tol})
-    if mesh_dev is None and m["face_count"] != s.face_count:
+    if mesh_dev is None and m["face_count"] < s.face_count:
         bad.append({"what": "face_count", "source": s.face_count, "measured": m["face_count"]})
     diff = max(abs(a - b) for a, b in zip(m["com_mm"], s.com_mm))
     if diff > com_tol:

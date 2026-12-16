@@ -92,6 +92,7 @@ class Body(_Model):
     density_g_per_cm3: float | None = None
     mass_g: float | None = None  # as the source CAD reports it
     volume_mm3: float | None = None  # as the source CAD reports it
+    com_mm: tuple[float, float, float] | None = None  # centre of mass, part frame, as the source CAD reports it
     hidden: bool = False  # body light bulb off in the saved view (still present)
 
 
