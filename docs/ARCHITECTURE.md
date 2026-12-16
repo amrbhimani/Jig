@@ -99,6 +99,9 @@ report = run(
 report.findings   # list of dicts, ranked, most serious first
 report.unknowns   # list of dicts: what the CAD cannot show, never mixed into findings
 report.checked    # what was actually examined: counts, poses sampled, pairs tested, time_s
+report.checked["closest"]            # [{parts, clearance_mm, pose, points_mm}] for pairs that move relative
+                                     # to each other and involve a focus occurrence, closest first
+report.checked["closest_search_mm"]  # how far it looked: an empty list means "at least this far apart"
 ```
 
 A finding is a plain dict:
