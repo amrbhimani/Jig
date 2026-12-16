@@ -1,4 +1,4 @@
-# 005: What Fusion's API gives the robot import, and what we did about the gaps
+# 007: What Fusion's API gives the robot import, and what we did about the gaps
 
 Status: accepted, December 2026. Fusion 2707.1.23, tested on the sandbox test robot (100
 occurrences, 43 components, 22 joints, one linked document), never on a team document.

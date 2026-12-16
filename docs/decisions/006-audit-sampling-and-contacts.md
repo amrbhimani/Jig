@@ -1,4 +1,4 @@
-# 005: Audit sampling and contact classification
+# 006: Audit sampling and contact classification
 
 Date: 2026-12-15. Module: `jig.audit`. Spec: 6.2, G3, section 10.
 
