@@ -117,6 +117,10 @@ def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     cos_lim = np.cos(np.radians(angle_deg))
 
     keep = counts != 2  # open borders (1) and non-manifold edges (>2)
+    for g in np.flatnonzero(counts > 2):  # e.g. two copies of one body: drop shared flat edges
+        tt = tri_of[starts[g]:starts[g] + counts[g]]
+        dots = np.abs(fn[tt] @ fn[tt[0]])
+        keep[g] = bool((dots < cos_lim).any())
     two = np.flatnonzero(counts == 2)
     a, b = tri_of[starts[two]], tri_of[starts[two] + 1]
     different_face = (fid[a] != fid[b]) & (fid[a] >= 0)

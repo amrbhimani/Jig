@@ -146,46 +146,77 @@ class LabelPlacer:
         ii = self.integral
         return int(ii[y1, x1] - ii[y0, x1] - ii[y1, x0] + ii[y0, x0])
 
-    def place(self, anchor, tw: int, th: int, center=None) -> tuple[float, float, float, float]:
-        """Return the label box (x0, y0, x1, y1) chosen for a text of size tw x th."""
+    def free(self, box) -> bool:
+        return not any(not (box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3])
+                       for b in self.boxes)
+
+    def reserve(self, box) -> None:
+        """Mark a box as taken (small texts drawn elsewhere)."""
+        self.boxes.append(tuple(float(v) for v in box))
+
+    def _crosses(self, ax, ay, box) -> bool:
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        for t in (0.25, 0.4, 0.55, 0.7, 0.85):
+            x, y = ax + (cx - ax) * t, ay + (cy - ay) * t
+            if any(b[0] < x < b[2] and b[1] < y < b[3] for b in self.boxes[-60:]):
+                return True
+        return False
+
+    def place(self, anchor, tw: int, th: int, center=None,
+              bounds=None) -> tuple[float, float, float, float]:
+        """Return the label box (x0, y0, x1, y1) chosen for a text of size tw x th, inside
+        `bounds` (x0, y0, x1, y1; default the whole picture), clear of every placed box."""
         h, w = self.busy.shape
+        bx0, by0, bx1, by1 = bounds if bounds is not None else (0, 0, w, h)
         ax, ay = float(anchor[0]), float(anchor[1])
         if center is None:
-            center = (w / 2, h / 2)
+            center = ((bx0 + bx1) / 2, (by0 + by1) / 2)
         base = np.arctan2(ay - center[1], ax - center[0])
         best, best_cost = None, None
         m = self.margin
-        for dist in (28, 44, 64, 90, 120, 160):
+        for dist in (28, 44, 64, 90, 120, 160, 210, 270):
             for k in range(16):
                 ang = base + (np.pi / 8) * ((k + 1) // 2) * (1 if k % 2 else -1)
                 cx, cy = ax + np.cos(ang) * dist, ay + np.sin(ang) * dist
                 box = (cx - tw / 2 - m, cy - th / 2 - m, cx + tw / 2 + m, cy + th / 2 + m)
-                if box[0] < 2 or box[1] < 2 or box[2] > w - 2 or box[3] > h - 2:
+                if box[0] < bx0 + 2 or box[1] < by0 + 2 or box[2] > bx1 - 2 or box[3] > by1 - 2:
                     continue
-                if any(not (box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3])
-                       for b in self.boxes):
+                if not self.free(box):
                     continue
                 gap_x = max(box[0] - ax, 0, ax - box[2])
                 gap_y = max(box[1] - ay, 0, ay - box[3])
                 if np.hypot(gap_x, gap_y) < 12:  # keep the anchor dot and leader in sight
                     continue
                 cost = self._ink(box) * 4 + dist * 0.6 + abs(k) * 2
+                if self._crosses(ax, ay, box):
+                    cost += 400
                 if best_cost is None or cost < best_cost:
                     best, best_cost = box, cost
             if best is not None and best_cost < 120:
                 break
-        if best is None:  # crowded: stack it at the side
-            y = 8 + len(self.boxes) * (th + 2 * m + 2)
-            best = (w - tw - 2 * m - 8, y, w - 8, y + th + 2 * m)
+        if best is None:  # crowded: the first free slot down the sides of the bounds
+            bw, bh = tw + 2 * m, th + 2 * m
+            for x in (bx1 - bw - 6, bx0 + 6):
+                y = by0 + 6
+                while y + bh < by1 - 2:
+                    box = (x, y, x + bw, y + bh)
+                    if self.free(box):
+                        best = box
+                        break
+                    y += bh / 2
+                if best is not None:
+                    break
+            if best is None:
+                best = (bx1 - bw - 6, by0 + 6, bx1 - 6, by0 + 6 + bh)
         self.boxes.append(best)
         return best
 
 
 def callout(draw, placer: LabelPlacer, anchor, label: str, size: int = 15, fill=ACCENT,
-            dashed: bool = False) -> None:
+            dashed: bool = False, bounds=None) -> None:
     """A label in a small box with a leader line to its anchor point."""
     tw, th = text_size(label, size)
-    box = placer.place(anchor, tw + 6, th + 6)
+    box = placer.place(anchor, tw + 6, th + 6, bounds=bounds)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     ax, ay = anchor
     # leader from anchor to the nearest point of the box
@@ -230,3 +261,48 @@ def grid(images: list[Image.Image], cols: int, captions: list[str] | None = None
             text(d, (x + w / 2, y + cap / 2), captions[i], caption_size, anchor="mm", halo=False)
         sheet.paste(im, (x, y + cap))
     return sheet
+
+
+def wrap(s: str, width_px: int, size: int, max_lines: int = 4) -> list[str]:
+    """Split text into lines no wider than `width_px`; the last line ends in '...' only when
+    even `max_lines` lines cannot hold it all."""
+    words = s.split()
+    lines: list[str] = []
+    cur = ""
+    for wd in words:
+        trial = f"{cur} {wd}".strip()
+        if text_size(trial, size)[0] <= width_px or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = wd
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        last = " ".join(lines[max_lines - 1:])
+        while last and text_size(last + " ...", size)[0] > width_px:
+            last = last.rsplit(" ", 1)[0] if " " in last else last[:-1]
+        lines = lines[:max_lines - 1] + [last + " ..."]
+    return lines
+
+
+def caption_band(img: Image.Image, s: str, size: int = 20, max_lines: int = 4,
+                 color=INK, extend: bool = False) -> tuple[Image.Image, int]:
+    """Write `s` in a white band across the top, wrapped over several lines. extend=True adds
+    the band above the picture (taller picture); otherwise it covers the top of the picture.
+    Returns (picture, band height in px)."""
+    w, h = img.size
+    lines = wrap(s, w - 28, size, max_lines)
+    lh = size + 6
+    band = len(lines) * lh + 14
+    if extend:
+        out = Image.new("RGB", (w, h + band), (255, 255, 255))
+        out.paste(img, (0, band))
+    else:
+        out = img
+    d = ImageDraw.Draw(out)
+    d.rectangle([0, 0, w, band - 1], fill=(255, 255, 255))
+    for i, ln in enumerate(lines):
+        text(d, (14, 7 + i * lh), ln, size, color, anchor="la", halo=False)
+    d.line([(0, band - 1), (w, band - 1)], fill=MUTED)
+    return out, band

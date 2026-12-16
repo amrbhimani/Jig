@@ -95,6 +95,7 @@ class Layer:
     opacity: float = 1.0
     edge_color: tuple[float, float, float] | None = (0.12, 0.13, 0.15)
     edge_opacity: float = 1.0
+    hatch: bool = False  # diagonal light stripes: a part hidden in the CAD's saved view
 
     def __post_init__(self) -> None:
         self.color = np.asarray(self.color, dtype=np.float64)
@@ -111,6 +112,7 @@ class Raster:
     camera: Camera
     owner: np.ndarray  # (H, W) index into the layer list of the nearest opaque layer, -1 = none
     ink: np.ndarray  # (H, W) bool, where edges were drawn
+    ghost_owner: np.ndarray | None = None  # (H, W) nearest see-through layer in front, -1 = none
 
 
 def _chunks(counts: np.ndarray, limit: int):
@@ -243,7 +245,10 @@ def _shade(sv, tris, normals, colors, tid, camera: Camera, back_color=None):
         sp *= sp
         sp = sp * sp * sp  # ** 48: a tight highlight, cheaper than pow
         shade = col_all[t] * (0.32 + 0.58 * d[:, 0:1] + 0.18 * d[:, 1:2]) + 0.22 * sp
-        if back_color is not None:
+        if isinstance(back_color, str):  # "layer": inside of a cut in the part's own colour
+            b = back_all[t]
+            shade[b] = col_all[t][b] * 0.5 + 0.06
+        elif back_color is not None:
             shade[back_all[t]] = back_color
         out[s:s + step] = np.clip(shade, 0, 1)
     return flat, out, t_all
@@ -330,13 +335,22 @@ def _merge(layers: list[Layer], camera: Camera):
             cat(colors, (0, 3)), cat(owner, (0,)).astype(np.int64))
 
 
+def _hatch(img: np.ndarray, mask: np.ndarray, period: float, width: float) -> None:
+    """Light diagonal stripes over the masked pixels (hidden parts)."""
+    yy, xx = np.nonzero(mask)
+    on = ((xx - yy) % period) < width
+    yy, xx = yy[on], xx[on]
+    img[yy, xx] = img[yy, xx] * 0.35 + 0.65
+
+
 def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
            background=(1.0, 1.0, 1.0), edge_width_px: float = 1.6, clip=None,
            back_color=None) -> Raster:
     """Draw layers into an RGB float image of frame.width x frame.height.
 
     clip: optional (point, normal) in world mm; geometry on the normal's side is cut away.
-    back_color: RGB for faces seen from behind (inside of a cut), or None for normal shading.
+    back_color: RGB for faces seen from behind (inside of a cut), "layer" for a darker shade
+        of each part's own colour, or None for normal shading.
     """
     hf = frame.scaled(ssaa)
     w, h = hf.width, hf.height
@@ -357,7 +371,9 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
 
     opaque_idx = [i for i, ly in enumerate(layers) if ly.opacity >= 0.999]
     opaque = [layers[i] for i in opaque_idx]
-    ghosts = [ly for ly in layers if ly.opacity < 0.999]
+    ghost_idx = [i for i, ly in enumerate(layers) if ly.opacity < 0.999]
+    ghosts = [layers[i] for i in ghost_idx]
+    ghost_px = np.full((h, w), -1, dtype=np.int32)
     zbuf = np.full((h, w), np.inf, dtype=np.float32)
     owner_px = np.full((h, w), -1, dtype=np.int32)
     if opaque:
@@ -368,6 +384,9 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
         flat, shaded, tt = _shade(sv, t, n, col, tid, camera, back_color)
         img.reshape(-1, 3)[flat] = shaded
         owner_px.reshape(-1)[flat] = np.asarray(opaque_idx)[own[tt]]
+        hatched = [i for i in opaque_idx if layers[i].hatch]
+        if hatched:
+            _hatch(img, np.isin(owner_px, hatched), 7 * ssaa, 2.2 * ssaa)
     if ghosts:
         v, t, n, col, owner = _merge(ghosts, camera)
         cam = camera.project(v)
@@ -375,6 +394,7 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
         tid_g, z_g = _rasterize(sv, t, w, h, keep)
         tid_g[z_g >= zbuf] = -1
         flat, shaded, tg = _shade(sv, t, n, col, tid_g, camera, back_color)
+        ghost_px.reshape(-1)[flat] = np.asarray(ghost_idx)[owner[tg]]
         alpha = np.array([ly.opacity for ly in ghosts], np.float32)[owner[tg]][:, None]
         dst = img.reshape(-1, 3)
         dst[flat] = shaded * alpha + dst[flat] * (1 - alpha)
@@ -398,4 +418,5 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
         zbuf = zbuf.reshape(frame.height, ssaa, frame.width, ssaa).min(axis=(1, 3))
         ink = ink.reshape(frame.height, ssaa, frame.width, ssaa).any(axis=(1, 3))
         owner_px = owner_px[::ssaa, ::ssaa]
-    return Raster(img, zbuf, frame, camera, owner_px, ink)
+        ghost_px = ghost_px[::ssaa, ::ssaa]
+    return Raster(img, zbuf, frame, camera, owner_px, ink, ghost_px)

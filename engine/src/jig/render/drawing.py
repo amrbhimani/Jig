@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 from jig.core import JigError
 from jig.render import annotate as an
 from jig.render.items import as_items
+from jig.render.labels import hole_patterns, id_ranges
 from jig.render.raster import VIEWS, Camera, Frame, Layer, render, unit
 
 ORTHO = ("front", "top", "right", "left", "back", "bottom")
@@ -253,45 +254,122 @@ def line_drawing(items, out_dir, *, name: str = "part", views=("top", "iso", "fr
     gray = np.asarray(img.convert("L"))
     placer = an.LabelPlacer(gray < 235)
     label_count = 0
+    groups = hole_patterns(hole_list)
+    ortho_views = [v for v in order if v in ORTHO]
+
+    def home(axis) -> str | None:
+        """The flat view on the sheet that shows a hole face-on (axis towards the camera)."""
+        ax = np.asarray(axis, float)
+        best = max(ortho_views, key=lambda v: abs(ax @ cams[v].direction), default=None)
+        return best if best is not None and abs(ax @ cams[best].direction) >= 0.9 else None
+
+    # per view: visibility of anchors from a quick depth picture (exact enough at this scale)
+    ctx_views = {}
     for v in order:
         ox, oy = origins[v]
         fr, cam = frames[v], cams[v]
-        # depth for visibility of anchors (exact enough at drawing scale)
         r = render([Layer(m, np.array([0.5, 0.5, 0.5]), edge_color=None) for m in meshes], cam,
                    fr, ssaa=1)
-        tol = max(3.0 / fr.scale, size.max() * 2e-3)
+        ctx_views[v] = (r, max(3.0 / fr.scale, size.max() * 2e-3))
 
-        def to_px(p, fr=fr, cam=cam, ox=ox, oy=oy):
-            return fr.to_px(cam.project(p)[:2]) + np.array([ox, oy])
+    def to_px(v, p):
+        ox, oy = origins[v]
+        return frames[v].to_px(cams[v].project(p)[:2]) + np.array([ox, oy])
 
-        def visible(p, r=r, fr=fr, cam=cam, tol=tol):
-            q = cam.project(p)
-            x, y = (int(c) for c in fr.to_px(q[:2]))
-            if not (0 <= x < fr.width and 0 <= y < fr.height):
-                return False
-            return bool(r.depth[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2].max() >= q[2] - tol)
+    def visible(v, p):
+        r, tol = ctx_views[v]
+        fr = frames[v]
+        q = cams[v].project(p)
+        x, y = (int(c) for c in fr.to_px(q[:2]))
+        if not (0 <= x < fr.width and 0 <= y < fr.height):
+            return False
+        return bool(r.depth[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2].max() >= q[2] - tol)
 
-        is_iso = v not in ORTHO
-        for hole in hole_list:
-            ax = np.asarray(hole["axis"], float)
-            facing = abs(ax @ cam.direction)
-            if not is_iso and facing < 0.9:
+    def bounds(v):
+        ox, oy = origins[v]
+        return (ox, oy, ox + cell_w, oy + cell_h)
+
+    def anchor_of(v, hole):
+        ends = [np.asarray(e, float) for e in hole.get("ends_mm", [hole["center_mm"]])]
+        ends.sort(key=lambda e: cams[v].project(e)[2])
+        a = next((e for e in ends if visible(v, e)), None)
+        return (a if a is not None else ends[0]), a is not None
+
+    # 1) small ids printed at each hole of a pattern, in the view that shows it face-on
+    small = 11
+    for g in groups:
+        hv = home(g["axis"])
+        if g["kind"] == "single" or hv is None:
+            continue
+        for hole in g["holes"]:
+            p, _shown = anchor_of(hv, hole)
+            q = to_px(hv, p)
+            tw, th = an.text_size(hole["id"], small)
+            rad = hole["diameter_mm"] / 2 * frames[hv].scale
+            if rad * 2 >= tw + 2:  # fits inside the hole
+                c = q
+            else:
+                c = q + np.array([rad + tw / 2 + 2, -(rad + th / 2 + 1)])
+            box = (c[0] - tw / 2 - 1, c[1] - th / 2 - 1, c[0] + tw / 2 + 1, c[1] + th / 2 + 1)
+            placer.reserve(box)
+            an.text(d, tuple(c), hole["id"], small, an.ACCENT, anchor="mm")
+            svg_doc.text(c[0], c[1], hole["id"], small, _hex(an.ACCENT))
+    # 2) one full callout per hole or pattern in its face-on view; the iso view (or a sheet
+    #    with no face-on view for it) gets one short callout per hole or pattern
+    for g in groups:
+        hv = home(g["axis"])
+        targets = []
+        if hv is not None:
+            targets.append((hv, g["text"]))
+        for v in order:
+            if v == hv:
                 continue
-            ends = [np.asarray(e, float) for e in hole.get("ends_mm", [hole["center_mm"]])]
-            ends.sort(key=lambda e: cam.project(e)[2])
-            anchor = next((e for e in ends if visible(e)), None)
-            txt = f"{hole['id']} dia {hole['diameter_mm']:.1f}"
-            p = anchor if anchor is not None else ends[0]
-            _callout(d, svg_doc, placer, to_px(p), txt, an.ACCENT, dashed=anchor is None)
+            if v not in ORTHO:
+                short = g["text"] if hv is None else (
+                    g["ids"][0] if g["kind"] == "single" else id_ranges(g["ids"]))
+                targets.append((v, short))
+            elif hv is None and v == order[-1] and not any(u not in ORTHO for u in order):
+                targets.append((v, g["text"]))  # no iso and no face-on view: label it once
+        for v, txt in targets:
+            cands = [anchor_of(v, h) for h in g["holes"]]
+            pts = [to_px(v, p) for p, _ in cands]
+            ox, oy = origins[v]
+            mid = np.array([ox + cell_w / 2, oy + cell_h / 2])
+            if v == hv and g["kind"] != "single":
+                # a dashed frame round the pattern; the callout points at the frame side
+                # nearest the edge of the view, so it covers none of the small ids
+                rad = g["diameter_mm"] / 2 * frames[v].scale
+                pa = np.array(pts)
+                lo_px, hi_px = pa.min(axis=0) - rad - 12, pa.max(axis=0) + rad + 12
+                rect = [(lo_px[0], lo_px[1]), (hi_px[0], lo_px[1]), (hi_px[0], hi_px[1]),
+                        (lo_px[0], hi_px[1]), (lo_px[0], lo_px[1])]
+                _dash_poly(d, rect, an.ACCENT, 1, 5, 4)
+                svg_doc.polyline(rect, _hex(an.ACCENT), 1, "5,4")
+                sides = [np.array([(lo_px[0] + hi_px[0]) / 2, lo_px[1]]),
+                         np.array([(lo_px[0] + hi_px[0]) / 2, hi_px[1]]),
+                         np.array([lo_px[0], (lo_px[1] + hi_px[1]) / 2]),
+                         np.array([hi_px[0], (lo_px[1] + hi_px[1]) / 2])]
+                b = bounds(v)
+                room = [q[1] - b[1], b[3] - q[1], q[0] - b[0], b[2] - q[0]]
+                anchor, shown = sides[int(np.argmin(room))], True
+            else:
+                # the hole of the group nearest the outside of the view
+                k = int(np.argmax([np.linalg.norm(q - mid) for q in pts])) if len(pts) > 1 else 0
+                anchor, shown = pts[k], cands[k][1]
+            _callout(d, svg_doc, placer, anchor, txt, an.ACCENT, dashed=not shown,
+                     bounds=bounds(v))
             label_count += 1
+    for v in order:
+        cam = cams[v]
+        is_iso = v not in ORTHO
         for f in feats:
-            shown = visible(f["point"])
+            shown = visible(v, f["point"])
             if f["normal"] is not None and not is_iso:
                 shown = shown and (-(unit(f["normal"]) @ cam.direction)) > 0.3
             if not shown and not (is_iso and f["normal"] is None):
                 continue
-            _callout(d, svg_doc, placer, to_px(f["point"]), f["name"], (40, 90, 200),
-                     dashed=not shown)
+            _callout(d, svg_doc, placer, to_px(v, f["point"]), f["name"], (40, 90, 200),
+                     dashed=not shown, bounds=bounds(v))
             label_count += 1
     if dimensions:
         an.text(d, (W - 12, H - 10), "Overall " + " x ".join(f"{s:.1f}" for s in size) + " mm",
@@ -306,6 +384,7 @@ def line_drawing(items, out_dir, *, name: str = "part", views=("top", "iso", "fr
                             "path": str(png), "time_s": time.perf_counter() - t0}],
               "holes": [{k: h[k] for k in ("id", "part", "diameter_mm", "center_mm") if k in h}
                         for h in hole_list],
+              "hole_groups": [{"ids": g["ids"], "text": g["text"]} for g in groups],
               "labels": label_count, "size_mm": size.tolist(),
               "hlr_s": sum(c["hlr_s"] for c in cam_info.values())}
     if svg:
@@ -336,8 +415,8 @@ def _dash_poly(draw, pts, rgb, width, dash, gap):
             s = e
 
 
-def _callout(d, svg_doc, placer, anchor, txt, rgb, dashed=False):
-    an.callout(d, placer, anchor, txt, 15, rgb, dashed)
+def _callout(d, svg_doc, placer, anchor, txt, rgb, dashed=False, bounds=None):
+    an.callout(d, placer, anchor, txt, 15, rgb, dashed, bounds=bounds)
     box = placer.boxes[-1]
     ex = float(np.clip(anchor[0], box[0], box[2]))
     ey = float(np.clip(anchor[1], box[1], box[3]))
