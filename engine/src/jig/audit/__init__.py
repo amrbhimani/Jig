@@ -1,0 +1,130 @@
+"""Robot audit (spec 6.2): clashes, motion, clearances, modelling errors, drivetrain, rules, mass,
+and what the CAD cannot show. The interface is the audit-pipeline contract in
+docs/ARCHITECTURE.md.
+
+Public API:
+- run(snap, checks=None, focus=None, poses=None, floor_mm=3.0, pictures_dir=None, **options) ->
+  Report with .findings (ranked dicts), .unknowns (dicts) and .checked (what was examined).
+- CHECKS: the check names, in the order they run.
+- score(report, ground_truth) -> found / missed / extra against a test robot's ground truth.
+- load_rules(rules=None): the league rules as data (default: FTC 2026-2027).
+"""
+
+from __future__ import annotations
+
+import time
+
+CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain", "rules", "mass", "unknowns")
+
+
+def run(
+    snap,
+    checks=None,
+    focus=None,
+    poses=None,
+    floor_mm: float = 3.0,
+    pictures_dir=None,
+    *,
+    preferred_mm: float = 5.0,
+    rules=None,
+    workers: int | None = None,
+    exclude_tags=("reference",),
+):
+    """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
+
+    poses: extra pose dicts to check for static interference and clearance, on top of the audit's
+    own sampling (each is checked like the saved pose).
+    workers: processes for the exact-geometry work (default: from the machine; 1 = this process)."""
+    import importlib
+
+    from jig.audit import parallel
+    from jig.audit.context import Ctx, Options
+    from jig.audit.report import Report, number_unknowns, rank
+    from jig.core import JigError
+
+    t0 = time.perf_counter()
+    if isinstance(snap, (str, bytes)) or hasattr(snap, "__fspath__"):
+        from jig.snapshot.loader import load
+
+        snap = load(snap)
+    wanted = list(CHECKS) if checks is None else [c.strip() for c in checks]
+    bad = sorted(set(wanted) - set(CHECKS))
+    if bad:
+        raise JigError("unknown_check", f"unknown check names: {bad}", known=list(CHECKS))
+    if floor_mm <= 0 or preferred_mm < floor_mm:
+        raise JigError("bad_option", "floor_mm must be positive and preferred_mm at least floor_mm", floor_mm=floor_mm, preferred_mm=preferred_mm)
+    if focus:
+        missing = sorted(set(focus) - set(snap.occurrences))
+        if missing:
+            raise JigError("unknown_occurrence", f"focus names unknown occurrences: {missing}", occurrences=missing)
+    opt = Options(
+        floor_mm=floor_mm,
+        preferred_mm=preferred_mm,
+        exclude_tags=tuple(exclude_tags),
+        workers=parallel.default_workers() if workers is None else max(1, int(workers)),
+        rules=rules if isinstance(rules, dict) or rules is None else str(rules),
+    )
+    ctx = Ctx(snap, opt, focus)
+    report = Report()
+    enabled = set(wanted)
+    times = {}
+    try:
+        for name in CHECKS:
+            if name not in enabled:
+                continue
+            t = time.perf_counter()
+            mod = importlib.import_module(f"jig.audit.checks.{name}")
+            mod.run(ctx, report, enabled)
+            times[name] = time.perf_counter() - t
+        if poses:
+            from jig.audit.checks import poses as extra
+
+            t = time.perf_counter()
+            extra.run(ctx, report, enabled, poses)
+            times["poses"] = time.perf_counter() - t
+        rank(report.findings)
+        number_unknowns(report.unknowns)
+        if focus:
+            report.unknowns = [u for u in report.unknowns if not u["parts"] or set(u["parts"]) & set(focus)]
+        if pictures_dir is not None:
+            from jig.audit import pictures
+
+            t = time.perf_counter()
+            report.checked["pictures"] = pictures.write_all(ctx, report.findings, pictures_dir)
+            times["pictures"] = time.perf_counter() - t
+    finally:
+        parallel.shutdown()
+    # closest approach of parts that move relative to each other (motion sweeps and given poses);
+    # pairs further apart than closest_search_mm everywhere were not measured
+    if "motion" in enabled or poses:
+        report.checked["closest"] = sorted(ctx.closest.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
+        report.checked["closest_search_mm"] = max(opt.floor_mm, opt.preferred_mm)
+    for f in report.findings:
+        f.pop("_size", None)
+        f.pop("_draw", None)
+    report.checked["run"] = {
+        "checks": [c for c in CHECKS if c in enabled],
+        "occurrences": len(snap.structure.occurrences),
+        "parts_with_geometry": len(ctx.geom_ids),
+        "robot_parts": len(ctx.robot_ids),
+        "field_parts": len(ctx.field_ids),
+        "excluded_tags": list(exclude_tags),
+        "focus": sorted(focus) if focus else None,
+        "workers": opt.workers,
+        "time_s": time.perf_counter() - t0,
+        "time_by_check_s": times,
+        "exact_shapes_loaded": len(ctx._local),
+    }
+    return report
+
+
+def score(report, ground_truth):
+    from jig.audit.scoring import score as _score
+
+    return _score(report, ground_truth)
+
+
+def load_rules(rules=None):
+    from jig.audit.checks.rules import load_rules as _load
+
+    return _load(rules)

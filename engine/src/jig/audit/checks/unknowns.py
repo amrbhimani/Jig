@@ -1,0 +1,154 @@
+"""Unknowns: what the CAD cannot show. Joints with no limits, poses not modelled (a joint locked to
+one value, a slide with an open end), suppressed joints and closed loops, parts marked as
+differing from the real robot, problems the import recorded, and team notes that disagree with
+the CAD (the note, the CAD value and the difference)."""
+
+from __future__ import annotations
+
+import re
+
+from jig.audit.context import Ctx
+from jig.audit.report import unknown
+
+DIFFERS_TAGS = ("differs", "not_as_built", "not-as-built", "differs_from_robot")
+
+
+def run(ctx: Ctx, report, enabled: set[str]) -> None:
+    checked = {"joints": [], "notes": []}
+    for j in ctx.snap.motion.joints:
+        if j.type == "rigid":
+            continue
+        parts = [o for o in (j.occurrence_one, j.occurrence_two)]
+        moving = ctx.moved_by(j.name) if not j.suppressed else []
+        if j.suppressed:
+            report.unknowns.append(unknown("unknowns", "joint_suppressed", f"The {j.name} joint is suppressed: how those parts move is not in the CAD.", parts=parts, joints=[j.name], reason="suppressed joint"))
+            continue
+        err = ctx.moved_error(j.name)
+        if err:
+            report.unknowns.append(unknown("unknowns", "joint_not_movable_alone", f"The {j.name} joint is in a closed loop and cannot be moved on its own: its sweep was not done.", parts=parts, joints=[j.name], reason=err))
+        for d in j.dofs:
+            lo = d.min_deg if d.kind == "rotate" else d.min_mm
+            hi = d.max_deg if d.kind == "rotate" else d.max_mm
+            unit = "deg" if d.kind == "rotate" else "mm"
+            row = {"joint": j.name, "dof": d.name, "limits": d.limits, "min": lo, "max": hi}
+            checked["joints"].append(row)
+            label = j.name if len(j.dofs) == 1 else f"{j.name} {d.name}"
+            if d.limits != "both":
+                if d.kind == "rotate":
+                    how = "the sweeps cover a full turn"
+                else:
+                    how = "the slide was not swept"
+                report.unknowns.append(
+                    unknown(
+                        "unknowns",
+                        "joint_no_limits",
+                        f"The {label} joint has {'no limits' if d.limits == 'none' else 'a limit at one end only'}: its real range is unknown, so {how}.",
+                        parts=sorted(set(moving) | set(parts))[:20],
+                        joints=[j.name],
+                        numbers={k: v for k, v in ((f"min_{unit}", lo), (f"max_{unit}", hi)) if v is not None},
+                        reason=f"limits: {d.limits}",
+                    )
+                )
+            elif hi - lo <= 1e-9:
+                report.unknowns.append(
+                    unknown(
+                        "unknowns",
+                        "pose_not_modelled",
+                        f"The {label} joint can only sit at {lo:g} {unit} in the CAD: its other positions (for example where it is deployed) are not modelled, "
+                        "so clearances, clashes and the expansion envelope there are unknown.",
+                        parts=sorted(set(moving) | set(parts))[:20],
+                        joints=[j.name],
+                        numbers={f"min_{unit}": lo, f"max_{unit}": hi},
+                        reason="minimum and maximum are equal",
+                    )
+                )
+    for o in ctx.robot_ids:
+        tags = set(ctx.occ[o].tags)
+        if tags & set(DIFFERS_TAGS):
+            report.unknowns.append(unknown("unknowns", "differs_from_robot", f"{ctx.label(o)} is marked as different from the real robot: findings about it may not hold.", parts=[o], names=[ctx.name(o)], reason="tag " + ",".join(sorted(tags & set(DIFFERS_TAGS)))))
+    for iss in ctx.snap.manifest.issues:
+        parts = [p for p in (iss.occurrence,) if p]
+        report.unknowns.append(unknown("unknowns", "import_issue", f"The import could not read everything: {iss.message}", parts=parts, joints=[iss.joint] if iss.joint else [], reason=iss.code))
+    _notes(ctx, report, checked)
+    report.checked["unknowns"] = checked
+
+
+# ---------------------------------------------------------------- team notes
+
+
+def _claim_tolerance(value: float) -> float:
+    return max(1.0, 0.02 * abs(value))
+
+
+def measure_claim(ctx: Ctx, c) -> tuple[float | None, str, str]:
+    """(CAD value, unit, how it was measured) or (None, unit, why not)."""
+    from jig.audit import geom
+
+    q = (c.quantity or "").lower()
+    refs = [r for r in c.refers_to if r in ctx.geom_set]
+    if c.count is not None:
+        for kind in ("motor", "servo"):
+            if kind in q or kind in c.text.lower():
+                n = sum(1 for o in ctx.robot_ids if ctx.kind.get(o) == kind)
+                return float(n), "count", f"{kind}s counted in the CAD"
+        return None, "count", "the claim counts something the audit cannot count"
+    if c.value_g is not None:
+        from jig.audit.checks.mass import part_mass
+
+        occs = refs or ctx.robot_ids
+        return sum(part_mass(ctx.comp_of[o])[0] for o in occs), "g", "sum of recorded masses"
+    if c.value_mm is not None:
+        if len(refs) == 2 and re.search(r"width|distance|gap|spacing|between|apart|clearance", q + " " + (c.how_to_measure or "").lower()):
+            d = geom.distance(ctx.shape(refs[0]), ctx.shape(refs[1]))
+            return d.distance_mm, "mm", "shortest distance between the two parts"
+        if len(refs) == 1:
+            lo, hi = geom.bbox(ctx.shape(refs[0]))
+            ext = sorted((hi - lo).tolist())
+            if "height" in q:
+                return float(hi[2] - lo[2]), "mm", "height of the part's box"
+            if "length" in q or "long" in q:
+                return ext[2], "mm", "longest side of the part's box"
+            if "width" in q or "wide" in q:
+                return ext[1], "mm", "middle side of the part's box"
+            if "diameter" in q:
+                rs = [r for r in ctx.rounds(refs[0]) if r.convex]
+                if rs:
+                    return 2 * max(r.radius_mm for r in rs), "mm", "largest round face"
+        return None, "mm", "the claim does not say which parts or how to measure in a way the audit can follow"
+    if c.value_deg is not None:
+        return None, "deg", "angles in notes are not checked yet"
+    return None, "", "no number in the claim"
+
+
+def _notes(ctx: Ctx, report, checked: dict) -> None:
+    for n in ctx.snap.notes.notes:
+        for c in n.claims:
+            value = c.value_mm if c.value_mm is not None else c.value_g if c.value_g is not None else c.count if c.count is not None else c.value_deg
+            cad, unit, how = measure_claim(ctx, c)
+            row = {"note": n.id, "claim": c.id, "text": c.text, "note_value": value, "cad_value": cad, "unit": unit, "how": how}
+            checked["notes"].append(row)
+            refs = [r for r in c.refers_to if r in ctx.occ]
+            if cad is None:
+                report.unknowns.append(unknown("unknowns", "note_not_checked", f"Note {n.title!r}: \"{c.text}\" could not be checked against the CAD ({how}).", parts=refs, names=[ctx.name(r) for r in refs], reason=how))
+                continue
+            tol = 0.5 if unit == "count" else _claim_tolerance(value)
+            row["tolerance"] = tol
+            if abs(cad - value) <= tol:
+                row["agrees"] = True
+                continue
+            row["agrees"] = False
+            u = "" if unit == "count" else unit
+            key = {"mm": "_mm", "g": "_g", "count": "", "deg": "_deg"}[unit]
+            report.unknowns.append(
+                unknown(
+                    "unknowns",
+                    "note_contradicts_cad",
+                    f"Note {n.title!r} ({n.written_at or 'undated'}) says \"{c.text}\"; the CAD has {cad:.1f}{(' ' + u) if u else ''} "
+                    f"({how}), {abs(cad - value):.1f}{(' ' + u) if u else ''} different. Which one is the real robot?",
+                    parts=refs,
+                    names=[ctx.name(r) for r in refs],
+                    numbers={f"note_value{key}": float(value), f"cad_value{key}": float(cad), f"difference{key}": float(abs(cad - value))},
+                    reason="team note and CAD disagree; the audit cannot tell which matches the robot",
+                )
+            )
+
