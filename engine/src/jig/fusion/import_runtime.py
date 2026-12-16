@@ -512,7 +512,7 @@ class Scanner(object):
             o.unitType = adsk.fusion.DistanceUnits.MillimeterDistanceUnits
             o.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementCustom
             o.surfaceDeviation = dev_cm
-            o.normalDeviation = math.radians(10.0)
+            o.normalDeviation = 10.0  # degrees, unlike the rest of the API (radians(10) gave 26x the triangles)
             if not em.execute(o):
                 raise Exception('STL export failed for body %r of component %r' % (b.name, c['name']))
             os.replace(tmp, path)

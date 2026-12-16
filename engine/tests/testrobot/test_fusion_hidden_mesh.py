@@ -138,3 +138,25 @@ def test_roundtrip_still_matches_with_mesh_parts(faulty_dir, mesh_import):
 
     r = compare(faulty_dir / "snapshot", mesh_import)
     assert r["ok"], [x for x in r["rows"] if not x["ok"]]
+
+
+def test_inside_out_stl_still_gives_positive_volume(tmp_path):
+    v, t = box_mesh(10, 20, 30)
+    write_stl(tmp_path / "inside-out.stl", v, t[:, ::-1])
+    assert geo.measure(geo.read_stl_solid(tmp_path / "inside-out.stl"), [1.0])["volume_mm3"] == pytest.approx(6000)
+
+
+def test_ascii_stl(tmp_path):
+    v, t = box_mesh(2, 3, 4)
+    lines = ["solid box"]
+    for tri in v[t]:
+        lines += ["facet normal 0 0 0", "outer loop", *[f"vertex {x} {y} {z}" for x, y, z in tri], "endloop", "endfacet"]
+    (tmp_path / "a.stl").write_text("\n".join(lines + ["endsolid box"]))
+    assert geo.measure(geo.read_stl_solid(tmp_path / "a.stl"), [1.0])["volume_mm3"] == pytest.approx(24)
+
+
+def test_mesh_density_setting_is_in_degrees():
+    """Fusion 2707 reads STLExportOptions.normalDeviation in degrees: radians(10) gave a 943,470-triangle
+    screw where 10 gives 35,794."""
+    text = script_text(import_plan("/x", "Robot"))
+    assert "o.normalDeviation = 10.0" in text and "normalDeviation = math.radians" not in text

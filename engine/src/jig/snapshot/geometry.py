@@ -110,47 +110,93 @@ def read_brep(path: Path) -> TopoDS_Shape:
     return shape
 
 
+def stl_triangles(path: Path) -> np.ndarray:
+    """The triangles of an STL file, (M, 3, 3) float64, binary or ASCII."""
+    path = Path(path)
+    data = path.read_bytes()
+    if len(data) >= 84 and len(data) == 84 + 50 * int.from_bytes(data[80:84], "little"):
+        rec = np.frombuffer(data, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), offset=84)
+        return rec["v"].astype(np.float64)
+    text = data.decode("ascii", errors="replace")
+    vals = [float(x) for line in text.splitlines() if line.strip().startswith("vertex") for x in line.split()[1:4]]
+    if not vals or len(vals) % 9:
+        raise JigError("stl_read_failed", "could not read the STL file", path=str(path))
+    return np.asarray(vals, np.float64).reshape(-1, 3, 3)
+
+
+def stl_closed(tri: np.ndarray) -> tuple[bool, float]:
+    """Whether a triangle soup is one closed, consistently oriented surface (every edge used once
+    in each direction), and its signed volume (positive when the normals point out)."""
+    pts, inv = np.unique(np.round(tri.reshape(-1, 3), 6), axis=0, return_inverse=True)
+    f = inv.reshape(-1, 3).astype(np.int64)
+    a = f.reshape(-1)
+    b = f[:, [1, 2, 0]].reshape(-1)
+    n = len(pts)
+    fwd = a * n + b
+    rev = b * n + a
+    closed = len(np.unique(fwd)) == len(fwd) and bool(np.isin(fwd, rev).all())
+    v0, v1, v2 = tri[:, 0], tri[:, 1], tri[:, 2]
+    vol = float(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum() / 6.0)
+    return closed, vol
+
+
 def read_stl_solid(path: Path, tolerance_mm: float = 1e-4) -> TopoDS_Shape:
-    """A closed triangle mesh (STL) as a polyhedral solid: triangles sewn into one shell, made a
-    solid, oriented outward. Raises if the mesh is not one closed shell."""
+    """A closed triangle mesh (STL) as a polyhedral solid, one planar face per triangle, oriented
+    outward. Raises if the mesh is not one closed, consistently oriented surface."""
     from OCP.BRepBuilderAPI import (
         BRepBuilderAPI_MakeShapeOnMesh,
         BRepBuilderAPI_MakeSolid,
         BRepBuilderAPI_Sewing,
     )
-    from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.OSD import OSD_Path
     from OCP.RWStl import RWStl
-    from OCP.ShapeFix import ShapeFix_Solid
     from OCP.TopAbs import TopAbs_SHELL
+    from OCP.TopoDS import TopoDS_Shell, TopoDS_Solid
 
     _quiet()
     path = Path(path)
-    head = path.read_bytes()[:84] if path.is_file() else b""
-    # Binary if the size fits the triangle count. OpenCascade's own guess takes a binary file whose
-    # bytes all look like text (simple coordinates) for ASCII, so read binary files explicitly.
-    binary = len(head) == 84 and path.stat().st_size == 84 + 50 * int.from_bytes(head[80:84], "little")
-    tri = RWStl.ReadBinary_s(OSD_Path(str(path))) if binary else RWStl.ReadFile_s(str(path))
-    if tri is None or tri.NbTriangles() == 0:
+    if not path.is_file():
+        raise JigError("stl_read_failed", "STL file not found", path=str(path))
+    tri = stl_triangles(path)
+    closed, vol = stl_closed(tri)
+    if not closed:
+        raise JigError("stl_not_closed", "the STL mesh is not one closed, consistently oriented surface", path=str(path))
+    data = path.read_bytes()[:84]
+    binary = len(data) == 84 and path.stat().st_size == 84 + 50 * int.from_bytes(data[80:84], "little")
+    # Read binary files explicitly: OpenCascade's own guess takes a binary file whose bytes all look
+    # like text (simple coordinates) for ASCII.
+    mesh = RWStl.ReadBinary_s(OSD_Path(str(path))) if binary else RWStl.ReadFile_s(str(path))
+    if mesh is None or mesh.NbTriangles() == 0:
         raise JigError("stl_read_failed", "could not read the STL file", path=str(path))
-    faces = BRepBuilderAPI_MakeShapeOnMesh(tri)
+    faces = BRepBuilderAPI_MakeShapeOnMesh(mesh)
     faces.Build()
-    sew = BRepBuilderAPI_Sewing(tolerance_mm)
-    sew.Add(faces.Shape())
-    sew.Perform()
-    shells = []
-    ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
-    while ex.More():
-        shells.append(TopoDS.Shell(ex.Current()))
-        ex.Next()
-    if len(shells) != 1 or sew.NbFreeEdges() > 0:
-        raise JigError("stl_not_closed", "the STL mesh is not one closed shell", path=str(path), shells=len(shells),
-                       free_edges=sew.NbFreeEdges())
-    fix = ShapeFix_Solid(BRepBuilderAPI_MakeSolid(shells[0]).Solid())
-    fix.Perform()
-    solid = fix.Solid()
-    if not BRepCheck_Analyzer(solid).IsValid():
-        raise JigError("stl_not_closed", "the solid made from the STL mesh is not valid", path=str(path))
+    b = BRep_Builder()
+    if mesh.NbTriangles() == len(tri):
+        # Faces built on one triangulation already share their edges: no sewing needed (sewing a
+        # million triangles takes minutes).
+        shell = TopoDS_Shell()
+        b.MakeShell(shell)
+        ex = TopExp_Explorer(faces.Shape(), TopAbs_FACE)
+        while ex.More():
+            b.Add(shell, ex.Current())
+            ex.Next()
+        solid = TopoDS_Solid()
+        b.MakeSolid(solid)
+        b.Add(solid, shell)
+    else:  # the reader dropped degenerate triangles: sew what is left
+        sew = BRepBuilderAPI_Sewing(tolerance_mm)
+        sew.Add(faces.Shape())
+        sew.Perform()
+        ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
+        shells = []
+        while ex.More():
+            shells.append(TopoDS.Shell(ex.Current()))
+            ex.Next()
+        if len(shells) != 1:
+            raise JigError("stl_not_closed", "the STL mesh is not one closed shell", path=str(path), shells=len(shells))
+        solid = BRepBuilderAPI_MakeSolid(shells[0]).Solid()
+    if vol < 0:
+        solid.Reverse()
     return solid
 
 
