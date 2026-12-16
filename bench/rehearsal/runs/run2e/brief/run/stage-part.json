@@ -1,0 +1,54 @@
+{
+ "checks": {
+  "R1": "pass",
+  "R10": "pass",
+  "R2": "pass",
+  "R3": "pass",
+  "R4": "pass",
+  "R5": "pass",
+  "R6": "pass",
+  "R7": "pass",
+  "R8": "pass",
+  "R9": "pass"
+ },
+ "counts": {
+  "borderline": 0,
+  "fail": 0,
+  "pass": 10,
+  "unknown": 0
+ },
+ "detail": "stage-part.detail.json",
+ "rerun": [],
+ "stage": "part",
+ "status": "pass",
+ "tightest": [
+  {
+   "id": "R7",
+   "limit": 1600.0,
+   "margin_ratio": 0.16,
+   "unit": "mm2",
+   "value": 1856.0,
+   "what": "bed contact area"
+  },
+  {
+   "id": "R2",
+   "limit": [
+    15000.0,
+    17800.0
+   ],
+   "margin_ratio": 0.387749,
+   "unit": "mm3",
+   "value": 16714.302788,
+   "what": "volume"
+  },
+  {
+   "id": "R1",
+   "limit": 0.1,
+   "margin_ratio": 1.0,
+   "unit": "mm",
+   "value": 0.0,
+   "what": "largest size difference"
+  }
+ ],
+ "time_s": 0.000422
+}

@@ -1,0 +1,100 @@
+{
+ "fingerprint": "97f1217b8e29e4a2c8e52b1b5fd7f8210a4c0d0fec8716f0eaec9e8c81743203",
+ "result": {
+  "id": "R4",
+  "kind": "faces",
+  "limit": {
+   "angle_tolerance_deg": 0.5,
+   "point_tolerance_mm": 0.05
+  },
+  "measured": {
+   "faces": [
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "bed face",
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 1 tip",
+     "normal": [
+      -0.0,
+      1.0,
+      -0.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 2 tip",
+     "normal": [
+      0.0,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 1 top",
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 1 side",
+     "normal": [
+      -1.0,
+      -0.0,
+      -0.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 1 other side",
+     "normal": [
+      1.0,
+      -0.0,
+      -0.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 2 side",
+     "normal": [
+      -1.0,
+      -0.0,
+      -0.0
+     ]
+    },
+    {
+     "angle_deg": 0.0,
+     "distance_mm": 0.0,
+     "name": "finger 2 other side",
+     "normal": [
+      1.0,
+      -0.0,
+      -0.0
+     ]
+    }
+   ]
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

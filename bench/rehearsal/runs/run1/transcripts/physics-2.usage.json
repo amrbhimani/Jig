@@ -1,0 +1,1 @@
+{"api_calls": 9, "tool_calls": 10, "active_s": 41.5, "turns": 3, "models": ["claude-haiku-5-5"], "input_tokens": 18, "cache_write_tokens": 75426, "cache_read_tokens": 512461, "output_tokens": 5074, "processed_tokens": 592979}

@@ -1,0 +1,19 @@
+{
+ "fingerprint": "bbff7b00e046251091c7ad36f56c68878c108b3c0ceab16f57d41e3a67524f08",
+ "result": {
+  "id": "R8",
+  "kind": "min_wall",
+  "limit": {
+   "min_mm": 2.0
+  },
+  "measured": {
+   "method": "approximate, an upper bound",
+   "min_wall_mm": 2.921952
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

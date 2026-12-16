@@ -1,0 +1,107 @@
+{
+ "jig_brief": 0,
+ "name": "Finger rotor, shaft A",
+ "purpose": "A one-piece TPU 95A rotor with two stiff fingers that replaces Whip Hub:1 and its two surgical-tubing whips on transfer shaft A, so a stopped 71 mm ball is pushed instead of flicked. One copy, as a test before shaft B.",
+ "frame": "Snapshot robot frame, mm, z up, origin on the tile top under the robot centre; x along the transfer shafts.",
+ "snapshot": "competition/robot v42 saved 2026-12-01 (jig-test-robot), robots/test-robot/snapshot",
+ "team": {
+  "printer": {"name": "Bambu Lab X1 Carbon", "bed_mm": [256, 256, 256], "source": "S6"},
+  "print_settings": {"infill_percent": 40, "wall_count": 4, "layer_height_mm": 0.2, "source": "S6"}
+ },
+ "sources": [
+  {"id": "S1", "kind": "snapshot", "ref": "shaft A axis along x through y -60, z 70 (bearing bores in Transfer Side Plate:2); Whip Hub:1 box x -36..36, 15 x 15 mm about the axis; whips 1 and 2 centred at x -30 and x 6, tip 45 mm from the axis; Transfer A turns 0-360"},
+  {"id": "S2", "kind": "snapshot", "ref": "neighbours of shaft A: Deck Plate underside z 120 (hidden); Turret Bearing Ring z 123-131; Transfer Side Plate inner faces x -44 and x 44; shaft A bearing flanges reach x -43 and x 43; tile top z 0"},
+  {"id": "S3", "kind": "snapshot", "ref": "moving neighbours: shaft C axis y -10, z 36, its whips at x -9.175..-2.825 and x 26.825..33.175 sweep 45.11 mm about it; shaft B axis y 40, z 70, its whips sweep 45.11 mm about it (nearest y -5.11)"},
+  {"id": "S4", "kind": "fit_test", "ref": "jig-team.json fits_mm.rex8_hex_drive_af = 8.15 mm (coupon in PETG, 2026-11-20; not yet tried in TPU)"},
+  {"id": "S5", "kind": "user", "ref": "user approved the plan on go: one-piece TPU 95A rotor for shaft A, two fingers 6 mm thick x 10 mm wide at the whips' positions, swept radius about 44.5 mm; ball is the 71 mm POLLEN"},
+  {"id": "S6", "kind": "team_config", "ref": "jig-team.json printer, print settings, clearance floor 3 mm and preferred 5 mm"},
+  {"id": "S7", "kind": "vendor", "ref": "Bambu TPU 95A datasheet: modulus 9.2 MPa, tensile 29.6 MPa; density 1.22 g/cm3 (from the 95A HF sheet, used as a stand-in)"},
+  {"id": "S8", "kind": "derived", "ref": "volume: hub 72 x 15 x 15 less the 8.15 hex bore (12060 mm3) plus two fingers 36.4 x 10 x 6 (4370 mm3) = 16430 mm3, -9% / +8% for edge breaks"},
+  {"id": "S9", "kind": "derived", "ref": "loads: finger push from fin_bending at a planned 5 mm bend (0.52 N); shaft torque 0.15 N m = both fingers bent 15 mm (1.5 N each, fin_bending) at 44 mm, rounded up; TPU contact limit 0.92 MPa = 10% strain x 9.2 MPa (a Jig judgement, not a test)"},
+  {"id": "S10", "kind": "derived", "ref": "finger reach 43.9 mm from the axis with the finger's outer face 7.5 mm off the axis gives a swept radius of sqrt(43.9^2 + 7.5^2) = 44.54 mm: 5.46 mm under the deck"}
+ ],
+ "parts": [
+  {"id": "finger-rotor-a", "name": "Finger rotor A", "material": "bambu_tpu_95a", "density_g_cm3": 1.22,
+   "params": {"hub_len": 72, "hub_side": 15, "hex_af": 8.15, "finger_reach": 43.9, "finger_thick": 6, "finger_width": 10, "finger_1_x": -30, "finger_2_x": 6},
+   "print_orientation": {"bed_normal": [0, 0, -1], "source": "S5"},
+   "placement": {"matrix": [1,0,0,0, 0,1,0,-60, 0,0,1,62.5, 0,0,0,1], "attach_to": "Transfer:1+2106-4008-1200 8mm REX Shaft (120mm):1", "source": "S1"},
+   "note": "replaces Whip Hub:1 and Surgical Tubing Whips 1 and 2, which stay in the snapshot; neighbours are covered by keep-outs instead of the general clearance check"}
+ ],
+ "motions": [
+  {"name": "Shaft A turn", "joint": "Transfer A", "range": {"start": 0, "stop": 355, "step": 5}, "source": "S1"}
+ ],
+ "style": {"accepted": [
+  {"item": "material", "part": "finger-rotor-a", "reason": "the fingers must flex; the user approved TPU 95A"},
+  {"item": "wall", "part": "finger-rotor-a", "reason": "2.80 mm between the hex bore corners and the hub face, under the robot's thinnest printed wall (3.50 mm); the user accepted it on 2026-12-15 to keep the 15 mm hub: it passes the 2.0 mm floor (R8) and the bore load factor is 4.7 (R22)"}
+ ]},
+ "requirements": [
+  {"id": "R1", "kind": "bounding_box", "part": "finger-rotor-a", "size_mm": [72, 87.8, 15], "tolerance_mm": 0.1, "min_mm": [-36, -43.9, 0], "source": "S10",
+   "text": "Hub 72 mm along the shaft and 15 mm square; fingers reach 43.9 mm each side of the axis."},
+  {"id": "R2", "kind": "volume_range", "part": "finger-rotor-a", "min_mm3": 15000, "max_mm3": 17800, "source": "S8"},
+  {"id": "R3", "kind": "points", "part": "finger-rotor-a", "source": "S5",
+   "points": [
+    {"name": "bore centre", "point_mm": [0, 0, 7.5], "where": "outside"},
+    {"name": "bore, just inside a flat or corner (y)", "point_mm": [0, 3.9, 7.5], "where": "outside"},
+    {"name": "bore, just inside a flat or corner (z)", "point_mm": [0, 0, 11.4], "where": "outside"},
+    {"name": "bore open at the -x end", "point_mm": [-35.5, 0, 7.5], "where": "outside"},
+    {"name": "bore open at the +x end", "point_mm": [35.5, 0, 7.5], "where": "outside"},
+    {"name": "hub wall beside the bore (y)", "point_mm": [0, 5.5, 7.5], "where": "inside"},
+    {"name": "hub wall above the bore", "point_mm": [0, 0, 13], "where": "inside"},
+    {"name": "finger 1 middle (x -30, +y, on the bed)", "point_mm": [-30, 25, 3], "where": "inside"},
+    {"name": "finger 2 middle (x 6, -y, on the bed)", "point_mm": [6, -25, 3], "where": "inside"},
+    {"name": "nothing above finger 1", "point_mm": [-30, 25, 8], "where": "outside"},
+    {"name": "no finger opposite finger 1", "point_mm": [-30, -25, 3], "where": "outside"},
+    {"name": "no finger opposite finger 2", "point_mm": [6, 25, 3], "where": "outside"},
+    {"name": "nothing between the fingers", "point_mm": [-12, 25, 3], "where": "outside"}
+   ],
+   "text": "Hex bore through on the axis; finger 1 at x -30 pointing +y, finger 2 at x 6 pointing -y, both flat on the bed, 6 mm thick."},
+  {"id": "R4", "kind": "faces", "part": "finger-rotor-a", "source": "S10",
+   "faces": [
+    {"name": "bed face", "point_mm": [0, 6, 0], "normal": [0, 0, -1]},
+    {"name": "finger 1 tip", "point_mm": [-30, 43.9, 3], "normal": [0, 1, 0]},
+    {"name": "finger 2 tip", "point_mm": [6, -43.9, 3], "normal": [0, -1, 0]},
+    {"name": "finger 1 top", "point_mm": [-30, 25, 6], "normal": [0, 0, 1]},
+    {"name": "finger 1 side", "point_mm": [-35, 25, 3], "normal": [-1, 0, 0]},
+    {"name": "finger 1 other side", "point_mm": [-25, 25, 3], "normal": [1, 0, 0]},
+    {"name": "finger 2 side", "point_mm": [1, -25, 3], "normal": [-1, 0, 0]},
+    {"name": "finger 2 other side", "point_mm": [11, -25, 3], "normal": [1, 0, 0]}
+   ]},
+  {"id": "R5", "kind": "material", "part": "finger-rotor-a", "material": "TPU", "source": "S5"},
+  {"id": "R6", "kind": "bed_fit", "part": "finger-rotor-a", "margin_mm": 5, "source": "S6"},
+  {"id": "R7", "kind": "print_orientation", "part": "finger-rotor-a", "min_contact_area_mm2": 1600, "source": "S8",
+   "text": "Hub face and both fingers lie on the bed: no supports."},
+  {"id": "R8", "kind": "min_wall", "part": "finger-rotor-a", "min_mm": 2.0, "source": "S6"},
+  {"id": "R9", "kind": "mass_limit", "part": "finger-rotor-a", "max_g": 25, "source": "S7"},
+  {"id": "R10", "kind": "parameter_drives", "part": "finger-rotor-a", "param": "finger_reach", "test_value": 40, "feature": "Finger 1", "source": "S5",
+   "text": "Finger reach is one number, so a trim after the test is one edit."},
+
+  {"id": "R11", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-60, -120, 115], "max_mm": [60, 0, 135]},
+   "motions": ["Shaft A turn"], "source": "S2", "text": "Nothing within 5 mm of the deck underside (z 120), nor in the turret bearing ring above it."},
+  {"id": "R12", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-60, -120, 10], "max_mm": [-40, 0, 135]},
+   "motions": ["Shaft A turn"], "source": "S2", "text": "3 mm from the left bearing flange (x -43) and side plate."},
+  {"id": "R13", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [40, -120, 10], "max_mm": [60, 0, 135]},
+   "motions": ["Shaft A turn"], "source": "S2", "text": "3 mm from the right bearing flange (x 43) and side plate."},
+  {"id": "R14", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-60, -120, -5], "max_mm": [60, 0, 5]},
+   "motions": ["Shaft A turn"], "source": "S2", "text": "5 mm above the tiles."},
+  {"id": "R15", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-12.175, -44, 2], "max_mm": [0.175, 24, 70]},
+   "motions": ["Shaft A turn"], "source": "S3", "text": "Sweep of shaft C's whip at x -6, plus 3 mm each side and 3 mm of radius (square inside the 48.11 mm circle)."},
+  {"id": "R16", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-12.175, -30, 70], "max_mm": [0.175, 10, 79]},
+   "motions": ["Shaft A turn"], "source": "S3", "text": "Top of the same sweep."},
+  {"id": "R17", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [23.825, -44, 2], "max_mm": [36.175, 24, 70]},
+   "motions": ["Shaft A turn"], "source": "S3", "text": "Sweep of shaft C's whip at x 30, plus 3 mm each side and 3 mm of radius."},
+  {"id": "R18", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [23.825, -30, 70], "max_mm": [36.175, 10, 79]},
+   "motions": ["Shaft A turn"], "source": "S3", "text": "Top of the same sweep."},
+  {"id": "R19", "kind": "keep_out", "part": "finger-rotor-a", "frame": "robot", "box": {"min_mm": [-44, -8.11, 20], "max_mm": [44, 90, 120]},
+   "motions": ["Shaft A turn"], "source": "S3", "text": "3 mm from the sweep of shaft B's whips (nearest y -5.11)."},
+
+  {"id": "R20", "kind": "load_calc", "part": "finger-rotor-a", "calc": "fin_bending", "safety_factor": 2, "source": "S9",
+   "inputs": {"length_mm": 36.4, "thickness_mm": 6, "width_mm": 10, "deflection_mm": 5, "tpu_grade": "bambu_tpu_95a"},
+   "text": "A finger bent 5 mm pushes about 0.5 N without overstressing its root."},
+  {"id": "R21", "kind": "load_calc", "part": "finger-rotor-a", "calc": "fin_bending", "safety_factor": 2, "source": "S9",
+   "inputs": {"length_mm": 36.4, "thickness_mm": 6, "width_mm": 10, "deflection_mm": 15, "tpu_grade": "bambu_tpu_95a"},
+   "text": "Folded 15 mm by a jammed ball, the root still has a factor of 2."},
+  {"id": "R22", "kind": "load_calc", "part": "finger-rotor-a", "calc": "hex_bore_printed", "safety_factor": 2, "source": "S9",
+   "inputs": {"across_flats_mm": 8, "engagement_mm": 72, "torque_Nm": 0.15, "allowable_MPa": 0.92},
+   "text": "The TPU hex bore carries the torque of both fingers folded 15 mm (0.15 N m) with a factor of 2. It is not sized for the motor's 3.2 N m stall torque."}
+ ]
+}

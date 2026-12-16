@@ -1,0 +1,21 @@
+{
+ "fingerprint": "3303a572ee557e7a69a120d4da0c0e94ec302d975899868d49255858dd924e97",
+ "result": {
+  "id": "R9",
+  "kind": "mass_limit",
+  "limit": {
+   "density_g_cm3": 1.22,
+   "max_g": 25.0
+  },
+  "measured": {
+   "density_source": "the brief",
+   "mass_g": 20.391449,
+   "volume_mm3": 16714.302788
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

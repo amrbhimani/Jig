@@ -1,0 +1,376 @@
+{
+ "checks": [
+  {
+   "id": "R1",
+   "kind": "bounding_box",
+   "limit": {
+    "min_mm": [
+     -36.0,
+     -43.9,
+     0.0
+    ],
+    "size_mm": [
+     72.0,
+     87.8,
+     15.0
+    ],
+    "tolerance_mm": 0.1
+   },
+   "measured": {
+    "min_mm": [
+     -36.0,
+     -43.9,
+     0.0
+    ],
+    "size_mm": [
+     72.0,
+     87.8,
+     15.0
+    ]
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "kind": "volume_range",
+   "limit": {
+    "max_mm3": 17800.0,
+    "min_mm3": 15000.0
+   },
+   "measured": {
+    "volume_mm3": 15375.490591
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R3",
+   "kind": "points",
+   "limit": {
+    "points": 13
+   },
+   "measured": {
+    "points": [
+     {
+      "name": "bore centre",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore, just inside a flat or corner (y)",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore, just inside a flat or corner (z)",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore open at the -x end",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "bore open at the +x end",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "hub wall beside the bore (y)",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "hub wall above the bore",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "finger 1 middle (x -30, +y, on the bed)",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "finger 2 middle (x 6, -y, on the bed)",
+      "want": "inside",
+      "where": "inside"
+     },
+     {
+      "name": "nothing above finger 1",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "no finger opposite finger 1",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "no finger opposite finger 2",
+      "want": "outside",
+      "where": "outside"
+     },
+     {
+      "name": "nothing between the fingers",
+      "want": "outside",
+      "where": "outside"
+     }
+    ]
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R4",
+   "kind": "faces",
+   "limit": {
+    "angle_tolerance_deg": 0.5,
+    "point_tolerance_mm": 0.05
+   },
+   "measured": {
+    "faces": [
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "bed face",
+      "normal": [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 1 tip",
+      "normal": [
+       -0.0,
+       1.0,
+       -0.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 2 tip",
+      "normal": [
+       0.0,
+       -1.0,
+       -0.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 1 top",
+      "normal": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 1 side",
+      "normal": [
+       -1.0,
+       -0.0,
+       -0.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 1 other side",
+      "normal": [
+       1.0,
+       -0.0,
+       -0.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 2 side",
+      "normal": [
+       -1.0,
+       -0.0,
+       -0.0
+      ]
+     },
+     {
+      "angle_deg": 0.0,
+      "distance_mm": 0.0,
+      "name": "finger 2 other side",
+      "normal": [
+       1.0,
+       -0.0,
+       -0.0
+      ]
+     }
+    ]
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R5",
+   "kind": "material",
+   "limit": {
+    "material": "TPU"
+   },
+   "measured": {
+    "material": "TPU"
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R6",
+   "kind": "bed_fit",
+   "limit": {
+    "allow_rotation": true,
+    "bed_mm": [
+     256.0,
+     256.0,
+     256.0
+    ],
+    "margin_mm": 5.0
+   },
+   "measured": {
+    "footprint_mm": [
+     80.289341,
+     80.284275
+    ],
+    "height_mm": 15.0,
+    "rotation_on_bed_deg": 12.25
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R7",
+   "kind": "print_orientation",
+   "limit": {
+    "min_contact_area_mm2": 1600.0
+   },
+   "measured": {
+    "bed_contact_area_mm2": 1808.0
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R8",
+   "kind": "min_wall",
+   "limit": {
+    "min_mm": 2.0
+   },
+   "measured": {
+    "method": "approximate, an upper bound",
+    "min_wall_mm": 2.5
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R9",
+   "kind": "mass_limit",
+   "limit": {
+    "density_g_cm3": 1.22,
+    "max_g": 25.0
+   },
+   "measured": {
+    "mass_g": 18.758099,
+    "volume_mm3": 15375.490591
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  },
+  {
+   "id": "R10",
+   "kind": "parameter_drives",
+   "limit": {
+    "feature": "Finger 1",
+    "param": "finger_reach",
+    "test_value": 40.0
+   },
+   "measured": {
+    "feature_volume_change_mm3": {
+     "base": 2184.0,
+     "test": 1950.0
+    },
+    "param_values": {
+     "base": 43.9,
+     "test": 40.0
+    }
+   },
+   "parts": [
+    "finger-rotor-a"
+   ],
+   "reused": false,
+   "stage": "part",
+   "status": "pass"
+  }
+ ],
+ "counts": {
+  "borderline": 0,
+  "fail": 0,
+  "pass": 10,
+  "unknown": 0
+ },
+ "rerun": [
+  "R1",
+  "R2",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+  "R8",
+  "R9",
+  "R10"
+ ],
+ "stage": "part",
+ "status": "pass",
+ "time_s": 1.28834
+}

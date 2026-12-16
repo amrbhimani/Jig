@@ -1,11 +1,13 @@
 {
   "name": "jig",
   "owner": { "name": "Jig contributors" },
+  "description": "Jig: an engineering partner for robot design in Claude Code.",
   "plugins": [
     {
       "name": "jig",
       "source": "./plugin",
-      "description": "Agent-driven CAD skills. Milestone 0: designing FTC robot parts in Autodesk Fusion through the Fusion MCP."
+      "version": "0.1.0",
+      "description": "Robot snapshot audit, design conversation with physics, brief, headless build and independent checks, pictures, and send-back to Fusion."
     }
   ]
 }

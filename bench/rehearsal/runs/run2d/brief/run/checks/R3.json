@@ -1,0 +1,84 @@
+{
+ "fingerprint": "24889867ae5320731d64196820dc21c6a439bd0f46de6447fd9a17b984be6208",
+ "result": {
+  "id": "R3",
+  "kind": "points",
+  "limit": {
+   "points": 13
+  },
+  "measured": {
+   "points": [
+    {
+     "name": "bore centre",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore, just inside a flat or corner (y)",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore, just inside a flat or corner (z)",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore open at the -x end",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "bore open at the +x end",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "hub wall beside the bore (y)",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "hub wall above the bore",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "finger 1 middle (x -30, +y, on the bed)",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "finger 2 middle (x 6, -y, on the bed)",
+     "want": "inside",
+     "where": "inside"
+    },
+    {
+     "name": "nothing above finger 1",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "no finger opposite finger 1",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "no finger opposite finger 2",
+     "want": "outside",
+     "where": "outside"
+    },
+    {
+     "name": "nothing between the fingers",
+     "want": "outside",
+     "where": "outside"
+    }
+   ]
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

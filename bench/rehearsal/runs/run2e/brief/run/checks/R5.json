@@ -1,0 +1,18 @@
+{
+ "fingerprint": "8a75701316a6628706aa193c804ec0e0bf1ffe2d4784e96c43d585d472a5b0d1",
+ "result": {
+  "id": "R5",
+  "kind": "material",
+  "limit": {
+   "material": "TPU"
+  },
+  "measured": {
+   "material": "TPU"
+  },
+  "parts": [
+   "finger-rotor-a"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

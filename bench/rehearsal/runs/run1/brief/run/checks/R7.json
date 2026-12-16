@@ -1,0 +1,19 @@
+{
+ "fingerprint": "709248f4b77eee8bac14df48952c5a3ad12465a3d794f0060674e2f4d4f519bd",
+ "result": {
+  "id": "R7",
+  "kind": "min_wall",
+  "limit": {
+   "min_mm": 2.5
+  },
+  "measured": {
+   "method": "approximate, an upper bound",
+   "min_wall_mm": 3.0
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

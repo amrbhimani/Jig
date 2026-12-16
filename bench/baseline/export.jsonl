@@ -1,0 +1,8 @@
+{"arm":"jig","case":"bracket","run":1,"export":{"script_write_s":3.49,"fusion_total_s":4.47,"mcp_roundtrip_s":9.6,"self_check":"11/11 features match"},"fusion_checks":"OVERALL PASS"}
+{"arm": "jig", "case": "bracket", "run": 2, "part": "bracket", "export": {"script_write_s": 3.61, "volume_mm3": 8946.301, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "fence", "run": 1, "part": "fence", "export": {"script_write_s": 3.71, "volume_mm3": 50566.8676, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "fence", "run": 2, "part": "fence", "export": {"script_write_s": 3.87, "volume_mm3": 50566.8676, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "pulleys", "run": 1, "part": "hex", "export": {"script_write_s": 3.81, "volume_mm3": 7544.1515, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "pulleys", "run": 1, "part": "round", "export": {"script_write_s": 3.27, "volume_mm3": 7361.5997, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "pulleys", "run": 2, "part": "drive", "export": {"script_write_s": 3.24, "volume_mm3": 7544.1515, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}
+{"arm": "jig", "case": "pulleys", "run": 2, "part": "free", "export": {"script_write_s": 3.11, "volume_mm3": 7361.5997, "fallback": null}, "fusion_checks": "not run yet (waiting for Fusion)"}

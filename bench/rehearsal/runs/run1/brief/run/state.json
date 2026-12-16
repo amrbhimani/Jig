@@ -1,0 +1,196 @@
+{
+ "brief_sha256": "e333d9957c35a2f65a71df7e521d6ca0107c88111be54842d79c35a6771b5fdb",
+ "brief_version": 3,
+ "checks": {
+  "R1": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "30b9f475f7cadd1cfbe1bd3b1a905b23394dc653a889c7a6d7794c61413a4e10"
+  },
+  "R10": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "e04d40c36ce25de0120c1ce8663ae45f40848ec833a7b4c1c521f7d6c0e90fbc"
+  },
+  "R11": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "0d394757d147ddd88338d9ee68f8f76672bb253107f5e3adc860cd2f9a08991c"
+  },
+  "R12": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "5bc1875fcd103b4d4db405eb88100468b1ba7fccb4be9f1a40dea35b1d2a2d44"
+  },
+  "R13": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "0c8c3eafd8845404c54160b220e1f9e47cc823d6664bdb095ae421b7ce11eca0"
+  },
+  "R14": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "28c6132021b563a06ad0a4b68247b24cd7774fe0bc7884b2bdef071f4ca027b2"
+  },
+  "R15": {
+   "failed_loops": 0,
+   "last_status": "borderline",
+   "req_key": "c615115118c669f59c591b33110e058ee2a287169eaee52e9e23980c4a438e2c"
+  },
+  "R16": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "79efebaec45b6b29e1ab2294bd5c342475942decf5931152d90abb3d64a93909"
+  },
+  "R2": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "ae09f7541ea8d0dd5a6d45e8d15b138974fbf106d52b9980c3231377864340aa"
+  },
+  "R3": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "a3433d0afd1cf8266901d87dbb25844365d873657b444c569a48b5f8c6fb0b16"
+  },
+  "R4": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "0f12dbea707c25086a1a35a5c614529baff83b60820288531d0e454ff17b5099"
+  },
+  "R5": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "aabab25af3448bcd6f9404faf0c424ddf9f22477f4fb8ac84507292f2f582743"
+  },
+  "R6": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "079fe81e0fb0e79f553fc2e0345cc840847b2ce4cf39be5122f0e006d1f98d06"
+  },
+  "R7": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "c24875788ca74a70b8144f8ad8f519a52c9723bab26fcf45dd46ab7466461a33"
+  },
+  "R8": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "7fd765e7dad8dcef70e303923279f700bcb50ef7b56019de35a64570c8a01661"
+  },
+  "R9": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "5af9e4680bff00af8ec7cabaa4346dae2bbaab0b5c12a6efbfd86b08e8c4fb18"
+  },
+  "style:paddle-rotor": {
+   "failed_loops": 0,
+   "last_status": "pass",
+   "req_key": "018791154e6279a306b61e8397da5906c89b0fb069f44fc92b688e5408adbcd7"
+  }
+ },
+ "history": [
+  {
+   "brief_version": 1,
+   "failed": [
+    "R4"
+   ],
+   "loop": 1,
+   "rerun": 9,
+   "reused": 0,
+   "status": "fail"
+  },
+  {
+   "brief_version": 1,
+   "failed": [],
+   "loop": 2,
+   "rerun": 9,
+   "reused": 0,
+   "status": "pass"
+  },
+  {
+   "brief_version": 1,
+   "failed": [],
+   "loop": 3,
+   "rerun": 0,
+   "reused": 9,
+   "status": "pass"
+  },
+  {
+   "brief_version": 1,
+   "failed": [
+    "style:paddle-rotor"
+   ],
+   "loop": 4,
+   "rerun": 6,
+   "reused": 0,
+   "status": "fail"
+  },
+  {
+   "brief_version": 1,
+   "failed": [],
+   "loop": 5,
+   "rerun": 1,
+   "reused": 0,
+   "status": "review"
+  },
+  {
+   "brief_version": 2,
+   "failed": [],
+   "loop": 6,
+   "rerun": 1,
+   "reused": 15,
+   "status": "review"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 7,
+   "rerun": 9,
+   "reused": 0,
+   "status": "pass"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 9,
+   "rerun": 0,
+   "reused": 9,
+   "status": "pass"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 10,
+   "rerun": 0,
+   "reused": 9,
+   "status": "pass"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 11,
+   "rerun": 7,
+   "reused": 0,
+   "status": "pass"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 12,
+   "rerun": 1,
+   "reused": 0,
+   "status": "review"
+  },
+  {
+   "brief_version": 3,
+   "failed": [],
+   "loop": 13,
+   "rerun": 0,
+   "reused": 17,
+   "status": "review"
+  }
+ ],
+ "loop": 13,
+ "token_budget": 500000,
+ "tokens_used": 322111
+}

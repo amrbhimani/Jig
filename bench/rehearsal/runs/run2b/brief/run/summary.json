@@ -1,0 +1,49 @@
+{
+ "brief": "Finger rotor, shaft A",
+ "brief_sha256": "1a53eaf6958fa3f613c5b3aedd916371e76db3012a7b504d90091bb2d068f757",
+ "brief_version": 1,
+ "failures": [
+  {
+   "id": "style:finger-rotor-a",
+   "message": "style:finger-rotor-a: Finger rotor A has a 2.50 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50). Fix it, or the planner lists it in style.accepted with a reason.",
+   "stage": "fit"
+  }
+ ],
+ "loop": 9,
+ "loops": {
+  "R1": 1,
+  "R2": 1,
+  "R4": 1,
+  "style:finger-rotor-a": 1
+ },
+ "next_failure": "style:finger-rotor-a: Finger rotor A has a 2.50 mm wall, thinner than any printed part on the robot (3.50 mm; median 13.50). Fix it, or the planner lists it in style.accepted with a reason.",
+ "rebuilt": [],
+ "rerun": [
+  "R11",
+  "R12",
+  "R13",
+  "R14",
+  "R15",
+  "R16",
+  "R17",
+  "R18",
+  "R19",
+  "style:finger-rotor-a"
+ ],
+ "reused": [],
+ "stages": {
+  "fit": {
+   "counts": {
+    "borderline": 0,
+    "fail": 1,
+    "pass": 9,
+    "unknown": 0
+   },
+   "status": "fail"
+  }
+ },
+ "status": "fail",
+ "time_s": 5.065515,
+ "token_budget": 400000,
+ "tokens_used": 166015
+}

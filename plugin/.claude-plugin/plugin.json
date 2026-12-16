@@ -1,7 +1,10 @@
 {
   "name": "jig",
-  "version": "0.0.1",
-  "description": "Agent-driven CAD skills. Milestone 0: designing FTC robot parts in Autodesk Fusion through the Fusion MCP.",
+  "version": "0.1.0",
+  "description": "Engineering partner for FTC robot design: audits the robot snapshot, argues with physics, writes a brief, builds parts headlessly with the Jig engine, checks them with separate agents and shows pictures. Fusion is used only to import the robot and send parts back.",
+  "author": { "name": "Jig contributors", "url": "https://github.com/amrbhimani/Jig" },
+  "homepage": "https://github.com/amrbhimani/Jig",
+  "repository": "https://github.com/amrbhimani/Jig",
   "license": "MIT",
-  "repository": "https://github.com/amrbhimani/Jig"
+  "keywords": ["cad", "robotics", "ftc", "fusion", "3d-printing", "build123d"]
 }

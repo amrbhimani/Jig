@@ -1,0 +1,18 @@
+{
+ "fingerprint": "855f3d147b782ff2c2d0e9cb836ef20287c1b31252aaff21ae1a9ce6b0c1a634",
+ "result": {
+  "id": "R6",
+  "kind": "print_orientation",
+  "limit": {
+   "min_contact_area_mm2": 300.0
+  },
+  "measured": {
+   "bed_contact_area_mm2": 388.861459
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}

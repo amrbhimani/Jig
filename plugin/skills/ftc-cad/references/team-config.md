@@ -40,6 +40,14 @@ in one message, with the defaults shown, and say why each one matters:
 9. **Export folder** on this computer for 3MF/STL files (default `prints` next to the config).
 10. **Fit results**: if the team has printed a fit coupon, the sizes that fit. Otherwise leave
     `fits_mm` empty and offer the fit coupon from **ftc-print** (`scripts/fit_coupon.py`).
+11. **Print settings** the team normally uses (infill %, wall count, layer height): the physics
+    stage rates printed parts with them.
+12. **Snapshot and brief folders** on this computer (defaults `robots/<robot>/snapshot` and
+    `jig/briefs`). If the team's repository is public, the snapshot folder must be git-ignored:
+    it holds their robot.
+13. **Agents**: the default model tiers (builder `opus` at medium effort, fit checker `opus`,
+    physics checker `haiku`, reviewer `fable`) and the token budget per run (default 400,000
+    tokens for all agents of one build). Change them only if the user asks; say what it costs.
 
 Then write the file from the template (`references/jig-team.example.json`), show it to the user,
 and create an empty lessons log if there isn't one. Confirm the Fusion paths exist with a read-only
@@ -50,7 +58,7 @@ script (`fcad.robot_versions()`) once the Fusion MCP is connected; a typo in a p
 
 | Key | Meaning | Used by |
 |---|---|---|
-| `jig_team_version` | Format version, `1` | |
+| `jig_team_version` | Format version, `2` (2 added `jig`, `print_settings`, `materials.engine_names`, `agents`; a version 1 file still works, with the defaults) | |
 | `team` | Team number and name | reports |
 | `fusion.project` | Fusion project name | all folder lookups, `guard_write` |
 | `fusion.work_folder` | Folder path in the project where writing is allowed | `guard_write`, `work_folder()` |
@@ -69,6 +77,14 @@ script (`fcad.robot_versions()`) once the Fusion MCP is connected; a typo in a p
 | `export_folder` | Local folder for exports | `export_3mf()` |
 | `lessons_log` | The team's mistake log, read before every job | process |
 | `robot_notes` | Team documents about the robot (a cheap starting point, never proof) | process |
+| `jig.snapshot` | Folder of the robot snapshot the engine reads (git-ignored if public) | planner, audit, fit stage |
+| `jig.robot_document` | Which Fusion document the snapshot was imported from (path in the project) | import, planner |
+| `jig.briefs_dir` | Folder for brief folders (`<job>/brief.json`, `parts/`, `run/`) | planner, pipeline |
+| `jig.floor_mm`, `jig.preferred_mm` | Clearance floor and preferred clearance for moving parts (3 and 5 by default) | audit, briefs |
+| `print_settings` | `infill_percent`, `wall_count`, `layer_height_mm`: copied into each brief's `team.print_settings` | physics stage |
+| `materials.engine_names` | Team material name to the engine's material name (`bambu_petg_basic`); see `jig physics describe printed_allowable` | briefs, physics |
+| `agents.<role>.model`, `.effort` | Model per role: `builder`, `fit_checker`, `physics_checker`, `reviewer` (`opus`, `sonnet`, `haiku`, `fable`, or a full model id) | pipeline |
+| `agents.token_budget_per_run` | Tokens all agents of one build may use before the pipeline stops and reports | pipeline |
 
 Paths in `fusion.*` are folder names joined with `/`, starting below the project root, with no
 project name: `assemblies/Jig`, not `RobotCAD/assemblies/Jig`. Names are matched exactly, case
@@ -106,6 +122,12 @@ fcad.use_team('<absolute path to jig-team.json>')
 
 Fusion runs scripts in its own process with its own working folder, so both paths must be absolute.
 `importlib.reload` clears the loaded settings, so `use_team` comes after it every time.
+
+## Fit-test results and the brief
+
+Every number in `fits_mm` that a brief uses becomes a `fit_test` source in that brief, with the key
+and value (for example `fits_mm.rex8_hex_drive_af = 7.2`). A value the helpers fell back to
+(starting value, not tested) is a `derived` source marked untested, and the report says so.
 
 ## The lessons log
 

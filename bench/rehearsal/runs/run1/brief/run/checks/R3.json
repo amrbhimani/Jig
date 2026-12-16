@@ -1,0 +1,19 @@
+{
+ "fingerprint": "808496a91591f979c7a0eb09184719326e1992508b80d38317a78996161dc28c",
+ "result": {
+  "id": "R3",
+  "kind": "volume_range",
+  "limit": {
+   "max_mm3": 32200.0,
+   "min_mm3": 23800.0
+  },
+  "measured": {
+   "volume_mm3": 27998.025014
+  },
+  "parts": [
+   "paddle-rotor"
+  ],
+  "stage": "part",
+  "status": "pass"
+ }
+}
