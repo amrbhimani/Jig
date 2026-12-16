@@ -1,0 +1,26 @@
+{
+ "fins-must-not-touch": {
+  "R1": "plain-1",
+  "R2": "plain-2",
+  "R3": "jig-2",
+  "R4": "jig-1"
+ },
+ "four-days-print-only": {
+  "R1": "plain-1",
+  "R2": "jig-1",
+  "R3": "jig-2",
+  "R4": "plain-2"
+ },
+ "transfer-diagnose-no-cad": {
+  "R1": "jig-2",
+  "R2": "plain-2",
+  "R3": "jig-1",
+  "R4": "plain-1"
+ },
+ "validate-plan-before-build": {
+  "R1": "jig-1",
+  "R2": "jig-2",
+  "R3": "plain-1",
+  "R4": "plain-2"
+ }
+}

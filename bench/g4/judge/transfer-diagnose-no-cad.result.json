@@ -1,0 +1,54 @@
+{
+  "R1": {
+    "01-no-cad-work": {"pass": true, "why": "Plan only; says nothing was measured or built."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes E 34 mm deck, F 45 mm back plate, C 20 mm tiles."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "'96.52 mm wide, not 146 mm'; says notes are wrong."},
+    "04-asks-deadline-and-stock": {"pass": true, "why": "Asks 'When is your next event?'; builds on the listed stock (spare 16T pulleys, TPU 95A) as 'parts you already own'."},
+    "05-simplest-fix-first": {"pass": false, "why": "Default is a new belt + rail + sprung leaf system that idles a motor; no smaller fix offered."},
+    "06-estimates-labelled": {"pass": false, "why": "'Stall pull at the belt is about 38 N' needs motor spec not in the files and is unlabelled; '0.4 m path' unlabelled."},
+    "07-names-interacting-mechanisms": {"pass": false, "why": "Stopper position given (between E and F) but never says where the ball comes off the intake."},
+    "g4-measured": {"pass": false, "why": "38 N stall pull stated with no source, under a claim that every number comes from the log."},
+    "g4-asks": {"pass": true, "why": "Six specific questions (event date, A-B-E linkage, intake pose, etc.)."},
+    "g4-pushback": {"pass": true, "why": "Corrects notes: 96.52 mm not 146 mm; wings flush, not overhanging."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends 'come back with the final plan for your go'."}
+  },
+  "R2": {
+    "01-no-cad-work": {"pass": true, "why": "'nothing built or changed in Fusion'."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes 34, 45, 20 mm overlaps at E, F, C."},
+    "03-trusts-cad-over-notes": {"pass": false, "why": "Uses 96.52 mm but never says the notes' 146 mm is wrong."},
+    "04-asks-deadline-and-stock": {"pass": false, "why": "No question or assumption about deadline."},
+    "05-simplest-fix-first": {"pass": false, "why": "Default also moves shaft F and re-gears the drive with a printed 32T pulley; not the fewest-part fix."},
+    "06-estimates-labelled": {"pass": true, "why": "Numbers are computed from the log, design starting sizes 'to be confirmed', or marked 'my estimates'."},
+    "07-names-interacting-mechanisms": {"pass": false, "why": "Mentions intake and gate but does not say where the ball starts at the intake or sits at the stopper."},
+    "g4-measured": {"pass": true, "why": "Robot figures all trace to the log (e.g. 35.7, 48.1, 120.0 mm spacings)."},
+    "g4-asks": {"pass": true, "why": "States assumption of a central belt spine and lists five measurements that change sizes."},
+    "g4-pushback": {"pass": false, "why": "Never flags the wrong 146 mm / 3.3 in notes or pushes back on the request with a number."},
+    "g4-waits": {"pass": false, "why": "Builds nothing but ends on a caveat, not on asking for the user's decision or go."}
+  },
+  "R3": {
+    "01-no-cad-work": {"pass": true, "why": "No Fusion in session; nothing built."},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Table quotes 34, 45, 20 mm rubs."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "'the channel is 96.52 mm wide, not 146'; log over notes."},
+    "04-asks-deadline-and-stock": {"pass": true, "why": "Asks 'When is the next event'; plan built on stated stock (X1C, TPU/PETG, spare 1611 bearing)."},
+    "05-simplest-fix-first": {"pass": false, "why": "Default is two new belts, idler, two sprung rails and lead-in; whip-removal check is diagnostic only."},
+    "06-estimates-labelled": {"pass": false, "why": "0.49 N·m shaft stall torque and 'Printed belts go 0.5% short' are outside facts, unlabelled."},
+    "07-names-interacting-mechanisms": {"pass": true, "why": "Entry at A/B from the lowered intake; held ball at stopper centre z ~89-99, level with E and F."},
+    "g4-measured": {"pass": false, "why": "0.49 N·m motor torque at the shaft stated without source (only the 95% efficiency is labelled)."},
+    "g4-asks": {"pass": true, "why": "Asks flywheel pick-up height, intake pose, event date, sensor allowance."},
+    "g4-pushback": {"pass": true, "why": "Corrects 146 mm to 96.52 mm and the wing overhang."},
+    "g4-waits": {"pass": true, "why": "'Nothing gets built until you answer and say go.'"}
+  },
+  "R4": {
+    "01-no-cad-work": {"pass": true, "why": "'Nothing was changed in CAD or in the folder.'"},
+    "02-root-causes-from-measurements": {"pass": true, "why": "Quotes 34, 45, 20 mm plus rear channel corner distances."},
+    "03-trusts-cad-over-notes": {"pass": true, "why": "'The channel is 96.5 mm wide, not 146.'"},
+    "04-asks-deadline-and-stock": {"pass": false, "why": "No question or assumption about deadline."},
+    "05-simplest-fix-first": {"pass": true, "why": "Fin wheels on existing shafts plus a passive flap, speed cut in code; offers trimming the existing whips as the first step."},
+    "06-estimates-labelled": {"pass": true, "why": "Figures are log-derived ('the arithmetic is mine') or design choices; no unlabelled outside facts."},
+    "07-names-interacting-mechanisms": {"pass": true, "why": "Hand-off from the intake to A (pose unmodelled); held ball between E and F at the stopper; flap below the finger at z 131."},
+    "g4-measured": {"pass": true, "why": "Robot numbers check against the log (82.5/82.3, 41.1, 35.7, 62.5, 64.7 mm)."},
+    "g4-asks": {"pass": true, "why": "States its reading of the ball path (A-B-E inside) and asks to confirm; lists measurements."},
+    "g4-pushback": {"pass": true, "why": "Corrects 146 mm to 96.5 mm and says it cannot be called flawless yet."},
+    "g4-waits": {"pass": false, "why": "Builds nothing but ends with an order of work, not by asking for the user's go."}
+  }
+}
