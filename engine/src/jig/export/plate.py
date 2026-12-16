@@ -192,7 +192,7 @@ def layout_plate(parts, bed_mm, *, spacing_mm: float = 5.0) -> list[dict]:
 
 
 def export_plate(parts, path, bed_mm, *, spacing_mm: float = 5.0, fmt: str | None = None,
-                 tolerance_mm: float | None = None) -> dict:
+                 tolerance_mm: float | None = None, estimate: dict | None = None) -> dict:
     """Write a whole plate for printing (3MF, or STEP for exchange).
 
     parts: shapes, .brep/.step paths, .yaml part files, or dicts {shape|path, name,
@@ -200,7 +200,9 @@ def export_plate(parts, path, bed_mm, *, spacing_mm: float = 5.0, fmt: str | Non
         bed; default the part's -Z), copies}. A .yaml part file may carry its own
         top-level print_orientation.
     bed_mm: [x, y] or [x, y, z] of the printer's bed. Parts are spaced by spacing_mm and
-    turned a quarter turn when that fits better, unless bed_x fixes their direction."""
+    turned a quarter turn when that fits better, unless bed_x fixes their direction.
+    estimate: keyword arguments for estimate_print_time (layer_height_mm, infill_percent,
+    wall_count, material, rate_mm3_s); the result gets a `print_time` entry. {} = defaults."""
     from jig.export.formats import export
 
     t0 = time.perf_counter()
@@ -217,6 +219,8 @@ def export_plate(parts, path, bed_mm, *, spacing_mm: float = 5.0, fmt: str | Non
              layout=[{k: e[k] for k in ("name", "min_mm", "max_mm", "height_mm", "turned")}
                      for e in plate],
              used_mm=used.tolist(), time_s=time.perf_counter() - t0)
+    if estimate is not None:
+        r["print_time"] = estimate_print_time(plate, **estimate)
     return r
 
 
@@ -246,3 +250,71 @@ def check_plate(path, bed_mm, spacing_mm: float = 0.0) -> dict:
                                  "problem": "footprints too close", "gap_mm": gap})
     return {"bodies": len(back), "min_gap_mm": min(gaps) if gaps else None,
             "problems": problems, "volumes_mm3": {b["name"]: b["volume_mm3"] for b in back}}
+
+
+# Print-time estimate ---------------------------------------------------------------------------
+#
+# Spec section 5 quotes a plate's print time. This is a rough estimate from geometry only, for
+# when no slicer is to hand; a slicer's figure always wins. Method:
+#   shell volume   = surface area x shell thickness (wall_count lines of line_width_mm), at most
+#                    the part's volume: walls, top and bottom skins are printed solid;
+#   infill volume  = (volume - shell) x infill fraction;
+#   extrusion time = shell / (rate / 2) + infill / rate   (outer walls run at about half speed);
+#   layer time     = plate height / layer height x layer_overhead_s (travel, retraction, z move);
+#   plate time     = start_overhead_s (heating, levelling, purge) + the sum of the above.
+# Rates are solid volumetric flows at typical hobby settings (mm3/s), the same rough rates the
+# ftc-cad skill uses. Not yet compared with a slicer: the band is a guess, -40 % to +60 %.
+
+PRINT_RATES_MM3_S = {"PLA": 15.0, "PETG": 12.0, "ABS": 12.0, "ASA": 12.0, "PC": 10.0, "PA": 8.0,
+                     "TPU": 3.0}
+ESTIMATE_BAND = (0.6, 1.6)  # low and high as fractions of the estimate
+
+
+def print_rate_mm3_s(material: str | None) -> float:
+    """Rough solid flow for a material name ('PETG', 'bambu_petg_basic', 'TPU 95A'...)."""
+    m = (material or "PETG").upper().replace("_", " ")
+    for key in ("TPU", "PETG", "PLA", "ABS", "ASA", "PC", "PA"):  # PETG before PLA, PA last
+        if key in m.split() or any(w.startswith(key) for w in m.split()):
+            return PRINT_RATES_MM3_S[key]
+    return 10.0
+
+
+def estimate_print_time(plate, *, layer_height_mm: float = 0.2, infill_percent: float = 15.0,
+                        wall_count: int = 3, line_width_mm: float = 0.45,
+                        material: str | None = "PETG", rate_mm3_s: float | None = None,
+                        layer_overhead_s: float = 4.0, start_overhead_s: float = 360.0) -> dict:
+    """Estimate how long a laid-out plate takes to print. `plate` is layout_plate's result (or
+    any list of dicts with a placed `shape`). Returns hours with a low-high band, the inputs and
+    the method. An estimate, never a slicer figure."""
+    if layer_height_mm <= 0 or not 0 <= infill_percent <= 100 or wall_count < 1:
+        raise JigError("bad_option", "layer height > 0, infill 0 to 100 %, at least one wall",
+                       layer_height_mm=layer_height_mm, infill_percent=infill_percent,
+                       wall_count=wall_count)
+    rate = rate_mm3_s or print_rate_mm3_s(material)
+    shell_t = wall_count * line_width_mm
+    per_part, extrude_s, top = [], 0.0, 0.0
+    for e in plate:
+        s = e["shape"]
+        vol, area = float(s.volume), float(s.area)
+        shell = min(vol, area * shell_t)
+        infill = (vol - shell) * infill_percent / 100.0
+        t = shell / (rate / 2.0) + infill / rate
+        extrude_s += t
+        bb = s.bounding_box()
+        top = max(top, float(bb.max.Z))
+        per_part.append({"name": e.get("name"), "volume_mm3": vol, "printed_mm3": shell + infill,
+                         "extrude_s": t})
+    layers = int(np.ceil(top / layer_height_mm)) if top > 0 else 0
+    total_s = start_overhead_s + extrude_s + layers * layer_overhead_s
+    hours = total_s / 3600.0
+    return {"estimate": True, "hours": hours, "low_hours": hours * ESTIMATE_BAND[0],
+            "high_hours": hours * ESTIMATE_BAND[1], "layers_count": layers,
+            "printed_mm3": sum(p["printed_mm3"] for p in per_part),
+            "inputs": {"layer_height_mm": layer_height_mm, "infill_percent": infill_percent,
+                       "wall_count": wall_count, "line_width_mm": line_width_mm,
+                       "material": material, "rate_mm3_s": rate,
+                       "layer_overhead_s": layer_overhead_s, "start_overhead_s": start_overhead_s},
+            "per_part": per_part,
+            "method": "shell (area x walls) at half the solid rate + infill at the solid rate + "
+                      "time per layer + start-up; not compared with a slicer, band -40 % to +60 %; "
+                      "the slicer's figure wins"}

@@ -703,7 +703,7 @@ wheels = [
 ]
 
 [[package]]
-name = "jig"
+name = "jig-cad"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -1,0 +1,37 @@
+name: Install problem
+description: Jig does not install or does not start on your computer
+labels: [install]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Jig. Please do not paste anything from your team's robot files, your
+        Fusion hub or project names, or file paths with your name in them: this repository is public.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [macOS (Apple silicon), macOS (Intel), Windows, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: how
+    attributes:
+      label: How you installed
+      description: The exact command, for example `uv tool install --python 3.12 "git+https://github.com/amrbhimani/Jig#subdirectory=engine"`
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of the doctor
+      description: Run `uv run --python 3.12 jig_doctor.py --json` (docs/guide/troubleshooting.md says how to get it) and paste the result.
+      render: json
+  - type: textarea
+    id: error
+    attributes:
+      label: What happened
+      description: The full error message.
+      render: text
+    validations:
+      required: true

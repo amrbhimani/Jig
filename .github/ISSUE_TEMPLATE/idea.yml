@@ -1,0 +1,18 @@
+name: Idea or missing feature
+description: Something Jig should do for your team
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem it would solve
+      description: What were you trying to do on your robot?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like Jig to do
+  - type: markdown
+    attributes:
+      value: Things Jig does not plan to do are listed in docs/guide/limits.md.
