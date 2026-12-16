@@ -74,7 +74,8 @@ def _fit(meshes: list[Mesh], cam: Camera, w: int, h: int, margin: float) -> Fram
 
 
 def _layers(items, meshes, default_colors=PALETTE) -> list[Layer]:
-    return [Layer(m, it.rgb(default_colors[i % len(default_colors)]), it.opacity)
+    return [Layer(m, it.rgb(default_colors[i % len(default_colors)]), it.opacity,
+                  hatch=it.hidden)
             for i, (it, m) in enumerate(zip(items, meshes))]
 
 
@@ -104,9 +105,14 @@ def _dims(size) -> str:
 
 
 def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet: bool = True,
-                   name: str = "part", ssaa: int = 2) -> dict:
+                   name: str = "part", ssaa: int = 2, legend=None, note: str | None = None,
+                   title: str | None = None) -> dict:
     """Isometric, front, top and right views (front, top and right at one common scale),
-    with feature edges over the shading, plus a 2 x 2 contact sheet of them."""
+    with feature edges over the shading, plus a 2 x 2 contact sheet of them.
+
+    legend: optional [(name, rgb 0..255)] drawn on every view; note: one line of small text
+    at the bottom left of every view; title: prefix for each view's title.
+    Hidden items are hatched and listed in the legend."""
     t0 = time.perf_counter()
     items = as_items(items)
     meshes, t_mesh = _meshes(items)
@@ -129,8 +135,17 @@ def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet
     rasters = _map(one, list(views), sum(len(m.triangles) for m in meshes))
     for v, (r, t_render) in zip(views, rasters):
         tv = time.perf_counter()
-        img = _decorate(an.to_image(r.color), r, v.capitalize() if isinstance(v, str) else None,
+        vt = v.capitalize() if isinstance(v, str) else None
+        img = _decorate(an.to_image(r.color), r, f"{title}: {vt}" if title and vt else (title or vt),
                         _dims(size))
+        dd = ImageDraw.Draw(img)
+        entries = list(legend or [])
+        if any(it.hidden for it in items):
+            entries.append(("hidden in CAD (hatched)", (235, 235, 235)))
+        if entries:
+            an.legend(dd, entries[:16], 16, 44)
+        if note:
+            an.text(dd, (size_px - 14, 40), note, 14, an.MUTED, anchor="ra")
         path = _save(img, out / f"{name}_{v}.png")
         tiles.append(img)
         pictures.append({"kind": "view", "view": v, "path": path,
@@ -149,11 +164,13 @@ def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet
 
 def scene_view(focus, context, out_path, *, view="iso", context_style: str = "ghost",
                size_px: int = 1024, zoom: str = "focus", title: str | None = None,
-               ssaa: int = 2) -> dict:
+               ssaa: int = 2, legend=None, note: str | None = None) -> dict:
     """New parts in solid colour, in place among their neighbours drawn ghosted or grey.
     A focus part whose own colour is grey or near-black is drawn in a palette colour.
 
-    zoom: "focus" frames the new parts with some of the robot around them; "all" fits all."""
+    zoom: "focus" frames the new parts with some of the robot around them; "all" fits all.
+    legend: optional [(name, rgb 0..255)] in place of one line per focus part.
+    note: a line of small text at the bottom right. Hidden focus parts are hatched."""
     t0 = time.perf_counter()
     if context_style not in ("ghost", "grey"):
         raise JigError("bad_option", "context_style must be ghost or grey", value=context_style)
@@ -168,7 +185,7 @@ def scene_view(focus, context, out_path, *, view="iso", context_style: str = "gh
         col = it.rgb(PALETTE[i % len(PALETTE)])
         if np.ptp(col) < 0.25 or col.max() < 0.3:  # grey or near-black: would not stand out
             col = an_rgb(PALETTE[i % len(PALETTE)])
-        layers.append(Layer(m, col, 1.0))
+        layers.append(Layer(m, col, 1.0, hatch=it.hidden))
     grey = an_rgb(CONTEXT_GREY)
     for m in cmesh:
         if context_style == "ghost":
@@ -186,11 +203,24 @@ def scene_view(focus, context, out_path, *, view="iso", context_style: str = "gh
                           size_px, size_px, 0)
     r = render(layers, cam, frame, ssaa=ssaa)
     img = an.to_image(r.color)
-    _decorate(img, r, title or ("In place: " + ", ".join(it.name for it in focus)), None)
+    title = title or ("In place: " + ", ".join(it.short_name for it in focus))
+    band = 34
+    if an.text_size(title, 18)[0] > size_px - 28:
+        _decorate(img, r, None, None)
+        img, band = an.caption_band(img, title, 18, 4)
+    else:
+        _decorate(img, r, title, None)
     d = ImageDraw.Draw(img)
-    entries = [(it.name, tuple(ly.color * 255)) for it, ly in zip(focus, layers)]
+    entries = [(it.short_name + (" (hidden in CAD, hatched)" if it.hidden else ""),
+                tuple(ly.color * 255)) for it, ly in zip(focus, layers)]
+    if len(entries) > 14:  # many parts: one line for the rest
+        entries = entries[:13] + [(f"and {len(entries) - 13} more", tuple(layers[13].color * 255))]
     entries.append(("robot (ghosted)" if context_style == "ghost" else "robot", tuple(grey * 255)))
-    an.legend(d, entries, 16, 44)
+    if legend:
+        entries = list(legend) + entries[-1:]
+    an.legend(d, entries, 16, band + 10)
+    if note:
+        an.text(d, (size_px - 14, size_px - 14), note, 14, an.MUTED, anchor="rb")
     path = _save(img, Path(out_path))
     return {"pictures": [{"kind": "scene", "view": _view_name(view), "path": path,
                           "time_s": time.perf_counter() - t0}],
@@ -221,25 +251,142 @@ def _auto_view(axis) -> np.ndarray:
     return unit(d)
 
 
+ISO = unit(np.array([-1.0, 1.0, -1.0]))
+
+
+def _candidates(axis) -> list[np.ndarray]:
+    """View directions to try. With a gap or depth along `axis`: directions square to it
+    (so it shows at full length), level and tilted. Without: the six axes and eight
+    diagonals."""
+    out = []
+    if axis is not None:
+        a = unit(axis)
+        b = unit(_auto_view(a))
+        c = np.cross(a, b)
+        for k in range(12):
+            t = np.radians(30 * k)
+            out.append(unit(np.cos(t) * b + np.sin(t) * c))
+        return out
+    for v in np.eye(3):
+        out += [v, -v]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                out.append(unit(np.array([sx, sy, sz], float)))
+    return out
+
+
+def _view_cost(near, involved, cam, frame, targets, tol) -> tuple[float, bool]:
+    """How badly a view hides the points: parts in front of them (ghosted) cost 1 each,
+    involved parts in front (they would have to be cut away) cost 4 each. Also says
+    whether an involved part covers a point (the point is inside solid material)."""
+    small = Frame(frame.cx, frame.cy, frame.scale * 96 / frame.width, 96, 96)
+    layers = [Layer(m, np.array([0.5, 0.5, 0.5]), edge_color=None) for _it, m in near]
+    r = render(layers, cam, small, ssaa=1)
+    cost, buried = 0.0, False
+    for p in targets:
+        q = cam.project(p)
+        x, y = (int(v) for v in small.to_px(q[:2]))
+        if not (0 <= x < 96 and 0 <= y < 96):
+            cost += 10
+            continue
+        own = r.owner[y:y + 1, x:x + 1]
+        dep = r.depth[y:y + 1, x:x + 1]
+        front = {int(o) for o in own[(dep < q[2] - tol) & (own >= 0)].ravel()}
+        inv = front & involved
+        cost += len(front - involved) + 4 * len(inv)
+        buried |= bool(inv)
+    return cost + 1.5 * (1 - float(cam.direction @ ISO)), buried
+
+
+def _inside_box(p, m, pad) -> bool:
+    return bool(np.all(p >= m.bbox[0] - pad) and np.all(p <= m.bbox[1] + pad))
+
+
+def _label_anchor(owner: np.ndarray, layer: int, avoid: list, center) -> np.ndarray | None:
+    """A visible pixel of a layer to point a label at: well inside the part's visible area
+    (away from its edges), near the middle of the picture, clear of `avoid` points."""
+    ys, xs = np.nonzero(owner == layer)
+    if len(xs) == 0:
+        return None
+    if len(xs) > 4000:
+        k = np.linspace(0, len(xs) - 1, 4000).astype(int)
+        ys, xs = ys[k], xs[k]
+    pts = np.column_stack([xs, ys]).astype(float)
+    h, w = owner.shape
+    inner = np.ones(len(pts), bool)
+    for dx, dy in ((10, 0), (-10, 0), (0, 10), (0, -10)):
+        x2 = np.clip(xs + dx, 0, w - 1)
+        y2 = np.clip(ys + dy, 0, h - 1)
+        inner &= owner[y2, x2] == layer
+    if inner.any():
+        pts = pts[inner]
+    cost = np.linalg.norm(pts - np.asarray(center), axis=1) * 0.5
+    for a in avoid:
+        dist = np.linalg.norm(pts - np.asarray(a), axis=1)
+        cost += np.where(dist < 60, 400 - dist * 5, 0)
+    return pts[int(np.argmin(cost))]
+
+
+def _inset_image(inset, inset_pose, near_names, center, radius_mm, px: int, cam_dir=None):
+    """A small picture of the whole robot, grey, the parts of the close-up in colour, with
+    the close-up region circled."""
+    if hasattr(inset, "iter_occurrences"):
+        from jig.render.robot import snapshot_items
+
+        items, _info = snapshot_items(inset, inset_pose, color="#c3c8cf")
+    else:
+        items = as_items(inset)
+    if not items:
+        return None
+    cam = camera_for("iso")
+    meshes = [it.mesh() for it in items]
+    pts = np.concatenate([cam.project(m.vertices) for m in meshes] + [
+        cam.project(np.asarray(center)[None])])
+    frame = fit_frame(pts, px, px, 14)
+    hl = {n.lower() for n in near_names}
+    layers = []
+    for it, m in zip(items, meshes):
+        on = it.name.lower() in hl or it.short_name.lower() in hl
+        layers.append(Layer(m, an_rgb(PALETTE[0] if on else "#c3c8cf"), 1.0,
+                            (0.45, 0.47, 0.5) if not on else (0.2, 0.2, 0.2), 0.6))
+    r = render(layers, cam, frame, ssaa=1, edge_width_px=1.0)
+    img = an.to_image(r.color)
+    d = ImageDraw.Draw(img)
+    q = frame.to_px(cam.project(np.asarray(center, float))[:2])
+    rr = max(radius_mm * frame.scale, 7)
+    d.ellipse([q[0] - rr, q[1] - rr, q[0] + rr, q[1] + rr], outline=an.ACCENT, width=3)
+    d.rectangle([0, 0, px - 1, px - 1], outline=an.MUTED, width=1)
+    an.text(d, (6, 4), "where on the robot", 13, an.MUTED)
+    return img
+
+
 def closeup(items, center_mm, radius_mm: float, out_path, *, view="auto", focus=None,
             clearance=None, caption: str | None = None, marker: bool = True,
-            size_px: int = 1024, ssaa: int = 2) -> dict:
+            size_px: int = 1024, ssaa: int = 2, labels: bool = True, inset=None,
+            inset_pose=None, cut: str = "auto") -> dict:
     """Camera aimed at `center_mm`, showing a sphere of `radius_mm` around it.
 
-    focus: names of items drawn in solid colour; the others are drawn grey.
+    focus: names of items drawn in solid colour and labelled; the others are drawn grey.
     clearance: (p1, p2) in mm: drawn as a dimension line labelled with the distance.
-    Parts that hide the point (or the clearance ends) from the camera are ghosted."""
+    view: "auto" chooses from the geometry: square to the clearance (or overlap depth) and
+        with the fewest parts in front of the points; parts that still hide them are ghosted.
+    cut: "auto" cuts away everything nearer than the centre when the centre lies inside a
+        part (an overlap), "always", or "never". Cut faces show in a darker shade.
+    labels: a short label on each focus part (hidden parts say so).
+    inset: the whole robot (a loaded snapshot, or items) for a small locator picture with
+        the close-up region circled; inset_pose: its pose (default: the saved pose).
+    caption: wrapped over up to four lines across the top."""
     t0 = time.perf_counter()
     items = as_items(items)
     center = np.asarray(center_mm, dtype=np.float64)
     if radius_mm <= 0:
         raise JigError("bad_radius", "radius_mm must be positive", radius_mm=radius_mm)
+    if cut not in ("auto", "always", "never"):
+        raise JigError("bad_option", "cut must be auto, always or never", value=cut)
+    p1 = p2 = None
     if clearance is not None:
         p1, p2 = (np.asarray(p, dtype=np.float64) for p in clearance)
-    if view == "auto":
-        view = _auto_view(p2 - p1) if clearance is not None else "iso"
-    cam = camera_for(view)
-    # keep only items whose box reaches the region of interest
     near = []
     for it in items:
         m = it.mesh()
@@ -248,15 +395,40 @@ def closeup(items, center_mm, radius_mm: float, out_path, *, view="auto", focus=
         if gap <= radius_mm * 1.5:
             near.append((it, m))
     focus = set(focus or [])
-    c = cam.project(center)
-    scale = (size_px / 2 - 40) / radius_mm
-    frame = Frame(float(c[0]), float(c[1]), scale, size_px, size_px)
     targets = [p1, p2] if clearance is not None else [center]
-    ghosted: set[int] = set()
-    # never ghost the focus parts or the parts the points sit on
+    if clearance is not None:  # test points in the open gap, just off each surface
+        targets = [p1 + (p2 - p1) * 0.2, (p1 + p2) / 2, p2 + (p1 - p2) * 0.2]
+    pad = radius_mm * 0.02
+    ends = [p1, p2] if clearance is not None else [center]
     involved = {i for i, (it, m) in enumerate(near) if it.name in focus or any(
-        np.all(p >= m.bbox[0] - radius_mm * 0.02) and np.all(p <= m.bbox[1] + radius_mm * 0.02)
-        for p in targets)}
+        _inside_box(p, m, pad) for p in ends)}
+    scale = (size_px / 2 - 40) / radius_mm
+
+    def frame_for(cam):
+        c = cam.project(center)
+        return Frame(float(c[0]), float(c[1]), scale, size_px, size_px)
+
+    tol = max(radius_mm * 0.02, 4.0 / scale)
+    buried = False
+    chose = None
+    if view == "auto":
+        axis = (p2 - p1) if clearance is not None and np.linalg.norm(p2 - p1) > 1e-9 else None
+        best = None
+        for dvec in _candidates(axis):
+            cam_try = Camera(dvec)
+            cost, bur = _view_cost(near, involved, cam_try, frame_for(cam_try), targets, tol)
+            if best is None or cost < best[0] - 1e-9:
+                best = (cost, dvec, bur)
+        view, buried, chose = best[1], best[2], round(best[0], 3)
+    cam = camera_for(view)
+    frame = frame_for(cam)
+    if view is not None and not isinstance(view, str) and chose is None:
+        _c, buried = _view_cost(near, involved, cam, frame, targets, tol)
+    clip = None
+    if cut == "always" or (cut == "auto" and buried):
+        clip = (center - cam.direction * tol, -cam.direction)  # keep what lies beyond the point
+    ghosted: set[int] = set()
+    hatch_any = False
     for _ in range(3):  # ghost whatever hides the points of interest, then redraw
         layers = []
         for i, (it, m) in enumerate(near):
@@ -264,12 +436,15 @@ def closeup(items, center_mm, radius_mm: float, out_path, *, view="auto", focus=
                 layers.append(Layer(m, an_rgb(CONTEXT_GREY), GHOST_OPACITY, (0.35, 0.37, 0.4),
                                     0.9))
             elif focus and it.name not in focus:
-                layers.append(Layer(m, an_rgb(CONTEXT_GREY), 1.0, (0.40, 0.42, 0.45)))
+                layers.append(Layer(m, an_rgb(CONTEXT_GREY), 1.0, (0.40, 0.42, 0.45),
+                                    hatch=it.hidden))
             else:
-                layers.append(Layer(m, it.rgb(PALETTE[i % len(PALETTE)]), it.opacity))
-        r = render(layers, cam, frame, ssaa=ssaa)
+                layers.append(Layer(m, it.rgb(PALETTE[i % len(PALETTE)]), it.opacity,
+                                    hatch=it.hidden))
+            hatch_any |= layers[-1].hatch and i not in ghosted
+        r = render(layers, cam, frame, ssaa=ssaa, clip=clip,
+                   back_color="layer" if clip is not None else None)
         hiding = set()
-        tol = max(radius_mm * 0.02, 4.0 / scale)
         for p in targets:
             q = cam.project(p)
             x, y = (int(v) for v in frame.to_px(q[:2]))
@@ -284,6 +459,7 @@ def closeup(items, center_mm, radius_mm: float, out_path, *, view="auto", focus=
     img = an.to_image(r.color)
     d = ImageDraw.Draw(img)
     result = {"kind": "closeup", "view": _view_name(view)}
+    marks = []
     if clearance is not None:
         dist = float(np.linalg.norm(p2 - p1))
         q1, q2 = frame.to_px(cam.project(p1)[:2]), frame.to_px(cam.project(p2)[:2])
@@ -296,23 +472,75 @@ def closeup(items, center_mm, radius_mm: float, out_path, *, view="auto", focus=
             an.text(d, tuple((q1 + q2) / 2 + np.array([14, -14])), f"{dist:.2f} mm", 20,
                     an.ACCENT, anchor="ld")
         result["clearance_mm"] = dist
+        marks = [q1, q2, (q1 + q2) / 2]
     elif marker:
-        q = frame.to_px(c[:2])
+        q = frame.to_px(cam.project(center)[:2])
         rr = 18
         d.ellipse([q[0] - rr, q[1] - rr, q[0] + rr, q[1] + rr], outline=an.ACCENT, width=3)
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             d.line([(q[0] + dx * rr * 0.5, q[1] + dy * rr * 0.5),
                     (q[0] + dx * rr * 1.6, q[1] + dy * rr * 1.6)], fill=an.ACCENT, width=3)
-    _decorate(img, r, None, None)
+        marks = [q]
+    # caption band first, so labels and the inset keep clear of it
+    band = 0
     if caption:
-        _tw, th = an.text_size(caption, 20)
-        d.rectangle([0, 0, size_px, th + 22], fill=(255, 255, 255))
-        d.line([(0, th + 22), (size_px, th + 22)], fill=an.MUTED)
-        an.text(d, (size_px / 2, 11), caption, 20, anchor="ma", halo=False)
+        img, band = an.caption_band(img, caption, 20, 4)
+        d = ImageDraw.Draw(img)
+    busy = r.ink.copy()
+    busy[:band + 4] = True
+    placer = an.LabelPlacer(busy)
+    for m in marks:
+        placer.reserve((m[0] - 60, m[1] - 22, m[0] + 60, m[1] + 22))
+    inset_px = int(size_px * 0.27)
+    inset_box = (size_px - inset_px - 10, size_px - inset_px - 10, size_px - 10, size_px - 10)
+    if inset is not None:
+        placer.reserve(inset_box)
+    placer.reserve((0, size_px - 110, 200, size_px))  # triad and scale bar
+    labelled = []
+    if labels:
+        order = sorted(involved | {i for i, (it, _m) in enumerate(near) if it.name in focus})
+        seen_names: set[str] = set()
+        for i in order:
+            it = near[i][0]
+            if it.short_name in seen_names or len(seen_names) >= 6:
+                continue  # one label per name (four field tiles get one "Field Tile")
+            a = _label_anchor(r.owner, i, marks, (size_px / 2, size_px / 2))
+            if a is None and r.ghost_owner is not None:  # see-through part
+                a = _label_anchor(r.ghost_owner, i, marks, (size_px / 2, size_px / 2))
+            if a is None:
+                continue
+            txt = it.short_name + (" (hidden in CAD)" if it.hidden else "")
+            col = tuple(int(c) for c in np.clip(it.rgb(PALETTE[i % len(PALETTE)]) * 255 * 0.7, 0,
+                                                255))
+            an.callout(d, placer, a, txt, 17, col, bounds=(4, band + 4, size_px - 4,
+                                                           size_px - 4))
+            labelled.append(txt)
+            seen_names.add(it.short_name)
+    _decorate(img, r, None, None)
+    notes = []
+    if hatch_any:
+        notes.append("hatched: hidden in the CAD's saved view (still on the robot)")
+    if clip is not None:
+        notes.append("cut away in front of the point (cut faces darker)")
+    if ghosted:
+        notes.append("see-through: parts in front")
+    if notes:
+        y = size_px - 12
+        x = 200
+        for n in reversed(notes):
+            an.text(d, (x, y), n, 14, an.MUTED, anchor="lb")
+            y -= 19
+    if inset is not None:
+        names = [near[i][0].name for i in involved] + [near[i][0].short_name for i in involved]
+        small = _inset_image(inset, inset_pose, names, center, radius_mm, inset_px)
+        if small is not None:
+            img.paste(small, inset_box[:2])
     result["path"] = _save(img, Path(out_path))
     result["time_s"] = time.perf_counter() - t0
     return {"pictures": [result], "parts_drawn": len(near),
-            "ghosted": sorted(near[i][0].name for i in ghosted), "time_s": result["time_s"],
+            "ghosted": sorted(near[i][0].name for i in ghosted), "labels": labelled,
+            "cut": clip is not None, "view_direction": [float(x) for x in cam.direction],
+            "time_s": result["time_s"],
             **({"clearance_mm": result["clearance_mm"]} if "clearance_mm" in result else {})}
 
 

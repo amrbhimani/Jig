@@ -17,6 +17,14 @@ Public API:
   hatched cut faces beside a 3D cut-away.
 - before_after(before, after, out_path): the same view of two versions side by side.
 - find_holes(shape): round holes with id, diameter, axis and ends, as labelled in drawings.
+- picture_set(parts, out_dir, robot=snap, tightest=..., before=...): spec 6.5's set: parts
+  alone labelled, in place among neighbours, close-up of the tightest clearance or lowest
+  margin, before/after, and one sheet of the three.
+- render_snapshot(snap, out_dir, views, pose, focus, near, show_hidden, color_by): whole robot,
+  a subsystem or a neighbourhood from the coarse meshes, with a legend.
+- pose_strip(snap, joint, out_path, values=None): one view at several joint values.
+- snapshot_items(snap, pose, ...): Items for a snapshot's occurrences (one Mesh per part).
+- hole_patterns(holes): group holes into rows and grids, with their callout text.
 - tessellate(shape) -> Mesh, Mesh(vertices, triangles): coarse geometry for pictures.
 """
 
@@ -29,6 +37,11 @@ _EXPORTS = {
     "line_drawing": "jig.render.drawing",
     "find_holes": "jig.render.drawing",
     "tessellate": "jig.render.mesh",
+    "picture_set": "jig.render.present",
+    "render_snapshot": "jig.render.robot",
+    "pose_strip": "jig.render.robot",
+    "snapshot_items": "jig.render.robot",
+    "hole_patterns": "jig.render.labels",
     "Mesh": "jig.render.mesh",
     "Item": "jig.render.items",
 }

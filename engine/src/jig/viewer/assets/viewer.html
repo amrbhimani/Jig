@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Jig viewer {{VERSION}}">
+<title>{{TITLE}}</title>
+<style>{{CSS}}</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage"><canvas id="view"></canvas><div id="overlay"></div>
+    <div id="status">Loading...</div>
+    <div id="finding-text"></div>
+    <div id="help">drag: turn &middot; right-drag or shift-drag: pan &middot; wheel: zoom &middot; click: copy name &middot; read-only</div>
+  </div>
+  <aside id="panel">
+    <h1 id="title"></h1>
+    <section><h2>View</h2><div id="views" class="btns"></div></section>
+    <section><h2>Section plane</h2>
+      <div class="row"><select id="clip-axis"><option value="-1">off</option><option value="0">along X</option><option value="1">along Y</option><option value="2">along Z</option></select>
+      <label><input type="checkbox" id="clip-flip"> flip</label></div>
+      <input type="range" id="clip-value"><div id="clip-read" class="muted"></div></section>
+    <section><h2>Show</h2>
+      <label class="row" id="hidden-row"><input type="checkbox" id="show-hidden" checked> parts hidden in CAD (striped)</label>
+      <label class="row"><input type="checkbox" id="edges" checked> edges</label>
+      <label class="row"><input type="checkbox" id="labels" checked> labels</label>
+      <div class="row" id="color-row">colour by <select id="color-by"><option value="subsystem">subsystem</option><option value="material">material</option><option value="neutral">one colour</option></select></div>
+      <div id="materials"></div></section>
+    <section id="groups-box"><h2>Subsystems</h2><div id="groups"></div></section>
+    <section id="joints-box"><h2>Joints <button id="pose-reset" class="small">saved pose</button></h2><div id="joints"></div></section>
+    <section id="findings-box"><h2>Audit findings</h2><div id="findings" class="btns"></div></section>
+    <section id="holes-box"><h2>Holes</h2><div id="holes" class="btns"></div><div id="faces-note" class="muted"></div></section>
+  </aside>
+</div>
+<script type="application/json" id="jig-meta">{{META}}</script>
+<script type="application/octet-stream" id="jig-data">{{DATA}}</script>
+<script>{{JS}}</script>
+</body>
+</html>
