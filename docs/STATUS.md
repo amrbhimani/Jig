@@ -4,7 +4,7 @@ Paused on 2026-12-15 at the owner's request. This file says what is done, what w
 
 ## On `main` (tested)
 
-Default test run: 432 tests in under two minutes. Slow set: 50 tests. CI runs both on push (macOS, Linux, Windows for the default run; Linux for the slow set).
+Default test run: 432 tests in under two minutes, and a slow set of 50 tests; both pass on the build machine (Apple silicon). CI runs both on push (macOS, Linux and Windows for the default run; Linux for the slow set) and is failing on Linux and Windows: see Known issues.
 
 | Piece | Module | Spec goal | State |
 |---|---|---|---|
@@ -46,6 +46,8 @@ Each branch holds a "Work in progress" commit. None is reviewed.
 - The team confirming audit findings against the physical robot.
 
 ## Known issues
+
+- **CI is not green on Linux and Windows.** The last fully green run was commit `776dde3`. Since the audit was merged, two audit tests fail on Linux and Windows and pass on Apple silicon: `tests/audit/test_testrobot.py::test_faulty_robot` and `test_each_fault_alone[combined_pose_clash]`. The two-joint clash search reports turret angles (`turret_worst_deg`, `turret_clash_from_deg`, `turret_clash_to_deg`) outside the ground-truth tolerance on those systems. The fault is still found; its angle numbers differ by platform. Not yet investigated. The runs on the later commits had not finished when the build was paused.
 
 - Spec section 5 quotes "about 15 N" of belt tension at 0.5 percent short. Sourced TPU 95A data gives 1.4 to 5.0 N.
 - Fusion's STEP export leaves hidden parts out. The import reads them through a temporary in-memory change that is undone and never saved; the document must then be closed without saving.
