@@ -1,7 +1,7 @@
 """`jig brief validate|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
 
-Each prints one compact JSON document. The fit stage calls the real jig.audit; when it is not in
-this build, fit checks that need it come back "unknown" with the reason.
+Each prints one compact JSON document. An error says what to do next in its `fix` field
+(jig.audit.next_step fills it for errors from the modules these commands call).
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ import datetime as _dt
 import json
 from pathlib import Path
 
+from jig.audit.next_step import with_next_step
 from jig.core import JigError
 
 
+@with_next_step
 def _validate(args: argparse.Namespace) -> dict:
     from jig.pipeline.brief import KIND_STAGE, load, stage_of
 
@@ -27,6 +29,7 @@ def _validate(args: argparse.Namespace) -> dict:
             "interfaces": len(b.interfaces), "by_stage": stages, "unknown_kinds": unknown_kinds}
 
 
+@with_next_step
 def _freeze(args: argparse.Namespace) -> dict:
     from jig.pipeline.brief import freeze
 
@@ -34,6 +37,7 @@ def _freeze(args: argparse.Namespace) -> dict:
     return {"ok": True, **freeze(args.brief, approved_by=args.by, approved_on=on, note=args.note)}
 
 
+@with_next_step
 def _diff(args: argparse.Namespace) -> dict:
     from jig.pipeline.brief import read_lock, read_raw
     from jig.pipeline.impact import diff_briefs
@@ -44,11 +48,13 @@ def _diff(args: argparse.Namespace) -> dict:
     else:
         lock = read_lock(new_path)
         if not lock or not lock.get("versions"):
-            raise JigError("brief_not_approved", "no approved version to compare with; pass the old brief as a second argument", brief=str(new_path))
+            raise JigError("brief_not_approved", "no approved version to compare with; pass the old brief as a second argument", brief=str(new_path),
+                           fix=f"run `jig brief diff {new_path} <old-brief.json>`, or approve a version first with `jig brief freeze`")
         old_path = new_path.parent / lock["versions"][-1]["file"]
     return {"ok": True, "old": str(old_path), "new": str(new_path), **diff_briefs(read_raw(old_path), read_raw(new_path))}
 
 
+@with_next_step
 def _check(args: argparse.Namespace) -> dict:
     from jig.pipeline.runner import STAGE_ORDER, run
 
@@ -67,6 +73,7 @@ def _check(args: argparse.Namespace) -> dict:
     return out
 
 
+@with_next_step
 def _style(args: argparse.Namespace) -> dict:
     from jig.pipeline.style import compare, extract
     from jig.snapshot.loader import load

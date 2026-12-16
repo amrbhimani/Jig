@@ -89,8 +89,15 @@ def test_mass_needs_density():
     d = raw()
     for p in d["parts"]:
         p.pop("density_g_cm3", None)
+    # with no density in the brief, the material sheet's density is used (Bambu PETG Basic, 1.25)
+    b = B.Brief.model_validate(d)
+    assert b.part("sensor-bracket").density()[0] == 1.25
+    assert "Bambu PETG Basic" in b.part("sensor-bracket").density()[1]
+    # a sheet that gives only a range has no single density, so the brief must give one
+    for p in d["parts"]:
+        p["material"] = "overture_tpu"
     text = json.dumps(problems(d))
-    assert "density_g_cm3" in text
+    assert "density_g_cm3" in text and "range" in text
 
 
 def test_not_json(tmp_path):

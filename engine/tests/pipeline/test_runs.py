@@ -12,7 +12,6 @@ import pytest
 
 from jig.core import JigError
 from jig.pipeline.impact import diff_briefs
-from pipeline import audit_standin
 from pipeline.defects import BY_NAME, DEFECTS
 
 ORDER = ("part", "fit", "physics")
@@ -30,7 +29,7 @@ def test_control_passes_every_stage(make_case, example):
     assert s["status"] == "pass", s.get("failures")
     assert {k: v["status"] for k, v in s["stages"].items()} == dict.fromkeys(ORDER, "pass")
     assert s["reused"] == [] and s["to_reviewer"] == []
-    # the clearance check really measured something (the stand-in reports the closest pair)
+    # the clearance check really measured something: the audit's closest pair, or "at least"
     clr = next(c for c in case.stage("fit")["checks"] if c["kind"] == "clearance")
     assert clr["measured"]["closest"] is not None or clr["measured"].get("clearance_at_least_mm")
 
@@ -47,16 +46,47 @@ def test_planted_defect_caught_by_intended_stage(make_case, defect):
     assert set(defect.fails) <= failing, failing
     msg = case.result(defect.fails[0])["message"]
     assert defect.number in msg, msg
+    # the short result an agent reads carries the same message
+    short = case.short(defect.stage)
+    assert any(f["id"] == defect.fails[0] and f["message"] == msg for f in short["not_passed"])
+    if defect.audit_only:
+        _closed_form(defect.name, case.result(defect.fails[0]))
+
+
+def _closed_form(name, res):
+    """The two defects only the real audit catches, against their numbers worked out by hand."""
+    import math
+
+    found = res["measured"]["findings"]
+    if name == "two_joint_clash":
+        # bumper corners (+-2, -106) turned to y = 100: 106 cos(p) + 2 sin(p) = 100
+        p = math.degrees(math.acos(100 / math.hypot(106, 2)) + math.atan2(2, 106))
+        (f,) = [f for f in found if f["check"] == "combined"]
+        n = f["numbers"]
+        assert n["overlap_depth_mm"] == pytest.approx(6.0, abs=0.02)
+        assert (n["lift_clash_from_mm"], n["lift_clash_to_mm"]) == pytest.approx((51.0, 99.0), abs=0.05)
+        assert (n["turret_clash_from_deg"], n["turret_clash_to_deg"]) == pytest.approx((180 - p, 180 + p), abs=0.05)
+        # each joint alone is clear: no motion finding, and the given (named) poses found nothing
+        assert not [f for f in found if f["check"] in ("motion", "interference")]
+    elif name == "near_belt_run":
+        (f,) = [f for f in found if f["check"] == "clearance"]
+        assert f["numbers"]["clearance_mm"] == pytest.approx(85.8 + 2.0 - 85.8, abs=1e-6) and "upper run" in f["summary"]
+        assert f["pose"] == {}
 
 
 @pytest.mark.slow
-def test_edit_reruns_only_what_it_reaches(make_case):
+def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
     """G7: "make the fins longer" is a brief change; only the fin's checks rerun."""
+    import jig.audit
+
+    calls = []
+    real = jig.audit.run
+    monkeypatch.setattr(jig.audit, "run", lambda *a, **kw: calls.append(kw.get("focus")) or real(*a, **kw))
     case = make_case("transfer-fin")
     first = case.run()
     assert first["status"] == "pass"
     old_raw = json.loads(case.brief.read_text())
-    calls_before = len(audit_standin.CALLS)
+    calls_before = len(calls)
 
     case.edit_brief(BY_NAME["fin_hits_deck"].brief_edit)
     with pytest.raises(JigError) as e:  # an edit needs a new approval
@@ -71,7 +101,7 @@ def test_edit_reruns_only_what_it_reaches(make_case):
     assert set(s["reused"]) == set(expected["reuse"])
     assert {"R6", "R7", "R8", "R9", "style:drive-hub"} <= set(s["reused"])
     assert s["rebuilt"] == ["fin"]
-    assert len(audit_standin.CALLS) == calls_before + 1  # one clearance check, once
+    assert len(calls) == calls_before + 1  # one clearance check, once
     assert _failing(case, "fit") == {"R2"}
 
     # a requirement-only edit reruns that one check and builds nothing
@@ -116,8 +146,14 @@ def test_two_failed_loops_stop_and_go_back_to_planner(make_case):
     assert "hole_d" in s1["next_failure"]
     s2 = case.run(stages=("part",))  # the builder changed nothing that fixes it
     assert s2["status"] == "stopped" and s2["back_to_planner"] == ["R4"]
+    # one specific failure, with its numbers, for the planner to take to the user
+    (why,) = s2["stopped_on"]
+    assert why["id"] == "R4" and why["message"] == s2["failures"][0]["message"]
+    assert "from 4.4 to 5" in why["message"] and "diameters [3.4, 4.4]" in why["message"]
+    assert "R4 failed in 2 loops" in s2["message"]
     s3 = case.run(stages=("part",))  # nothing more runs until the brief or plan changes
-    assert s3["status"] == "stopped" and "rerun" not in s3
+    assert s3["status"] == "stopped" and "rerun" not in s3 and s3["stopped_on"] == s2["stopped_on"]
+    assert json.loads((case.run_dir / "summary.json").read_text())["stopped_on"] == s2["stopped_on"]
     # a new contract for R4 (brief edit + approval) starts its loops again
     case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R4").update(test_value=5.2))
     case.freeze()
@@ -131,6 +167,13 @@ def test_token_budget_stops_the_run(make_case):
     assert s["status"] == "pass" and s["tokens_used"] == 40_000
     s = case.run(stages=("part",), tokens_used=70_000)
     assert s["status"] == "over_budget" and s["tokens_used"] == 110_000 and "100000" in s["message"]
+    assert s["message"] == "110000 tokens used against a budget of 100000; stopped before loop 2."
+    # it stopped: nothing was checked, and the stage results on disk are the first loop's
+    assert "rerun" not in s and "stages" not in s
+    assert json.loads((case.run_dir / "summary.json").read_text())["status"] == "over_budget"
+    # and it stays stopped until the budget is raised
+    assert case.run(stages=("part",))["status"] == "over_budget"
+    assert case.run(stages=("part",), token_budget=200_000)["status"] == "pass"
 
 
 def test_independent_parts_build_in_parallel(make_case, monkeypatch):

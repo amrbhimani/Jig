@@ -13,7 +13,8 @@ Run things from `engine/`:
 
 ```bash
 uv sync
-uv run pytest
+uv run pytest                          # the default set, under 2 minutes
+uv run pytest -m "slow and not fusion"  # the slow set (whole-robot audits, end-to-end pipeline runs)
 uv run ruff check .
 uv run jig --help
 ```
@@ -28,7 +29,7 @@ uv run jig --help
 6. **Deterministic.** Same inputs, same outputs, byte for byte where practical (sorted keys in hashes, no timestamps in results, no random seeds without a fixed value).
 7. **Offline.** Nothing reaches the network at run time.
 8. **Imports.** The top of any `cli.py` imports only the standard library and `jig.core`; import build123d and OCP inside functions. `jig --help` must stay fast.
-9. **Tests.** Every module has tests in `engine/tests/<module>/`. Check geometry against closed-form values (a 40 x 30 x 5 plate with two 4.4 mm holes has a known volume). Tests that need Fusion are marked `@pytest.mark.fusion` and are skipped by default. `uv run pytest` and `uv run ruff check .` must pass before you report.
+9. **Tests.** Every module has tests in `engine/tests/<module>/`. Check geometry against closed-form values (a 40 x 30 x 5 plate with two 4.4 mm holes has a known volume). Tests that need Fusion are marked `@pytest.mark.fusion` and are skipped by default. Tests that take more than a few seconds are marked `@pytest.mark.slow` and are skipped by the default run; generated test robots are made once per test session under `<basetemp>/robots/<name>` and shared. `uv run pytest`, `uv run pytest -m "slow and not fusion"` and `uv run ruff check .` must pass before you report.
 10. **Plain words.** Names in the part format, error messages and reports use the words a robotics student would use (Wall, Lip, hole, clearance), not kernel jargon.
 
 ## Modules and who owns them

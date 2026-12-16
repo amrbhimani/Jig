@@ -39,11 +39,13 @@ def build_part(part, parts_dir: Path, cache=None):
 
     path = Path(parts_dir) / part.filename
     if not path.is_file():
-        raise JigError("part_file_missing", f"part {part.id!r}: no file {part.filename!r} in {str(parts_dir)!r}", part=part.id)
+        raise JigError("part_file_missing", f"part {part.id!r}: no file {part.filename!r} in {str(parts_dir)!r}", part=part.id,
+                       fix=f"write the part file {part.filename!r}, or point --parts at the folder that holds it")
     if path.suffix.lower() in (".yaml", ".yml"):
         return build(path, {k: str(v) for k, v in part.params.items()} or None, cache=cache)
     if part.params:
-        raise JigError("part_params_need_yaml", f"part {part.id!r}: the brief fixes parameters, so the part must be a .yaml part file", part=part.id)
+        raise JigError("part_params_need_yaml", f"part {part.id!r}: the brief fixes parameters, so the part must be a .yaml part file", part=part.id,
+                       fix="write the part as a .yaml part file, or remove params from the brief's part")
     return None
 
 
@@ -321,10 +323,11 @@ def check_mass_limit(r, part, shape, ctx):
     from jig import measure
 
     v = measure.volume(shape)["volume_mm3"]
-    m = v * part.density_g_cm3 / 1000.0
+    rho, src = part.density()
+    m = v * rho / 1000.0
     ok = m <= r.max_g
-    msg = None if ok else f"{r.id} {part.name}: mass is {m:.1f} g at {part.density_g_cm3:g} g/cm³ ({v:.0f} mm³), {m - r.max_g:.1f} g over the {r.max_g:g} g limit."
-    return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v}, {"max_g": r.max_g, "density_g_cm3": part.density_g_cm3}, msg)
+    msg = None if ok else f"{r.id} {part.name}: mass is {m:.1f} g at {rho:g} g/cm³ ({v:.0f} mm³), {m - r.max_g:.1f} g over the {r.max_g:g} g limit."
+    return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v, "density_source": src}, {"max_g": r.max_g, "density_g_cm3": rho}, msg)
 
 
 def check_material(r, part, shape, ctx):

@@ -96,6 +96,9 @@ def test_dof_sweep_ranges():
         ("8mm REX Shaft (96mm)", "shaft"),
         ("Shaft Collar", "collar"),
         ("Timing Belt 120T", "belt"),
+        ("Belt guard", None),
+        ("Pulley Cover", None),
+        ("Chain Guard", None),
         ("Servo Horn", None),
     ],
 )

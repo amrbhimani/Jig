@@ -46,8 +46,39 @@ def _metal_names() -> list[str]:
     return sorted(k for k in data("metals")["materials"] if not k.startswith("_"))
 
 
+def _tpu_names() -> list[str]:
+    return sorted(data("tpu")["grades"])
+
+
 def material_names() -> dict[str, list[str]]:
-    return {"printed": _printed_names(), "metal": _metal_names()}
+    return {"printed": _printed_names() + _tpu_names(), "metal": _metal_names()}
+
+
+def _printed_entry(material: str) -> dict | None:
+    """A rigid filament from printed_materials.json, or a TPU grade from tpu.json in the same
+    shape (family TPU; the sheets give no heat deflection temperature)."""
+    pm = data("printed_materials")["materials"]
+    if material in pm:
+        return pm[material]
+    g = data("tpu")["grades"].get(material)
+    if g is None:
+        return None
+    return {"name": g["name"], "family": "TPU", "tensile_xy_MPa": g.get("tensile_xy_MPa"), "tensile_z_MPa": g.get("tensile_z_MPa"),
+            "modulus_xy_MPa": g.get("modulus_MPa"), "modulus_z_MPa": g.get("modulus_z_MPa"), "hdt_045_C": None, "hdt_18_C": None,
+            "note": g.get("note"), "source": g["source"]}
+
+
+def density(material: str) -> dict:
+    """The sheet's density of a printed material: {density_g_cm3, source} or {density_g_cm3: None,
+    reason}. Never a typical value: a material the data has no sheet density for is unknown."""
+    pm = data("printed_materials")["materials"]
+    entry = pm.get(material) or data("tpu")["grades"].get(material)
+    if entry is None:
+        return {"density_g_cm3": None, "reason": f"{material!r} is not a printed material in the data"}
+    if entry.get("density_g_cm3") is None:
+        return {"density_g_cm3": None, "reason": entry.get("density_note", "density not on the sheet")}
+    return {"density_g_cm3": entry["density_g_cm3"], "method": entry.get("density_method"),
+            "source": entry.get("density_source", entry["source"])}
 
 
 def _infill_ratio(infill_percent: float) -> float | None:
@@ -71,14 +102,14 @@ def printed_strength(
     temperature_C: float | None = None,
 ) -> Strength:
     db = data("printed_materials")
-    if material not in db["materials"]:
+    m = _printed_entry(material)
+    if m is None:
         raise JigError(
             "unknown_material",
-            f"{material!r} is not a printed material in the data",
+            f"{material!r} is not a printed material in the data; use one of the options or give allowable_MPa",
             value=material,
-            options=_printed_names(),
+            options=_printed_names() + _tpu_names(),
         )
-    m = db["materials"][material]
     choice("direction", direction, DIRECTIONS)
     s = Strength(allowable_MPa=None, source=m["source"], kind="printed")
     xy = m["tensile_xy_MPa"]
@@ -143,6 +174,11 @@ def printed_strength(
             f"{wall_count} walls noted; no published source gives a wall-count knock-down, so "
             "none is applied (more walls help: orientation-and-loads.md section 3)"
         )
+    if m["family"] == "TPU":
+        s.warnings.append(
+            f"{m['name']} stretches a long way before it breaks: the sheet's tensile strength is a breaking "
+            "stress, not a working limit, so check how far the part stretches or bends under the load"
+        )
     if m["family"] in ("PA", "PA-CF") and "wet" not in material:
         s.warnings.append(
             "nylon values are dry; wet nylon can lose about half its strength (materials.md 6)"
@@ -187,9 +223,9 @@ def metal_strength(material: str) -> Strength:
     if material not in db:
         raise JigError(
             "unknown_material",
-            f"{material!r} is not a metal in the data",
+            f"{material!r} is not a printed material or metal in the data; use one of the options or give allowable_MPa",
             value=material,
-            options=_metal_names(),
+            options=_printed_names() + _tpu_names() + _metal_names(),
         )
     m = db[material]
     s = Strength(
@@ -235,7 +271,7 @@ def strength(
             f"{calc_name} needs material or allowable_MPa",
             missing_one_of=["material", "allowable_MPa"],
         )
-    if material in data("printed_materials")["materials"]:
+    if _printed_entry(material) is not None:
         return printed_strength(
             material, direction, infill_percent, wall_count, sustained_load, temperature_C
         )
@@ -256,10 +292,13 @@ def describe_material(name: str) -> dict[str, Any]:
     pm = data("printed_materials")["materials"]
     if name in pm:
         return {"kind": "printed", **pm[name]}
+    tg = data("tpu")["grades"]
+    if name in tg:
+        return {"kind": "printed", "family": "TPU", **tg[name]}
     mm = data("metals")["materials"]
     if name in mm:
         return {"kind": "metal", **mm[name]}
-    raise JigError("unknown_material", f"{name!r} is not in the data", value=name)
+    raise JigError("unknown_material", f"{name!r} is not in the data; `jig physics describe` lists the materials", value=name)
 
 
 # --------------------------------------------------------------------------- calcs

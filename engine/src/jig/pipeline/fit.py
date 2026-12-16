@@ -22,8 +22,6 @@ from jig.pipeline.partcheck import (
     overlap_volume,
 )
 
-MAX_JOINT_SAMPLES = 12
-
 
 def _res(check_id, kind, parts, status, measured, limit, message=None, **extra) -> dict:
     out = {"id": check_id, "kind": kind, "stage": "fit", "parts": parts, "status": status, "measured": measured, "limit": limit}
@@ -44,8 +42,8 @@ def _xd(P, d):
 class FitContext:
     """Overlay, new-part shapes (part frame) and per-occurrence caches for one fit stage."""
 
-    def __init__(self, brief, overlay, shapes: dict, audit=None, pictures_dir=None) -> None:
-        self.brief, self.ov, self.shapes, self.audit = brief, overlay, shapes, audit
+    def __init__(self, brief, overlay, shapes: dict, pictures_dir=None) -> None:
+        self.brief, self.ov, self.shapes = brief, overlay, shapes
         self.pictures_dir = pictures_dir
         self._holes: dict[str, list[dict]] = {}
 
@@ -83,73 +81,13 @@ class FitContext:
 
 # ---------------------------------------------------------------- poses
 
-def nearby_joint_poses(ov, focus: list[str], base_poses: list[dict], reach_mm: float) -> tuple[list[dict], list[str], list[dict]]:
-    """Sweeps of joints that move the new parts or bring other parts within reach of them."""
-    from jig.core import JigError
-    from jig.snapshot.bvh import box_distance
-
-    def boxes(ids, pose):
-        all_ids, lo, hi = ov.world_boxes(pose)
-        idx = {o: i for i, o in enumerate(all_ids)}
-        sel = [idx[o] for o in ids if o in idx]
-        return lo[sel], hi[sel]
-
-    focus_lo, focus_hi = [], []
-    for pose in base_poses or [{}]:
-        lo, hi = boxes(focus, pose)
-        focus_lo.append(lo)
-        focus_hi.append(hi)
-    flo, fhi = np.concatenate(focus_lo), np.concatenate(focus_hi)
-    poses, joints, unknowns = [], [], []
-    for name, j in sorted(ov.joints.items()):
-        if j.type == "rigid" or j.suppressed:
-            continue
-        if len(j.dofs) != 1:
-            unknowns.append({"joint": name, "reason": f"{j.type} joint with {len(j.dofs)} degrees of freedom is not swept by the fit stage"})
-            continue
-        d = j.dofs[0]
-        if d.kind == "rotate":
-            lo, hi = (d.min_deg, d.max_deg) if d.limits == "both" else (0.0, 360.0)
-        else:
-            if d.limits != "both":
-                unknowns.append({"joint": name, "reason": "slider without both limits: travel unknown"})
-                continue
-            lo, hi = d.min_mm, d.max_mm
-        if hi - lo < 1e-9:
-            continue
-        n = MAX_JOINT_SAMPLES
-        full = d.kind == "rotate" and hi - lo >= 360 - 1e-9
-        vals = [lo + (hi - lo) * k / (n if full else n - 1) for k in range(n)]
-        try:
-            moved = ov.moved_by(name)
-        except JigError as e:
-            unknowns.append({"joint": name, "reason": e.message})
-            continue
-        if set(moved) & set(focus):
-            hit = True
-        else:
-            hit = False
-            other = [o for o in moved if o not in focus]
-            for v in vals:
-                lo_, hi_ = boxes(other, {name: v})
-                if len(lo_) and float(box_distance(lo_[:, None], hi_[:, None], flo[None], fhi[None]).min()) <= reach_mm:
-                    hit = True
-                    break
-        if hit:
-            joints.append(name)
-            poses += [{name: v} for v in vals]
-        elif d.limits != "both":
-            pass
-    return poses, joints, unknowns
-
-
 def make_overlay(snap, brief, shapes: dict):
     """The snapshot with every placed new part added (moves with what it is attached to)."""
     from jig.snapshot.overlay import NewPart, Overlay
 
     placed = [p for p in brief.parts if p.placement is not None and p.id in shapes]
     return Overlay(snap, [NewPart(p.id, p.name, shapes[p.id], p.placement.matrix, attach_to=p.placement.attach_to,
-                                  material=p.material, density_g_per_cm3=p.density_g_cm3) for p in placed])
+                                  material=p.material, density_g_per_cm3=p.density()[0]) for p in placed])
 
 
 def pose_text(ov, pose: dict, joints: list[str]) -> str:
@@ -180,56 +118,70 @@ def _unique(poses: list[dict]) -> list[dict]:
 
 # ---------------------------------------------------------------- checks
 
+def _worst(bad: list[dict]) -> dict:
+    """The finding to hand the builder: the deepest overlap, else the smallest clearance."""
+    def key(f):
+        n = f.get("numbers", {})
+        if "overlap_depth_mm" in n or "overlap_volume_mm3" in n:
+            return (0, -n.get("overlap_depth_mm", 0.0), -n.get("overlap_volume_mm3", n.get("max_overlap_volume_mm3", 0.0)))
+        return (1, n.get("clearance_mm", 0.0), 0.0)
+    return min(bad, key=key)
+
+
+def _joints_of(pose: dict) -> set[str]:
+    return set(pose or {})
+
+
 def check_clearance(r, ctx: FitContext) -> dict:
+    """Clashes and clearances of the new parts through every motion the brief names (each named
+    pose checked exactly, as a pose given to the audit) and every joint the audit finds moving the
+    parts or bringing others near them (swept through its whole range, alone and two at a time)."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
     named = [pose for m in r.motions for pose in brief.motion(m).poses()]
-    extra_joints, unknowns = [], []
-    poses = [{}] + named
-    if r.include_nearby_joints:
-        extra, extra_joints, unknowns = nearby_joint_poses(ctx.ov, focus, poses, r.min_mm + 5.0)
-        poses += extra
-    poses = _unique(poses)
-    rep = audit_adapter.run_audit(ctx.audit, ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir)
+    named_joints = {brief.motion(m).joint for m in r.motions} | {j for p in named for j in p}
+    poses = _unique([{}] + named)
+    rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir)
+    findings = rep["findings"]
+    nearby = sorted(set(rep["focus_joints"]) - named_joints)
+    if not r.include_nearby_joints:  # only the named motions (and the saved pose) count
+        findings = [f for f in findings if _joints_of(f.get("pose")) <= named_joints]
+        nearby = []
     bad = []
-    for f in rep["findings"]:
+    for f in findings:
         nums = f.get("numbers", {})
         clr = nums.get("clearance_mm")
         if f.get("severity") == "blocker" or (clr is not None and clr < r.min_mm) or "overlap_depth_mm" in nums or "overlap_volume_mm3" in nums:
             bad.append(f)
     closest = rep["closest"]
+    if closest is not None and not r.include_nearby_joints and not _joints_of(closest.get("pose")) <= named_joints:
+        closest = next((c for c in rep["closest_all"] if _joints_of(c.get("pose")) <= named_joints), None)
     measured = {
-        "poses_checked": len(poses),
+        "poses_given": len(poses),
         "motions": list(r.motions),
-        "nearby_joints": extra_joints,
-        "findings": [{k: f.get(k) for k in ("id", "check", "severity", "names", "pose", "numbers")} for f in rep["findings"]],
+        "nearby_joints": nearby,
+        "findings": [{k: f.get(k) for k in ("id", "check", "severity", "names", "pose", "numbers", "summary")} for f in findings],
         "closest": closest,
-        "audit_checked": rep["checked"],
+        "audit_time_s": rep["time_s"],
     }
     limit = {"min_mm": r.min_mm}
-    all_unknowns = unknowns + rep["unknowns"]
     if bad:
-        f = min(bad, key=lambda f: f.get("numbers", {}).get("clearance_mm", -f.get("numbers", {}).get("overlap_depth_mm", 0.0)))
-        nums = f.get("numbers", {})
-        names = " and ".join(f.get("names") or f.get("parts", []))
-        pose = f.get("pose") or {}
-        where = pose_text(ctx.ov, pose, [brief.motion(m).joint for m in r.motions])
-        if "overlap_depth_mm" in nums or "overlap_volume_mm3" in nums:
-            what = f"{names} overlap" + (f" by {nums['overlap_depth_mm']:.2f} mm" if "overlap_depth_mm" in nums else "") + \
-                   (f" ({nums['overlap_volume_mm3']:.1f} mm³)" if "overlap_volume_mm3" in nums else "")
-        else:
-            what = f"{names} are {nums.get('clearance_mm', float('nan')):.2f} mm apart"
-        msg = f"{r.id}: {what} at {where}; the minimum clearance is {r.min_mm:g} mm ({len(bad)} finding(s) in {len(poses)} poses)."
-        return _res(r.id, r.kind, parts, "fail", measured, limit, msg, unknowns=all_unknowns, picture=f.get("picture"))
-    if closest is None and rep.get("search_mm") is not None:
-        measured["clearance_at_least_mm"] = rep["search_mm"]
-        return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=all_unknowns)
+        f = _worst(bad)
+        more = f" ({len(bad)} findings; the worst is given)" if len(bad) > 1 else ""
+        msg = f"{r.id}: {f.get('summary', '').rstrip('.')}. The minimum clearance is {r.min_mm:g} mm{more}."
+        return _res(r.id, r.kind, parts, "fail", measured, limit, msg, unknowns=rep["unknowns"], picture=f.get("picture"))
+    if closest is not None and closest["clearance_mm"] < r.min_mm:
+        names = " and ".join(ctx.ov.occurrences[p].name for p in closest["parts"])
+        msg = (f"{r.id}: {names} come {closest['clearance_mm']:.2f} mm apart at {pose_text(ctx.ov, closest.get('pose') or {}, sorted(named_joints))}; "
+               f"the minimum clearance is {r.min_mm:g} mm.")
+        return _res(r.id, r.kind, parts, "fail", measured, limit, msg, unknowns=rep["unknowns"])
     if closest is None:
-        return _res(r.id, r.kind, parts, "unknown", measured, limit,
-                    f"{r.id}: the audit found no clash or tight clearance but reported no closest clearance, so there is no measured number.",
-                    unknowns=all_unknowns)
-    return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=all_unknowns)
+        if rep.get("search_mm") is None:
+            return _res(r.id, r.kind, parts, "unknown", measured, limit,
+                        f"{r.id}: the audit reported no closest clearance, so there is no measured number.", unknowns=rep["unknowns"])
+        measured["clearance_at_least_mm"] = rep["search_mm"]
+    return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"])
 
 
 def check_keep_out_robot(r, ctx: FitContext) -> dict:

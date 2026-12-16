@@ -139,6 +139,18 @@ class PartSpec(_M):
     def filename(self) -> str:
         return self.file or f"{self.id}.yaml"
 
+    def density(self) -> tuple[float | None, str]:
+        """(g/cm3, where it came from): the brief's value, else the material sheet's density in
+        jig.physics data, else (None, why not)."""
+        if self.density_g_cm3 is not None:
+            return self.density_g_cm3, "the brief"
+        from jig.physics.materials import density
+
+        d = density(self.material)
+        if d["density_g_cm3"] is None:
+            return None, d["reason"]
+        return d["density_g_cm3"], d["source"]
+
 
 class MotionRange(_M):
     start: float
@@ -736,8 +748,9 @@ def _semantic_problems(b: Brief) -> list[dict]:
                 add(w, "allow_rotation is false but the part's print_orientation has no bed_x", "give print_orientation.bed_x, or allow rotation on the bed")
         if r.kind == "print_orientation" and q is not None and q.print_orientation is None:
             add(w, f"part {q.id!r} has no print_orientation", f"give parts[{q.id}].print_orientation")
-        if r.kind == "mass_limit" and q is not None and q.density_g_cm3 is None:
-            add(w, f"part {q.id!r} has no density_g_cm3, so its mass cannot be computed", f"give parts[{q.id}].density_g_cm3 and its source (PETG is about 1.27)")
+        if r.kind == "mass_limit" and q is not None and q.density()[0] is None:
+            add(w, f"part {q.id!r} has no density_g_cm3 and the material data has none for {q.material!r} ({q.density()[1]}), so its mass cannot be computed",
+                f"give parts[{q.id}].density_g_cm3 from the filament's datasheet, or a material name from `jig physics describe`")
         if r.kind.startswith("load_"):
             for prob in physics_map.validate_load(r, q):
                 add(w, prob["problem"], prob["fix"])
@@ -747,27 +760,31 @@ def _semantic_problems(b: Brief) -> list[dict]:
 def validate_data(raw: Any) -> Brief:
     """Validate a parsed brief.json. Raises JigError("brief_invalid") listing every problem."""
     if not isinstance(raw, dict):
-        raise JigError("brief_invalid", "brief.json must hold one JSON object", problems=[{"where": "(top level)", "problem": "not an object", "fix": "start the file with {"}])
+        raise JigError("brief_invalid", "brief.json must hold one JSON object", problems=[{"where": "(top level)", "problem": "not an object", "fix": "start the file with {"}],
+                       fix="make brief.json one JSON object (see examples/briefs)")
     try:
         b = Brief.model_validate(raw)
     except ValidationError as err:
         probs = _problems_from(err, raw)
-        raise JigError("brief_invalid", f"{len(probs)} problem(s) in the brief", problems=probs) from None
+        raise JigError("brief_invalid", f"{len(probs)} problem(s) in the brief", problems=probs,
+                       fix="fix each problem as its fix says, then run `jig brief validate` again") from None
     probs = _semantic_problems(b)
     if probs:
-        raise JigError("brief_invalid", f"{len(probs)} problem(s) in the brief", problems=probs)
+        raise JigError("brief_invalid", f"{len(probs)} problem(s) in the brief", problems=probs,
+                       fix="fix each problem as its fix says, then run `jig brief validate` again")
     return b
 
 
 def read_raw(path: str | Path) -> dict:
     p = Path(path)
     if not p.is_file():
-        raise JigError("file_not_found", f"no brief at {str(p)!r}", path=str(p))
+        raise JigError("file_not_found", f"no brief at {str(p)!r}", path=str(p), fix="check the path; the brief is a brief.json file")
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise JigError("brief_invalid", f"brief.json is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}",
-                       problems=[{"where": f"line {e.lineno}", "problem": e.msg, "fix": "fix the JSON syntax"}]) from None
+                       problems=[{"where": f"line {e.lineno}", "problem": e.msg, "fix": "fix the JSON syntax"}],
+                       fix=f"fix the JSON at line {e.lineno}, column {e.colno}") from None
 
 
 def load(path: str | Path) -> Brief:
@@ -826,7 +843,8 @@ def require_frozen(brief_path: str | Path) -> tuple[Brief, dict, dict]:
     brief = validate_data(raw)
     lock = read_lock(bp)
     if not lock or not lock.get("versions"):
-        raise JigError("brief_not_approved", "the brief has no approval record; the user must approve it (jig brief freeze) before it is built or checked", brief=str(bp))
+        raise JigError("brief_not_approved", "the brief has no approval record; the user must approve it (jig brief freeze) before it is built or checked", brief=str(bp),
+                       fix=f"show the brief to the user; on their approval run `jig brief freeze {bp} --by user`")
     last = lock["versions"][-1]
     h = content_hash(raw)
     if h != last["sha256"]:
@@ -840,6 +858,7 @@ def require_frozen(brief_path: str | Path) -> tuple[Brief, dict, dict]:
             "brief_changed_without_approval",
             f"brief.json changed since approval v{last['version']}; an edit is a change to the brief and needs a new approval (jig brief freeze)",
             approved_sha256=last["sha256"], current_sha256=h, approved_version=last["version"], changes=changed,
+            fix=f"show the change (`jig brief diff {bp}`) to the user; on their approval run `jig brief freeze {bp} --by user`, or undo the edit",
         )
     return brief, raw, last
 

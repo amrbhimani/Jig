@@ -104,3 +104,31 @@ def test_every_data_entry_has_a_source():
                     walk(v, path + [str(i)], fname)
 
         walk(d, [])
+
+
+def test_tpu_grades_have_strength_with_a_warning(run):
+    r = run("printed_allowable", material="bambu_tpu_95a_hf")
+    # across the layers: min(sheet Z 22.3, default ratio 0.5 x XY 27.3 = 13.65)
+    assert r["values"]["allowable_MPa"] == pytest.approx(13.65)
+    assert any("stretches a long way" in w for w in r["warnings"])
+    assert r["status"] != "pass"  # a warning never lets it pass outright
+
+
+def test_tpu_without_a_tensile_value_is_unknown(run):
+    r = run("printed_allowable", material="polymaker_polyflex_tpu95")
+    assert r["values"]["allowable_MPa"] is None
+    assert any("no tensile strength" in u for u in r["unknowns"])
+
+
+def test_densities_come_from_the_sheets():
+    from jig.physics.materials import density
+
+    d = density("bambu_petg_basic")
+    assert d["density_g_cm3"] == 1.25 and d["method"] == "ISO 1183" and d["source"].startswith("Bambu PETG Basic TDS V3.0, https://")
+    assert density("bambu_tpu_95a")["density_g_cm3"] == 1.20
+    assert "V3.0" in density("bambu_tpu_95a")["source"]
+    # a range on the sheet, or a table that could not be read: unknown, never a typical value
+    assert density("polymaker_polyflex_tpu95")["density_g_cm3"] is None
+    assert "range" in density("polymaker_polyflex_tpu95")["reason"]
+    assert density("polymaker_fiberon_pa6_cf20")["density_g_cm3"] is None
+    assert density("al_6061_t6")["density_g_cm3"] is None

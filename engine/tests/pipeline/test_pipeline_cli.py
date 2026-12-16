@@ -41,7 +41,7 @@ def test_brief_commands(tmp_path, capsys):
     assert doc["error"]["problems"][0]["where"].startswith("requirements[0] (R1, bounding_box)")
 
 
-def test_check_part_stage_and_fit_without_audit(tmp_path, capsys, snapshot_dir):
+def test_check_part_and_fit_stages(tmp_path, capsys, snapshot_dir):
     shutil.copytree(EXAMPLES / "transfer-fin", tmp_path / "tf")
     bp = tmp_path / "tf" / "brief.json"
     _run(capsys, "brief", "freeze", str(bp), "--by", "user")
@@ -50,16 +50,17 @@ def test_check_part_stage_and_fit_without_audit(tmp_path, capsys, snapshot_dir):
     assert code == 0 and doc["ok"] and doc["status"] == "pass" and doc["stages"]["part"]["counts"]["pass"] == 7
     assert (tmp_path / "run" / "stage-part.json").is_file()
 
-    # the CLI uses the real jig.audit; without it the clearance check is unknown, never a pass
-    try:
-        import jig.audit  # noqa: F401
-    except ImportError:
-        code, doc = _run(capsys, "check", str(bp), "--parts", parts, "--stage", "fit", "--snapshot", str(snapshot_dir),
-                         "--run-dir", str(tmp_path / "run"))
-        fit = json.loads((tmp_path / "run" / "stage-fit.json").read_text())
-        r2 = next(c for c in fit["checks"] if c["id"] == "R2")
-        assert r2["status"] == "unknown" and "jig.audit" in r2["message"]
-        assert doc["status"] == "review"
+    # the fit stage on the real audit, then the short result an agent reads
+    code, doc = _run(capsys, "check", str(bp), "--parts", parts, "--stage", "fit", "--snapshot", str(snapshot_dir),
+                     "--run-dir", str(tmp_path / "run"))
+    assert code == 0 and doc["status"] == "pass"
+    short = json.loads((tmp_path / "run" / "stage-fit.json").read_text())
+    assert short["checks"]["R2"] == "pass" and short["detail"] == "stage-fit.detail.json"
+    (t,) = [t for t in short["tightest"] if t["id"] == "R2"]
+    assert t["what"] == "closest clearance" and t["value"] > t["limit"] == 3.0
+    full = json.loads((tmp_path / "run" / "stage-fit.detail.json").read_text())
+    r2 = next(c for c in full["checks"] if c["id"] == "R2")
+    assert r2["measured"]["closest"]["clearance_mm"] == t["value"]
 
 
 def test_style_command(capsys, snapshot_dir, tmp_path):

@@ -1,57 +1,50 @@
 """The one place the pipeline calls jig.audit (contract in docs/ARCHITECTURE.md).
 
 The fit stage never reimplements the audit's clash and clearance checks; it calls
-``jig.audit.run(overlay, focus=<new parts>, poses=<poses>, floor_mm=...)`` through here.
-Until jig.audit is merged, tests pass a stand-in with the same signature as ``audit=``.
+``jig.audit.run(overlay, checks=FIT_CHECKS, focus=<new parts>, poses=<saved + named poses>,
+floor_mm=<the requirement's minimum>)`` here.
+
+Which audit checks the fit stage runs (FIT_CHECKS): interference (the saved pose), motion (every
+joint swept through its range by conservative advancement, only pairs that involve a new part),
+clearance (the floor, parts turning on their own axis, belt runs), combined (two joints at once)
+and unknowns (joints with no limits, poses not modelled). Modelling, drivetrain, rules and mass
+are about the robot, not the new part's fit, and are left to `jig audit`.
 
 What the fit stage reads from the report:
 - ``findings``: dicts as in the contract; those whose ``parts`` include a focus part count.
-- ``unknowns``: passed through.
-- ``checked``: passed through; if it has ``closest`` (a list of
-  ``{"parts": [a, b], "clearance_mm": x, "pose": {...}}`` for moving pairs that involve a focus
-  part), the smallest one is the measured clearance. If ``closest`` is empty and ``checked`` has
-  ``closest_search_mm``, no moving pair came within that distance, so the clearance is at least
-  that much. Without either, a clean report has no measured number and the requirement is
-  reported as unknown, never as a pass.
+- ``unknowns``: passed through word for word (the audit already keeps those that concern the
+  focus: its parts, or a joint that moves them or brings parts near them).
+- ``checked["closest"]``: the closest approach of every moving pair that involves a focus part;
+  the smallest one is the measured clearance. Empty with ``checked["closest_search_mm"]`` means
+  no moving pair came within that distance, so the clearance is at least that much.
+- ``checked["run"]["focus_joints"]``: the joints the audit found moving the new parts or bringing
+  parts near them (the "nearby joints").
 """
 
 from __future__ import annotations
 
-from typing import Any
-
-from jig.core import JigError
-
-
-def get_audit(audit=None):
-    if audit is not None:
-        return audit
-    try:
-        from jig.audit import run  # type: ignore[import-not-found]
-    except ImportError:
-        raise JigError("audit_not_available", "jig.audit is not in this build; the fit stage needs it for clashes and clearances") from None
-    return run
+FIT_CHECKS = ("interference", "motion", "clearance", "combined", "unknowns")
+PREFERRED_MM = 5.0  # the audit looks for closest approaches out to max(floor, this)
 
 
-def _get(obj: Any, name: str, default):
-    if isinstance(obj, dict):
-        return obj.get(name, default)
-    return getattr(obj, name, default)
+def run_audit(overlay, *, focus: list[str], poses: list[dict], floor_mm: float, pictures_dir=None) -> dict:
+    from jig import audit
 
-
-def run_audit(audit, overlay, *, focus: list[str], poses: list[dict], floor_mm: float, pictures_dir=None) -> dict:
-    run = get_audit(audit)
-    rep = run(overlay, checks=None, focus=focus, poses=poses, floor_mm=floor_mm, pictures_dir=pictures_dir)
-    findings = [dict(f) for f in _get(rep, "findings", []) or []]
+    rep = audit.run(overlay, checks=list(FIT_CHECKS), focus=focus, poses=poses, floor_mm=floor_mm,
+                    pictures_dir=pictures_dir, preferred_mm=max(PREFERRED_MM, floor_mm))
     focus_set = set(focus)
-    findings = [f for f in findings if focus_set & set(f.get("parts", []))]
-    checked = dict(_get(rep, "checked", {}) or {})
-    has_closest = "closest" in checked
-    closest = [c for c in checked.get("closest", []) or [] if focus_set & set(c.get("parts", []))]
-    search = checked.get("closest_search_mm") if has_closest else None
+    findings = [dict(f) for f in rep.findings if focus_set & set(f.get("parts", []))]
+    checked = dict(rep.checked)
+    closest = [c for c in checked.get("closest", []) if focus_set & set(c.get("parts", []))]
+    run = checked.get("run", {})
     return {
-        "search_mm": search,
+        "search_mm": checked.get("closest_search_mm"),
         "findings": findings,
-        "unknowns": list(_get(rep, "unknowns", []) or []),
-        "checked": {k: v for k, v in checked.items() if k not in ("closest", "closest_search_mm")},
+        "unknowns": list(rep.unknowns),
         "closest": min(closest, key=lambda c: c["clearance_mm"]) if closest else None,
+        "closest_all": sorted(closest, key=lambda c: c["clearance_mm"]),
+        "focus_joints": list(run.get("focus_joints", [])),
+        "given_poses": len(checked.get("given_poses", [])),
+        "time_s": run.get("time_s"),
+        "time_by_check_s": run.get("time_by_check_s", {}),
     }

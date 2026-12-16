@@ -140,25 +140,6 @@ def point_inside(shape, point_mm) -> dict:
 
 # ---------- holes ----------
 
-def _axis_of(face):
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-
-    from jig.part.selectors import face_type
-
-    s = BRepAdaptor_Surface(face.wrapped)
-    t = face_type(face)
-    if t == "cylindrical":
-        g = s.Cylinder()
-        ax, r, semi = g.Axis(), g.Radius(), None
-    elif t == "conical":
-        g = s.Cone()
-        ax, r, semi = g.Axis(), g.RefRadius(), g.SemiAngle()
-    else:
-        return None
-    loc, d = ax.Location(), ax.Direction()
-    return t, (loc.X(), loc.Y(), loc.Z()), (d.X(), d.Y(), d.Z()), r, semi, (s.FirstUParameter(), s.LastUParameter())
-
-
 def _sub(a, b):
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
@@ -177,52 +158,123 @@ def _off_axis(p, loc, d):
     return math.dist(p, q)
 
 
-def holes(shape) -> dict:
+def _round_faces(shape) -> list[dict]:
+    """Concave cylinders and cones (hole walls), read analytically from the surfaces: axis, radius
+    and the face's extent along the axis from its parameter bounds. No meshing."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    out = []
+    for f in shape.faces():
+        s = BRepAdaptor_Surface(f.wrapped)
+        st = s.GetType()
+        if st == GeomAbs_Cylinder:
+            g = s.Cylinder()
+            r, semi = g.Radius(), None
+        elif st == GeomAbs_Cone:
+            g = s.Cone()
+            r, semi = g.RefRadius(), g.SemiAngle()
+        else:
+            continue
+        ax = g.Axis()
+        lp, dp = ax.Location(), ax.Direction()
+        loc, d = (lp.X(), lp.Y(), lp.Z()), (dp.X(), dp.Y(), dp.Z())
+        u0, u1 = s.FirstUParameter(), s.LastUParameter()
+        v0, v1 = s.FirstVParameter(), s.LastVParameter()
+        # concave (a hole) when the outward normal points toward the axis
+        p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+        s.D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dv)
+        n = du.Crossed(dv)
+        if f.wrapped.Orientation() == TopAbs_REVERSED:
+            n.Reverse()
+        pv = (p.X(), p.Y(), p.Z())
+        t_ = _along(pv, loc, d)
+        q = (loc[0] + t_ * d[0], loc[1] + t_ * d[1], loc[2] + t_ * d[2])
+        if _dot((n.X(), n.Y(), n.Z()), _sub(q, pv)) <= 0:
+            continue
+        if semi is None:
+            ts, rmax = (v0, v1), r
+        else:
+            c, sn = math.cos(semi), math.sin(semi)
+            ts, rmax = (v0 * c, v1 * c), max(abs(r + v0 * sn), abs(r + v1 * sn))
+        out.append({"type": "cylindrical" if semi is None else "conical", "loc": loc, "d": d, "r": r, "semi": semi,
+                    "span": u1 - u0, "t0_own": min(ts), "t1_own": max(ts), "rmax": rmax})
+    return out
+
+
+def _axis_key(c: dict, q_mm: float = 1e-3) -> tuple:
+    """Bucket of an axis line: direction with its largest component positive, and the axis point
+    closest to the origin, both rounded."""
+    d = c["d"]
+    k = max(range(3), key=lambda i: abs(d[i]))
+    if d[k] < 0:
+        d = (-d[0], -d[1], -d[2])
+    t = _dot(c["loc"], d)
+    foot = tuple(c["loc"][i] - t * d[i] for i in range(3))
+    return tuple(round(x * 1e4) for x in d), tuple(round(x / q_mm) for x in foot)
+
+
+def _group_by_axis(cyl: list[dict]) -> list[list[dict]]:
+    """Faces on one axis line (parallel within 1e-7, coaxial within 1e-5 mm), in a hash of rounded
+    axis keys (neighbouring buckets searched too), so it is linear in the number of faces."""
+    import itertools
+
+    groups: list[list[dict]] = []
+    buckets: dict[tuple, list[int]] = {}
+    for c in cyl:
+        dk, fk = _axis_key(c)
+        hit = None
+        for off in itertools.product((-1, 0, 1), repeat=3):
+            for gi in buckets.get((dk, tuple(a + b for a, b in zip(fk, off))), ()):
+                h = groups[gi][0]
+                if abs(abs(_dot(c["d"], h["d"])) - 1) < 1e-7 and _off_axis(c["loc"], h["loc"], h["d"]) < 1e-5:
+                    hit = gi
+                    break
+            if hit is not None:
+                break
+        if hit is None:
+            groups.append([c])
+            buckets.setdefault((dk, fk), []).append(len(groups) - 1)
+        else:
+            groups[hit].append(c)
+    return groups
+
+
+def holes(shape, ends: bool = True) -> dict:
     """Round holes: full concave cylinders grouped by axis, with counterbores and countersinks.
 
     Each hole: id (H1, H2, ... by centre: x, then y, then z), entry point (position_mm), centre
-    and both ends on the axis, axis pointing into the part, diameter, depth, through or blind. Non-round holes (hex bores, slots) are not listed; partial cylinders (slot ends,
-    grooves, fillets) are not holes.
-    """
-    from jig.part.selectors import face_normal, face_point
+    and both ends on the axis, axis pointing into the part, diameter, depth, through or blind.
+    Non-round holes (hex bores, slots) are not listed; partial cylinders (slot ends, grooves,
+    fillets) are not holes. Read analytically from the surfaces (no meshing): under half a second for a
+    384 mm channel with 350 holes. ends=False skips the inside/outside tests that decide entry
+    and through (axis, centre, diameter and depth only; the axis then points along the world
+    axis it is closest to, positive)."""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_OUT
 
     solid_list = _solids(shape)
-    cyl = []
-    for f in shape.faces():
-        info = _axis_of(f)
-        if info is None:
-            continue
-        t, loc, d, r, semi, urange = info
-        p = face_point(f)
-        p = (p.X, p.Y, p.Z)
-        n = face_normal(f)
-        # concave (a hole) when the outward normal points toward the axis
-        t_ = _along(p, loc, d)
-        q = (loc[0] + t_ * d[0], loc[1] + t_ * d[1], loc[2] + t_ * d[2])
-        if _dot(n, _sub(q, p)) <= 0:
-            continue
-        verts, _tris = f.tessellate(0.05, 0.2)
-        pts = [(v.X, v.Y, v.Z) for v in verts]
-        radii = [_off_axis(q, loc, d) for q in pts]
-        cyl.append({"type": t, "loc": loc, "d": d, "r": r, "semi": semi, "span": urange[1] - urange[0],
-                    "pts": pts, "rmax": max(radii)})
-    # group by axis line
-    groups: list[list[dict]] = []
-    for c in cyl:
-        for g in groups:
-            h = g[0]
-            if abs(abs(_dot(c["d"], h["d"])) - 1) < 1e-7 and _off_axis(c["loc"], h["loc"], h["d"]) < 1e-5:
-                g.append(c)
-                break
-        else:
-            groups.append([c])
+    classifiers = [BRepClass3d_SolidClassifier(s.wrapped) for s in solid_list] if ends else []
+
+    def outside(p) -> bool:
+        gp = gp_Pnt(*p)
+        for cl in classifiers:
+            cl.Perform(gp, 1e-7)
+            if cl.State() != TopAbs_OUT:
+                return False
+        return True
+
     out = []
-    for g in groups:
+    for g in _group_by_axis(_round_faces(shape)):
         base = g[0]
         loc, d = base["loc"], base["d"]
         for c in g:  # every span measured along the first face's axis
-            ts = [_along(q, loc, d) for q in c["pts"]]
-            c["t0"], c["t1"] = min(ts), max(ts)
+            off, sgn = _along(c["loc"], loc, d), (1.0 if _dot(c["d"], d) > 0 else -1.0)
+            a, b = off + sgn * c["t0_own"], off + sgn * c["t1_own"]
+            c["t0"], c["t1"] = min(a, b), max(a, b)
         cyls = [c for c in g if c["type"] == "cylindrical"]
         if not cyls:
             continue
@@ -236,20 +288,22 @@ def holes(shape) -> dict:
         def pt(t, loc=loc, d=d):
             return (loc[0] + t * d[0], loc[1] + t * d[1], loc[2] + t * d[2])
 
-        lo_open = point_inside(solid_list[0] if len(solid_list) == 1 else shape, pt(t0 - 0.01))["where"] == "outside"
-        hi_open = point_inside(solid_list[0] if len(solid_list) == 1 else shape, pt(t1 + 0.01))["where"] == "outside"
         bigger = [c for c in g if c not in main]
-        if lo_open and hi_open:
-            through = True
-            if bigger:  # enter from the counterbore / countersink end
-                mid_big = sum((c["t0"] + c["t1"]) / 2 for c in bigger) / len(bigger)
-                entry_hi = mid_big > (t0 + t1) / 2
-            else:  # enter from the higher end along the main world axis
-                k = max(range(3), key=lambda i: abs(d[i]))
-                entry_hi = d[k] > 0
+        k = max(range(3), key=lambda i: abs(d[i]))
+        if not ends:
+            through, entry_hi = None, d[k] < 0
         else:
-            through = False
-            entry_hi = hi_open
+            lo_open, hi_open = outside(pt(t0 - 0.01)), outside(pt(t1 + 0.01))
+            if lo_open and hi_open:
+                through = True
+                if bigger:  # enter from the counterbore / countersink end
+                    mid_big = sum((c["t0"] + c["t1"]) / 2 for c in bigger) / len(bigger)
+                    entry_hi = mid_big > (t0 + t1) / 2
+                else:  # enter from the higher end along the main world axis
+                    entry_hi = d[k] > 0
+            else:
+                through = False
+                entry_hi = hi_open
         entry_t = t1 if entry_hi else t0
         axis = tuple(-c for c in d) if entry_hi else d
         exit_t = t0 if entry_hi else t1

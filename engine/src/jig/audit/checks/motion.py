@@ -32,6 +32,8 @@ def plan(ctx: Ctx) -> dict:
         per_dof[d.label] = info
         if rng is None:
             info["skipped"] = "locked" if d.lo is not None and d.hi is not None else "no_limit_on_slide"
+            if ctx.focus is not None and info["skipped"] == "no_limit_on_slide" and _open_slide_reaches_focus(ctx, d, thr):
+                ctx.focus_joints.add(d.joint)
             continue
         moving = ctx.moved_by(d.joint)
         err = ctx.moved_error(d.joint)
@@ -39,6 +41,8 @@ def plan(ctx: Ctx) -> dict:
             info["skipped"] = err
             continue
         mset = set(moving)
+        if ctx.focus is not None and mset & ctx.focus:
+            ctx.focus_joints.add(d.joint)
         sym = [o for o in moving if ctx.symmetric(o, d)]
         active = [o for o in moving if o not in set(sym)]
         info.update({"moving_parts": len(moving), "symmetric_parts_not_sampled": len(sym), "sampled_parts": len(active)})
@@ -54,6 +58,8 @@ def plan(ctx: Ctx) -> dict:
         for a in active:
             for k in tree.query_box(sb[a][0], sb[a][1], thr):
                 b = obstacles[k]
+                if ctx.focus is not None and not ctx.in_focus([a, b]):
+                    continue  # with a focus, only pairs that involve it are swept
                 p = pairs_saved.get((a, b) if a < b else (b, a))
                 if p is not None and p.overlapping:
                     static_owned.append([a, b])
@@ -61,6 +67,8 @@ def plan(ctx: Ctx) -> dict:
                 v = ctx.speed_bound(d, [a], sb[a][0], sb[a][1])
                 pairs.append((d.label, a, b, rng[0], rng[1], v, thr))
         info["pairs"] = len(pairs)
+        if ctx.focus is not None and pairs:
+            ctx.focus_joints.add(d.joint)
         info["pairs_overlapping_in_saved_pose_left_to_static"] = static_owned
         tasks.extend(pairs)
     results = parallel.run(ctx, "jig.audit.checks.motion.sweep_task", tasks)
@@ -68,6 +76,33 @@ def plan(ctx: Ctx) -> dict:
         ctx.sweeps[(t[0], t[1], t[2])] = r
     ctx.sweeps["plan"] = per_dof
     return per_dof
+
+
+def _open_slide_reaches_focus(ctx: Ctx, d, thr: float) -> bool:
+    """Could a slide with an open end bring its parts near a focus part? Its travel is unknown, so
+    its parts' boxes are stretched along the slide axis without end (on the open sides)."""
+    moving = ctx.moved_by(d.joint)
+    if ctx.moved_error(d.joint) or not moving:
+        return False
+    if set(moving) & ctx.focus:
+        return True
+    ids, lo, hi = ctx.boxes()
+    idx = {o: i for i, o in enumerate(ids)}
+    mi = [idx[o] for o in moving if o in idx]
+    fi = [idx[o] for o in ctx.focus if o in idx and o not in set(moving)]
+    if not mi or not fi:
+        return False
+    big = 1e5
+    mlo, mhi = lo[mi].min(axis=0), hi[mi].max(axis=0)
+    ax = np.asarray(d.axis, dtype=float)
+    up = big if d.hi is None else max(0.0, d.hi - d.saved)
+    down = big if d.lo is None else max(0.0, d.saved - d.lo)
+    ends = [mlo + ax * up, mhi + ax * up, mlo - ax * down, mhi - ax * down]
+    slo = np.minimum.reduce([mlo] + ends)
+    shi = np.maximum.reduce([mhi] + ends)
+    flo, fhi = lo[fi], hi[fi]
+    gap = np.maximum(0.0, np.maximum(flo - shi, slo - fhi))
+    return bool((np.linalg.norm(gap, axis=1) <= thr).any())
 
 
 def sweep_task(ctx: Ctx, task) -> dict:

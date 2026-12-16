@@ -1,6 +1,7 @@
-"""Poses given by the caller (run(..., poses=[...])): each is checked like the saved pose for
-overlaps and for clearance below the floor between parts that moved and parts that did not.
-Runs in addition to the audit's own sampling."""
+"""Poses given by the caller (run(..., poses=[...])): each is checked exactly at the values given,
+like the saved pose, for overlaps and for clearance below the floor between parts that move
+relative to each other (moved and still, or moved differently by two joints). Runs in addition to
+the audit's own sampling, so a pose the caller names is never only approached by a sample near it."""
 
 from __future__ import annotations
 
@@ -18,14 +19,14 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
     saved = ctx.pairs()
     for pose in poses:
         ids, lo, hi = ctx.boxes(pose)
-        _, lo0, hi0 = ctx.boxes()
-        moved = {o for i, o in enumerate(ids) if not (np.allclose(lo[i], lo0[i]) and np.allclose(hi[i], hi0[i]))}
+        group = motion_groups(ctx, ids, pose)
+        moved = {o for o in ids if group[o] != 0}
         tree = BVH(lo, hi)
         n = 0
         for i, j in tree.pairs(max(ctx.opt.floor_mm, ctx.opt.preferred_mm)):
             a, b = sorted((ids[i], ids[j]))
-            if (a in moved) == (b in moved):
-                continue
+            if group[a] == group[b]:
+                continue  # moved together (or both still): their clearance is that of the saved pose
             p = saved.get((a, b))
             if p is not None and (p.touching or p.overlapping):
                 continue
@@ -54,3 +55,23 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                             draw={"segment": [d.point_a.tolist(), d.point_b.tolist()], "label": f"{d.distance_mm:.2f} mm", "focus": [a, b], "pose": pose}))
         rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n})
     report.checked["given_poses"] = rows
+
+
+def motion_groups(ctx: Ctx, ids, pose) -> dict[str, int]:
+    """Parts grouped by how the pose moved them from the saved pose (0 = not moved). Two parts in
+    different groups move relative to each other, so their clearance must be measured in this
+    pose. Read from the placements, not the boxes: a round shaft turning on its axis keeps its box
+    but still carries what is mounted on it."""
+    ids = list(ids)
+    p0 = ctx.placements_for(ids, None)
+    p1 = ctx.placements_for(ids, pose)
+    keys: dict[tuple, int] = {}
+    out = {}
+    for o in ids:
+        delta = p1[o] @ np.linalg.inv(p0[o])
+        if np.allclose(delta, np.eye(4), atol=1e-7):
+            out[o] = 0
+            continue
+        k = tuple(np.round(delta[:3].ravel(), 6))
+        out[o] = keys.setdefault(k, len(keys) + 1)
+    return out

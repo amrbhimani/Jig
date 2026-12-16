@@ -14,8 +14,8 @@ from jig.snapshot.loader import load
 report = audit.run(
     load("robot/snapshot"),   # or an overlay, or a folder path
     checks=None,              # None = all of audit.CHECKS, or a list of names
-    focus=None,               # occurrence ids: only findings (and unknowns) that involve them
-    poses=None,               # extra pose dicts, each checked like the saved pose
+    focus=None,               # occurrence ids: only pairs that involve them are examined
+    poses=None,               # extra pose dicts, each checked at exactly its values
     floor_mm=3.0,             # clearance floor for moving parts
     pictures_dir=None,        # one PNG per finding, drawn with jig.render
     preferred_mm=5.0,         # preferred clearance: between floor and this is a note
@@ -118,13 +118,34 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - `report.checked["closest_search_mm"]`: how far it looked (the larger of floor and preferred).
   No entry for a pair means it never came closer than this.
 - Overlays run in-process (worker processes load a plain snapshot from its folder only).
+- Belt runs and parts that turn on their own axis are in `closest` too.
+- With a focus, the motion, combined and clearance checks examine only pairs that involve a
+  focus occurrence (a fit-stage call on the test robot takes about 7 s, against 40 s for the whole
+  robot). `checked["run"]["focus_joints"]` lists the joints that move a focus part or bring
+  something near one; an unknown is kept when it names no parts, names a focus part, or names one
+  of those joints (so a joint with no limits that moves a new part is reported to the pipeline in
+  the audit's own words).
+- Given poses: two parts are moved relative to each other in a pose when their placements
+  changed differently (not when their boxes changed: a round shaft turning keeps its box). Parts
+  that move together keep their saved-pose relation and are not re-measured.
+
+## Errors
+
+Every JigError from `jig audit` says what to do next in `fix`. `next_step.py` holds the fixes for
+errors from the modules the audit and the pipeline call (snapshot loader, overlay, kinematics);
+`with_next_step` adds them at the command line.
+
+## Names
+
+`kinds.py` classifies parts by name. A belt guard, cover, tensioner, clamp or mount is not a
+belt; a chain guard or tensioner is not a chain; a pulley cover or mount is not a pulley.
 
 ## Files
 
 `__init__.py` (run, score, load_rules), `context.py` (Ctx: shapes, placements, boxes, pairs and
 their classification), `geom.py` (OpenCascade helpers: distance, common, overlap depth, round
 faces), `sweep.py` (one moving part against one obstacle through a range), `parallel.py`,
-`report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `cli.py`, `checks/*.py`,
+`report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `next_step.py`, `cli.py`, `checks/*.py`,
 `rules/ftc-2026-2027.json` (from `plugin/skills/ftc-rules/references/2026-2027.md`).
 
 Tests: `engine/tests/audit/` (closed-form geometry, the bench-arm assembly in `assembly2.py`
