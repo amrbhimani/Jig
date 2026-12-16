@@ -259,3 +259,82 @@ Address this before completing your current task.
 
 [Request interrupted by user]
 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+The coordinator sent a message while you were working:
+Your last turn was interrupted before you finished it; nothing you started in it is known to have completed, so check the run folder before relying on it. While you were stopped, the plugin's engine was updated to a newer version (same brief and run folders; `jig check --stage part` on a copy still reads the old run). 
+USER: 1 A, 2 A.
+
+Address this before completing your current task.
+
+- tool `Bash`: T=<run>/team; B=$T/jig/briefs/finger-rotor-a; E="<repo>/engine/.venv/bin"; S=$T/robots/
+- tool `SubagentHandback`: 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+USER: Make the fingers 5 mm longer.
+
+Address this before completing your current task.
+
+- tool `SubagentHandback`: 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+USER: Yes, do that.
+
+Address this before completing your current task.
+
+- tool `Bash`: T=<run>/team; B=$T/jig/briefs/finger-rotor-a; E="<repo>/engine/.venv/bin"
+"$E/python" -
+- tool `SubagentHandback`: 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+The coordinator sent a message while you were working:
+Result of jig:builder. total_tokens: 82966, tool_uses: 10, duration: 47 s.
+
+The finger rotor part passes all 10 part-stage requirements against brief v3. It took one counted check run; the engine's loop counter now reads 12.
+
+- **Change:** the only edit is `finger_reach`, from 43.9 to 46.3 mm, in <run>/team/jig/briefs/finger-rotor-a/parts/finger-rotor-a.yaml. Everything else is the same as the version 2 build.
+- **Engine numbers:** volume 16714.3 mm3, bounding box [-36, -46.3, 0] to [36, 46.3, 15] (72 x 92.6 x 15 mm), 1 body, 20 faces, mass 20.39 g at 1.22 g/cm3.
+- **Closest to their limits:**
+  - R7 bed contact: 1856 mm2 (limit 1600).
+  - R2 volume: 16714 mm3 (allowed 15000 to 17800).
+  - R8 thinnest wall: the engine measures 2.92 mm against a 2.0 mm floor. The engine calls this an approximate upper bound; the brief gives 2.80 mm at the hex corners.
+- **Requirements not met:** none.
+- **New assumptions:** none. The hex flats still face up and down, and the fingers still start at the shaft axis and overlap the hub.
+- **Token budget:** 335267 of 400000 tokens are used, which leaves 64733 for the fit and physics stages.
+
+Report: <run>/team/jig/briefs/finger-rotor-a/run/reports/builder.md
+
+Address this before completing your current task.
+
+- tool `Bash`: T=<run>/team; B=$T/jig/briefs/finger-rotor-a; E="<repo>/engine/.venv/bin"; S=$T/robots/
+- tool `Bash`: cat /tmp/claude-501/s/070196696289/scratchpad/check-v3.json | head -c 1500; echo; T=<run>/team; B=$T/jig/briefs/finger-rotor-a; cat $B/run/su
+- tool `SubagentHandback`: 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+USER: 1.
+
+Address this before completing your current task.
+
+- tool `Bash`: T=<run>/team; B=$T/jig/briefs/finger-rotor-a; E="<repo>/engine/.venv/bin"; S=$T/robots/
+- tool `Read`: <run>/team/jig/briefs/finger-rotor-a/run/pictures/parts/finger-rotor-a_drawing.png
+- tool `Bash`: ls -R <run>/team/jig/briefs/finger-rotor-a/run/pictures <run>/team/jig/briefs/fing
+- tool `SubagentHandback`: 
+
+**user (prompt):**
+
+The coordinator sent a message while you were working:
+USER: Thanks. Stop here; don't send anything to Fusion.
+
+Address this before completing your current task.
+
+- tool `SubagentHandback`: 

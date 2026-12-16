@@ -5,7 +5,7 @@ params:
   - {name: hub_len, value: 72, unit: mm, comment: Hub length along the shaft (X); brief params}
   - {name: hub_side, value: 15, unit: mm, comment: Hub square side (Y and Z); brief params}
   - {name: hex_af, value: 8.15, unit: mm, comment: Hex bore across flats; team fits_mm.rex8_hex_drive_af (PETG coupon)}
-  - {name: finger_reach, value: 43.9, unit: mm, comment: Finger tip distance from the shaft axis along Y; brief params}
+  - {name: finger_reach, value: 46.3, unit: mm, comment: Finger tip distance from the shaft axis along Y; brief params}
   - {name: finger_thick, value: 6, unit: mm, comment: Finger thickness in Z (bending direction); brief params}
   - {name: finger_width, value: 10, unit: mm, comment: Finger width along X; brief params}
   - {name: finger_1_x, value: -30, unit: mm, comment: Finger 1 centre along X (points +Y); brief params}

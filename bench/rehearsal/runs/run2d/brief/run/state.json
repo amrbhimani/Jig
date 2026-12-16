@@ -221,9 +221,17 @@
    "rerun": 0,
    "reused": 3,
    "status": "review"
+  },
+  {
+   "brief_version": 1,
+   "failed": [],
+   "loop": 13,
+   "rerun": 3,
+   "reused": 0,
+   "status": "review"
   }
  ],
- "loop": 12,
+ "loop": 13,
  "token_budget": 400000,
  "tokens_used": 166015
 }

@@ -1,5 +1,5 @@
 {
- "fingerprint": "c4f90bf99edb79c9228a09ffd9befb6753862d60bffd5bf39614c5ad22df22ef",
+ "fingerprint": "eec16f740baa2b623473a03aae1cc0cfab362a1a35708c233633bbe1ecdc99e9",
  "result": {
   "id": "style:finger-rotor-a",
   "kind": "style",
@@ -38,6 +38,7 @@
   ],
   "stage": "fit",
   "status": "pass",
-  "time_s": 1.016499
- }
+  "time_s": 0.689369
+ },
+ "shape_fingerprint": "c51cbb99f97e9e5c229c178b05b789802590e649cd889b44b62ed90f78b27807"
 }

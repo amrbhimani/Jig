@@ -1,5 +1,5 @@
 {
- "fingerprint": "4458a0d45bed3c4801d42ee4437d79bc88e5d58af7ddae9b7d7ddb3ef400e49a",
+ "fingerprint": "267b7c18af8e69a5fc1f5b129ef0b0b0c4fb959f090ed49cf3f4a051e659da71",
  "result": {
   "id": "R11",
   "kind": "keep_out",
@@ -16,6 +16,7 @@
   ],
   "stage": "fit",
   "status": "pass",
-  "time_s": 0.082503
- }
+  "time_s": 0.093707
+ },
+ "shape_fingerprint": "e3ea7799c315cb13c5090ac66acc5b70c41ee5248f14574fb004ef4a596311dd"
 }

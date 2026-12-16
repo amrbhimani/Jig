@@ -1,5 +1,5 @@
 {
- "fingerprint": "283b1b8467c50bb064099f44496b8268e3609ff5eb764262958efd9d93c905a1",
+ "fingerprint": "b4e0809b70c16c97d15f9d72349499c27b5ded5bca4469130a57d40d29f2b4b0",
  "result": {
   "id": "R2",
   "kind": "volume_range",
@@ -8,7 +8,7 @@
    "min_mm3": 15000.0
   },
   "measured": {
-   "volume_mm3": 16426.302788
+   "volume_mm3": 16714.302788
   },
   "parts": [
    "finger-rotor-a"

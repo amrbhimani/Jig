@@ -1,8 +1,11 @@
-# Builder report: finger-rotor-a (loop 3)
+# Builder report: Finger rotor, shaft A (brief v3)
 
-- Status: pass. Part stage 10/10 (R1 to R10), 0 fail, 0 unknown. Engine run loop 5; failure loops so far R1: 1, R2: 1, R4: 1.
-- Fix: Finger 1 extrude distance was `(finger_thick) + -1.5` (4.5 mm, top at z 4.5); set to `finger_thick` (6 mm, brief param). Finger 1 top now at z 6 (measured: -30,25,5.9 inside; -30,25,6.1 outside).
-- Part file: <run>/team/jig/briefs/finger-rotor-a/parts/finger-rotor-a.yaml
-- Engine: 1 body, volume 16426.3 mm3, bbox [-36, -43.9, 0, 36, 43.9, 15] (72 x 87.8 x 15), 20 faces, mass 20.04 g at 1.22 g/cm3.
-- Requirements not met: none.
-- Assumptions the brief left open (unchanged): hex flats facing +-Z; material written "TPU" to match R5; no edge breaks or fillets.
+Status: pass (part stage, 10 of 10). Loops used this pass: 1 (engine loop counter now 12). Tokens used 335267 of 400000.
+
+Part file: <run>/team/jig/briefs/finger-rotor-a/parts/finger-rotor-a.yaml
+- Change from v2 build: finger_reach 43.9 -> 46.3 mm (brief v3 params). No other edit.
+- Engine: volume 16714.3 mm3, bbox [-36, -46.3, 0] to [36, 46.3, 15] (72 x 92.6 x 15 mm), 1 body, 20 faces, mass 20.39 g at 1.22 g/cm3.
+- Tightest: R7 bed contact 1856 mm2 (limit 1600); R2 volume 16714 mm3 (15000..17800); R8 min wall 2.92 mm (approximate upper bound; brief states 2.80 at the hex corners) vs 2.0 floor.
+
+Requirements not met: none.
+Assumptions left open by the brief: none new (hex flats face +-Z as in v2; fingers run from the axis and overlap the hub).

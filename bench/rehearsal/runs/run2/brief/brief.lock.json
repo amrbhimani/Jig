@@ -16,6 +16,14 @@
    "approved_on": "2026-12-15",
    "note": null,
    "file": "versions/brief-v2.json"
+  },
+  {
+   "version": 3,
+   "sha256": "ad0e6a09f0cfdc73cddb489f195cf8870a5f11c55f7f147e536e124f88c75c01",
+   "approved_by": "user",
+   "approved_on": "2026-12-16",
+   "note": null,
+   "file": "versions/brief-v3.json"
   }
  ]
 }

@@ -1,0 +1,41 @@
+# Plugin rehearsal
+
+The spec section 5 session ("our transfer jams") played against the synthetic test robot, with
+real subagents that load the plugin's agent files and skills. It checks the plugin's behaviour
+(audit first, ask, push back with a number, freeze on go, separate checkers, edit with
+before/after), and measures tokens and time per role. Results: [results.md](results.md).
+
+## Files
+
+| File | What |
+|---|---|
+| `script.md` | the scripted user: fact sheet, the seven turns word for word, what each turn should show |
+| `harness.md` | how the plugin is emulated (planner as an agent, LAUNCH blocks for subagents, engine CLI for MCP tools) and the exact text each agent gets |
+| `setup.sh` | makes a fresh team folder: test robot, team config, empty lessons log; ground truth kept outside the team folder |
+| `team/` | the team config (`jig-team.json`) and the empty lessons log copied into each run |
+| `plant.py` | plants a defect in a part file after the builder passed (`--mm`, `--feature NAME`) |
+| `usage.py` | tokens and active time per agent from its transcript (`active_s` = prompt to last reply, per turn) |
+| `collect.sh` | copies one run's transcripts, usage, brief records and lessons into `runs/<run>/`, with local paths replaced by `<repo>`, `<run>`, `<scratch>`, `<home>` |
+| `runs/run1/` | clean run, turns 1 to 7 |
+| `runs/run2/` | run with planted defects in the part file, turns 1 to 7 |
+| `runs/run2b`, `run2c`, `run2d`, `run2e`... | separate checker tests on a copy of run 2's passed part with a defect no engine check sees (see results) |
+
+Each run folder has `driver-log.md` (one row per turn or agent run, with model, time, tokens and
+what happened), `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
+`brief/` (brief.md, brief.json, versions, part files, run state and reports; no built geometry) and
+`jig-lessons.after.md`.
+
+## Running it again
+
+1. `sh setup.sh <scratch>/runN <path to jig>`.
+2. Start the planner agent with the first-message text in `harness.md` (model `fable`), then send
+   the turns of `script.md` as `USER: ...`. For each LAUNCH block, start a fresh agent with the
+   subagent text in `harness.md`, the agent file's model and the planner's prompt verbatim; send
+   back the result and its tokens. Use a lock wrapper around `jig` so only one engine call runs
+   at a time, as the MCP server does.
+3. For a planted run, run `plant.py` on the part file after the builder reports a pass and
+   before the checkers start.
+4. `sh collect.sh runN <scratch>/runN <tasks dir> planner=<id> builder-1=<id> ...`, then check
+   the copied files for personal paths before committing.
+
+Nothing here calls Fusion: the rehearsal ends with the user's "don't send anything to Fusion".

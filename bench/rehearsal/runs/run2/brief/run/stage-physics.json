@@ -1,250 +1,44 @@
 {
- "checks": [
-  {
-   "assumptions": [
-    "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
-    "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
-   ],
-   "calc": "fin_bending",
-   "id": "R20",
-   "kind": "load_calc",
-   "margin": {
-    "governing": "root_bending_stress",
-    "limit": 29.6,
-    "required_safety_factor": 2.0,
-    "safety_factor": 94.73144,
-    "unit": "MPa",
-    "value": 0.312462
-   },
-   "measured": {},
-   "message": "R20 Finger rotor A: root_bending_stress 0.31 MPa against 29.60 MPa allowed gives a safety factor of 94.73, within 20% of the required 2.",
-   "parts": [
-    "finger-rotor-a"
-   ],
-   "result": {
-    "assumptions": [
-     "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
-     "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
-    ],
-    "calc": "fin_bending",
-    "checks": [
-     {
-      "limit_MPa": 29.6,
-      "limit_source": "Bambu TPU 95A TDS, https://cdn.shopify.com/s/files/1/0645/5876/0155/files/Bambu_TPU_95A_Technical_Data_Sheet.pdf",
-      "name": "root_bending_stress",
-      "required_safety_factor": 2.0,
-      "safety_factor": 94.73144,
-      "status": "pass",
-      "value_MPa": 0.312462
-     }
-    ],
-    "formula": "cantilever with tip deflection: F = 3 E I d / L^3; sigma_root = 3 E t d / (2 L^2)",
-    "governing": "root_bending_stress",
-    "inputs": {
-     "deflection_mm": 5,
-     "length_mm": 36.4,
-     "safety_factor": 2.0,
-     "thickness_mm": 6,
-     "tpu_grade": "bambu_tpu_95a",
-     "width_mm": 10
-    },
-    "limit": 29.6,
-    "required_safety_factor": 2.0,
-    "safety_factor": 94.73144,
-    "status": "borderline",
-    "unit": "MPa",
-    "value": 0.312462,
-    "values": {
-     "by_grade": {
-      "bambu_tpu_95a": {
-       "modulus_MPa": 9.2,
-       "root_stress_MPa": 0.312462,
-       "tip_force_N": 0.515048
-      }
-     },
-     "deflection_to_length_ratio": 0.137363,
-     "root_strain_ratio": 0.033963,
-     "root_stress_max_MPa": 0.312462,
-     "tip_force_max_N": 0.515048,
-     "tip_force_min_N": 0.515048
-    },
-    "warnings": [
-     "tip deflection is 14% of the length: beyond small-deflection theory (a Jig judgement, not a sourced limit); the force is rough, test the fin"
-    ]
-   },
-   "reused": true,
-   "stage": "physics",
-   "status": "borderline",
-   "to_reviewer": true
-  },
-  {
-   "assumptions": [
-    "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
-    "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
-   ],
-   "calc": "fin_bending",
-   "id": "R21",
-   "kind": "load_calc",
-   "margin": {
-    "governing": "root_bending_stress",
-    "limit": 29.6,
-    "required_safety_factor": 2.0,
-    "safety_factor": 31.577147,
-    "unit": "MPa",
-    "value": 0.937387
-   },
-   "measured": {},
-   "message": "R21 Finger rotor A: root_bending_stress 0.94 MPa against 29.60 MPa allowed gives a safety factor of 31.58, within 20% of the required 2.",
-   "parts": [
-    "finger-rotor-a"
-   ],
-   "result": {
-    "assumptions": [
-     "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
-     "TPU stiffness is not linear; the datasheet modulus is the small-strain value"
-    ],
-    "calc": "fin_bending",
-    "checks": [
-     {
-      "limit_MPa": 29.6,
-      "limit_source": "Bambu TPU 95A TDS, https://cdn.shopify.com/s/files/1/0645/5876/0155/files/Bambu_TPU_95A_Technical_Data_Sheet.pdf",
-      "name": "root_bending_stress",
-      "required_safety_factor": 2.0,
-      "safety_factor": 31.577147,
-      "status": "pass",
-      "value_MPa": 0.937387
-     }
-    ],
-    "formula": "cantilever with tip deflection: F = 3 E I d / L^3; sigma_root = 3 E t d / (2 L^2)",
-    "governing": "root_bending_stress",
-    "inputs": {
-     "deflection_mm": 15,
-     "length_mm": 36.4,
-     "safety_factor": 2.0,
-     "thickness_mm": 6,
-     "tpu_grade": "bambu_tpu_95a",
-     "width_mm": 10
-    },
-    "limit": 29.6,
-    "required_safety_factor": 2.0,
-    "safety_factor": 31.577147,
-    "status": "borderline",
-    "unit": "MPa",
-    "value": 0.937387,
-    "values": {
-     "by_grade": {
-      "bambu_tpu_95a": {
-       "modulus_MPa": 9.2,
-       "root_stress_MPa": 0.937387,
-       "tip_force_N": 1.545143
-      }
-     },
-     "deflection_to_length_ratio": 0.412088,
-     "root_strain_ratio": 0.10189,
-     "root_stress_max_MPa": 0.937387,
-     "tip_force_max_N": 1.545143,
-     "tip_force_min_N": 1.545143
-    },
-    "warnings": [
-     "tip deflection is 41% of the length: beyond small-deflection theory (a Jig judgement, not a sourced limit); the force is rough, test the fin"
-    ]
-   },
-   "reused": true,
-   "stage": "physics",
-   "status": "borderline",
-   "to_reviewer": true
-  },
-  {
-   "assumptions": [
-    "shear allowable = 0.5 x tensile allowable (Tresca, cautious)",
-    "no published model or test for printed polygon bores: this is a contact estimate",
-    "the limit for contact pressure is the tensile allowable, a stand-in (no published compressive or bearing test of printed plastic)",
-    "bore fits the shaft with no play; a loose bore rocks and digs in at the corners (failure-modes.md row 10)",
-    "allowable stress given by the caller (e.g. from the team's coupon test)"
-   ],
-   "calc": "hex_bore_printed",
-   "id": "R22",
-   "kind": "load_calc",
-   "margin": {
-    "governing": "bore_bearing_pressure",
-    "limit": 0.92,
-    "required_safety_factor": 2.0,
-    "safety_factor": 4.7104,
-    "unit": "MPa",
-    "value": 0.195312
-   },
-   "measured": {},
-   "parts": [
-    "finger-rotor-a"
-   ],
-   "result": {
-    "assumptions": [
-     "shear allowable = 0.5 x tensile allowable (Tresca, cautious)",
-     "no published model or test for printed polygon bores: this is a contact estimate",
-     "the limit for contact pressure is the tensile allowable, a stand-in (no published compressive or bearing test of printed plastic)",
-     "bore fits the shaft with no play; a loose bore rocks and digs in at the corners (failure-modes.md row 10)",
-     "allowable stress given by the caller (e.g. from the team's coupon test)"
-    ],
-    "calc": "hex_bore_printed",
-    "checks": [
-     {
-      "limit_MPa": 0.92,
-      "limit_source": "given by the caller",
-      "name": "bore_bearing_pressure",
-      "required_safety_factor": 2.0,
-      "safety_factor": 4.7104,
-      "status": "pass",
-      "value_MPa": 0.195312
-     },
-     {
-      "limit_MPa": 0.46,
-      "limit_source": "given by the caller",
-      "name": "bore_corner_shear",
-      "required_safety_factor": 2.0,
-      "safety_factor": 29.596316,
-      "status": "pass",
-      "value_MPa": 0.015542
-     }
-    ],
-    "formula": "flats: triangular pressure on half of each of 6 flats, peak p = 6T/(s^2 L); corners: shear on the corner cylinder, tau = T/(2 pi Rc^2 L), Rc = s/sqrt3",
-    "governing": "bore_bearing_pressure",
-    "inputs": {
-     "across_flats_mm": 8,
-     "allowable_MPa": 0.92,
-     "engagement_mm": 72,
-     "infill_percent": 40.0,
-     "safety_factor": 2.0,
-     "torque_Nm": 0.15
-    },
-    "limit": 0.92,
-    "required_safety_factor": 2.0,
-    "safety_factor": 4.7104,
-    "status": "pass",
-    "unit": "MPa",
-    "value": 0.195312,
-    "values": {
-     "corner_radius_mm": 4.618802,
-     "corner_shear_MPa": 0.015542,
-     "flat_length_mm": 4.618802,
-     "flat_peak_pressure_MPa": 0.195312
-    }
-   },
-   "reused": true,
-   "stage": "physics",
-   "status": "pass",
-   "to_reviewer": false
-  }
- ],
+ "checks": {
+  "R20": "borderline",
+  "R21": "borderline",
+  "R22": "pass"
+ },
  "counts": {
   "borderline": 2,
   "fail": 0,
   "pass": 1,
   "unknown": 0
  },
- "rerun": [],
+ "detail": "stage-physics.detail.json",
+ "not_passed": [
+  {
+   "id": "R20",
+   "message": "R20 Finger rotor A: root_bending_stress 0.28 MPa against 29.60 MPa allowed gives a safety factor of 107.64, within 20% of the required 2."
+  },
+  {
+   "id": "R21",
+   "message": "R21 Finger rotor A: root_bending_stress 0.83 MPa against 29.60 MPa allowed gives a safety factor of 35.88, within 20% of the required 2."
+  }
+ ],
+ "rerun": [
+  "R20",
+  "R21",
+  "R22"
+ ],
  "stage": "physics",
  "status": "review",
- "time_s": 0.00015,
+ "tightest": [
+  {
+   "id": "R22",
+   "limit": 2.0,
+   "margin_ratio": 1.3552,
+   "unit": "safety factor",
+   "value": 4.7104,
+   "what": "bore_bearing_pressure"
+  }
+ ],
+ "time_s": 0.001354,
  "to_reviewer": [
   "R20",
   "R21"

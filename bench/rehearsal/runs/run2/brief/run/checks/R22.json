@@ -1,5 +1,5 @@
 {
- "fingerprint": "ce48b9f9ce1c21dfd834cac07063d6e9c369df4576161ecde0aecb39b3cdd078",
+ "fingerprint": "effbe0754694a1438250f1b5527912320ea8f9c63646acb916567f87cdbcc4ee",
  "result": {
   "assumptions": [
    "shear allowable = 0.5 x tensile allowable (Tresca, cautious)",
@@ -78,5 +78,6 @@
   "stage": "physics",
   "status": "pass",
   "to_reviewer": false
- }
+ },
+ "shape_fingerprint": "467fbeb3f85b83130ce469334ce6d3dbba86e070ac4c528423ba87d99d329656"
 }

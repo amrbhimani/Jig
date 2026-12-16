@@ -1,5 +1,5 @@
 {
- "fingerprint": "7a672ab16d8e85d5ef5fcc67fa9d9dd19f515d31655e9a214113d3dcbaa6a898",
+ "fingerprint": "8c65285696c5734c3abf26890785bc16d86e24fa022988e8f550697b27979b6b",
  "result": {
   "assumptions": [
    "small-deflection beam theory, root fully fixed, force at the tip, normal to the fin",
@@ -75,5 +75,6 @@
   "stage": "physics",
   "status": "borderline",
   "to_reviewer": true
- }
+ },
+ "shape_fingerprint": "ec48e0c6a125daeeb2a6bcb7d740fbaec98b8444dc4168b8bad01fcd693588ac"
 }

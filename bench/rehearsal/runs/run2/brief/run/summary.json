@@ -1,19 +1,159 @@
 {
  "brief": "Finger rotor, shaft A",
- "brief_sha256": "f1c090c601314135087412837833a7f6620d23decc84246d07a523ff7b8c96e2",
- "brief_version": 2,
+ "brief_sha256": "ad0e6a09f0cfdc73cddb489f195cf8870a5f11c55f7f147e536e124f88c75c01",
+ "brief_version": 3,
+ "consequences": [
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R11"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R12"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R13"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R14"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R15"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R16"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R17"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R18"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "R19"
+  },
+  {
+   "after": {
+    "status": "pass"
+   },
+   "before": {
+    "status": "pass"
+   },
+   "id": "style:finger-rotor-a"
+  },
+  {
+   "after": {
+    "limit": 2.0,
+    "message": "R20 Finger rotor A: root_bending_stress 0.28 MPa against 29.60 MPa allowed gives a safety factor of 107.64, within 20% of the required 2.",
+    "status": "borderline",
+    "unit": "safety factor",
+    "value": 107.635324,
+    "what": "root_bending_stress"
+   },
+   "before": {
+    "limit": 2.0,
+    "message": "R20 Finger rotor A: root_bending_stress 0.31 MPa against 29.60 MPa allowed gives a safety factor of 94.73, within 20% of the required 2.",
+    "status": "borderline",
+    "unit": "safety factor",
+    "value": 94.73144,
+    "what": "root_bending_stress"
+   },
+   "id": "R20"
+  },
+  {
+   "after": {
+    "limit": 2.0,
+    "message": "R21 Finger rotor A: root_bending_stress 0.83 MPa against 29.60 MPa allowed gives a safety factor of 35.88, within 20% of the required 2.",
+    "status": "borderline",
+    "unit": "safety factor",
+    "value": 35.878441,
+    "what": "root_bending_stress"
+   },
+   "before": {
+    "limit": 2.0,
+    "message": "R21 Finger rotor A: root_bending_stress 0.94 MPa against 29.60 MPa allowed gives a safety factor of 31.58, within 20% of the required 2.",
+    "status": "borderline",
+    "unit": "safety factor",
+    "value": 31.577147,
+    "what": "root_bending_stress"
+   },
+   "id": "R21"
+  },
+  {
+   "after": {
+    "limit": 2.0,
+    "status": "pass",
+    "unit": "safety factor",
+    "value": 4.7104,
+    "what": "bore_bearing_pressure"
+   },
+   "before": {
+    "limit": 2.0,
+    "status": "pass",
+    "unit": "safety factor",
+    "value": 4.7104,
+    "what": "bore_bearing_pressure"
+   },
+   "id": "R22"
+  }
+ ],
  "failures": [],
- "loop": 10,
- "loops": {
-  "R1": 1,
-  "R2": 1,
-  "R4": 1
- },
+ "loop": 14,
+ "loops": {},
  "rebuilt": [],
- "rerun": [],
- "reused": [
-  "R1",
-  "R10",
+ "rerun": [
   "R11",
   "R12",
   "R13",
@@ -23,18 +163,22 @@
   "R17",
   "R18",
   "R19",
-  "R2",
   "R20",
   "R21",
   "R22",
+  "style:finger-rotor-a"
+ ],
+ "reused": [
+  "R1",
+  "R10",
+  "R2",
   "R3",
   "R4",
   "R5",
   "R6",
   "R7",
   "R8",
-  "R9",
-  "style:finger-rotor-a"
+  "R9"
  ],
  "stages": {
   "fit": {
@@ -66,11 +210,57 @@
   }
  },
  "status": "review",
- "time_s": 0.031011,
+ "tightest": [
+  {
+   "id": "R7",
+   "limit": 1600.0,
+   "margin_ratio": 0.16,
+   "stage": "part",
+   "unit": "mm2",
+   "value": 1856.0,
+   "what": "bed contact area"
+  },
+  {
+   "id": "R2",
+   "limit": [
+    15000.0,
+    17800.0
+   ],
+   "margin_ratio": 0.387749,
+   "stage": "part",
+   "unit": "mm3",
+   "value": 16714.302788,
+   "what": "volume"
+  },
+  {
+   "id": "R1",
+   "limit": 0.1,
+   "margin_ratio": 1.0,
+   "stage": "part",
+   "unit": "mm",
+   "value": 0.0,
+   "what": "largest size difference"
+  }
+ ],
+ "time_s": 5.101266,
+ "to_check": [
+  {
+   "id": "R20",
+   "message": "R20 Finger rotor A: root_bending_stress 0.28 MPa against 29.60 MPa allowed gives a safety factor of 107.64, within 20% of the required 2.",
+   "stage": "physics",
+   "status": "borderline"
+  },
+  {
+   "id": "R21",
+   "message": "R21 Finger rotor A: root_bending_stress 0.83 MPa against 29.60 MPa allowed gives a safety factor of 35.88, within 20% of the required 2.",
+   "stage": "physics",
+   "status": "borderline"
+  }
+ ],
  "to_reviewer": [
   "R20",
   "R21"
  ],
- "token_budget": 400000,
- "tokens_used": 335267
+ "token_budget": 550000,
+ "tokens_used": 501965
 }

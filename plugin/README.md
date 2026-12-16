@@ -41,7 +41,7 @@ Enforced by code:
 
 | Rule | By |
 |---|---|
-| Every Fusion script asserts the active document (textual check for `expect_doc`, `guard_write`, or the engine's `.guard()`) | hook `fusion-pre` |
+| Every Fusion script asserts the active document (textual check for `expect_doc`, `guard_write`, or the engine's `.guard()`); the one exception is a read-only run of the engine's document listing (`fusion-candidates-script`), which opens no document | hook `fusion-pre` |
 | A Fusion write that saves without the work-folder guard, or names a `never_edit` / `robot_originals` path and saves, is refused | hook `fusion-pre` |
 | Fusion hub file deletes, moves, renames and `executeTextCommand` are refused; other Fusion features (purchase, images) are refused | hook `fusion-pre` |
 | Every Fusion write, save, save-and-close, undo and redo asks you first | hook `fusion-pre` (permission "ask") |
