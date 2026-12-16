@@ -21,7 +21,7 @@ report = audit.run(
     preferred_mm=5.0,         # preferred clearance: between floor and this is a note
     rules=None,               # rules dict or JSON path; default rules/ftc-2026-2027.json
     workers=None,             # processes for exact geometry; default from CPUs and memory; 1 = in-process
-    exclude_tags=("reference",),
+    exclude_tags=("reference", "removed"),   # scale filler, and parts a brief removes or replaces
 )
 report.findings   # ranked: severity, then size; ids "<check>-NNNN"
 report.unknowns   # ids "unknown-<kind>-NNNN"; never mixed into findings
@@ -39,11 +39,53 @@ CLI:
 ```
 jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--preferred-mm 5]
           [--pictures DIR] [--out report.json] [--rules FILE] [--workers N] [--include-reference]
+jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
 
 The first prints compact JSON: counts by severity, the top 10 findings, every unknown, the
 report path (default `audit-report.json` beside the snapshot folder) and the time.
+
+## Named poses (snapshot format 1.1)
+
+The snapshot's named poses (team.json: starting, deployed, others) are checked like given poses
+when the CAD can reach them. The starting-size rule is measured in the starting pose; with no
+starting pose named, the saved pose is used and `starting_pose_not_named` is an unknown. A named
+pose the CAD cannot reach (`modelled: false`) is the unknown `named_pose_not_modelled`, and a
+part marked as differing from the real robot is the unknown `differs_from_real_robot`, so
+neither is ever reported as passed. `checked.named_poses` lists them.
+
+## Incremental audit (`--since`)
+
+`incremental.audit_since(snap, since, ...)`, or `jig audit NEW --since OLD`. Every full audit
+writes signatures into `checked.signatures` (per occurrence: geometry file hash, part
+fingerprint, bodies and materials, placement, hidden, tags, parent; per joint; the team file,
+rigid groups, notes and import issues) and the settings into `checked.settings`. With `--since`:
+
+- the changed occurrences are the added, removed and changed ones, plus the parts a changed
+  joint moves (before and after) and its two sides;
+- the rerun set grows from them, until nothing more is added: the parts touching them before or
+  after (box distance 0.5 mm), every occurrence of the same part, and every part of an old pair
+  finding or unknown that involves one of them;
+- interference, modelling, motion, clearance, combined and drivetrain rerun with that set as
+  their focus; rules, mass and unknowns rerun in full (about a second);
+- every other old finding and unknown of a pair check is carried over with
+  `carried_over: true`, and ranking uses the sizes kept in `checked.finding_sizes`, so ids and
+  order are those a full audit gives.
+
+The audit runs in full, and says why in `checked.incremental.reason`, when the old report has no
+signatures, the settings differ, the team file or rigid groups changed, the old audit had a focus,
+or the old snapshot can no longer be loaded. `checked.incremental` lists what changed, the size of
+the rerun set and what was carried over. `tests/audit/test_incremental.py` checks that the
+report equals a full audit (same findings, unknowns, ids and order) for a moved part, a changed
+joint limit and a changed material, and that a team-file change runs in full.
+
+## Pictures
+
+`pictures_dir` draws one PNG per finding with `jig.render`: the two parts labelled, whatever
+hides the spot cut away (`cut="auto"`), a whole-robot locator in the finding's pose with the spot
+circled, and the whole finding as a wrapped caption ("mm³" is written "mm3": the render font has
+no superscript digits).
 
 ## A finding
 

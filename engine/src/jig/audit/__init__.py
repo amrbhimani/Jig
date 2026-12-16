@@ -8,6 +8,8 @@ Public API:
 - CHECKS: the check names, in the order they run.
 - score(report, ground_truth) -> found / missed / extra against a test robot's ground truth.
 - load_rules(rules=None): the league rules as data (default: FTC 2026-2027).
+- incremental.audit_since(snap, since, ...): rerun only what changed since an earlier audit
+  (`jig audit DIR --since OLD`).
 """
 
 from __future__ import annotations
@@ -109,6 +111,8 @@ def run(
     if "motion" in enabled or poses:
         report.checked["closest"] = sorted(ctx.closest.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
         report.checked["closest_search_mm"] = max(opt.floor_mm, opt.preferred_mm)
+    # ranking sizes, kept so an incremental audit (`--since`) can rank merged findings the same way
+    report.checked["finding_sizes"] = {f["id"]: f.get("_size", 0.0) for f in report.findings}
     for f in report.findings:
         f.pop("_size", None)
         f.pop("_draw", None)

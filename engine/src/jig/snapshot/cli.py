@@ -12,31 +12,31 @@ def register(subparsers) -> None:
     sub = p.add_subparsers(dest="snapshot_command", required=True)
 
     s = sub.add_parser("info", help="counts, joints, unknowns and sizes")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.set_defaults(func=_info)
 
     s = sub.add_parser("verify", help="recompute volume, bounding box and face count; list disagreements")
-    s.add_argument("dir")
-    s.add_argument("--source", choices=["brep", "step", "both"], default="brep")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
+    s.add_argument("--source", choices=["brep", "step", "both"], default="brep", help="geometry to recompute from (default brep, the cache)")
     s.set_defaults(func=_verify)
 
     s = sub.add_parser("pose", help="move joints (or set a named pose); print placements that changed")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.add_argument("--joint", action="append", default=[], metavar="NAME=VALUE", help="joint value (deg or mm); NAME.DOF=VALUE for multi-dof joints")
     s.add_argument("--name", default=None, help="start from this named pose (team.json); --joint values go on top")
     s.set_defaults(func=_pose)
 
     s = sub.add_parser("poses", help="named poses stored with the snapshot (starting, deployed): list, set, remove")
-    s.add_argument("dir")
-    s.add_argument("action", choices=["list", "set", "remove"], nargs="?", default="list")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
+    s.add_argument("action", choices=["list", "set", "remove"], nargs="?", default="list", help="list (default), set NAME J=v ..., or remove NAME")
     s.add_argument("name", nargs="?", help="pose name (set, remove)")
     s.add_argument("values", nargs="*", metavar="JOINT=VALUE", help="joint values for set (deg or mm); JOINT.DOF=VALUE for multi-dof joints")
     s.add_argument("--kind", choices=["starting", "deployed", "other"], default="other", help="starting: the audit measures the starting size here")
-    s.add_argument("--description", default=None)
+    s.add_argument("--description", default=None, help="what the pose is, in the team's words")
     s.set_defaults(func=_poses)
 
     s = sub.add_parser("differs", help="mark a part as different from the real robot (or --clear), or list the marked parts")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.add_argument("occurrence", nargs="?", help="occurrence id; leave out to list")
     s.add_argument("--reason", default=None, help="how the real part differs, in the team's words")
     s.add_argument("--by", default=None, help="who says so")
@@ -45,11 +45,11 @@ def register(subparsers) -> None:
     s.set_defaults(func=_differs)
 
     s = sub.add_parser("tree", help="the kinematic roots and the joint tree forward kinematics walks")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.set_defaults(func=_tree)
 
     s = sub.add_parser("measure", help="measure the robot for a brief: find, joints, box, axes, planes, distance, near (robot frame, mm)")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.add_argument("what", choices=["find", "joints", "box", "axes", "planes", "distance", "near"],
                    help="find TEXT | joints | box OCC | axes OCC | planes OCC | distance A B | near OCC MM")
     s.add_argument("args", nargs="*", help="OCC is an occurrence id or text matching exactly one occurrence")
@@ -59,12 +59,12 @@ def register(subparsers) -> None:
     s.set_defaults(func=_measure)
 
     s = sub.add_parser("bench", help="load time, sizes, peak memory, STEP vs BREP read times")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.add_argument("--no-formats", action="store_true", help="skip the STEP/BREP format comparison")
     s.set_defaults(func=_bench)
 
     s = sub.add_parser("prepare", help="build the BREP cache, meshes and links for a raw snapshot")
-    s.add_argument("dir")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
     s.set_defaults(func=_prepare)
 
 
