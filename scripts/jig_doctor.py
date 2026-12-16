@@ -89,7 +89,7 @@ def find_engine_python(given: str | None) -> tuple[str | None, str]:
 def run_py(py: str, code: str, timeout: float = 120.0) -> tuple[int, str, str, float]:
     t = time.perf_counter()
     try:
-        p = subprocess.run([py, "-I", "-c", code], capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([py, "-I", "-c", code], capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         return 124, "", f"timed out after {timeout:.0f} s", time.perf_counter() - t
     return p.returncode, p.stdout, p.stderr, time.perf_counter() - t
@@ -124,7 +124,7 @@ def check_uv(r: Report) -> None:
         r.add("uv", WARN, "uv is not on PATH (needed to install, update, and by the plugin's MCP "
               "server and hooks)", "Install uv: docs/guide/getting-started.md, step 1.")
         return
-    p = subprocess.run([uv, "--version"], capture_output=True, text=True)
+    p = subprocess.run([uv, "--version"], capture_output=True, text=True, check=False)
     r.add("uv", OK, p.stdout.strip() or "found", path=uv)
 
 
@@ -175,8 +175,8 @@ def _mem_gb() -> tuple[float | None, float | None]:
             sysctl = shutil.which("sysctl") or "/usr/sbin/sysctl"  # /usr/sbin is often not on PATH
             vm_stat = shutil.which("vm_stat") or "/usr/bin/vm_stat"
             total = int(subprocess.run([sysctl, "-n", "hw.memsize"], capture_output=True,
-                                       text=True).stdout)
-            vm = subprocess.run([vm_stat], capture_output=True, text=True).stdout
+                                       text=True, check=False).stdout)
+            vm = subprocess.run([vm_stat], capture_output=True, text=True, check=False).stdout
             page = int(vm.split("page size of")[1].split()[0])
             pages = {ln.split(":")[0].strip(): int(ln.split(":")[1].strip(" .\n"))
                      for ln in vm.splitlines()[1:] if ":" in ln and ln.split(":")[1].strip(" .").isdigit()}
@@ -200,7 +200,7 @@ def _mem_gb() -> tuple[float | None, float | None]:
             m.dwLength = ctypes.sizeof(MS)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
             return m.ullTotalPhys / 1e9, m.ullAvailPhys / 1e9
-    except Exception:  # noqa: BLE001 - memory is informative only
+    except Exception:  # noqa: BLE001, S110 - memory is informative only
         pass
     return None, None
 
@@ -349,9 +349,9 @@ def check_team(r: Report, where: Path) -> None:
     git = shutil.which("git")
     if git:
         inside = subprocess.run([git, "-C", str(cfg.parent), "rev-parse", "--is-inside-work-tree"],
-                                capture_output=True, text=True).stdout.strip() == "true"
+                                capture_output=True, text=True, check=False).stdout.strip() == "true"
         if inside:
-            ign = subprocess.run([git, "-C", str(cfg.parent), "check-ignore", "-q", str(snap)])
+            ign = subprocess.run([git, "-C", str(cfg.parent), "check-ignore", "-q", str(snap)], check=False)
             if ign.returncode != 0:
                 r.add("snapshot privacy", WARN, "the snapshot folder is inside a git repository "
                       "and not ignored", "If the repository is public, add the snapshot folder to "

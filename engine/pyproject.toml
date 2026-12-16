@@ -1,6 +1,6 @@
 [project]
 # "jig" on PyPI is an unrelated project, so the distribution is "jig-cad".
-# The import package and the command are both still "jig". See docs/decisions/010-distribution-name.md.
+# The import package and the command are both still "jig". See docs/decisions/011-distribution-name.md.
 name = "jig-cad"
 version = "0.1.0"
 description = "Jig engine: headless robot snapshot, audit, part building, checks and Fusion export for robotics teams."

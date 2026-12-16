@@ -49,12 +49,12 @@ SMOKE = [
     ("physics printed material", ["jig", "physics", "run", "printed_allowable", "--json",
                                   '{"material": "bambu_petg_basic"}'], lambda d: d["ok"]),
     ("rules file", ["python", "-I", "-c",
-                    "import json; from jig import audit; r = audit.load_rules(); "
-                    "print(json.dumps({'ok': bool(r)}))"], lambda d: d["ok"]),
+                    ("import json; from jig import audit; r = audit.load_rules(); "
+                    "print(json.dumps({'ok': bool(r)}))")], lambda d: d["ok"]),
     ("snapshot FORMAT.md", ["python", "-I", "-c",
-                            "import json; from importlib import resources; "
+                            ("import json; from importlib import resources; "
                             "f = resources.files('jig.snapshot') / 'FORMAT.md'; "
-                            "print(json.dumps({'ok': f.is_file() and len(f.read_text('utf-8')) > 1000}))"],
+                            "print(json.dumps({'ok': f.is_file() and len(f.read_text('utf-8')) > 1000}))")],
      lambda d: d["ok"]),
     ("build", ["jig", "build", "examples/parts/motor-bracket.yaml"],
      lambda d: abs(d["volume_mm3"] - 8946.301) < 0.01),
@@ -73,7 +73,7 @@ SMOKE = [
 
 def _run(cmd, cwd, env, timeout=1800):
     t = time.perf_counter()
-    p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
     return p, time.perf_counter() - t
 
 

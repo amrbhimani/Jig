@@ -26,10 +26,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLACEHOLDER_USERS = {"you", "your-name", "yourname", "name", "user", "username", "runner", "me",
                      "<you>", "<user>", "<name>", "example", "jig", "shared", "public", "..."}
-HOME_RE = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\\\?Users\\\\?)([^/\\\s\"'`<>)]+)")
+HOME_RE = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\\\?Users\\\\?)([^/\\\s\"'`<>)]+)")  # private-ok
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 EMAIL_OK = re.compile(r"@(?:example\.(?:com|org|net)|users\.noreply\.github\.com|noreply\.github\.com)$"
-                      r"|^git@github\.com$|^noreply@", re.I)
+                      r"|^git@github\.com$|^noreply@", re.IGNORECASE)
 SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".brep", ".step", ".stp", ".stl", ".3mf", ".npz",
                ".npy", ".whl", ".gz", ".zip", ".pdf", ".ico", ".lock"}
 ALLOW_MARK = "private-ok"
@@ -71,7 +71,7 @@ def tracked_files() -> list[Path]:
 
 def scan(files: list[Path], words: list[str]) -> list[str]:
     hits = []
-    word_res = [(w, re.compile(re.escape(w), re.I)) for w in words]
+    word_res = [(w, re.compile(re.escape(w), re.IGNORECASE)) for w in words]
     for f in files:
         if f.suffix.lower() in SKIP_SUFFIX or not f.is_file():
             continue

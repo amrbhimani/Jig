@@ -35,7 +35,7 @@ MCP = ROOT / "plugin" / ".mcp.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
 DIST = "jig-cad"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+([.-]?(a|b|rc|dev)\d+)?$")
-INIT_RE = re.compile(r'^__version__ = "([^"]+)"', re.M)
+INIT_RE = re.compile(r'^__version__ = "([^"]+)"', re.MULTILINE)
 LOCK_RE = re.compile(r'(\[\[package\]\]\nname = "' + DIST + r'"\nversion = ")([^"]+)(")')
 PIN_RE = re.compile(r"github\.com/amrbhimani/Jig@([^#\"}]+)#subdirectory=engine")
 
