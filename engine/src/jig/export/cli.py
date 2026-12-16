@@ -29,6 +29,15 @@ def register(subparsers) -> None:
                    help="bed size x y [z] in mm, e.g. 256 256 256")
     q.add_argument("-o", "--output", default="plate.3mf", help="output .3mf or .step")
     q.add_argument("--spacing-mm", type=float, default=5.0, help="gap between parts (mm)")
+    q.add_argument("--layer-mm", type=float, default=0.2,
+                   help="layer height for the print-time estimate (default 0.2)")
+    q.add_argument("--infill-percent", type=float, default=15.0,
+                   help="slicer infill for the estimate (default 15)")
+    q.add_argument("--walls", type=int, default=3, help="wall count for the estimate (default 3)")
+    q.add_argument("--material", default="PETG",
+                   help="material for the estimate's print rate (PLA, PETG, ABS, ASA, PC, PA, TPU)")
+    q.add_argument("--rate-mm3-s", type=float,
+                   help="your printer's solid flow in mm3/s, instead of the material's rough rate")
     q.set_defaults(func=run_plate)
 
 
@@ -63,6 +72,11 @@ def run_plate(args) -> dict:
     for p in parts:
         if not Path(p["path"]).exists():
             raise JigError("file_not_found", f"no file at {p['path']}", path=p["path"])
-    r = export_plate(parts, args.output, args.bed_mm, spacing_mm=args.spacing_mm)
+    est = {"layer_height_mm": args.layer_mm, "infill_percent": args.infill_percent,
+           "wall_count": args.walls, "material": args.material, "rate_mm3_s": args.rate_mm3_s}
+    r = export_plate(parts, args.output, args.bed_mm, spacing_mm=args.spacing_mm, estimate=est)
+    pt = r.pop("print_time")
+    r["print_time_estimate"] = {k: pt[k] for k in ("hours", "low_hours", "high_hours", "layers_count",
+                                                   "printed_mm3", "inputs", "method")}
     r["check"] = check_plate(r["path"], args.bed_mm, args.spacing_mm)
     return {"ok": not r["check"]["problems"], **r, "total_s": time.perf_counter() - t0}
