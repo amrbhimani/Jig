@@ -87,7 +87,7 @@ def make_overlay(snap, brief, shapes: dict):
 
     placed = [p for p in brief.parts if p.placement is not None and p.id in shapes]
     return Overlay(snap, [NewPart(p.id, p.name, shapes[p.id], p.placement.matrix, attach_to=p.placement.attach_to,
-                                  material=p.material, density_g_per_cm3=p.density_g_cm3) for p in placed])
+                                  material=p.material, density_g_per_cm3=p.density()[0]) for p in placed])
 
 
 def pose_text(ov, pose: dict, joints: list[str]) -> str:

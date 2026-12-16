@@ -81,8 +81,9 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
         bb = sh.bounding_box()
         rec = {"part": p.id, "name": p.name, "volume_mm3": sh.volume,
                "bbox_mm": [bb.size.X, bb.size.Y, bb.size.Z]}
-        if p.density_g_cm3:
-            rec["mass_g"] = sh.volume / 1000.0 * p.density_g_cm3
+        rho, _src = p.density()
+        if rho:
+            rec["mass_g"] = sh.volume / 1000.0 * rho
         parts_out.append(rec)
         if pictures:
             labels = []

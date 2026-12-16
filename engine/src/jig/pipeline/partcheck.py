@@ -321,10 +321,11 @@ def check_mass_limit(r, part, shape, ctx):
     from jig import measure
 
     v = measure.volume(shape)["volume_mm3"]
-    m = v * part.density_g_cm3 / 1000.0
+    rho, src = part.density()
+    m = v * rho / 1000.0
     ok = m <= r.max_g
-    msg = None if ok else f"{r.id} {part.name}: mass is {m:.1f} g at {part.density_g_cm3:g} g/cm³ ({v:.0f} mm³), {m - r.max_g:.1f} g over the {r.max_g:g} g limit."
-    return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v}, {"max_g": r.max_g, "density_g_cm3": part.density_g_cm3}, msg)
+    msg = None if ok else f"{r.id} {part.name}: mass is {m:.1f} g at {rho:g} g/cm³ ({v:.0f} mm³), {m - r.max_g:.1f} g over the {r.max_g:g} g limit."
+    return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v, "density_source": src}, {"max_g": r.max_g, "density_g_cm3": rho}, msg)
 
 
 def check_material(r, part, shape, ctx):

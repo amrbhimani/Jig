@@ -8,9 +8,9 @@ import re
 # name patterns, checked in order; a part matches the first kind whose pattern matches and whose
 # exclusions do not
 _NAME_KINDS: list[tuple[str, str, str | None]] = [
-    ("belt", r"\b(belt|timing belt)\b", None),
-    ("chain", r"\bchain\b", r"\bchain (tensioner|guide)\b"),
-    ("pulley", r"\bpulley\b", None),
+    ("belt", r"\b(belt|timing belt)\b", r"\bbelt ?(guard|cover|tensioner|clamp|grip|mount|bracket|plate|guide|shield)\b"),
+    ("chain", r"\bchain\b", r"\bchain ?(tensioner|guide|guard|cover)\b"),
+    ("pulley", r"\bpulley\b", r"\bpulley ?(guard|cover|mount|bracket|plate)\b"),
     ("sprocket", r"\bsprocket\b", None),
     ("gear", r"\bgear\b", r"\bgear ?(box|motor|head)\b|\bgearbox\b"),
     ("servo", r"\bservo\b", r"\bservo ?(hub|horn|frame|bracket|mount|block|arm|spline|coupler|saver|plate|holder)\b"),

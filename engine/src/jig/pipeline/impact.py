@@ -54,7 +54,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
             geom = [pid]
             deps["geometry"] = _geometry(p)
             if r.kind in ("material", "mass_limit"):
-                deps["material"] = {"material": p.material, "density_g_cm3": p.density_g_cm3}
+                deps["material"] = {"material": p.material, "density_g_cm3": p.density()[0]}
             if r.kind in ("bed_fit", "print_orientation"):
                 deps["orientation"] = _dump(p.print_orientation)
             if r.kind == "bed_fit" and r.bed_mm is None:
@@ -80,7 +80,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
             p = brief.part(pid)
             parts = geom = [pid]
             deps["geometry"] = _geometry(p)
-            deps["material"] = {"material": p.material, "density_g_cm3": p.density_g_cm3}
+            deps["material"] = {"material": p.material, "density_g_cm3": p.density()[0]}
             deps["orientation"] = _dump(p.print_orientation)
             deps["print_settings"] = _dump(brief.team.print_settings)
         plans.append(CheckPlan(r.id, st, r.kind, parts, deps, geom, snap))

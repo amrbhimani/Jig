@@ -10,7 +10,8 @@ Public API (import from the submodule named):
     catalog.list_calcs() -> list                  names, groups and one-line summaries
     catalog.describe(name) -> dict                inputs with units, help and accepted names
     Result.to_dict() / _base.to_json_dict(r)      the compact JSON dict
-    materials.strength(...) -> Strength           allowable stress of a printed plastic or metal
+    materials.strength(...) -> Strength           allowable stress of a printed plastic (TPU included) or metal
+    materials.density(material) -> dict           the sheet's density, or None with the reason
     beams.section_props(section) -> dict          area, I, c of a section dict
     beams.beam, beams.section_*                   bending, shear, deflection; section properties
     fasteners.bolt_tension, bolt_shear, bolt_bearing_printed, insert_pullout,

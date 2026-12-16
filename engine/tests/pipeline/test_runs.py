@@ -46,6 +46,32 @@ def test_planted_defect_caught_by_intended_stage(make_case, defect):
     assert set(defect.fails) <= failing, failing
     msg = case.result(defect.fails[0])["message"]
     assert defect.number in msg, msg
+    # the short result an agent reads carries the same message
+    short = case.short(defect.stage)
+    assert any(f["id"] == defect.fails[0] and f["message"] == msg for f in short["not_passed"])
+    if defect.audit_only:
+        _closed_form(defect.name, case.result(defect.fails[0]))
+
+
+def _closed_form(name, res):
+    """The two defects only the real audit catches, against their numbers worked out by hand."""
+    import math
+
+    found = res["measured"]["findings"]
+    if name == "two_joint_clash":
+        # bumper corners (+-2, -106) turned to y = 100: 106 cos(p) + 2 sin(p) = 100
+        p = math.degrees(math.acos(100 / math.hypot(106, 2)) + math.atan2(2, 106))
+        (f,) = [f for f in found if f["check"] == "combined"]
+        n = f["numbers"]
+        assert n["overlap_depth_mm"] == pytest.approx(6.0, abs=0.02)
+        assert (n["lift_clash_from_mm"], n["lift_clash_to_mm"]) == pytest.approx((51.0, 99.0), abs=0.05)
+        assert (n["turret_clash_from_deg"], n["turret_clash_to_deg"]) == pytest.approx((180 - p, 180 + p), abs=0.05)
+        # each joint alone is clear: no motion finding, and the given (named) poses found nothing
+        assert not [f for f in found if f["check"] in ("motion", "interference")]
+    elif name == "near_belt_run":
+        (f,) = [f for f in found if f["check"] == "clearance"]
+        assert f["numbers"]["clearance_mm"] == pytest.approx(85.8 + 2.0 - 85.8, abs=1e-6) and "upper run" in f["summary"]
+        assert f["pose"] == {}
 
 
 @pytest.mark.slow
