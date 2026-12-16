@@ -29,7 +29,7 @@ jobs:
       UV_COMPILE_BYTECODE: "1"
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # setup-uv has no floating major tag since v8: pin the release.
       - uses: astral-sh/setup-uv@v10.4.2
@@ -63,7 +63,7 @@ jobs:
       UV_COMPILE_BYTECODE: "1"
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: astral-sh/setup-uv@v10.4.2
         with:
@@ -78,3 +78,68 @@ jobs:
       # Whole-robot audits and end-to-end pipeline runs: too long for every system on every push.
       - name: Slow tests
         run: uv run pytest -q -m "slow and not fusion" --durations=15
+
+  package:
+    name: "package (${{ matrix.os }}): installed wheel and install size"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      UV_COMPILE_BYTECODE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Build the wheel and sdist
+        working-directory: engine
+        run: uv build
+
+      # The wheel in a fresh environment, run from a folder with no source: the data files
+      # (physics data, rules, viewer page, Fusion runtimes) must come from the wheel itself.
+      - name: Installed wheel runs
+        run: uv run --no-project --python 3.12 python scripts/test_wheel.py --smoke-only --workdir "${{ runner.temp }}/wheel" engine/dist/jig_cad-*.whl
+        shell: bash
+
+      # Spec section 10: under 1 GB including the geometry kernel. Fails the job above 1,000 MB.
+      - name: Install size
+        run: uv run --no-project --python 3.12 python scripts/install_size.py --python "${{ runner.temp }}/wheel/venv" --limit-mb 1000
+        shell: bash
+
+  repo:
+    name: repository checks (version, command reference, privacy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          working-directory: engine
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: One version (engine, jig --version, plugin, marketplace)
+        run: uv run --no-project python scripts/version.py
+
+      - name: Command reference is up to date
+        working-directory: engine
+        run: |
+          uv sync --locked
+          uv run python ../scripts/gen_commands.py --check
+
+      # Home-folder paths and email addresses in any tracked file; private names from the
+      # JIG_PRIVATE_WORDS secret when the owner sets one.
+      - name: No personal paths, emails or private names
+        env:
+          JIG_PRIVATE_WORDS: ${{ secrets.JIG_PRIVATE_WORDS }}
+        run: uv run --no-project python scripts/check_private.py
