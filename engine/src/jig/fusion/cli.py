@@ -49,7 +49,8 @@ def _import_script(args) -> dict:
         out = _robots_dir(args.local_config) / (re.sub(r"[^A-Za-z0-9._-]+", "-", args.doc_name).strip("-") or "robot")
     return write_import_script(args.output, out, args.doc_name, project=args.project, folder=args.folder,
                                previous=args.previous,
-                               budget_s=args.budget_s, read_properties=args.read_properties, hidden_pass=args.hidden_pass)
+                               budget_s=args.budget_s, read_properties=args.read_properties, hidden_pass=args.hidden_pass,
+                               hidden_parts=args.hidden_parts, mesh_deviation_mm=args.mesh_deviation_mm)
 
 
 def _import_changes(args) -> dict:
@@ -104,8 +105,12 @@ def register(sub) -> None:
     p.add_argument("--previous", help="an earlier import of the same robot: unchanged parts are copied, not exported")
     p.add_argument("--budget-s", type=float, default=40.0, help="seconds of STEP export per run (default 40)")
     p.add_argument("--read-properties", action="store_true", help="also read part numbers and descriptions (about 1 s per part)")
+    p.add_argument("--hidden-parts", choices=["mesh", "skip"], default="mesh",
+                   help="hidden parts, which Fusion's STEP export leaves out: as triangle meshes (default, read-only) or left out")
+    p.add_argument("--mesh-deviation-mm", type=float, default=0.02, help="how far a hidden part's mesh may lie from its surface")
     p.add_argument("--hidden-pass", action="store_true",
-                   help="the pass for hidden parts: not read-only, ends in a deliberate rollback error, never saves")
+                   help="SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly, by temporary copies; "
+                        "not read-only, ends in a deliberate rollback error, never saves, leaves the document marked modified")
     p.add_argument("--local-config")
     p.set_defaults(func=_import_script)
 

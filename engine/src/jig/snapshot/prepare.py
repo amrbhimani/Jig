@@ -49,18 +49,19 @@ def prepare(
     t_off = 0
     for comp in structure.components:
         g = comp.geometry
-        if g is None or g.step is None:
+        if g is None or (g.step is None and not g.stl):
             if comp.bodies:
                 issues.append(ImportIssue(code="geometry_missing", message="component has bodies but no geometry file", component=comp.id))
             continue
         shape = shapes.get(comp.id)
         if shape is None:
-            step_path = root / g.step
-            if not step_path.is_file():
-                issues.append(ImportIssue(code="geometry_missing", message=f"{g.step} not found", component=comp.id))
+            files = [g.step] if g.step is not None else list(g.stl)
+            missing = [f for f in files if not (root / f).is_file()]
+            if missing:
+                issues.append(ImportIssue(code="geometry_missing", message=f"{', '.join(missing)} not found", component=comp.id))
                 continue
             try:
-                shape = geo.read_step(step_path)
+                shape = geo.read_step(root / g.step) if g.step is not None else geo.read_stl_solids([root / f for f in g.stl])
             except JigError as err:
                 issues.append(ImportIssue(code="geometry_unreadable", message=err.message, component=comp.id))
                 continue

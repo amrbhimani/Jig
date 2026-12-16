@@ -36,9 +36,13 @@ _TO_ROBOT = {
 
 def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = None, folder: str | None = None,
                 previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S, read_properties: bool = False,
-                hidden_pass: bool = False) -> dict:
+                hidden_pass: bool = False, hidden_parts: str = "mesh", mesh_deviation_mm: float = 0.02) -> dict:
+    if hidden_parts not in ("mesh", "skip"):
+        raise JigError("bad_option", "hidden_parts must be mesh or skip", hidden_parts=hidden_parts)
     return {
         "mode": "hidden" if hidden_pass else "read",
+        "hidden_parts": hidden_parts,
+        "mesh_deviation_mm": float(mesh_deviation_mm),
         "read_properties": read_properties,
         "out_dir": str(Path(out_dir).resolve()),
         "doc_name": doc_name,
@@ -61,27 +65,32 @@ def script_text(plan: dict) -> str:
 
 def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: str, *, project: str | None = None,
                         folder: str | None = None, previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S,
-                        read_properties: bool = False, hidden_pass: bool = False) -> dict:
+                        read_properties: bool = False, hidden_pass: bool = False, hidden_parts: str = "mesh",
+                        mesh_deviation_mm: float = 0.02) -> dict:
     """Write the import script. The read pass is read-only: run it (readOnly: true) until it reports
-    remaining 0. If it then reports hidden_remaining > 0, write the hidden pass (hidden_pass=True)
-    and run that once with readOnly: false: Fusion's STEP export leaves hidden geometry out, so it
-    copies each hidden component's bodies into a temporary component, exports that, and ends in a
-    deliberate error (JIG_ROLLBACK) that undoes the changes.
-    It never saves."""
+    remaining 0. Hidden parts, which Fusion's STEP export leaves out, are written as triangle meshes
+    (hidden_parts="mesh", the default; "skip" leaves them out and reports them).
+
+    hidden_pass=True writes the old exact pass for hidden parts, for the sandbox or a copy only, never
+    a team's own document: run once with readOnly: false; it copies each hidden component's bodies
+    into a temporary component, exports it as STEP and ends in a deliberate error (JIG_ROLLBACK) that
+    undoes the changes. It never saves, but Fusion leaves the document marked modified."""
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
     plan = import_plan(out_dir, doc_name, project=project, folder=folder, previous=previous, budget_s=budget_s,
-                       read_properties=read_properties, hidden_pass=hidden_pass)
+                       read_properties=read_properties, hidden_pass=hidden_pass, hidden_parts=hidden_parts,
+                       mesh_deviation_mm=mesh_deviation_mm)
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
     if hidden_pass:
-        run = ("readOnly: false, once, after the read pass; it ends with a JIG_ROLLBACK error on purpose, which "
-               "removes its temporary components; then close the document without saving and reopen it")
+        run = ("sandbox or copies only, never a team's own document: readOnly: false, once, after the read pass; it ends "
+               "with a JIG_ROLLBACK error on purpose, which removes its temporary components; then close the document "
+               "without saving and reopen it")
     else:
-        run = "readOnly: true; repeat until the JIG_IMPORT line says remaining 0; then, if hidden_remaining > 0, the hidden pass"
+        run = "readOnly: true; repeat until the JIG_IMPORT line says remaining 0"
     return {"ok": True, "script": str(out_script), "out_dir": plan["out_dir"], "document": doc_name,
             "previous": plan["previous"], "budget_s": budget_s, "read_only": not hidden_pass,
-            "mode": plan["mode"], "run": run}
+            "mode": plan["mode"], "hidden_parts": hidden_parts, "run": run}
 
 
 def parse_output(text: str, tag: str = "JIG_IMPORT") -> dict:
@@ -191,13 +200,21 @@ def convert(root: str | Path) -> dict:
         geometry = source = None
         if c["bodies"]:
             step = f"{store.PARTS_DIR}/{c['id']}.step"
-            if not (root / step).is_file():
-                if c["key"] in hidden:
-                    msg = "hidden in Fusion, so the read pass skipped it; run the hidden pass"
-                else:
-                    msg = "the import script has not written this part's STEP yet; run it again"
-                issues.append(ImportIssue(code="geometry_not_exported", message=msg, component=c["id"]))
-            geometry = Geometry(step=step)
+            stls = [f"{store.PARTS_DIR}/{c['id']}.b{i}.stl" for i in range(len(c["bodies"]))]
+            if (root / step).is_file() or not all((root / f).is_file() for f in stls):
+                if not (root / step).is_file():
+                    if c["key"] in hidden:
+                        msg = "hidden in Fusion and not exported yet (the read pass writes hidden parts as meshes unless told to skip them)"
+                    else:
+                        msg = "the import script has not written this part's STEP yet; run it again"
+                    issues.append(ImportIssue(code="geometry_not_exported", message=msg, component=c["id"]))
+                geometry = Geometry(step=step)
+            else:
+                dev = plan_deviation(root)
+                geometry = Geometry(stl=stls, mesh_only=True, mesh_deviation_mm=dev)
+                issues.append(ImportIssue(code="geometry_mesh_only", component=c["id"], message=(
+                    "hidden in Fusion, whose STEP export leaves hidden parts out, so it came across as a triangle mesh "
+                    f"within {dev} mm of the true surface: no exact faces, holes or curvature; checks on it are approximate")))
             s = c["source"]
             source = SourceCheck(volume_mm3=s["volume_mm3"], bbox_min_mm=tuple(s["bbox_min_mm"]), bbox_max_mm=tuple(s["bbox_max_mm"]),
                                  face_count=s["face_count"], com_mm=tuple(s["com_mm"]), mass_g=s["mass_g"], area_mm2=s["area_mm2"])
@@ -315,6 +332,14 @@ def write_candidates_script(out_script: str | Path, out_file: str | Path, *, loc
 
 
 # ---------------------------------------------------------------- re-import report
+
+
+def plan_deviation(root: Path) -> float | None:
+    """The mesh deviation the import ran with, from fusion/plan.json if the script left one."""
+    p = Path(root) / "fusion" / "plan.json"
+    if p.is_file():
+        return json.loads(p.read_text(encoding="utf-8")).get("mesh_deviation_mm")
+    return None
 
 
 def changes(previous: str | Path, current: str | Path) -> dict:

@@ -17,13 +17,15 @@ Each run:
 4. prints one line: JIG_IMPORT {json}.
 
 Fusion's STEP export leaves out hidden geometry: a component none of whose occurrences is visible
-(or whose own bodies are hidden) exports an empty or partial file. The read-only runs skip those
-components and report them as `hidden_remaining`. They are exported by the hidden pass, a plan
-with mode 'hidden' run with readOnly: false, last. For each such component it adds a temporary
-component under the root holding copies of the component's solid bodies (in the component's own
-frame), exports that, and at the end raises JIG_ROLLBACK so Fusion undoes every one of those
-changes. Nothing else is touched, and it never saves. Fusion still marks the document modified
-afterwards (the content is the saved version's); close it without saving and reopen it before the next import.
+(or whose own bodies are hidden) exports an empty or partial file. The read-only runs write those
+components as triangle meshes instead: one binary STL per solid body (STL export takes a single
+body and writes it whether shown or not), within the plan's mesh_deviation_mm (default 0.02) of
+the true surface. `prepare` makes a closed solid of each and marks the part mesh-only.
+
+The hidden pass (mode 'hidden', readOnly: false) is for the sandbox or copies only, never for a
+team's own document: for each hidden component it adds a temporary component under the root
+holding copies of the bodies, exports that as STEP, and raises JIG_ROLLBACK so Fusion undoes the
+changes. It never saves, but Fusion marks the document modified afterwards.
 
 Fusion works in cm and radians; everything written here is mm and degrees except the placements,
 which stay in Fusion's frame (mm): `jig snapshot prepare` turns them into the robot frame.
@@ -412,7 +414,7 @@ class Scanner(object):
         prev = self.previous_index()
         cmap = None
         em = self.design.exportManager
-        done = exported = reused = 0
+        done = exported = reused = meshed = 0
         reused_names, exported_names = [], []
         remaining = []
         budget = self.plan.get('budget_s', 40.0)
@@ -424,25 +426,33 @@ class Scanner(object):
         for c in scan['components']:
             if not c['bodies']:
                 continue
-            path = os.path.join(parts, c['id'] + '.step')
-            if state.get(c['id']) == c['fingerprint'] and os.path.isfile(path):
+            is_hidden = c['key'] in hidden
+            if hidden_mode and not is_hidden:
+                continue
+            # Hidden parts: Fusion's STEP export leaves hidden geometry out, so the read pass writes
+            # each solid body as an STL instead (exports a body as it is, hidden or not, and changes
+            # nothing). The hidden pass (sandbox or copies only) writes them exactly instead.
+            as_mesh = is_hidden and not hidden_mode
+            if as_mesh and self.plan.get('hidden_parts', 'mesh') == 'skip':
+                hidden_remaining.append(c['id'])
+                continue
+            files = part_files(parts, c, as_mesh)
+            tag = ('mesh:' if as_mesh else '') + c['fingerprint']
+            if state.get(c['id']) == tag and all(os.path.isfile(f) for f in files):
                 done += 1
                 continue
             # Unchanged since the previous import: same document version, or the same numbers
             # (fingerprint) when the document was saved again for another part's sake.
             p = prev.get(c['key'])
-            if p is not None:
+            if p is not None and p['as_mesh'] == as_mesh:
                 same_version = p['doc_name'] == doc_names[c['document']] and p['doc_version'] == doc_versions[c['document']]
-                if (same_version or p['fingerprint'] == c['fingerprint']) and os.path.isfile(p['step']):
-                    shutil.copyfile(p['step'], path)
-                    state[c['id']] = c['fingerprint']
+                if (same_version or p['fingerprint'] == c['fingerprint']) and all(os.path.isfile(f) for f in p['files']):
+                    for src, dst in zip(p['files'], files):
+                        shutil.copyfile(src, dst)
+                    state[c['id']] = tag
                     reused += 1
                     reused_names.append(c['id'])
                     continue
-            if (c['key'] in hidden) != hidden_mode:
-                if c['key'] in hidden:
-                    hidden_remaining.append(c['id'])
-                continue
             if time.time() - t_start > budget:
                 remaining.append(c['id'])
                 continue
@@ -452,22 +462,48 @@ class Scanner(object):
             comp = cmap.get(c['key'])
             if comp is None:
                 raise Exception('component %r disappeared since the scan' % c['name'])
-            tmp = os.path.join(parts, c['id'] + '.partial.step')  # Fusion adds .stp to any other extension
-            if hidden_mode:
-                self.export_copy(c, comp, em, tmp)
+            if as_mesh:
+                self.export_mesh(c, comp, em, files)
+                meshed += 1
             else:
-                opts = em.createSTEPExportOptions(tmp, comp)
-                if not em.execute(opts):
-                    raise Exception('STEP export failed for component %r' % c['name'])
-            os.replace(tmp, path)
-            state[c['id']] = c['fingerprint']
+                path = files[0]
+                tmp = os.path.join(parts, c['id'] + '.partial.step')  # Fusion adds .stp to any other extension
+                if hidden_mode:
+                    self.export_copy(c, comp, em, tmp)
+                else:
+                    opts = em.createSTEPExportOptions(tmp, comp)
+                    if not em.execute(opts):
+                        raise Exception('STEP export failed for component %r' % c['name'])
+                os.replace(tmp, path)
+            state[c['id']] = tag
             exported += 1
             exported_names.append(c['id'])
             json.dump(state, open(state_path, 'w'))
         json.dump(state, open(state_path, 'w'))
-        return {'exported': exported, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
+        return {'exported': exported, 'meshed': meshed, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
                 'exported_ids': exported_names, 'reused_ids': reused_names, 'remaining_ids': remaining[:20],
-                'hidden_remaining': len(hidden_remaining), 'hidden_remaining_ids': hidden_remaining[:20]}
+                'hidden_total': len(hidden), 'hidden_remaining': len(hidden_remaining),
+                'hidden_remaining_ids': hidden_remaining[:20]}
+
+    def export_mesh(self, c, comp, em, files):
+        """A hidden part, read-only: one binary STL per solid body, in the component's frame, mm,
+        within plan['mesh_deviation_mm'] of the true surface. STL export takes a single body and
+        writes it whether or not it is shown; nothing in the document changes."""
+        solids = [b for b in comp.bRepBodies if b.isSolid]
+        if len(solids) != len(files):
+            raise Exception('component %r has %d solid bodies, the scan saw %d' % (c['name'], len(solids), len(files)))
+        dev_cm = self.plan.get('mesh_deviation_mm', 0.02) / 10.0
+        for b, path in zip(solids, files):
+            tmp = path[:-4] + '.partial.stl'
+            o = em.createSTLExportOptions(b, tmp)
+            o.isBinaryFormat = True
+            o.unitType = adsk.fusion.DistanceUnits.MillimeterDistanceUnits
+            o.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementCustom
+            o.surfaceDeviation = dev_cm
+            o.normalDeviation = math.radians(10.0)
+            if not em.execute(o):
+                raise Exception('STL export failed for body %r of component %r' % (b.name, c['name']))
+            os.replace(tmp, path)
 
     def export_copy(self, c, comp, em, tmp):
         """Hidden pass only. Fusion's STEP export leaves hidden geometry out, and a hide set inside a
@@ -498,7 +534,7 @@ class Scanner(object):
             raise Exception('STEP export failed for the copy of component %r' % c['name'])
 
     def previous_index(self):
-        """{fusion component key: {fingerprint, doc_name, doc_version, step}} from a previous import."""
+        """{fusion component key: {fingerprint, doc_name, doc_version, as_mesh, files}} from a previous import."""
         pdir = self.plan.get('previous')
         if not pdir:
             return {}
@@ -506,14 +542,17 @@ class Scanner(object):
         if not os.path.isfile(sp):
             raise Exception('previous import has no fusion/scan.json: %s' % pdir)
         ps = json.load(open(sp))
+        pst = os.path.join(pdir, 'fusion', 'export-state.json')
+        pstate = json.load(open(pst)) if os.path.isfile(pst) else {}
         dn = {d['key']: (d['name'], d['version']) for d in ps['documents']}
         out = {}
         for c in ps['components']:
             if not c['bodies']:
                 continue
             name, ver = dn[c['document']]
-            out[c['key']] = {'fingerprint': c['fingerprint'], 'doc_name': name, 'doc_version': ver,
-                             'step': os.path.join(pdir, 'parts', c['id'] + '.step')}
+            as_mesh = str(pstate.get(c['id'], '')).startswith('mesh:')
+            out[c['key']] = {'fingerprint': c['fingerprint'], 'doc_name': name, 'doc_version': ver, 'as_mesh': as_mesh,
+                             'files': part_files(os.path.join(pdir, 'parts'), c, as_mesh)}
         return out
 
     # ---------- main ----------
@@ -524,6 +563,8 @@ class Scanner(object):
         fdir = os.path.join(out, 'fusion')
         os.makedirs(fdir, exist_ok=True)
         self.log_path = os.path.join(fdir, 'progress.log')
+        with open(os.path.join(fdir, 'plan.json'), 'w') as f:
+            json.dump(self.plan, f, indent=1)
         self.log('run: start, document v%s' % self.df.versionNumber)
         scan_path = os.path.join(fdir, 'scan.json')
         fresh = False
@@ -566,6 +607,13 @@ class Scanner(object):
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
                             % (len(self.changes), line))
         print('JIG_IMPORT ' + line)
+
+
+def part_files(parts, c, as_mesh):
+    """Where a part's geometry goes: <id>.step, or for a mesh-only part one STL per solid body."""
+    if as_mesh:
+        return [os.path.join(parts, '%s.b%d.stl' % (c['id'], i)) for i in range(len(c['bodies']))]
+    return [os.path.join(parts, c['id'] + '.step')]
 
 
 def linked_document(occ):

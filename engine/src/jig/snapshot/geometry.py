@@ -110,13 +110,65 @@ def read_brep(path: Path) -> TopoDS_Shape:
     return shape
 
 
+def read_stl_solid(path: Path, tolerance_mm: float = 1e-4) -> TopoDS_Shape:
+    """A closed triangle mesh (STL) as a polyhedral solid: triangles sewn into one shell, made a
+    solid, oriented outward. Raises if the mesh is not one closed shell."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeShapeOnMesh,
+        BRepBuilderAPI_MakeSolid,
+        BRepBuilderAPI_Sewing,
+    )
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.OSD import OSD_Path
+    from OCP.RWStl import RWStl
+    from OCP.ShapeFix import ShapeFix_Solid
+    from OCP.TopAbs import TopAbs_SHELL
+
+    _quiet()
+    path = Path(path)
+    head = path.read_bytes()[:84] if path.is_file() else b""
+    # Binary if the size fits the triangle count. OpenCascade's own guess takes a binary file whose
+    # bytes all look like text (simple coordinates) for ASCII, so read binary files explicitly.
+    binary = len(head) == 84 and path.stat().st_size == 84 + 50 * int.from_bytes(head[80:84], "little")
+    tri = RWStl.ReadBinary_s(OSD_Path(str(path))) if binary else RWStl.ReadFile_s(str(path))
+    if tri is None or tri.NbTriangles() == 0:
+        raise JigError("stl_read_failed", "could not read the STL file", path=str(path))
+    faces = BRepBuilderAPI_MakeShapeOnMesh(tri)
+    faces.Build()
+    sew = BRepBuilderAPI_Sewing(tolerance_mm)
+    sew.Add(faces.Shape())
+    sew.Perform()
+    shells = []
+    ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
+    while ex.More():
+        shells.append(TopoDS.Shell(ex.Current()))
+        ex.Next()
+    if len(shells) != 1 or sew.NbFreeEdges() > 0:
+        raise JigError("stl_not_closed", "the STL mesh is not one closed shell", path=str(path), shells=len(shells),
+                       free_edges=sew.NbFreeEdges())
+    fix = ShapeFix_Solid(BRepBuilderAPI_MakeSolid(shells[0]).Solid())
+    fix.Perform()
+    solid = fix.Solid()
+    if not BRepCheck_Analyzer(solid).IsValid():
+        raise JigError("stl_not_closed", "the solid made from the STL mesh is not valid", path=str(path))
+    return solid
+
+
+def read_stl_solids(paths: list[Path]) -> TopoDS_Shape:
+    """One solid per STL file (one per body), as a compound when there are several."""
+    shapes = [read_stl_solid(Path(p)) for p in paths]
+    return shapes[0] if len(shapes) == 1 else make_compound(shapes)
+
+
 def read_shape(path: Path) -> TopoDS_Shape:
     suffix = path.suffix.lower()
     if suffix in (".step", ".stp"):
         return read_step(path)
+    if suffix == ".stl":
+        return read_stl_solid(path)
     if suffix in (".brep", ".bbrep"):
         return read_brep(path)
-    raise JigError("unknown_geometry_file", "geometry file must be .step, .stp, .brep or .bbrep", path=str(path))
+    raise JigError("unknown_geometry_file", "geometry file must be .step, .stp, .stl, .brep or .bbrep", path=str(path))
 
 
 # ---------------------------------------------------------------- mesh

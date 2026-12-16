@@ -1,5 +1,10 @@
 """Check the stored geometry of every unique part against the source CAD's own numbers
-(spec 6.1 "Check the import"): volume, bounding box, face count, centre of mass, body count."""
+(spec 6.1 "Check the import"): volume, bounding box, face count, centre of mass, body count.
+
+A mesh-only part (geometry.mesh_only: a hidden part that came across as triangles) is checked
+with tolerances sized by its mesh deviation d: volume within 2 d x area, box and centre of mass
+within the usual tolerance plus d, body count exactly; its face count cannot be compared and is
+listed under `approximate`, never as a pass."""
 
 from __future__ import annotations
 
@@ -36,29 +41,38 @@ def verify(
     kinds = ["brep", "step"] if source == "both" else [source]
     mismatches: list[dict] = []
     unchecked: list[dict] = []
+    approximate: list[dict] = []
     checked = 0
     for comp in structure.components:
         if comp.geometry is None:
             if comp.bodies:
                 unchecked.append({"component": comp.id, "reason": "no geometry"})
             continue
+        g = comp.geometry
+        mesh_dev = (g.mesh_deviation_mm or 0.05) if g.mesh_only else None
+        if mesh_dev is not None:
+            approximate.append({"component": comp.id, "name": comp.name, "mesh_deviation_mm": mesh_dev,
+                                "not_compared": ["face_count"]})
         for kind in kinds:
-            rel = comp.geometry.brep if kind == "brep" else comp.geometry.step
-            if rel is None or not (root / rel).is_file():
+            if kind == "brep":
+                rels = [g.brep] if g.brep else []
+            else:
+                rels = [g.step] if g.step else list(g.stl)
+            if not rels or not all((root / r).is_file() for r in rels):
                 unchecked.append({"component": comp.id, "source": kind, "reason": "file missing"})
                 continue
             if comp.source is None:
                 unchecked.append({"component": comp.id, "source": kind, "reason": "no source numbers recorded"})
                 continue
             try:
-                shape = geo.read_shape(root / rel)
+                shape = geo.read_shape(root / rels[0]) if len(rels) == 1 else geo.read_stl_solids([root / r for r in rels])
                 densities = [b.density_g_per_cm3 for b in comp.bodies]
                 m = geo.measure(shape, densities)
             except JigError as err:
                 mismatches.append({"component": comp.id, "name": comp.name, "source": kind, "checks": [{"what": "readable", "error": err.message}]})
                 continue
             checked += 1
-            bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm)
+            bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm, mesh_dev)
             if bad:
                 mismatches.append({"component": comp.id, "name": comp.name, "source": kind, "checks": bad})
     return {
@@ -67,6 +81,7 @@ def verify(
         "mismatch_count": len(mismatches),
         "mismatches": mismatches,
         "unchecked": unchecked,
+        "approximate": approximate,
         "tolerances": {
             "volume_rel_ratio": volume_rel_tol,
             "volume_abs_mm3": VOLUME_ABS_TOL_MM3,
@@ -77,20 +92,23 @@ def verify(
     }
 
 
-def _compare(comp, m: dict, vol_rel: float, bbox_tol: float, com_tol: float) -> list[dict]:
+def _compare(comp, m: dict, vol_rel: float, bbox_tol: float, com_tol: float, mesh_dev: float | None = None) -> list[dict]:
     s = comp.source
     bad: list[dict] = []
     if m["body_count"] != len(comp.bodies):
         bad.append({"what": "body_count", "source": len(comp.bodies), "measured": m["body_count"]})
     dv = abs(m["volume_mm3"] - s.volume_mm3)
     tol_v = max(VOLUME_ABS_TOL_MM3, vol_rel * abs(s.volume_mm3))
+    if mesh_dev is not None:
+        tol_v = max(tol_v, 2.0 * mesh_dev * s.area_mm2 if s.area_mm2 else 0.01 * abs(s.volume_mm3))
+        bbox_tol, com_tol = bbox_tol + mesh_dev, com_tol + mesh_dev
     if dv > tol_v:
         bad.append({"what": "volume_mm3", "source": s.volume_mm3, "measured": m["volume_mm3"], "diff": dv, "tolerance": tol_v})
     for key, src in (("bbox_min_mm", s.bbox_min_mm), ("bbox_max_mm", s.bbox_max_mm)):
         diff = max(abs(a - b) for a, b in zip(m[key], src))
         if diff > bbox_tol:
             bad.append({"what": key, "source": list(src), "measured": list(m[key]), "diff": diff, "tolerance": bbox_tol})
-    if m["face_count"] != s.face_count:
+    if mesh_dev is None and m["face_count"] != s.face_count:
         bad.append({"what": "face_count", "source": s.face_count, "measured": m["face_count"]})
     diff = max(abs(a - b) for a, b in zip(m["com_mm"], s.com_mm))
     if diff > com_tol:

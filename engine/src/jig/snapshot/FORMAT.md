@@ -37,7 +37,8 @@ A Fusion import folder also holds `fusion/`: `scan.json` (everything the script 
 assembly tree with placements in Fusion's own frame, documents and versions, bodies with
 Fusion's numbers, joints, rigid groups, the up vector), `export-state.json` (which STEP files are
 written, by part fingerprint), `progress.log` (one line per step, kept when a run is cut off),
-and `hidden-pass.json` (what the hidden-part pass changed and rolled back). `prepare` turns
+`plan.json` (the plan the script last ran with) and, only after a sandbox hidden pass,
+`hidden-pass.json`. Hidden parts arrive as `parts/<id>.b<n>.stl`, one per solid body. `prepare` turns
 `scan.json` into `manifest.json`, `structure.json` and `motion.json` first, so a raw Fusion
 import holds only `fusion/` and `parts/`. A re-import with `previous` copies unchanged parts'
 STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says what changed.
@@ -73,7 +74,7 @@ STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says wha
 | `part_number` | Parsed goBILDA or REV number (`vendor`, `sku`, `series`, `kind`, `attributes`), or null. |
 | `document`, `linked` | Which source document holds it, and whether it is linked in from there (not editable here). |
 | `bodies[]` | `name`, `material` (null: none recorded), `density_g_per_cm3`, `mass_g`, `volume_mm3`, `hidden`. |
-| `geometry` | `step`, `brep` (relative paths) and `mesh` (offsets into the mesh arrays, and the mesh's part-frame box). Null for a pure sub-assembly. |
+| `geometry` | `step`, `brep` (relative paths) and `mesh` (offsets into the mesh arrays, and the mesh's part-frame box). Null for a pure sub-assembly. A mesh-only part has `stl` (one file per solid body) instead of `step`, `mesh_only: true` and `mesh_deviation_mm`: its BREP is a polyhedral solid sewn from the triangles, good to that deviation, with no exact faces or holes. |
 | `source` | The source CAD's own numbers for the part: `volume_mm3`, `bbox_min_mm`, `bbox_max_mm`, `face_count`, `com_mm`, `mass_g`, `area_mm2`. `verify` recomputes these. |
 | `source_id` | The source CAD's persistent component id (Fusion's `Component.id`); the same part across re-imports. |
 | `fingerprint` | Hash of the source's own numbers (body names, materials, volumes, areas, faces, box). It changes when the part's geometry does; a re-import fetches only parts whose fingerprint changed. |
@@ -134,7 +135,8 @@ mass (0.01 mm) and body count (exact) against `source`, listing every disagreein
 ## Fusion import issues
 
 Codes the Fusion import adds to `manifest.issues` (besides `prepare`'s own): `geometry_not_exported`
-(no STEP yet: run the script again, or the hidden pass), `bodies_and_children` (a component with
+(no geometry yet: run the script again), `geometry_mesh_only` (a hidden part that came across as
+a triangle mesh; checks on it are approximate), `bodies_and_children` (a component with
 its own bodies and sub-components), `surface_bodies` and `mesh_bodies` (not imported),
 `root_bodies` (bodies in the root component, not imported), `linked_out_of_date` (an older
 version of a linked document is in use), `occurrence_suppressed`, `joint_type_unknown`,

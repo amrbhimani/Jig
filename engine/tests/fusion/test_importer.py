@@ -164,11 +164,11 @@ def test_convert_recorded_scan(tmp_path):
     codes = {}
     for i in m.issues:
         codes.setdefault(i.code, []).append(i)
-    # no STEP files here: every part with bodies is reported, hidden ones with the hidden-pass hint
+    # no STEP files here: every part with bodies is reported, hidden ones say so
     missing = {i.component: i.message for i in codes["geometry_not_exported"]}
     assert len(missing) == 34
-    assert "hidden pass" in missing["deck-plate"] and "hidden pass" in missing["turret-cover"]
-    assert "hidden pass" not in missing["flywheel"]
+    assert "hidden in Fusion" in missing["deck-plate"] and "hidden in Fusion" in missing["turret-cover"]
+    assert "hidden in Fusion" not in missing["flywheel"]
     assert [i.joint for i in codes["joint_no_limits"]] == ["Turret"]
     assert set(codes) == {"geometry_not_exported", "joint_no_limits"}
 

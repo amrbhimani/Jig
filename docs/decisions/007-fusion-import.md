@@ -15,7 +15,7 @@ import runs as a Python script through the Fusion MCP, which times out after abo
 | Need | What Fusion gives | What the import does |
 |---|---|---|
 | STEP per part | `ExportManager.createSTEPExportOptions(path, component)` works in a `readOnly` script and leaves the document unmodified; about 0.08 s per part. Fusion adds `.stp` to a file name not ending in `.step`/`.stp`. | Read pass exports each unique component, writing `<id>.partial.step` and renaming it. Runs are resumable within a 40 s budget. |
-| Hidden parts | STEP export leaves hidden geometry out: a component whose only occurrence is hidden exports an empty file. Switching the light bulb on from the assembly does not help when the hide is set inside a linked document. | Hidden pass (not read-only): copies the hidden part's bodies into a temporary component under the root, exports that, then raises `JIG_ROLLBACK` so Fusion undoes the change. Never saves. Fusion still marks the document modified (content is the saved one), so the user closes it without saving and reopens it. Tested: 2 hidden parts, one of them in the linked document, both verify. |
+| Hidden parts | STEP and IGES export of a component leave hidden geometry out: a component whose only occurrence is hidden exports an empty file, and switching the light bulb on from the assembly does not help when the hide is set inside a linked document. STL export takes a single `BRepBody` and writes it whether shown or not, in a `readOnly` script; `TemporaryBRepManager.copy` also works read-only, but its `exportToFile` writes only SAT/SMT, which OpenCascade cannot read. | Read pass (default, read-only): each hidden part's solid bodies are written as binary STL, one per body, in the part frame, within 0.02 mm of the surface. `prepare` sews each into a closed polyhedral solid; the part is marked `mesh_only` with a `geometry_mesh_only` issue, and `verify` checks it with mesh-sized tolerances and lists it as approximate (face count not comparable). Tested on the sandbox robot: deck and turret cover within 1.4e-5 relative volume and 0.0005 mm of Fusion's box, both documents unmodified. The earlier hidden pass (temporary component copies, then a JIG_ROLLBACK error; exact, but leaves the document marked modified) stays behind `--hidden-pass`, for the sandbox or copies only, never a team's own document. |
 | Hidden state | `Occurrence.isVisible` (own and parents' light bulbs), `isLightBulbOn`, `BRepBody.isLightBulbOn`. | `hidden = not isVisible`; body hidden flags kept. |
 | Placements | `transform2` on occurrences from the root is the world transform (cm, row-major `asArray`). | mm, then the up-axis rotation (below). |
 | Up axis | No direct property; new documents follow a preference (Y-up on this machine). The top named view's camera (eye − target) gives up. | `source_up_axis` from the top view; Y-up maps (x, y, z) → (x, −z, y), recorded as `source_to_robot`. |
@@ -31,6 +31,9 @@ import runs as a Python script through the Fusion MCP, which times out after abo
 | Part numbers | `Component.partNumber` and `description` cost about 0.5 s each per component. | Off by default (`--read-properties` turns them on); part numbers are parsed from names. |
 | Unique parts across re-imports | `Component.id` is stable across versions. | `source_id`; re-import reuses a part when its document version or fingerprint is unchanged. Only the changed part is exported: 0.19 s in Fusion for the test robot after one change. |
 | Saved state | `Document.isModified`; a script that raises rolls back its changes but leaves `isModified` true. | The first read run refuses a modified document; later runs refuse a changed version. |
+| Hubs | Setting `Data.activeHub` to another hub closes the open documents of the old hub (unmodified ones silently; an unsaved never-saved document stays). | Import with the robot's hub active and switch hubs only when done with its documents. |
+| Links inside linked documents | `Occurrence.documentReference` raises ("Cannot get allDocumentReferences of a non-top-level document") for an occurrence linked inside a linked document. | The linked document is taken from the component's design (`parentDesign.parentDocument.dataFile`, the version loaded) and marked `nested`. |
+| Same name in two folders | Document names are not unique within a project. | `--folder` makes the script refuse a document in any other folder. |
 | Listing a team project | `DataFolder.dataFiles` / `dataFolders` ask the server again on every property read (about 2 s); `DataFile.hasChildReferences` about 0.4 s. | The listing script reads each collection once per folder, resumes across runs, and writes only to the git-ignored robots/ folder. |
 
 ## Consequences
@@ -38,8 +41,10 @@ import runs as a Python script through the Fusion MCP, which times out after abo
 - An import is: read pass (one run for a 100-occurrence robot), hidden pass if needed, close
   and reopen, prepare: 17 to 20 s wall time for the test robot. A re-import after one part
   changed took 9.8 s (target: under a minute). Spec section 10 sets no import target yet.
-- The hidden pass is the one step that changes a document, in memory only. It is a separate,
-  explicitly named script so nobody runs it by accident with readOnly.
+- The whole import is read-only. Hidden parts come across as meshes, so clearances against them
+  are good to the mesh deviation (0.02 mm) but they carry no exact holes or faces; the audit
+  should treat findings on them as lower confidence. The exact hidden pass changes the document
+  in memory and is for the sandbox or copies only.
 - What the import still cannot see: contact sets, motion links (gear ratios between joints),
   joint drive relationships, include-children on rigid groups, surface and mesh bodies, bodies in
   the root component, sketches and parameters. Each is an issue or listed in FORMAT.md.
