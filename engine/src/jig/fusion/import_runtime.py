@@ -1,5 +1,5 @@
 # ruff: noqa
-"""Runs inside Autodesk Fusion, read-only (`readOnly: true`). `jig fusion-import-script` appends a
+"""Runs inside Autodesk Fusion, read-only (`readOnly: true`) except the hidden pass below. `jig fusion-import-script` appends a
 PLAN and a run() entry point to this file's text.
 
 Each run:
@@ -15,6 +15,15 @@ Each run:
    (same document version or same fingerprint) is copied from the previous snapshot instead of
    exported. Run the same script again until it reports remaining == 0;
 4. prints one line: JIG_IMPORT {json}.
+
+Fusion's STEP export leaves out hidden geometry: a component none of whose occurrences is visible
+(or whose own bodies are hidden) exports an empty or partial file. The read-only runs skip those
+components and report them as `hidden_remaining`. They are exported by the hidden pass, a plan
+with mode 'hidden' run with readOnly: false, last. For each such component it adds a temporary
+component under the root holding copies of the component's solid bodies (in the component's own
+frame), exports that, and at the end raises JIG_ROLLBACK so Fusion undoes every one of those
+changes. Nothing else is touched, and it never saves. Fusion still marks the document modified
+afterwards (the content is the saved version's); close it without saving and reopen it before the next import.
 
 Fusion works in cm and radians; everything written here is mm and degrees except the placements,
 which stay in Fusion's frame (mm): `jig snapshot prepare` turns them into the robot frame.
@@ -69,6 +78,17 @@ class Scanner(object):
     def __init__(self, plan):
         self.plan = plan
         self.app = adsk.core.Application.get()
+        self.t0 = time.time()
+        self.log_path = None
+        self.changes = []
+
+    def log(self, msg):
+        """Progress goes to <out>/fusion/progress.log as it happens: a run cut off by the MCP's
+        time limit still shows how far it got."""
+        if self.log_path is None:
+            return
+        with open(self.log_path, 'a') as f:
+            f.write('%8.3f %s\n' % (time.time() - self.t0, msg))
 
     # ---------- guard ----------
     def guard(self):
@@ -137,6 +157,7 @@ class Scanner(object):
         return bodies, src, fingerprint
 
     def doc_record(self, key, df, version, is_root, reference=None):
+        self.log('document record ' + key)
         rec = {'key': key, 'name': df.name, 'version': version, 'latest_version': df.latestVersionNumber,
                'saved_at': iso(getattr(df, 'dateModified', None)), 'fusion_id': df.id, 'is_root': is_root}
         if reference is not None:
@@ -156,6 +177,8 @@ class Scanner(object):
 
         def comp_key(comp):
             return comp.id
+
+        self.log('scan: start')
 
         def visit(occ, parent_id, parent_doc):
             name = strip_version(occ.name)
@@ -177,8 +200,11 @@ class Scanner(object):
             if ck not in comps:
                 solids = [b for b in comp.bRepBodies if b.isSolid]
                 others = [b for b in comp.bRepBodies if not b.isSolid]
-                rec = {'key': ck, 'name': comp.name, 'part_number_text': comp.partNumber if hasattr(comp, 'partNumber') else None,
-                       'description': comp.description or None if hasattr(comp, 'description') else None,
+                # partNumber and description cost about 0.5 s each per component (Fusion 2707), so
+                # they are read only on request; part numbers are parsed from names anyway.
+                props = self.plan.get('read_properties')
+                rec = {'key': ck, 'name': comp.name, 'part_number_text': (comp.partNumber or None) if props else None,
+                       'description': (comp.description or None) if props else None,
                        'document': doc_key, 'linked': doc_key != 'root', 'bodies': [], 'source': None,
                        'fingerprint': None, 'children': comp.occurrences.count, 'mesh_bodies': comp.meshBodies.count}
                 if solids:
@@ -191,6 +217,7 @@ class Scanner(object):
                     issues.append({'code': 'mesh_bodies', 'message': '%d mesh bodies not imported' % comp.meshBodies.count, 'component': ck})
                 comps[ck] = rec
                 comp_order.append(ck)
+            self.log('occurrence ' + oid)
             occs.append({'id': oid, 'name': name, 'fusion_name': occ.name, 'component': ck, 'parent': parent_id,
                          'placement_fusion_mm': mat_mm(occ.transform2), 'light_bulb_on': occ.isLightBulbOn,
                          'visible': occ.isVisible, 'grounded': occ.isGrounded, 'referenced': occ.isReferencedComponent,
@@ -213,10 +240,12 @@ class Scanner(object):
             used[base] = n + 1
             comps[ck]['id'] = base if n == 0 else '%s-%d' % (base, n + 1)
 
+        self.log('scan: %d occurrences, %d components' % (len(occs), len(comps)))
         joints = []
         seen_names = {}
         for kind, coll in (('joint', root.allJoints), ('as_built', root.allAsBuiltJoints)):
             for j in coll:
+                self.log('joint ' + j.name)
                 joints.append(self.joint_info(j, kind, by_path, issues))
         for jr in joints:
             seen_names[jr['name']] = seen_names.get(jr['name'], 0) + 1
@@ -232,12 +261,13 @@ class Scanner(object):
                     issues.append({'code': 'rigid_group_unknown_occurrence', 'message': 'rigid group %r names an occurrence the scan did not see' % g.name})
                     continue
                 members.append(p)
-                if g.includeChildren:
-                    members.extend(x['id'] for x in occs if x['id'].startswith(p + '+'))
+            # Fusion's API does not say whether the group was made with "include children"; the
+            # snapshot moves children with their parent anyway unless they have a joint of their own.
             ctx = g.assemblyContext
             groups.append({'name': g.name, 'context': by_path.get(ctx.fullPathName) if ctx else None,
-                           'occurrences': members, 'include_children': g.includeChildren,
+                           'occurrences': members, 'include_children': getattr(g, 'includeChildren', None),
                            'suppressed': bool(getattr(g, 'isSuppressed', False))})
+        self.log('scan: rigid groups done')
         tv = design.namedViews.topNamedView.camera
         up = [tv.eye.x - tv.target.x, tv.eye.y - tv.target.y, tv.eye.z - tv.target.z]
         n = math.sqrt(sum(u * u for u in up)) or 1.0
@@ -264,22 +294,49 @@ class Scanner(object):
     def joint_info(self, j, kind, by_path, issues):
         jm = j.jointMotion
         jt = jm.jointType
-        T = adsk.fusion.JointTypes
-        names = {T.RigidJointType: 'rigid', T.RevoluteJointType: 'revolute', T.SliderJointType: 'slider',
-                 T.CylindricalJointType: 'cylindrical', T.PinSlotJointType: 'pin_slot', T.PlanarJointType: 'planar',
-                 T.BallJointType: 'ball'}
+        JT = adsk.fusion.JointTypes
+        names = {JT.RigidJointType: 'rigid', JT.RevoluteJointType: 'revolute', JT.SliderJointType: 'slider',
+                 JT.CylindricalJointType: 'cylindrical', JT.PinSlotJointType: 'pin_slot', JT.PlanarJointType: 'planar',
+                 JT.BallJointType: 'ball'}
+        # Read through the assembly (proxy), a joint's origin and JointMotion's axis vectors are in
+        # the robot's frame, also for joints inside sub-assemblies and linked documents; the motion
+        # check against Fusion confirms the vectors are the directions Fusion moves parts along.
+        # JointGeometry's own axis vectors are not used: Fusion 2707 returns the identity triad.
+        # An as-built joint inside a linked document comes back unproxied: its occurrences carry no
+        # context path and its geometry and vectors are in the linked document's frame, so they are
+        # moved into the robot through the joint's context occurrence.
+        ctx = j.assemblyContext
         if kind == 'as_built':
             geo = j.geometry
         else:
             geo = j.geometryOrOriginTwo
             if geo is not None and not hasattr(geo, 'origin') and hasattr(geo, 'geometry'):
                 geo = geo.geometry  # a JointOrigin
-        origin = mm3(geo.origin) if geo is not None else None
+        one, two = j.occurrenceOne, j.occurrenceTwo
+        native = ctx is not None and any(o is not None and o.assemblyContext is None for o in (one, two))
+        T = ctx.transform2 if native else None
+
+        def pt(p):
+            if T is not None:
+                p = p.copy()
+                p.transformBy(T)
+            return mm3(p)
+
+        def vec_w(v):
+            if T is not None:
+                v = v.copy()
+                v.transformBy(T)
+            return vec(v)
+
+        origin = pt(geo.origin) if geo is not None else None
 
         def side(o):
             if o is None:
                 return None
-            return by_path.get(o.fullPathName, '?' + o.fullPathName)
+            path = o.fullPathName
+            if native and o.assemblyContext is None:
+                path = ctx.fullPathName + '+' + path
+            return by_path.get(path, '?' + path)
 
         def lim(l, scale):
             if l is None:
@@ -293,12 +350,12 @@ class Scanner(object):
 
         def rot(name, axis, value, limits):
             lo, hi = lim(limits, D)
-            dofs.append({'kind': 'rotate', 'name': name, 'axis': vec(axis), 'origin_mm': origin, 'value_deg': value * D,
+            dofs.append({'kind': 'rotate', 'name': name, 'axis': vec_w(axis), 'origin_mm': origin, 'value_deg': value * D,
                          'min_deg': lo, 'max_deg': hi})
 
         def slide(name, axis, value, limits):
             lo, hi = lim(limits, 10.0)
-            dofs.append({'kind': 'slide', 'name': name, 'axis': vec(axis), 'value_mm': value * 10.0, 'min_mm': lo, 'max_mm': hi})
+            dofs.append({'kind': 'slide', 'name': name, 'axis': vec_w(axis), 'value_mm': value * 10.0, 'min_mm': lo, 'max_mm': hi})
 
         tname = names.get(jt, 'unknown')
         if tname == 'revolute':
@@ -319,9 +376,8 @@ class Scanner(object):
             rot('pitch', jm.pitchDirectionVector, jm.pitchValue, jm.pitchLimits)
             rot('yaw', jm.yawDirectionVector, jm.yawValue, jm.yawLimits)
             rot('roll', jm.rollDirectionVector, jm.rollValue, jm.rollLimits)
-        ctx = j.assemblyContext
-        rec = {'name': j.name, 'kind': kind, 'type': tname,
-               'occurrence_one': side(j.occurrenceOne), 'occurrence_two': side(j.occurrenceTwo),
+        rec = {'name': j.name, 'kind': kind, 'type': tname, 'from_linked_frame': native,
+               'occurrence_one': side(one), 'occurrence_two': side(two),
                'origin_mm': origin, 'dofs': dofs,
                'suppressed': bool(j.isSuppressed), 'locked': bool(getattr(j, 'isLocked', False)),
                'healthy': j.healthState == adsk.fusion.FeatureHealthStates.HealthyFeatureHealthState if hasattr(j, 'healthState') else None,
@@ -350,14 +406,20 @@ class Scanner(object):
         reused_names, exported_names = [], []
         remaining = []
         budget = self.plan.get('budget_s', 40.0)
-        todo = [c for c in scan['components'] if c['bodies']]
+        hidden = set(needs_unhide(scan))
+        hidden_mode = self.plan.get('mode') == 'hidden'
+        hidden_remaining = []
         doc_versions = {d['key']: d['version'] for d in scan['documents']}
         doc_names = {d['key']: d['name'] for d in scan['documents']}
-        for c in todo:
+        for c in scan['components']:
+            if not c['bodies']:
+                continue
             path = os.path.join(parts, c['id'] + '.step')
             if state.get(c['id']) == c['fingerprint'] and os.path.isfile(path):
                 done += 1
                 continue
+            # Unchanged since the previous import: same document version, or the same numbers
+            # (fingerprint) when the document was saved again for another part's sake.
             p = prev.get(c['key'])
             if p is not None:
                 same_version = p['doc_name'] == doc_names[c['document']] and p['doc_version'] == doc_versions[c['document']]
@@ -367,18 +429,26 @@ class Scanner(object):
                     reused += 1
                     reused_names.append(c['id'])
                     continue
+            if (c['key'] in hidden) != hidden_mode:
+                if c['key'] in hidden:
+                    hidden_remaining.append(c['id'])
+                continue
             if time.time() - t_start > budget:
                 remaining.append(c['id'])
                 continue
             if cmap is None:
                 cmap = self.components_by_key()
+            self.log('export ' + c['id'])
             comp = cmap.get(c['key'])
             if comp is None:
                 raise Exception('component %r disappeared since the scan' % c['name'])
-            tmp = path + '.part'
-            opts = em.createSTEPExportOptions(tmp, comp)
-            if not em.execute(opts):
-                raise Exception('STEP export failed for component %r' % c['name'])
+            tmp = os.path.join(parts, c['id'] + '.partial.step')  # Fusion adds .stp to any other extension
+            if hidden_mode:
+                self.export_copy(c, comp, em, tmp)
+            else:
+                opts = em.createSTEPExportOptions(tmp, comp)
+                if not em.execute(opts):
+                    raise Exception('STEP export failed for component %r' % c['name'])
             os.replace(tmp, path)
             state[c['id']] = c['fingerprint']
             exported += 1
@@ -386,7 +456,36 @@ class Scanner(object):
             json.dump(state, open(state_path, 'w'))
         json.dump(state, open(state_path, 'w'))
         return {'exported': exported, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
-                'exported_ids': exported_names, 'reused_ids': reused_names, 'remaining_ids': remaining[:20]}
+                'exported_ids': exported_names, 'reused_ids': reused_names, 'remaining_ids': remaining[:20],
+                'hidden_remaining': len(hidden_remaining), 'hidden_remaining_ids': hidden_remaining[:20]}
+
+    def export_copy(self, c, comp, em, tmp):
+        """Hidden pass only. Fusion's STEP export leaves hidden geometry out, and a hide set inside a
+        linked document cannot be undone from the assembly, so the pass copies the component's solid
+        bodies (in the component's own frame) into a new temporary component under the root and
+        exports that. The run ends in JIG_ROLLBACK, which removes the temporary component."""
+        tbm = adsk.fusion.TemporaryBRepManager.get()
+        root = self.design.rootComponent
+        occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+        tc = occ.component
+        tc.name = comp.name
+        parametric = self.design.designType == adsk.fusion.DesignTypes.ParametricDesignType
+        bf = tc.features.baseFeatures.add() if parametric else None
+        if bf:
+            bf.startEdit()
+        n = 0
+        for b in comp.bRepBodies:
+            if not b.isSolid:
+                continue
+            nb = tc.bRepBodies.add(tbm.copy(b), bf) if bf else tc.bRepBodies.add(tbm.copy(b))
+            nb.name = b.name
+            n += 1
+        if bf:
+            bf.finishEdit()
+        self.changes.append('temporary component %r with copies of its %d solid bodies' % (comp.name, n))
+        opts = em.createSTEPExportOptions(tmp, tc)
+        if not em.execute(opts):
+            raise Exception('STEP export failed for the copy of component %r' % c['name'])
 
     def previous_index(self):
         """{fusion component key: {fingerprint, doc_name, doc_version, step}} from a previous import."""
@@ -414,14 +513,21 @@ class Scanner(object):
         out = self.plan['out_dir']
         fdir = os.path.join(out, 'fusion')
         os.makedirs(fdir, exist_ok=True)
+        self.log_path = os.path.join(fdir, 'progress.log')
+        self.log('run: start, document v%s' % self.df.versionNumber)
         scan_path = os.path.join(fdir, 'scan.json')
         fresh = False
         if os.path.isfile(scan_path):
             scan = json.load(open(scan_path))
             d = scan['document']
-            if d['version'] != self.df.versionNumber or self.doc.isModified != d['modified'] or self.doc.isModified:
-                raise Exception('Refusing to continue: the document changed since the scan in %s (v%s then, v%s now, modified %s); '
-                                'start a new import folder' % (scan_path, d['version'], self.df.versionNumber, self.doc.isModified))
+            if d['version'] != self.df.versionNumber:
+                raise Exception('Refusing to continue: the document changed since the scan in %s (v%s then, v%s now); '
+                                'start a new import folder' % (scan_path, d['version'], self.df.versionNumber))
+            if self.doc.isModified and not d['modified'] and self.plan.get('mode') != 'hidden' and not self.plan.get('allow_modified'):
+                raise Exception('Refusing to continue: the document has unsaved changes since the scan in %s; close it '
+                                'without saving, reopen it and run again' % scan_path)
+        elif self.plan.get('mode') == 'hidden':
+            raise Exception('Refusing to run: the hidden pass needs the scan of a read-only run first (%s)' % scan_path)
         else:
             if self.doc.isModified and not self.plan.get('allow_modified'):
                 raise Exception('Refusing to run: the document has unsaved changes; the import reads the saved state')
@@ -438,4 +544,28 @@ class Scanner(object):
                     'occurrences': len(scan['occurrences']), 'joints': len(scan['joints']),
                     'issues': len(scan['issues']), 'time_s': {'scan': t_scan, 'total': time.time() - t0}}
         out_json.update(res)
-        print('JIG_IMPORT ' + json.dumps(out_json, separators=(',', ':')))
+        line = json.dumps(out_json, separators=(',', ':'))
+        if self.plan.get('mode') == 'hidden':
+            out_json['changes_rolled_back'] = self.changes
+            line = json.dumps(out_json, separators=(',', ':'))
+            with open(os.path.join(fdir, 'hidden-pass.json'), 'w') as f:
+                f.write(line)
+            self.log('hidden pass: %d changes, rolling back' % len(self.changes))
+            print('JIG_IMPORT ' + line)
+            # Deliberate: an exception makes Fusion undo every change this script made.
+            raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
+                            % (len(self.changes), line))
+        print('JIG_IMPORT ' + line)
+
+
+def needs_unhide(scan):
+    """Keys of components whose STEP export would lose geometry to hidden state: no visible
+    occurrence, or a hidden solid body."""
+    visible = set(o['component'] for o in scan['occurrences'] if o['visible'])
+    out = []
+    for c in scan['components']:
+        if not c['bodies']:
+            continue
+        if c['key'] not in visible or any(b['hidden'] for b in c['bodies']):
+            out.append(c['key'])
+    return out

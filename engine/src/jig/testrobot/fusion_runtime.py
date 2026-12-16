@@ -261,27 +261,44 @@ class Builder(object):
             self.sketch_pts['root'] = sk
         return adsk.fusion.JointGeometry.createByPoint(sk.sketchPoints.add(P(world_mm)))
 
-    def direction(self, geo, j):
-        """The JointDirections value whose axis of the joint geometry is the plan's axis."""
-        D = adsk.fusion.JointDirections
-        want = j['axis_fusion']
-        for vec, d in ((geo.secondaryAxisVector, D.XAxisJointDirection), (geo.thirdAxisVector, D.YAxisJointDirection),
-                       (geo.primaryAxisVector, D.ZAxisJointDirection)):
-            if max(abs(a - b) for a, b in zip(vec.asArray(), want)) < 1e-9:
-                return d
-        raise Exception('joint %r: no axis of its geometry points along %r' % (j['name'], want))
-
-    def set_motion(self, ji, j, geo):
+    def set_motion(self, ji, j, d):
         if j['type'] == 'rigid':
             ji.setAsRigidJointMotion()
         elif j['type'] == 'revolute':
-            ji.setAsRevoluteJointMotion(self.direction(geo, j))
+            ji.setAsRevoluteJointMotion(d)
         elif j['type'] == 'slider':
-            ji.setAsSliderJointMotion(self.direction(geo, j))
+            ji.setAsSliderJointMotion(d)
         else:
             raise Exception('joint type %r is not supported by the builder' % j['type'])
 
-    def set_limits(self, joint, j):
+    def motion_vector(self, joint, j):
+        m = joint.jointMotion
+        return (m.rotationAxisVector if j['type'] == 'revolute' else m.slideDirectionVector).asArray()
+
+    def aimed(self, make, j):
+        """Create the joint with X, then Y, then Z as its direction until its motion vector (world,
+        the direction Fusion moves parts along) is the plan's axis; a wrong one is deleted again.
+        JointGeometry's own axis vectors cannot decide this: they read back as the identity triad
+        (Fusion 2707), and a joint cannot be edited without rolling the timeline back. If only the
+        reverse direction exists, it is used with negated limits (sign -1)."""
+        D = adsk.fusion.JointDirections
+        if j['type'] == 'rigid':
+            return make(None), 1
+        want = j['axis_fusion']
+        flipped = None
+        for d in (D.XAxisJointDirection, D.YAxisJointDirection, D.ZAxisJointDirection):
+            joint = make(d)
+            v = self.motion_vector(joint, j)
+            if max(abs(a - b) for a, b in zip(v, want)) < 1e-9:
+                return joint, 1
+            if flipped is None and max(abs(a + b) for a, b in zip(v, want)) < 1e-9:
+                flipped = d
+            joint.deleteMe()
+        if flipped is None:
+            raise Exception('joint %r: no direction of its geometry moves along %r' % (j['name'], want))
+        return make(flipped), -1
+
+    def set_limits(self, joint, j, sign=1):
         if j['type'] == 'rigid':
             return
         jm = joint.jointMotion
@@ -289,12 +306,15 @@ class Builder(object):
             lim, scale = jm.rotationLimits, math.pi / 180.0
         else:
             lim, scale = jm.slideLimits, CM
-        if j.get('min') is not None:
+        lo, hi = j.get('min'), j.get('max')
+        if sign < 0:
+            lo, hi = (None if hi is None else -hi), (None if lo is None else -lo)
+        if lo is not None:
             lim.isMinimumValueEnabled = True
-            lim.minimumValue = j['min'] * scale
-        if j.get('max') is not None:
+            lim.minimumValue = lo * scale
+        if hi is not None:
             lim.isMaximumValueEnabled = True
-            lim.maximumValue = j['max'] * scale
+            lim.maximumValue = hi * scale
 
     def add_joint(self, j, px):
         before = dict((k, o.transform2.asArray()) for k, o in px.items())
@@ -302,19 +322,23 @@ class Builder(object):
         print('JIG_JOINT %s (%s%s) %s | %s' % (j['name'], j['type'], ', as-built' if j['as_built'] else '', j['one'], j['two']))
         if j['as_built']:
             geo = None if j['type'] == 'rigid' else self.root_point(j['origin_fusion_mm'])
-            ji = self.root.asBuiltJoints.createInput(one, two, geo)
-            self.set_motion(ji, j, geo)
-            joint = self.root.asBuiltJoints.add(ji)
+
+            def make(d):
+                ji = self.root.asBuiltJoints.createInput(one, two, geo)
+                self.set_motion(ji, j, d)
+                return self.root.asBuiltJoints.add(ji)
         else:
             g1, g2 = self.joint_point(one, j['origin_fusion_mm']), self.joint_point(two, j['origin_fusion_mm'])
-            for a, b in ((g1.primaryAxisVector, g2.primaryAxisVector), (g1.secondaryAxisVector, g2.secondaryAxisVector)):
-                if max(abs(x - y) for x, y in zip(a.asArray(), b.asArray())) > 1e-9:
-                    raise Exception('joint %r: the two sides\' joint frames differ, so a joint would move a part; make it as-built' % j['name'])
-            ji = self.root.joints.createInput(g1, g2)
-            self.set_motion(ji, j, g2)
-            joint = self.root.joints.add(ji)
+
+            def make(d):
+                ji = self.root.joints.createInput(g1, g2)
+                self.set_motion(ji, j, d)
+                return self.root.joints.add(ji)
+        joint, sign = self.aimed(make, j)
         joint.name = j['name']
-        self.set_limits(joint, j)
+        self.set_limits(joint, j, sign)
+        if sign < 0:
+            self.report.setdefault('reversed_axes', []).append(j['name'])
         moved = [k for k, o in self.proxies().items() if k in before and max(abs(a - b) for a, b in zip(before[k], o.transform2.asArray())) > 1e-9]
         if moved:
             raise Exception('joint %r moved %d occurrences (first %r); refusing to save a robot that is not where the definition puts it' % (j['name'], len(moved), moved[0]))
@@ -388,6 +412,8 @@ class Builder(object):
                 self.save('Jig test robot (synthetic), built by jig.testrobot')
         elif stage == 'change':
             self.change()
+        elif stage == 'motion':
+            self.motion(t0)  # ends in JIG_ROLLBACK
         elif stage == 'update':
             self.doc.updateAllReferences() if hasattr(self.doc, 'updateAllReferences') else None
             out_of_date = [o.fullPathName for o in self.root.allOccurrences if o.isReferencedComponent and o.documentReference.isOutOfDate]
@@ -398,6 +424,64 @@ class Builder(object):
         self.report.update({'ok': True, 'stage': stage, 'document': df.name if df else None,
                             'version': df.versionNumber if df else None, 'total_s': time.time() - t0})
         print('JIG_TESTROBOT_BUILD ' + json.dumps(self.report, separators=(',', ':')))
+
+    def motion(self, t0):
+        """Set joint values pose by pose, read every occurrence's world placement, write them to the
+        plan's out file, then raise JIG_ROLLBACK so Fusion undoes every joint move. Never saves."""
+        joints = {}
+        for coll in (self.root.allJoints, self.root.allAsBuiltJoints):
+            for j in coll:
+                joints[j.name] = j
+        D = math.pi / 180.0
+
+        def get(j):
+            m = j.jointMotion
+            if hasattr(m, 'rotationValue'):
+                return ('rotate', m.rotationValue / D)
+            if hasattr(m, 'slideValue'):
+                return ('slide', m.slideValue * 10.0)
+            raise Exception('joint %r: only revolute and slider joints can be posed' % j.name)
+
+        def put(j, value):
+            m = j.jointMotion
+            if hasattr(m, 'rotationValue'):
+                m.rotationValue = value * D
+            else:
+                m.slideValue = value / 10.0
+
+        touched = sorted(set(n for p in self.plan['poses'] for n in p['pose']))
+        missing = [n for n in touched if n not in joints]
+        if missing:
+            raise Exception('joints not found: %r' % missing)
+        sign = {}
+        for n in touched:
+            m = joints[n].jointMotion
+            v = (m.rotationAxisVector if hasattr(m, 'rotationValue') else m.slideDirectionVector).asArray()
+            dot = sum(a * b for a, b in zip(v, self.plan['axes'][n]))
+            if abs(abs(dot) - 1.0) > 1e-9:
+                raise Exception('joint %r moves along %r, not along the defined axis %r' % (n, v, self.plan['axes'][n]))
+            sign[n] = 1.0 if dot > 0 else -1.0
+        saved = dict((n, get(joints[n])[1]) for n in touched)
+        out = {'document': self.doc.dataFile.name, 'version': self.doc.dataFile.versionNumber, 'saved': saved,
+               'reversed': [n for n in touched if sign[n] < 0], 'poses': []}
+        for p in self.plan['poses']:
+            t = time.time()
+            want = dict((n, sign[n] * p['pose'][n] if n in p['pose'] else saved[n]) for n in touched)
+            for n in touched:
+                put(joints[n], want[n])
+            got = dict((n, get(joints[n])[1]) for n in touched)
+            bad = dict((n, (got[n], want[n])) for n in touched if abs(got[n] - want[n]) > 1e-6)
+            if bad:
+                raise Exception('pose %r: Fusion did not take the values %r' % (p['name'], bad))
+            placements = dict((strip_path(o.fullPathName), flat_mm(o.transform2)) for o in self.root.allOccurrences)
+            out['poses'].append({'name': p['name'], 'pose': p['pose'], 'fusion_values': dict((n, want[n]) for n in p['pose']),
+                                 'placements_fusion_mm': placements, 'time_s': time.time() - t})
+        with open(self.plan['out'], 'w') as f:
+            json.dump(out, f)
+        summary = {'ok': True, 'stage': 'motion', 'poses': len(out['poses']), 'out': self.plan['out'], 'total_s': time.time() - t0}
+        print('JIG_TESTROBOT_MOTION ' + json.dumps(summary, separators=(',', ':')))
+        raise Exception('JIG_ROLLBACK: the motion check is done; this error undoes its joint moves. JIG_TESTROBOT_MOTION '
+                        + json.dumps(summary, separators=(',', ':')))
 
     def change(self):
         ch = self.plan['change']

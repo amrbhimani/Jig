@@ -8,7 +8,6 @@ The script never embeds hub or project names; it asserts the active document nam
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -36,8 +35,10 @@ _TO_ROBOT = {
 
 
 def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = None, previous: str | Path | None = None,
-                budget_s: float = DEFAULT_BUDGET_S) -> dict:
+                budget_s: float = DEFAULT_BUDGET_S, read_properties: bool = False, hidden_pass: bool = False) -> dict:
     return {
+        "mode": "hidden" if hidden_pass else "read",
+        "read_properties": read_properties,
         "out_dir": str(Path(out_dir).resolve()),
         "doc_name": doc_name,
         "project": project,
@@ -57,16 +58,28 @@ def script_text(plan: dict) -> str:
 
 
 def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: str, *, project: str | None = None,
-                        previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S) -> dict:
-    """Write the read-only import script. Run it (readOnly: true) until it reports remaining 0."""
+                        previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S,
+                        read_properties: bool = False, hidden_pass: bool = False) -> dict:
+    """Write the import script. The read pass is read-only: run it (readOnly: true) until it reports
+    remaining 0. If it then reports hidden_remaining > 0, write the hidden pass (hidden_pass=True)
+    and run that once with readOnly: false: Fusion's STEP export leaves hidden geometry out, so it
+    copies each hidden component's bodies into a temporary component, exports that, and ends in a
+    deliberate error (JIG_ROLLBACK) that undoes the changes.
+    It never saves."""
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
-    plan = import_plan(out_dir, doc_name, project=project, previous=previous, budget_s=budget_s)
+    plan = import_plan(out_dir, doc_name, project=project, previous=previous, budget_s=budget_s,
+                       read_properties=read_properties, hidden_pass=hidden_pass)
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
+    if hidden_pass:
+        run = ("readOnly: false, once, after the read pass; it ends with a JIG_ROLLBACK error on purpose, which "
+               "removes its temporary components; then close the document without saving and reopen it")
+    else:
+        run = "readOnly: true; repeat until the JIG_IMPORT line says remaining 0; then, if hidden_remaining > 0, the hidden pass"
     return {"ok": True, "script": str(out_script), "out_dir": plan["out_dir"], "document": doc_name,
-            "previous": plan["previous"], "budget_s": budget_s, "read_only": True,
-            "run": "readOnly: true; repeat until the JIG_IMPORT line says remaining 0"}
+            "previous": plan["previous"], "budget_s": budget_s, "read_only": not hidden_pass,
+            "mode": plan["mode"], "run": run}
 
 
 def parse_output(text: str, tag: str = "JIG_IMPORT") -> dict:
@@ -155,6 +168,12 @@ def convert(root: str | Path) -> dict:
     C = C4[:3, :3]
     issues: list[ImportIssue] = []
     key_to_id = {c["key"]: c["id"] for c in scan["components"]}
+    visible = {o["component"] for o in scan["occurrences"] if o["visible"]}
+    hidden = {c["key"] for c in scan["components"] if c["bodies"] and (c["key"] not in visible or any(b["hidden"] for b in c["bodies"]))}
+    uses: dict[str, int] = {}
+    for o in scan["occurrences"]:
+        uses[o["component"]] = uses.get(o["component"], 0) + 1
+    occ_comp = {o["id"]: o["component"] for o in scan["occurrences"]}
 
     for i in scan["issues"]:
         issues.append(ImportIssue(code=i["code"], message=i["message"], component=key_to_id.get(i.get("component")),
@@ -171,7 +190,11 @@ def convert(root: str | Path) -> dict:
         if c["bodies"]:
             step = f"{store.PARTS_DIR}/{c['id']}.step"
             if not (root / step).is_file():
-                issues.append(ImportIssue(code="geometry_not_exported", message="the import script has not written this part's STEP yet; run it again", component=c["id"]))
+                if c["key"] in hidden:
+                    msg = "hidden in Fusion, so the read pass skipped it; run the hidden pass"
+                else:
+                    msg = "the import script has not written this part's STEP yet; run it again"
+                issues.append(ImportIssue(code="geometry_not_exported", message=msg, component=c["id"]))
             geometry = Geometry(step=step)
             s = c["source"]
             source = SourceCheck(volume_mm3=s["volume_mm3"], bbox_min_mm=tuple(s["bbox_min_mm"]), bbox_max_mm=tuple(s["bbox_max_mm"]),
@@ -217,6 +240,9 @@ def convert(root: str | Path) -> dict:
         if n > 1:
             name = f"{name} ({n})"
             issues.append(ImportIssue(code="joint_name_repeated", message=f"another joint has the name {j['name']!r}; renamed", joint=name))
+        ctx = j.get("context")
+        if ctx and uses.get(occ_comp.get(ctx), 1) > 1:
+            issues.append(ImportIssue(code="joint_in_shared_subassembly", message=f"defined inside a sub-assembly used {uses[occ_comp[ctx]]} times; in Fusion it moves every copy together, here each copy moves on its own", joint=name))
         if j.get("locked"):
             issues.append(ImportIssue(code="joint_locked", message="locked in Fusion: the saved value is the only one the team modelled", joint=name))
         if j.get("healthy") is False:
@@ -266,7 +292,3 @@ def placement_error_mm(a, b) -> float:
     a = np.asarray(a, float).reshape(4, 4)
     b = np.asarray(b, float).reshape(4, 4)
     return float(max(np.abs(a[:3, 3] - b[:3, 3]).max(), 100.0 * np.abs(a[:3, :3] - b[:3, :3]).max()))
-
-
-def _deg(rad: float) -> float:
-    return rad * 180.0 / math.pi

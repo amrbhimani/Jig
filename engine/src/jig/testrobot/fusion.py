@@ -250,3 +250,48 @@ def change_plan(doc_name: str, component: str, tool: dict, *, local_config: str 
 
 def update_plan(doc_name: str, *, local_config: str | Path) -> dict:
     return {"stage": "update", "doc_name": doc_name, "folder": FOLDER, "local_config": str(Path(local_config).resolve())}
+
+
+MOTION_POSES = [
+    {"name": "lift up", "pose": {"Lift": 150.0}},
+    {"name": "turret turned", "pose": {"Turret": 60.0}},
+    {"name": "wheels and transfer", "pose": {"Drive FR": 90.0, "Drive FL": 45.0, "Transfer A": 30.0, "Transfer C": 200.0}},
+    {"name": "everything at once", "pose": {"Lift": 250.0, "Turret": -120.0, "Flywheel": 90.0, "Drive BL": 270.0,
+                                            "Transfer B": 135.0}},
+]
+
+
+def motion_plan(definition: str | Path | RobotDef, doc_name: str, out_file: str | Path, *, local_config: str | Path,
+                poses: list[dict] | None = None) -> dict:
+    """Plan for the motion check: Fusion sets each pose's joint values, writes every occurrence's world
+    placement to out_file, and rolls everything back (readOnly: false; ends in JIG_ROLLBACK).
+
+    Pose values are in the definition's terms. Fusion may hold a joint about the reverse axis (the
+    builder does that when no direction of the joint geometry points the defined way), so the plan
+    carries each joint's defined axis in Fusion's frame and the script turns values round to match."""
+    robot = definition if isinstance(definition, RobotDef) else RobotDef.model_validate_json(Path(definition).read_text(encoding="utf-8"))
+    poses = poses if poses is not None else MOTION_POSES
+    joints = {j.name: j for j in robot.joints}
+    axes = {}
+    for p in poses:
+        for name in p["pose"]:
+            if name not in joints or not joints[name].dofs:
+                raise JigError("unknown_joint", f"no movable joint {name!r} in the definition", joint=name)
+            axes[name] = [float(x) for x in ROBOT_TO_FUSION_Y_UP[:3, :3] @ np.asarray(joints[name].dofs[0].axis, float)]
+    return {"stage": "motion", "doc_name": doc_name, "folder": FOLDER, "local_config": str(Path(local_config).resolve()),
+            "poses": poses, "axes": axes, "out": str(Path(out_file).resolve())}
+
+
+def read_motion(path: str | Path) -> list[dict]:
+    """The motion check's output as compare_motion takes it: placements in the robot frame (z up)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    to_robot = np.linalg.inv(ROBOT_TO_FUSION_Y_UP)
+    out = []
+    for p in data["poses"]:
+        pl = {}
+        for oid, m in p["placements_fusion_mm"].items():
+            r = to_robot @ np.asarray(m, float).reshape(4, 4)
+            r[3] = (0.0, 0.0, 0.0, 1.0)
+            pl[oid] = [float(x) for x in r.reshape(16)]
+        out.append({"name": p["name"], "pose": p["pose"], "placements": pl})
+    return out
