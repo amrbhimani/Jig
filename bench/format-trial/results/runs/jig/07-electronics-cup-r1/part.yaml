@@ -1,0 +1,42 @@
+jig_part: 0
+name: Electronics cup
+params:
+  - {name: len_x, value: 50, unit: mm, comment: Outside length}
+  - {name: wid_y, value: 34, unit: mm, comment: Outside width}
+  - {name: cup_h, value: 22, unit: mm, comment: Height}
+  - {name: corner_r, value: 5, unit: mm, comment: Corner radius}
+  - {name: wall, value: 2, unit: mm, comment: Wall and floor}
+  - {name: hole_d, value: 3.4, unit: mm, comment: M3 clearance}
+  - {name: hx, value: 17, unit: mm, comment: Hole X}
+  - {name: hy, value: 10, unit: mm, comment: Hole Y}
+  - {name: ax, value: 20, unit: mm, comment: Arc centre X}
+  - {name: ay, value: 12, unit: mm, comment: Arc centre Y}
+features:
+  - sketch: Outline
+    plane: XY
+    entities:
+      - line: {from: [-ax, -wid_y/2], to: [ax, -wid_y/2]}
+      - arc: {from: [ax, -wid_y/2], to: [len_x/2, -ay], center: [ax, -ay]}
+      - line: {from: [len_x/2, -ay], to: [len_x/2, ay]}
+      - arc: {from: [len_x/2, ay], to: [ax, wid_y/2], center: [ax, ay]}
+      - line: {from: [ax, wid_y/2], to: [-ax, wid_y/2]}
+      - arc: {from: [-ax, wid_y/2], to: [-len_x/2, ay], center: [-ax, ay]}
+      - line: {from: [-len_x/2, ay], to: [-len_x/2, -ay]}
+      - arc: {from: [-len_x/2, -ay], to: [-ax, -wid_y/2], center: [-ax, -ay]}
+  - extrude: Cup
+    sketch: Outline
+    distance: cup_h
+  - shell: Hollow
+    faces: Cup.top
+    count: 1
+    thickness: wall
+  - sketch: Hole sketch
+    plane: XY
+    entities:
+      - circle: {center: [hx, hy], d: hole_d}
+      - circle: {center: [-hx, hy], d: hole_d}
+      - circle: {center: [hx, -hy], d: hole_d}
+      - circle: {center: [-hx, -hy], d: hole_d}
+  - cut: Floor holes
+    sketch: Hole sketch
+    through_all: true

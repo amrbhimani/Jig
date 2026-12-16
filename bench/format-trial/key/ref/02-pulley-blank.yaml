@@ -1,0 +1,35 @@
+jig_part: 0
+name: Pulley blank
+params:
+  - {name: track_d, value: 24, unit: mm}
+  - {name: flange_d, value: 29, unit: mm}
+  - {name: flange_t, value: 1.5, unit: mm}
+  - {name: length, value: 20, unit: mm}
+  - {name: hex_af, value: 7.2, unit: mm}
+  - {name: bore_c, value: 0.4, unit: mm}
+features:
+  - sketch: Cross section
+    plane: XZ
+    entities:
+      - line: {from: [0, 0], to: [flange_d / 2, 0]}
+      - line: {from: [flange_d / 2, 0], to: [flange_d / 2, flange_t]}
+      - line: {from: [flange_d / 2, flange_t], to: [track_d / 2, flange_t + (flange_d - track_d) / 2]}
+      - line: {from: [track_d / 2, flange_t + (flange_d - track_d) / 2], to: [track_d / 2, length - flange_t - (flange_d - track_d) / 2]}
+      - line: {from: [track_d / 2, length - flange_t - (flange_d - track_d) / 2], to: [flange_d / 2, length - flange_t]}
+      - line: {from: [flange_d / 2, length - flange_t], to: [flange_d / 2, length]}
+      - line: {from: [flange_d / 2, length], to: [0, length]}
+      - line: {from: [0, length], to: [0, 0]}
+  - revolve: Pulley
+    sketch: Cross section
+    axis: Z
+  - sketch: Hex profile
+    plane: XY
+    entities:
+      - polygon: {center: [0, 0], sides: 6, across_flats: hex_af}
+  - cut: Hex bore
+    sketch: Hex profile
+    through_all: true
+  - chamfer: Bore chamfers
+    edges: edges(line, perpendicular=Z, of=Hex bore.sides)
+    count: 12
+    distance: bore_c

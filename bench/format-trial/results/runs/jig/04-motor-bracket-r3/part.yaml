@@ -1,0 +1,54 @@
+jig_part: 0
+name: Motor bracket
+params:
+  - {name: plate_w, value: 56, unit: mm, comment: Plate length X}
+  - {name: plate_h, value: 40, unit: mm, comment: Plate width Y}
+  - {name: plate_t, value: 4, unit: mm, comment: Plate thickness}
+  - {name: hole_d, value: 4.4, unit: mm, comment: Hole diameter}
+  - {name: corner_r, value: 4, unit: mm, comment: Corner radius}
+  - {name: tab_t, value: 4, unit: mm, comment: Tab thickness X}
+  - {name: tab_w, value: 12, unit: mm, comment: Tab width Y}
+  - {name: tab_h, value: 20, unit: mm, comment: Tab height}
+features:
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_h]}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+  - fillet: Corner fillets
+    edges: edges(parallel=Z, within=Plate.sides)
+    count: 4
+    radius: corner_r
+  - sketch: Hole points
+    on: Plate.top
+    entities:
+      - circle: {center: [-16, -8], d: hole_d}
+      - circle: {center: [-16, 0], d: hole_d}
+      - circle: {center: [-16, 8], d: hole_d}
+      - circle: {center: [-8, -8], d: hole_d}
+      - circle: {center: [-8, 0], d: hole_d}
+      - circle: {center: [-8, 8], d: hole_d}
+      - circle: {center: [0, -8], d: hole_d}
+      - circle: {center: [0, 0], d: hole_d}
+      - circle: {center: [0, 8], d: hole_d}
+      - circle: {center: [8, -8], d: hole_d}
+      - circle: {center: [8, 0], d: hole_d}
+      - circle: {center: [8, 8], d: hole_d}
+      - circle: {center: [16, -8], d: hole_d}
+      - circle: {center: [16, 0], d: hole_d}
+      - circle: {center: [16, 8], d: hole_d}
+      - slot: {from: [-12, 15], to: [12, 15], width: hole_d}
+      - slot: {from: [-12, -15], to: [12, -15], width: hole_d}
+  - cut: Holes and slots
+    sketch: Hole points
+    through_all: true
+  - sketch: Tab profile
+    on: Plate.top
+    entities:
+      - rect: {corner: [24, -6], size: [tab_t, tab_w]}
+      - rect: {corner: [-28, -6], size: [tab_t, tab_w]}
+  - extrude: Tabs
+    sketch: Tab profile
+    distance: tab_h

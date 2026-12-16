@@ -1,0 +1,40 @@
+jig_part: 0
+name: Chamfered belt guard
+params:
+  - {name: w, value: 80, unit: mm, comment: Width}
+  - {name: h, value: 30, unit: mm, comment: Height}
+  - {name: depth, value: 25, unit: mm, comment: Depth along Y}
+  - {name: wall, value: 3, unit: mm, comment: Wall}
+  - {name: ch, value: 4, unit: mm, comment: Top chamfer}
+  - {name: hole_d, value: 4.4, unit: mm, comment: Mount hole}
+  - {name: hole_x, value: 25, unit: mm, comment: Hole offset}
+features:
+  - sketch: Outer profile
+    plane: XZ
+    entities:
+      - rect: {corner: [-w / 2, 0], size: [w, h]}
+  - extrude: Guard
+    sketch: Outer profile
+    distance: depth
+    direction: symmetric
+  - chamfer: Top chamfer
+    edges: edges(parallel=Y, max=Z)
+    count: 2
+    distance: ch
+  - sketch: Inner profile
+    plane: XZ
+    entities:
+      - rect: {corner: [-w / 2 + wall, 0], size: [w - 2 * wall, h - wall]}
+  - cut: Hollow
+    sketch: Inner profile
+    through_all: true
+    direction: symmetric
+  - sketch: Mount points
+    on: Guard.top
+    entities:
+      - point: [-hole_x, 0]
+      - point: [hole_x, 0]
+  - hole: Mount holes
+    sketch: Mount points
+    d: hole_d
+    through_all: true

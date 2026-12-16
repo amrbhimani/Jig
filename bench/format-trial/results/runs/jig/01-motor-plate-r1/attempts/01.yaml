@@ -1,0 +1,55 @@
+jig_part: 0
+name: Motor plate
+params:
+  - {name: plate_w, value: 48, unit: mm, comment: Plate size X and Y}
+  - {name: plate_t, value: 6, unit: mm, comment: Thickness}
+  - {name: corner_ch, value: 3, unit: mm, comment: Vertical corner chamfer}
+  - {name: boss_d, value: 14, unit: mm, comment: Motor boss hole}
+  - {name: screw_d, value: 4.4, unit: mm, comment: M4 clearance}
+  - {name: cb_d, value: 7.5, unit: mm, comment: Counterbore diameter}
+  - {name: cb_depth, value: 3, unit: mm, comment: Counterbore depth}
+  - {name: motor_pos, value: 8, unit: mm, comment: Motor screw offset}
+  - {name: corner_pos, value: 16, unit: mm, comment: Corner hole offset}
+features:
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_w]}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+  - chamfer: Corner chamfers
+    edges: edges(parallel=Z, within=Plate.sides)
+    count: 4
+    distance: corner_ch
+  - sketch: Boss point
+    on: Plate.top
+    entities:
+      - point: [0, 0]
+  - hole: Boss hole
+    sketch: Boss point
+    d: boss_d
+    through_all: true
+  - sketch: Motor screw points
+    on: Plate.top
+    entities:
+      - point: [-motor_pos, -motor_pos]
+      - point: [motor_pos, -motor_pos]
+      - point: [-motor_pos, motor_pos]
+      - point: [motor_pos, motor_pos]
+  - hole: Motor screw holes
+    sketch: Motor screw points
+    d: screw_d
+    through_all: true
+    counterbore: {d: cb_d, depth: cb_depth}
+  - sketch: Corner points
+    on: Plate.top
+    entities:
+      - point: [-corner_pos, -corner_pos]
+      - point: [corner_pos, -corner_pos]
+      - point: [-corner_pos, corner_pos]
+      - point: [corner_pos, corner_pos]
+  - hole: Corner holes
+    sketch: Corner points
+    d: screw_d
+    through_all: true

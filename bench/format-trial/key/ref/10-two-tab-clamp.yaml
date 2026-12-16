@@ -1,0 +1,36 @@
+jig_part: 0
+name: Two-tab clamp
+features:
+  - sketch: Block profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [30, 20]}
+  - extrude: Block
+    sketch: Block profile
+    distance: 12
+  - sketch: Tab profile
+    plane: XY
+    entities:
+      - rect: {corner: [15, -10], size: [10, 20]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: 4
+  - sketch: Tab point
+    on: Tab.top
+    entities:
+      - point: [20, 0]
+  - hole: Tab hole
+    sketch: Tab point
+    d: 4.4
+    through_all: true
+  - mirror: Other tab
+    features: [Tab, Tab hole]
+    plane: YZ
+  - sketch: Saddle profile
+    plane: XZ
+    entities:
+      - circle: {center: [0, 12], d: 10}
+  - cut: Saddle
+    sketch: Saddle profile
+    through_all: true
+    direction: symmetric

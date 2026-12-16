@@ -1,0 +1,51 @@
+jig_part: 0
+name: Funnel fence wall
+params:
+  - {name: wall_t, value: 3.5, unit: mm, comment: Wall thickness}
+  - {name: wall_l, value: 120, unit: mm, comment: Wall length}
+  - {name: wall_h, value: 60, unit: mm, comment: Height}
+  - {name: relief_h, value: 40, unit: mm, comment: Relief low height}
+  - {name: plate_t, value: 4, unit: mm, comment: Plate thickness}
+  - {name: plate_d, value: 20, unit: mm, comment: Plate depth}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance}
+features:
+  - sketch: Wall profile
+    plane: XY
+    entities:
+      - line: {from: [0, 0], to: [wall_l, 0]}
+      - line: {from: [wall_l, 0], to: [wall_l, wall_t]}
+      - line: {from: [wall_l, wall_t], to: [0, wall_t]}
+      - arc: {from: [0, wall_t], to: [0, 0], center: [0, wall_t / 2]}
+  - extrude: Wall
+    sketch: Wall profile
+    distance: wall_h
+  - sketch: Relief profile
+    plane: XZ
+    entities:
+      - line: {from: [60, 60], to: [90, 40]}
+      - line: {from: [90, 40], to: [wall_l, 40]}
+      - line: {from: [wall_l, 40], to: [wall_l, 61]}
+      - line: {from: [wall_l, 61], to: [60, 61]}
+      - line: {from: [60, 61], to: [60, 60]}
+  - cut: Relief
+    sketch: Relief profile
+    through_all: true
+    direction: symmetric
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {corner: [wall_l, 0], size: [plate_t, plate_d]}
+  - extrude: End plate
+    sketch: Plate profile
+    distance: wall_h
+  - sketch: Hole points
+    on: End plate.right
+    entities:
+      - point: [12, 10]
+      - point: [12, 25]
+      - point: [12, 40]
+      - point: [12, 55]
+  - hole: Mount holes
+    sketch: Hole points
+    d: hole_d
+    through_all: true

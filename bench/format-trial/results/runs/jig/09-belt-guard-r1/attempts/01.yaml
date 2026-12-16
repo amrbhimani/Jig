@@ -1,0 +1,39 @@
+jig_part: 0
+name: Chamfered belt guard
+params:
+  - {name: guard_w, value: 80, unit: mm, comment: Width along X}
+  - {name: guard_h, value: 30, unit: mm, comment: Height along Z}
+  - {name: guard_d, value: 25, unit: mm, comment: Depth along Y}
+  - {name: wall, value: 3, unit: mm, comment: Wall thickness}
+  - {name: cham, value: 4, unit: mm, comment: Top outside chamfer}
+  - {name: hole_d, value: 4.4, unit: mm, comment: Mounting hole}
+  - {name: hole_x, value: 25, unit: mm, comment: Hole X offset}
+features:
+  - sketch: U profile
+    plane: XZ
+    entities:
+      - line: {from: [-guard_w / 2, 0], to: [-guard_w / 2 + wall, 0]}
+      - line: {from: [-guard_w / 2 + wall, 0], to: [-guard_w / 2 + wall, guard_h - wall]}
+      - line: {from: [-guard_w / 2 + wall, guard_h - wall], to: [guard_w / 2 - wall, guard_h - wall]}
+      - line: {from: [guard_w / 2 - wall, guard_h - wall], to: [guard_w / 2 - wall, 0]}
+      - line: {from: [guard_w / 2 - wall, 0], to: [guard_w / 2, 0]}
+      - line: {from: [guard_w / 2, 0], to: [guard_w / 2, guard_h]}
+      - line: {from: [guard_w / 2, guard_h], to: [-guard_w / 2, guard_h]}
+      - line: {from: [-guard_w / 2, guard_h], to: [-guard_w / 2, 0]}
+  - extrude: Guard
+    sketch: U profile
+    distance: guard_d
+    direction: symmetric
+  - chamfer: Top chamfer
+    edges: edges(line, parallel=Y, of=Guard.top)
+    count: 2
+    distance: cham
+  - sketch: Hole points
+    on: Guard.top
+    entities:
+      - point: [-hole_x, 0]
+      - point: [hole_x, 0]
+  - hole: Mounting holes
+    sketch: Hole points
+    d: hole_d
+    through_all: true

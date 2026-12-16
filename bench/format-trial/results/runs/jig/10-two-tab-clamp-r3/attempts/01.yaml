@@ -1,0 +1,44 @@
+jig_part: 0
+name: Mirrored two-tab clamp
+params:
+  - {name: block_x, value: 30, unit: mm, comment: Block length along X}
+  - {name: block_y, value: 20, unit: mm, comment: Block width along Y}
+  - {name: block_z, value: 12, unit: mm, comment: Block height}
+  - {name: rod_d, value: 10, unit: mm, comment: Rod diameter}
+  - {name: tab_len, value: 10, unit: mm, comment: Tab length along X}
+  - {name: tab_t, value: 4, unit: mm, comment: Tab thickness}
+  - {name: hole_d, value: 4.4, unit: mm, comment: Tab hole}
+features:
+  - sketch: Block profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [block_x, block_y]}
+  - extrude: Block
+    sketch: Block profile
+    distance: block_z
+  - sketch: Saddle profile
+    plane: XZ
+    entities:
+      - circle: {center: [0, block_z], d: rod_d}
+  - cut: Saddle
+    sketch: Saddle profile
+    through_all: true
+    direction: symmetric
+  - sketch: Tab profile
+    plane: XY
+    entities:
+      - rect: {corner: [block_x / 2, -block_y / 2], size: [tab_len, block_y]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: tab_t
+  - sketch: Tab hole profile
+    plane: XY
+    entities:
+      - circle: {center: [block_x / 2 + tab_len / 2, 0], d: hole_d}
+  - cut: Tab hole
+    sketch: Tab hole profile
+    through_all: true
+    direction: symmetric
+  - mirror: Tab mirror
+    features: [Tab, Tab hole]
+    plane: YZ

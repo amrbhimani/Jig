@@ -1,0 +1,37 @@
+jig_part: 0
+name: Servo horn adapter
+features:
+  - sketch: Disc profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: 40}
+  - extrude: Disc
+    sketch: Disc profile
+    distance: 5
+  - sketch: Hub profile
+    on: Disc.top
+    entities:
+      - circle: {center: [0, 0], d: 14}
+  - extrude: Hub
+    sketch: Hub profile
+    distance: 4
+  - sketch: Centre point
+    on: Hub.end
+    entities:
+      - point: [0, 0]
+  - hole: Centre hole
+    sketch: Centre point
+    d: 6
+    through_all: true
+  - sketch: Bolt point
+    on: Disc.top
+    entities:
+      - point: [15, 0]
+  - hole: Bolt hole
+    sketch: Bolt point
+    d: 3.2
+    through_all: true
+  - circular_pattern: Bolt circle
+    features: [Bolt hole]
+    axis: Z
+    count: 6

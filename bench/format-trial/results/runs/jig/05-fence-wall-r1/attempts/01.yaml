@@ -1,0 +1,53 @@
+jig_part: 0
+name: Funnel fence wall
+params:
+  - {name: wall_t, value: 3.5, unit: mm, comment: Wall thickness}
+  - {name: wall_len, value: 120, unit: mm, comment: Wall length}
+  - {name: wall_h, value: 60, unit: mm, comment: Height}
+  - {name: end_r, value: 1.75, unit: mm, comment: Round end radius}
+  - {name: plate_t, value: 4, unit: mm, comment: Plate thickness}
+  - {name: plate_d, value: 20, unit: mm, comment: Plate depth Y}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance}
+  - {name: relief_x0, value: 60, unit: mm, comment: Slope start}
+  - {name: relief_x1, value: 90, unit: mm, comment: Slope end}
+  - {name: relief_z, value: 40, unit: mm, comment: Lowered top}
+features:
+  - sketch: Wall profile
+    plane: XY
+    entities:
+      - line: {from: [0, 0], to: [wall_len, 0]}
+      - line: {from: [wall_len, 0], to: [wall_len, wall_t]}
+      - line: {from: [wall_len, wall_t], to: [0, wall_t]}
+      - arc: {from: [0, wall_t], to: [0, 0], center: [0, end_r]}
+  - extrude: Wall
+    sketch: Wall profile
+    distance: wall_h
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {corner: [wall_len, 0], size: [plate_t, plate_d]}
+  - extrude: End plate
+    sketch: Plate profile
+    distance: wall_h
+  - sketch: Relief profile
+    plane: XZ
+    entities:
+      - line: {from: [relief_x0, wall_h], to: [relief_x1, relief_z]}
+      - line: {from: [relief_x1, relief_z], to: [wall_len, relief_z]}
+      - line: {from: [wall_len, relief_z], to: [wall_len, wall_h]}
+      - line: {from: [wall_len, wall_h], to: [relief_x0, wall_h]}
+  - cut: Relief
+    sketch: Relief profile
+    distance: wall_t
+    direction: normal
+  - sketch: Bolt points
+    on: End plate.right
+    entities:
+      - point: [12, 10]
+      - point: [12, 25]
+      - point: [12, 40]
+      - point: [12, 55]
+  - hole: Bolt holes
+    sketch: Bolt points
+    d: hole_d
+    through_all: true

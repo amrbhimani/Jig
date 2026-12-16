@@ -1,0 +1,38 @@
+jig_part: 0
+name: Electronics cup
+params:
+  - {name: len_x, value: 50, unit: mm, comment: Outside length}
+  - {name: wid_y, value: 34, unit: mm, comment: Outside width}
+  - {name: hgt, value: 22, unit: mm, comment: Outside height}
+  - {name: corner_r, value: 5, unit: mm, comment: Vertical corner radius}
+  - {name: wall, value: 2, unit: mm, comment: Wall and floor}
+  - {name: hole_d, value: 3.4, unit: mm, comment: M3 clearance}
+  - {name: hole_x, value: 17, unit: mm, comment: Hole X}
+  - {name: hole_y, value: 10, unit: mm, comment: Hole Y}
+features:
+  - sketch: Cup profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [len_x, wid_y]}
+  - extrude: Block
+    sketch: Cup profile
+    distance: hgt
+  - fillet: Corner fillets
+    edges: edges(parallel=Z, within=Block.sides)
+    count: 4
+    radius: corner_r
+  - shell: Hollow
+    faces: Block.top
+    count: 1
+    thickness: wall
+  - sketch: Screw points
+    on: Block.bottom
+    entities:
+      - point: [hole_x, hole_y]
+      - point: [-hole_x, hole_y]
+      - point: [hole_x, -hole_y]
+      - point: [-hole_x, -hole_y]
+  - hole: Screw holes
+    sketch: Screw points
+    d: hole_d
+    through_all: true
