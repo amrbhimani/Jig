@@ -18,6 +18,7 @@ ids, tasks, scratch, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), Pa
 def clean(s):
     s = s.replace(str(REPO), "<repo>").replace(str(scratch), "<g4>")
     s = re.sub(r"/private/tmp/claude-\d+/s/\d+/scratchpad", "<scratch>", s)
+    s = re.sub(r"/\.claude/projects/[^\s\"']*", "/.claude/projects/<project>", s)
     return re.sub(r"/Users/[A-Za-z0-9._-]+", "<home>", s)
 
 

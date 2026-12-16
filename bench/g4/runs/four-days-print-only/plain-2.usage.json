@@ -1,0 +1,1 @@
+{"api_calls": 3, "tool_calls": 3, "active_s": 140.2, "turns": 3, "models": ["claude-fable-5-2"], "input_tokens": 6, "cache_write_tokens": 31044, "cache_read_tokens": 135290, "output_tokens": 12016, "processed_tokens": 178356}
