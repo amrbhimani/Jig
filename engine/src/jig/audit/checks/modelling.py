@@ -1,0 +1,291 @@
+"""Modelling errors: shafts not concentric with their bores, parts floating free of everything,
+duplicated bodies and parts, and bodies left at the design's default material."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from jig.audit.context import CONCENTRIC_TOL_MM, Ctx
+from jig.audit.report import finding
+
+
+def run(ctx: Ctx, report, enabled: set[str]) -> None:
+    checked: dict = {}
+    _concentric(ctx, report, checked)
+    _floating(ctx, report, checked)
+    _duplicates(ctx, report, checked)
+    _default_material(ctx, report, checked)
+    report.checked["modelling"] = checked
+
+
+# ---------------------------------------------------------------- concentricity
+
+
+def _concentric(ctx: Ctx, report, checked: dict) -> None:
+    from jig.audit import geom
+
+    groups: dict[str, list] = {}
+    for (a, b), p in sorted(ctx.pairs().items()):
+        if p.kind == "misaligned_fit":
+            groups.setdefault(p.detail["shaft"], []).append(p)
+    rows = []
+    for shaft, ps in sorted(groups.items()):
+        bores = sorted(p.detail["bore"] for p in ps)
+        offset = max(p.detail["offset_mm"] for p in ps)
+        total = sum(p.overlap_mm3 for p in ps)
+        per = {p.detail["bore"]: p.overlap_mm3 for p in ps}
+        # clearance from the shaft to what holds the bores (the plates the bearings sit in)
+        holders = set()
+        for bo in bores:
+            holders |= set(ctx.contacts_of(bo))
+        holders -= {shaft, *bores}
+        holders = {h for h in holders if (ctx.pair(shaft, h) is None)}
+        mount_gap = None
+        nearest_mount = None
+        for h in sorted(holders):
+            d = geom.distance(ctx.shape(shaft), ctx.shape(h)).distance_mm
+            if mount_gap is None or d < mount_gap:
+                mount_gap, nearest_mount = d, h
+        joint_note = _joint_axis_offset(ctx, shaft)
+        rows.append({"shaft": shaft, "bores": bores, "offset_mm": offset, "overlap_volume_mm3_by_part": per})
+        parts = sorted({shaft, *bores})
+        if not ctx.in_focus(parts):
+            continue
+        numbers = {"axis_offset_mm": offset, "overlap_volume_mm3": total, "bores_off_axis": float(len(bores))}
+        if mount_gap is not None:
+            numbers["min_clearance_to_mounts_mm"] = mount_gap
+        if joint_note is not None:
+            numbers["offset_from_joint_axis_mm"] = joint_note[1]
+        names = ", ".join(ctx.label(b) for b in bores)
+        summary = (
+            f"{ctx.label(shaft)} is not concentric with its bores: {offset:.2f} mm off, overlapping {names} "
+            f"({total:.1f} mm³ in all)"
+            + (f"; it passes {mount_gap:.2f} mm from {ctx.label(nearest_mount)}" if mount_gap is not None else "")
+            + "."
+        )
+        centre = ctx.pair(shaft, bores[0]).point_a.tolist()
+        report.findings.append(
+            finding(
+                "modelling",
+                "warning",
+                "measured",
+                parts,
+                [ctx.name(p) for p in parts],
+                summary,
+                numbers=numbers,
+                limit={"axis_offset_mm": CONCENTRIC_TOL_MM},
+                hidden_involved=any(ctx.hidden(p) for p in parts),
+                size=offset,
+                draw={"centre": centre, "label": f"{offset:.2f} mm off axis", "focus": parts, "kind": "concentric"},
+            )
+        )
+    checked["shafts_off_axis"] = rows
+    checked["fits_examined"] = sum(1 for p in ctx.pairs().values() if p.detail.get("shaft"))
+
+
+def _joint_axis_offset(ctx: Ctx, shaft: str):
+    for d in ctx.dofs():
+        if d.kind != "rotate" or shaft not in ctx.moved_by(d.joint):
+            continue
+        rs = [r for r in ctx.rounds(shaft) if r.convex and abs(abs(float(r.axis @ d.axis)) - 1) < 1e-6]
+        if not rs:
+            continue
+        r = max(rs, key=lambda r: r.area_mm2)
+        mid = r.origin + r.axis * (r.t0 + r.t1) / 2
+        rel = mid - d.origin
+        e = float(np.linalg.norm(rel - (rel @ d.axis) * d.axis))
+        return d.label, e
+    return None
+
+
+# ---------------------------------------------------------------- floating parts
+
+
+def _floating(ctx: Ctx, report, checked: dict) -> None:
+    from jig.audit import geom
+
+    nodes = list(ctx.robot_ids) + sorted(ctx.field_ids)
+    parent = {n: n for n in nodes}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in ctx.pairs():
+        if a in parent and b in parent:
+            parent[find(a)] = find(b)
+    groups: dict[str, list[str]] = {}
+    for n in ctx.robot_ids:
+        groups.setdefault(find(n), []).append(n)
+    if not groups:
+        checked["floating"] = {"groups": 0}
+        return
+    main = max(groups.values(), key=lambda g: (len(g), sorted(g)))
+    loose = [sorted(g) for g in groups.values() if g is not main]
+    ids, lo, hi = ctx.boxes()
+    idx = {o: i for i, o in enumerate(ids)}
+    rows = []
+    for g in sorted(loose):
+        gs = set(g)
+        best = None
+        glo = np.min([lo[idx[o]] for o in g], axis=0)
+        ghi = np.max([hi[idx[o]] for o in g], axis=0)
+        radius = 5.0
+        while best is None and radius < 5000:
+            near = [o for o in ctx.snap.near_box(glo, ghi, radius) if o in ctx.geom_set and o not in gs]
+            for o in near:
+                for m in g:
+                    d = geom.distance(ctx.shape(m), ctx.shape(o))
+                    if best is None or d.distance_mm < best[0].distance_mm:
+                        best = (d, m, o)
+            radius *= 4
+        rows.append({"parts": g, "nearest": best[2] if best else None, "gap_mm": best[0].distance_mm if best else None})
+        if not ctx.in_focus(g):
+            continue
+        d, m, o = best if best else (None, g[0], None)
+        what = ctx.label(g[0]) if len(g) == 1 else f"{len(g)} parts ({ctx.label(g[0])} and others)"
+        verb = "touches nothing" if len(g) == 1 else "touch only each other"
+        summary = f"{what} {verb}: {'it floats' if len(g) == 1 else 'they float'} {d.distance_mm:.2f} mm from {ctx.label(o)}, the nearest part." if d else f"{what} {verb}."
+        parts = sorted(g + ([o] if o else []))
+        report.findings.append(
+            finding(
+                "modelling",
+                "warning",
+                "measured",
+                parts,
+                [ctx.name(p) for p in parts],
+                summary,
+                numbers={"gap_mm": d.distance_mm} if d else {},
+                limit={"gap_mm": ctx.opt.contact_tol_mm},
+                hidden_involved=any(ctx.hidden(p) for p in parts),
+                size=d.distance_mm if d else 0.0,
+                draw={"segment": [d.point_a.tolist(), d.point_b.tolist()] if d else None, "centre": ((d.point_a + d.point_b) / 2).tolist() if d else None, "label": f"gap {d.distance_mm:.2f} mm" if d else "", "focus": g},
+            )
+        )
+    checked["floating"] = {"connected_groups": len(groups), "main_group_parts": len(main), "loose_groups": rows, "touch_tolerance_mm": ctx.opt.contact_tol_mm}
+
+
+# ---------------------------------------------------------------- duplicates
+
+
+def _duplicates(ctx: Ctx, report, checked: dict) -> None:
+    from jig.audit import geom
+
+    rows = []
+    seen_comp = set()
+    for o in ctx.robot_ids:
+        cid = ctx.occ[o].component
+        if cid in seen_comp:
+            continue
+        seen_comp.add(cid)
+        comp = ctx.comp_of[o]
+        if len(comp.bodies) < 2:
+            continue
+        sols = geom.solids(ctx.local_shape(cid))
+        if len(sols) != len(comp.bodies):
+            continue
+        vols = [geom.volume(s) for s in sols]
+        for i in range(len(sols)):
+            for j in range(i + 1, len(sols)):
+                if not _boxes_touch(geom.bbox(sols[i]), geom.bbox(sols[j])):
+                    continue
+                v, _ = geom.common(sols[i], sols[j])
+                if v <= ctx.opt.volume_tol_mm3:
+                    continue
+                same = abs(vols[i] - vols[j]) <= 1e-6 * max(vols[i], vols[j], 1.0) and v >= 0.999 * min(vols[i], vols[j])
+                occs = sorted(x for x in ctx.robot_ids if ctx.occ[x].component == cid)
+                rows.append({"component": cid, "bodies": [comp.bodies[i].name, comp.bodies[j].name], "overlap_volume_mm3": v, "identical": same})
+                if not ctx.in_focus(occs):
+                    continue
+                mass = sum(b.mass_g or 0.0 for b in comp.bodies)
+                if same:
+                    summary = (
+                        f"{comp.name} has two identical bodies ({comp.bodies[i].name}, {comp.bodies[j].name}) in the same place: "
+                        f"one is a duplicate and counts its {comp.bodies[j].mass_g or 0:.0f} g twice."
+                    )
+                else:
+                    summary = f"Bodies {comp.bodies[i].name} and {comp.bodies[j].name} of {comp.name} overlap by {v:.1f} mm³; the part's volume and mass count that twice."
+                report.findings.append(
+                    finding(
+                        "modelling",
+                        "warning",
+                        "measured",
+                        occs,
+                        [ctx.name(x) for x in occs],
+                        summary,
+                        numbers={"overlap_volume_mm3": v, "body_count": float(len(comp.bodies)), "mass_g": mass},
+                        limit={"overlap_volume_mm3": 0.0},
+                        hidden_involved=any(ctx.hidden(x) for x in occs),
+                        size=v / 1000.0,
+                        draw={"focus": occs[:1], "label": "duplicate body", "kind": "part"},
+                    )
+                )
+    for (a, b), p in sorted(ctx.pairs().items()):
+        if p.kind != "duplicate" or not ctx.in_focus([a, b]):
+            continue
+        rows.append({"parts": [a, b], "overlap_volume_mm3": p.overlap_mm3})
+        report.findings.append(
+            finding(
+                "modelling",
+                "warning",
+                "measured",
+                [a, b],
+                [ctx.name(a), ctx.name(b)],
+                f"{ctx.label(a)} and {ctx.label(b)} are the same part in the same place ({p.overlap_mm3:.1f} mm³ shared): one is a duplicate.",
+                numbers={"overlap_volume_mm3": p.overlap_mm3},
+                limit={"overlap_volume_mm3": 0.0},
+                hidden_involved=ctx.hidden(a) or ctx.hidden(b),
+                size=p.overlap_mm3 / 1000.0,
+                draw={"focus": [a, b], "label": "duplicate", "kind": "part"},
+            )
+        )
+    checked["duplicates"] = rows
+
+
+def _boxes_touch(b1, b2) -> bool:
+    return bool(np.all(b1[0] <= b2[1] + 1e-6) and np.all(b2[0] <= b1[1] + 1e-6))
+
+
+# ---------------------------------------------------------------- default material
+
+
+def _default_material(ctx: Ctx, report, checked: dict) -> None:
+    dm = ctx.snap.manifest.default_material
+    checked["default_material"] = dm
+    if not dm:
+        checked["default_material_note"] = "the snapshot does not name the design's default material"
+        return
+    seen = set()
+    rows = []
+    for o in ctx.robot_ids:
+        cid = ctx.occ[o].component
+        if cid in seen:
+            continue
+        seen.add(cid)
+        comp = ctx.comp_of[o]
+        bodies = [b for b in comp.bodies if b.material == dm]
+        if not bodies:
+            continue
+        occs = sorted(x for x in ctx.robot_ids if ctx.occ[x].component == cid)
+        rows.append({"component": cid, "bodies": [b.name for b in bodies]})
+        if not ctx.in_focus(occs):
+            continue
+        mass = sum(b.mass_g or 0.0 for b in bodies)
+        report.findings.append(
+            finding(
+                "modelling",
+                "warning",
+                "inferred",
+                occs,
+                [ctx.name(x) for x in occs],
+                f"{comp.name} is still at the design's default material ({dm}); if that is not what it is made of, "
+                f"its {mass:.0f} g mass and the robot's centre of mass are wrong.",
+                numbers={"mass_g": mass, "bodies_at_default": float(len(bodies))},
+                hidden_involved=any(ctx.hidden(x) for x in occs),
+                size=mass / 1000.0,
+                draw={"focus": occs, "label": f"material: {dm}", "kind": "part"},
+            )
+        )
+    checked["at_default_material"] = rows

@@ -1,0 +1,216 @@
+"""Motion sweeps: each joint swept through its limits against every part that does not move with
+it (hidden parts and the field included). Reports what a moving part hits, from which joint value
+the clash starts, where it is worst, and the closest approach of each joint in `checked`.
+
+The sweeps themselves are shared with the clearance check (ctx.sweeps)."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from jig.audit import parallel
+from jig.audit.context import Ctx
+from jig.audit.report import finding
+from jig.audit.sweep import dof_by_label, sweep_pair, swept_boxes
+from jig.snapshot.bvh import BVH
+
+
+def plan(ctx: Ctx) -> dict:
+    """For every sweepable dof: moving parts, parts skipped as symmetric, and the pairs to sweep.
+    Cached on ctx; the pairs are swept (in parallel) the first time."""
+    if "plan" in ctx.sweeps:
+        return ctx.sweeps["plan"]
+    thr = max(ctx.opt.preferred_mm, ctx.opt.floor_mm)
+    ids, lo, hi = ctx.boxes()
+    idx = {o: i for i, o in enumerate(ids)}
+    per_dof = {}
+    tasks = []
+    pairs_saved = ctx.pairs()
+    for d in ctx.dofs():
+        rng = d.sweep_range()
+        info = {"joint": d.joint, "dof": d.dof, "unit": d.unit, "range": list(rng) if rng else None, "limits": d.limits}
+        per_dof[d.label] = info
+        if rng is None:
+            info["skipped"] = "locked" if d.lo is not None and d.hi is not None else "no_limit_on_slide"
+            continue
+        moving = ctx.moved_by(d.joint)
+        err = ctx.moved_error(d.joint)
+        if err:
+            info["skipped"] = err
+            continue
+        mset = set(moving)
+        sym = [o for o in moving if ctx.symmetric(o, d)]
+        active = [o for o in moving if o not in set(sym)]
+        info.update({"moving_parts": len(moving), "symmetric_parts_not_sampled": len(sym), "sampled_parts": len(active)})
+        obstacles = [o for o in ids if o not in mset]
+        if not active or not obstacles:
+            info["pairs"] = 0
+            continue
+        sb = swept_boxes(ctx, d, active, rng[0], rng[1])
+        ob_idx = [idx[o] for o in obstacles]
+        tree = BVH(lo[ob_idx], hi[ob_idx])
+        pairs = []
+        static_owned = []
+        for a in active:
+            for k in tree.query_box(sb[a][0], sb[a][1], thr):
+                b = obstacles[k]
+                p = pairs_saved.get((a, b) if a < b else (b, a))
+                if p is not None and p.overlapping:
+                    static_owned.append([a, b])
+                    continue
+                v = ctx.speed_bound(d, [a], sb[a][0], sb[a][1])
+                pairs.append((d.label, a, b, rng[0], rng[1], v, thr))
+        info["pairs"] = len(pairs)
+        info["pairs_overlapping_in_saved_pose_left_to_static"] = static_owned
+        tasks.extend(pairs)
+    results = parallel.run(ctx, "jig.audit.checks.motion.sweep_task", tasks)
+    for t, r in zip(tasks, results):
+        ctx.sweeps[(t[0], t[1], t[2])] = r
+    ctx.sweeps["plan"] = per_dof
+    return per_dof
+
+
+def sweep_task(ctx: Ctx, task) -> dict:
+    label, a, b, lo, hi, v, thr = task
+    d = dof_by_label(ctx, label)
+    return sweep_pair(ctx, d, a, b, lo, hi, v, thr)
+
+
+def _merge_wrap(clashes: list[dict], lo: float, hi: float, full_turn: bool) -> list[dict]:
+    if not full_turn or len(clashes) < 2:
+        return clashes
+    first, last = clashes[0], clashes[-1]
+    if first["starts_at_range_end"] and last["ends_at_range_end"]:
+        worst = first if first["depth_mm"] >= last["depth_mm"] else last
+        merged = dict(worst)
+        merged["from"] = last["from"]
+        merged["to"] = first["to"] + 360.0
+        merged["max_volume_mm3"] = max(first["max_volume_mm3"], last["max_volume_mm3"])
+        merged["starts_at_range_end"] = merged["ends_at_range_end"] = False
+        return [merged] + clashes[1:-1]
+    return clashes
+
+
+def run(ctx: Ctx, report, enabled: set[str]) -> None:
+    per_dof = plan(ctx)
+    groups: dict[tuple, list] = {}
+    for key, r in ctx.sweeps.items():
+        if key == "plan" or not isinstance(key, tuple):
+            continue
+        label, a, b = key
+        d = dof_by_label(ctx, label)
+        full = d.sweep_range() is not None and abs((d.sweep_range()[1] - d.sweep_range()[0]) - 360.0) < 1e-6
+        clashes = _merge_wrap(r["clashes"], r["range"][0], r["range"][1], full)
+        for c in clashes:
+            gk = (label, ctx.occ[a].component, ctx.occ[b].component)
+            groups.setdefault(gk, []).append((a, b, c, r))
+        info = per_dof[label]
+        cl = r.get("closest")
+        if cl and not r["clashes"]:
+            best = info.get("closest_approach")
+            if best is None or cl["distance_mm"] < best["distance_mm"]:
+                info["closest_approach"] = {"parts": [a, b], "distance_mm": cl["distance_mm"], f"at_{d.unit}": cl["value"]}
+        info["samples"] = info.get("samples", 0) + r["samples"]
+        info["exact_distance_calls"] = info.get("exact_distance_calls", 0) + r["evaluations"]
+        info["overlap_calls"] = info.get("overlap_calls", 0) + r["booleans"]
+        info["step_while_touching"] = max(info.get("step_while_touching", 0.0), r["step_touching"])
+    for (label, _ca, _cb), items in sorted(groups.items()):
+        d = dof_by_label(ctx, label)
+        u = d.unit
+        parts = sorted({p for a, b, _c, _r in items for p in (a, b)})
+        if not ctx.in_focus(parts):
+            continue
+        a, b, c, r = max(items, key=lambda t: (t[2]["depth_mm"], t[2]["max_volume_mm3"]))
+        # the worst moving part may run from one obstacle of the group straight into the next
+        # (two floor tiles): report the joined interval
+        c = dict(c)
+        c["from"], c["to"] = _joined(c, [it[2] for it in items if it[0] == a])
+        flexible = any(ctx.is_flexible(p) for p in parts)
+        hidden = any(ctx.hidden(p) for p in parts)
+        saved_gap = _saved_gap(ctx, a, b)
+        movers = sorted({x for x, _y, _c, _r in items})
+        others = sorted({y for _x, y, _c, _r in items})
+        nm = ctx.label(a) + (f" (and {len(movers) - 1} more like it)" if len(movers) > 1 else "")
+        ob = ctx.label(b) + (f" (and {len(others) - 1} more like it)" if len(others) > 1 else "")
+        summary = (
+            f"Moving {label} from {c['from']:.1f} to {c['to']:.1f} {u} drives {nm} into {ob}: "
+            f"{c['depth_mm']:.2f} mm deep at {c['worst_value']:.1f} {u}"
+            + (" (a flexible part: check it is meant to deform)" if flexible else "")
+            + "."
+        )
+        numbers = {
+            f"clash_from_{u}": c["from"],
+            f"clash_to_{u}": c["to"],
+            f"worst_at_{u}": c["worst_value"],
+            "overlap_depth_mm": c["depth_mm"],
+            "overlap_volume_at_worst_mm3": c["volume_at_worst_mm3"],
+            "max_overlap_volume_mm3": c["max_volume_mm3"],
+            f"step_while_touching_{u}": r["step_touching"],
+        }
+        if saved_gap is not None:
+            numbers["saved_pose_clearance_mm"] = saved_gap
+        report.findings.append(
+            finding(
+                "motion",
+                "warning" if flexible else "blocker",
+                "sampled",
+                parts,
+                [ctx.name(p) for p in parts],
+                summary,
+                pose={label if not d.multi else d.joint: c["worst_value"]} if not d.multi else {d.joint: {d.dof: c["worst_value"]}},
+                numbers=numbers,
+                limit={"overlap_volume_mm3": 0.0},
+                hidden_involved=hidden,
+                size=c["depth_mm"],
+                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b]},
+            )
+        )
+    report.checked["motion"] = {
+        "joints": per_dof,
+        "sampling": (
+            "conservative advancement: next sample after distance / (most travel of any point per unit), "
+            f"capped at {ctx.opt.sweep_step_mm} mm of travel within {max(ctx.opt.preferred_mm, ctx.opt.floor_mm)} mm, "
+            f"and {ctx.opt.sweep_step_mm} mm of travel per sample while touching; clash edges by bisection to 0.001 mm"
+        ),
+        "hidden_parts_included": True,
+        "field_included": True,
+    }
+
+
+def _joined(c: dict, others: list[dict]) -> tuple[float, float]:
+    lo, hi = c["from"], c["to"]
+    changed = True
+    while changed:
+        changed = False
+        for o in others:
+            if o["from"] <= hi + 1e-6 and o["to"] >= lo - 1e-6 and (o["from"] < lo or o["to"] > hi):
+                lo, hi = min(lo, o["from"]), max(hi, o["to"])
+                changed = True
+    return lo, hi
+
+
+def clash_intervals(ctx: Ctx, label: str, a: str) -> list[tuple[float, float]]:
+    """Joint values at which moving part A overlaps anything (for masking clearance findings)."""
+    out = []
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and key[0] == label and key[1] == a:
+            out.extend((c["from"], c["to"]) for c in r["clashes"])
+    return out
+
+
+def _saved_gap(ctx: Ctx, a: str, b: str) -> float | None:
+    from jig.audit import geom
+
+    p = ctx.pair(a, b)
+    if p is not None:
+        return 0.0 if p.touching else p.distance_mm
+    try:
+        return geom.distance(ctx.shape(a), ctx.shape(b)).distance_mm
+    except RuntimeError:
+        return None
+
+
+def boxes_union(items) -> tuple[np.ndarray, np.ndarray]:
+    lo = np.min([i[0] for i in items], axis=0)
+    hi = np.max([i[1] for i in items], axis=0)
+    return lo, hi

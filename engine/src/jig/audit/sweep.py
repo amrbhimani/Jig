@@ -1,0 +1,280 @@
+"""Sweeping one joint through its range: which parts it brings close to or into others.
+
+Sampling (decision record 005): for a moving part A and a fixed part B, a point of A moves at most
+v mm per unit of joint travel (v from the radius of A's swept box about the axis; 1 for a slide).
+While A and B are apart by d, nothing can touch before the joint moves d / v, so the next sample
+is placed there (conservative advancement) and no part, however thin, can be stepped over. While
+they are within the preferred clearance of each other the step is also capped so A's points move
+at most `sweep_step_mm` (1 mm), and while they touch or overlap each sample measures the shared
+volume at that step. Where a clash starts and ends is found by bisection to 0.001 mm of travel;
+the closest approach and the deepest overlap are refined by golden-section search.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+import numpy as np
+
+from jig.audit.context import Ctx, DofRange
+
+GOLDEN = (math.sqrt(5) - 1) / 2
+BISECT_MM = 1e-3
+MIN_TRAVEL_MM = 0.02
+
+
+def dof_by_label(ctx: Ctx, label: str) -> DofRange:
+    for d in ctx.dofs():
+        if d.label == label:
+            return d
+    raise KeyError(label)
+
+
+def motion_matrix(ctx: Ctx, d: DofRange, value: float, base_pose: dict | None = None) -> dict:
+    """Pose dict with this dof set (on top of an optional base pose)."""
+    pose = dict(base_pose or {})
+    if d.multi:
+        cur = dict(pose.get(d.joint, {}))
+        cur[d.dof] = float(value)
+        pose[d.joint] = cur
+    else:
+        pose[d.joint] = float(value)
+    return pose
+
+
+class PairEval:
+    """Distance and overlap of moving part A against part B as one dof moves."""
+
+    def __init__(self, ctx: Ctx, d: DofRange, a: str, b: str, base_pose: dict | None = None) -> None:
+        self.ctx, self.d, self.a, self.b = ctx, d, a, b
+        self.base = base_pose or {}
+        self.shape_b = ctx.shape(b, self.base or None)
+        self.evals = 0
+        self.booleans = 0
+
+    def shape_a(self, x: float):
+        return self.ctx.shape(self.a, motion_matrix(self.ctx, self.d, x, self.base))
+
+    def dist(self, x: float):
+        from jig.audit import geom
+
+        self.evals += 1
+        return geom.distance(self.shape_a(x), self.shape_b)
+
+    def overlap(self, x: float):
+        from jig.audit import geom
+
+        self.booleans += 1
+        return geom.common(self.shape_a(x), self.shape_b)
+
+
+def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: float, threshold_mm: float, base_pose=None) -> dict:
+    """Sweep A (moved by dof d) past B over [lo, hi]. Returns plain data: closest approach,
+    clash intervals with their worst value, and the sampling actually used."""
+    from jig.audit import geom
+
+    t0 = time.perf_counter()
+    ev = PairEval(ctx, d, a, b, base_pose)
+    vt = ctx.opt.volume_tol_mm3
+    ctol = ctx.opt.contact_tol_mm
+    fine = ctx.opt.sweep_step_mm / v
+    floor_step = MIN_TRAVEL_MM / v
+    samples: list[tuple[float, float, float]] = []  # (x, distance, overlap volume)
+    x = lo
+    state_prev = None
+    while True:
+        x = min(x, hi)
+        dd = ev.dist(x)
+        vol = 0.0
+        if dd.distance_mm <= ctol:
+            vol, _ = ev.overlap(x) if dd.distance_mm <= 1e-7 else (0.0, None)
+        samples.append((x, dd.distance_mm, vol))
+        state = vol > vt
+        if state_prev is not None and state != state_prev:
+            xa = samples[-2][0]
+            edge = _bisect(ev, xa, x, state_prev, vt, BISECT_MM / v)
+            samples.append((edge[0], math.nan, edge[1]))
+            samples.append((edge[2], math.nan, edge[3]))
+        state_prev = state
+        if x >= hi:
+            break
+        dist = dd.distance_mm
+        if dist <= ctol:
+            step = fine
+        elif dist >= threshold_mm + ctx.opt.sweep_step_mm:
+            step = (dist - threshold_mm) / v
+        else:
+            step = max(min(dist / v, fine), floor_step)
+        x = x + step
+    samples.sort()
+    out = {
+        "dof": d.label,
+        "a": a,
+        "b": b,
+        "range": [lo, hi],
+        "speed_mm_per_unit": v,
+        "step_touching": fine,
+        "samples": len(samples),
+        "clashes": [],
+        "closest": None,
+    }
+    # closest approach among non-overlapping samples, refined
+    free = [(s[1], s[0]) for s in samples if s[2] <= vt and s[1] == s[1]]
+    if free:
+        dmin, xmin = min(free)
+        if dmin < threshold_mm and dmin > ctol:
+            xmin, dmin = _golden_min(lambda t: ev.dist(t).distance_mm, xmin, samples, lo, hi, fine)
+        dd = ev.dist(xmin)
+        out["closest"] = {"value": xmin, "distance_mm": dd.distance_mm, "point_a": dd.point_a.tolist(), "point_b": dd.point_b.tolist()}
+    # clash intervals
+    intervals = []
+    cur = None
+    for s in samples:
+        if s[2] > vt:
+            if cur is None:
+                cur = [s]
+            else:
+                cur.append(s)
+        elif cur is not None:
+            intervals.append(cur)
+            cur = None
+    if cur is not None:
+        intervals.append(cur)
+    for iv in intervals:
+        start, end = iv[0][0], iv[-1][0]
+        vmax, xv = max((s[2], s[0]) for s in iv)
+        # depth direction from the largest overlap, then extent along it over the interval
+        sa = ev.shape_a(xv)
+        vol, shp = geom.common(sa, ev.shape_b)
+        dep = geom.overlap_depth(sa, ev.shape_b, shp)
+        n = dep.direction
+
+        def extent(t: float, n=n) -> float:
+            _, s2 = ev.overlap(t)
+            if s2 is None:
+                return 0.0
+            p = geom.mesh_points(s2, 0.02)
+            if not len(p):
+                return 0.0
+            pr = p @ n
+            return float(pr.max() - pr.min())
+
+        xs = [s[0] for s in iv]
+        exts = [extent(t) for t in xs]
+        k = int(np.argmax(exts))
+        if len(xs) >= 3 and 0 < k < len(xs) - 1:
+            xd, _ = _golden_max(extent, xs[k - 1], xs[k + 1], tol=BISECT_MM / v)
+        else:
+            xd = xs[k]
+        sa = ev.shape_a(xd)
+        vol_d, shp_d = geom.common(sa, ev.shape_b)
+        dep_d = geom.overlap_depth(sa, ev.shape_b, shp_d) if shp_d is not None else dep
+        _, centre = geom.volume_centroid(shp_d) if shp_d is not None else (0, dep_d.point_from)
+        intervals_out = {
+            "from": start,
+            "to": end,
+            "worst_value": xd,
+            "depth_mm": dep_d.depth_mm,
+            "depth_exact": dep_d.exact,
+            "volume_at_worst_mm3": vol_d,
+            "max_volume_mm3": max(vmax, vol_d),
+            "max_volume_value": xv if vmax >= vol_d else xd,
+            "segment": [dep_d.point_from.tolist(), dep_d.point_to.tolist()],
+            "centre": np.asarray(centre).tolist(),
+            "starts_at_range_end": bool(start <= lo + 1e-9),
+            "ends_at_range_end": bool(end >= hi - 1e-9),
+        }
+        out["clashes"].append(intervals_out)
+    out["evaluations"] = ev.evals
+    out["booleans"] = ev.booleans
+    out["time_s"] = time.perf_counter() - t0
+    return out
+
+
+def _bisect(ev: PairEval, xa: float, xb: float, state_a: bool, vt: float, tol: float):
+    """Edge between overlap states. Returns (x_a side, vol, x_b side, vol)."""
+    va = vb = 0.0
+    while xb - xa > tol:
+        m = (xa + xb) / 2
+        v, _ = ev.overlap(m)
+        if (v > vt) == state_a:
+            xa, va = m, v
+        else:
+            xb, vb = m, v
+    return xa, va, xb, vb
+
+
+def _golden_min(f, x0: float, samples, lo: float, hi: float, fine: float):
+    xs = [s[0] for s in samples]
+    i = xs.index(x0) if x0 in xs else int(np.argmin(np.abs(np.asarray(xs) - x0)))
+    a = xs[i - 1] if i > 0 else lo
+    b = xs[i + 1] if i + 1 < len(xs) else hi
+    best_x, best_f = x0, f(x0)
+    tol = max(fine * 1e-3, 1e-6)
+    c = b - GOLDEN * (b - a)
+    e = a + GOLDEN * (b - a)
+    fc, fe = f(c), f(e)
+    for _ in range(40):
+        if b - a <= tol:
+            break
+        if fc < fe:
+            b, e, fe = e, c, fc
+            c = b - GOLDEN * (b - a)
+            fc = f(c)
+        else:
+            a, c, fc = c, e, fe
+            e = a + GOLDEN * (b - a)
+            fe = f(e)
+    for x, fx in ((c, fc), (e, fe)):
+        if fx < best_f:
+            best_x, best_f = x, fx
+    return best_x, best_f
+
+
+def _golden_max(f, a: float, b: float, tol: float):
+    c = b - GOLDEN * (b - a)
+    e = a + GOLDEN * (b - a)
+    fc, fe = f(c), f(e)
+    for _ in range(40):
+        if b - a <= tol:
+            break
+        if fc > fe:
+            b, e, fe = e, c, fc
+            c = b - GOLDEN * (b - a)
+            fc = f(c)
+        else:
+            a, c, fc = c, e, fe
+            e = a + GOLDEN * (b - a)
+            fe = f(e)
+    return (c, fc) if fc >= fe else (e, fe)
+
+
+# ---------------------------------------------------------------- planning
+
+
+def swept_boxes(ctx: Ctx, d: DofRange, occ_ids: list[str], lo: float, hi: float, base_pose=None, n: int | None = None):
+    """Boxes (robot frame) each part covers over the range, from its mesh box corners at samples,
+    padded by the most a point can stray between samples."""
+    if n is None:
+        n = 73 if d.kind == "rotate" else 31
+    xs = np.linspace(lo, hi, n)
+    out = {o: [np.full(3, np.inf), np.full(3, -np.inf)] for o in occ_ids}
+    for x in xs:
+        pl = ctx.placements_for(occ_ids, motion_matrix(ctx, d, x, base_pose))
+        for o in occ_ids:
+            ref = ctx.comp_of[o].geometry.mesh
+            lo_l, hi_l = np.asarray(ref.bbox_min_mm), np.asarray(ref.bbox_max_mm)
+            c = np.array([[p, q, r] for p in (lo_l[0], hi_l[0]) for q in (lo_l[1], hi_l[1]) for r in (lo_l[2], hi_l[2])])
+            w = c @ pl[o][:3, :3].T + pl[o][:3, 3]
+            out[o][0] = np.minimum(out[o][0], w.min(axis=0))
+            out[o][1] = np.maximum(out[o][1], w.max(axis=0))
+    step = (hi - lo) / (n - 1)
+    res = {}
+    # between samples a point strays from the sampled boxes only across the axis of rotation
+    across = np.sqrt(np.clip(1.0 - d.axis**2, 0.0, 1.0)) if d.kind == "rotate" else np.zeros(3)
+    for o, (a, b) in out.items():
+        v = ctx.speed_bound(d, [o], a, b)
+        pad = across * (v * step / 2) + ctx.mesh_pad
+        res[o] = (a - pad, b + pad)
+    return res

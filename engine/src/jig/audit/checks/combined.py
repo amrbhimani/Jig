@@ -1,0 +1,342 @@
+"""Combined poses: two joints moved together, for the parts whose relative position depends on
+both (two mechanisms that can reach each other, or a nested arm and wrist against the robot).
+
+Which joint pairs and part pairs to search comes from swept boxes, so the search stays small.
+Each part pair is searched over the joints' rectangle of values by branch and bound: a cell is
+dropped when its centre distance exceeds the most the parts can move within the cell (each joint's
+point-speed bound times the cell's half-width); otherwise it is split until a point moves less
+than `combined_resolution_mm` (2 mm) across it. Cells whose centre overlaps are clashes. Leaves
+that come close but do not overlap are searched locally, so a clash smaller than a cell is not
+missed for want of a sample at its centre. The worst pose maximises the shared volume; the clash
+range of each joint is found by bisection through the worst pose (0.001 mm of travel).
+
+Clashes a single joint already shows on its own are left to the motion check."""
+
+from __future__ import annotations
+
+import heapq
+import re
+
+import numpy as np
+
+from jig.audit import parallel
+from jig.audit.checks import motion
+from jig.audit.context import Ctx, DofRange
+from jig.audit.report import finding
+from jig.audit.sweep import dof_by_label, motion_matrix, swept_boxes
+from jig.snapshot.bvh import box_distance
+
+MAX_EVALS_PER_PAIR = 4000
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+
+
+class Pair2:
+    def __init__(self, ctx: Ctx, d1: DofRange, d2: DofRange, a: str, b: str) -> None:
+        self.ctx, self.d1, self.d2, self.a, self.b = ctx, d1, d2, a, b
+        self.r1, self.r2 = d1.sweep_range(), d2.sweep_range()
+        self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
+        self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"
+        self.evals = 0
+        self.booleans = 0
+
+    def _wrap(self, x, r, full, d: DofRange):
+        if full and (d.lo is not None or d.hi is not None):
+            return r[0] + (x - r[0]) % 360.0
+        return x
+
+    def pose(self, x1, x2):
+        p = motion_matrix(self.ctx, self.d1, self._wrap(x1, self.r1, self.full1, self.d1))
+        return motion_matrix(self.ctx, self.d2, self._wrap(x2, self.r2, self.full2, self.d2), p)
+
+    def shapes(self, x1, x2):
+        pose = self.pose(x1, x2)
+        pl = self.ctx.placements_for([self.a, self.b], pose)
+        return self.ctx.shape(self.a, placement=pl[self.a]), self.ctx.shape(self.b, placement=pl[self.b])
+
+    def dist(self, x1, x2) -> float:
+        from jig.audit import geom
+
+        self.evals += 1
+        sa, sb = self.shapes(x1, x2)
+        return geom.distance(sa, sb).distance_mm
+
+    def vol(self, x1, x2) -> float:
+        from jig.audit import geom
+
+        self.booleans += 1
+        sa, sb = self.shapes(x1, x2)
+        v, _ = geom.common(sa, sb)
+        return v
+
+
+def search_task(ctx: Ctx, task) -> dict:
+    l1, l2, a, b, v1, v2 = task
+    d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
+    P = Pair2(ctx, d1, d2, a, b)
+    res = ctx.opt.combined_resolution_mm
+    vt = ctx.opt.volume_tol_mm3
+    ctol = ctx.opt.contact_tol_mm
+    (lo1, hi1), (lo2, hi2) = P.r1, P.r2
+    n1 = max(2, min(16, int(np.ceil(v1 * (hi1 - lo1) / 40.0))))
+    n2 = max(2, min(16, int(np.ceil(v2 * (hi2 - lo2) / 40.0))))
+    w1, w2 = (hi1 - lo1) / n1, (hi2 - lo2) / n2
+    heap = []
+    for i in range(n1):
+        for j in range(n2):
+            heapq.heappush(heap, (0.0, lo1 + (i + 0.5) * w1, lo2 + (j + 0.5) * w2, w1 / 2, w2 / 2))
+    clash_cells = []
+    near_leaves = []
+    closest = (np.inf, None)
+    while heap and P.evals < MAX_EVALS_PER_PAIR:
+        _, c1, c2, h1, h2 = heapq.heappop(heap)
+        d = P.dist(c1, c2)
+        bound = v1 * h1 + v2 * h2
+        if d < closest[0]:
+            closest = (d, (c1, c2))
+        if d - bound > 0:
+            continue
+        if d <= ctol:
+            vol = P.vol(c1, c2) if d <= 1e-7 else 0.0
+            if vol > vt:
+                clash_cells.append((vol, c1, c2, h1, h2))
+                continue
+        if bound <= res:
+            if d > ctol:
+                near_leaves.append((d, c1, c2, h1, h2))
+            continue
+        # split the longer side (in point travel)
+        if v1 * h1 >= v2 * h2:
+            for s in (-0.5, 0.5):
+                heapq.heappush(heap, (d, c1 + s * h1, c2, h1 / 2, h2))
+        else:
+            for s in (-0.5, 0.5):
+                heapq.heappush(heap, (d, c1, c2 + s * h2, h1, h2 / 2))
+    exhausted = bool(heap)
+    # near leaves: local descent on distance; reaching zero means a clash inside the cell
+    for d0, c1, c2, h1, h2 in sorted(near_leaves)[:20]:
+        if d0 > v1 * h1 + v2 * h2:
+            continue
+        x, y, dbest = c1, c2, d0
+        s1, s2 = h1, h2
+        for _ in range(30):
+            moved = False
+            for dx, dy in ((s1, 0), (-s1, 0), (0, s2), (0, -s2)):
+                nx, ny = min(max(x + dx, c1 - h1), c1 + h1), min(max(y + dy, c2 - h2), c2 + h2)
+                dn = P.dist(nx, ny)
+                if dn < dbest:
+                    x, y, dbest, moved = nx, ny, dn, True
+            if not moved:
+                s1, s2 = s1 / 2, s2 / 2
+                if v1 * s1 + v2 * s2 < 1e-3:
+                    break
+        if dbest < closest[0]:
+            closest = (dbest, (x, y))
+        if dbest <= 1e-7:
+            vol = P.vol(x, y)
+            if vol > vt:
+                clash_cells.append((vol, x, y, h1, h2))
+    out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
+           "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None}}
+    if not clash_cells:
+        return out
+    vol, x, y, h1, h2 = max(clash_cells)
+    # refine the worst pose by coordinate golden search on volume
+    from jig.audit.sweep import _golden_max
+
+    for _ in range(2):
+        x, vol = _golden_max(lambda t, y=y: P.vol(t, y), x - h1, x + h1, tol=1e-3 / max(v1, 1e-9))
+        y, vol = _golden_max(lambda t, x=x: P.vol(x, t), y - h2, y + h2, tol=1e-3 / max(v2, 1e-9))
+    from jig.audit import geom
+
+    sa, sb = P.shapes(x, y)
+    vol, shp = geom.common(sa, sb)
+    dep = geom.overlap_depth(sa, sb, shp)
+    _, centre = geom.volume_centroid(shp)
+
+    def edge(f, x0, step, limit_lo, limit_hi, wrap):
+        """Walk from x0 (clashing) by `step` until clear, then bisect."""
+        x_in = x0
+        for _ in range(4000):
+            nx = x_in + step
+            if not wrap and (nx < limit_lo or nx > limit_hi):
+                return limit_lo if step < 0 else limit_hi
+            if abs(nx - x0) >= 360.0:
+                return nx
+            if f(nx) <= vt:
+                lo_, hi_ = sorted((x_in, nx))
+                while hi_ - lo_ > 1e-4:
+                    m = (lo_ + hi_) / 2
+                    if (f(m) > vt) == (x_in < nx):
+                        lo_ = m
+                    else:
+                        hi_ = m
+                return lo_ if step > 0 else hi_
+            x_in = nx
+        return x_in
+
+    s1 = res / v1
+    s2 = res / v2
+    r1 = (edge(lambda t: P.vol(t, y), x, -s1, lo1, hi1, P.full1), edge(lambda t: P.vol(t, y), x, s1, lo1, hi1, P.full1))
+    r2 = (edge(lambda t: P.vol(x, t), y, -s2, lo2, hi2, P.full2), edge(lambda t: P.vol(x, t), y, s2, lo2, hi2, P.full2))
+    out["clash"] = {
+        "worst": [P._wrap(x, P.r1, P.full1, P.d1), P._wrap(y, P.r2, P.full2, P.d2)],
+        "volume_mm3": vol,
+        "depth_mm": dep.depth_mm,
+        "depth_exact": dep.exact,
+        "range1": list(r1),
+        "range2": list(r2),
+        "segment": [dep.point_from.tolist(), dep.point_to.tolist()],
+        "centre": np.asarray(centre).tolist(),
+        "cells": len(clash_cells),
+    }
+    out["evaluations"] = P.evals
+    out["booleans"] = P.booleans
+    return out
+
+
+def plan(ctx: Ctx) -> tuple[list, dict]:
+    motion.plan(ctx)
+    dofs = [d for d in ctx.dofs() if d.sweep_range() is not None and not ctx.moved_error(d.joint) and ctx.moved_by(d.joint)]
+    margin = ctx.opt.contact_tol_mm
+    single_clash = set()
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and r["clashes"]:
+            single_clash.add(tuple(sorted((key[1], key[2]))))
+    saved = ctx.pairs()
+    boxes = {}
+    for d in dofs:
+        lo, hi = d.sweep_range()
+        boxes[d.label] = swept_boxes(ctx, d, ctx.moved_by(d.joint), lo, hi, n=25)
+    tasks = []
+    info = {"joint_pairs_considered": 0, "joint_pairs_that_can_interact": [], "part_pairs": 0, "skipped_single_joint_clash": 0, "skipped_saved_overlap": 0}
+    ids, glo, ghi = ctx.boxes()
+    static_box = {o: (glo[i], ghi[i]) for i, o in enumerate(ids)}
+    for i, d1 in enumerate(dofs):
+        for d2 in dofs[i + 1 :]:
+            if d1.joint == d2.joint:
+                continue
+            info["joint_pairs_considered"] += 1
+            m1, m2 = set(ctx.moved_by(d1.joint)), set(ctx.moved_by(d2.joint))
+            a_side = [o for o in m1 | m2]
+            cands = []
+            for a in sorted(a_side):
+                for b in ids:
+                    if a == b:
+                        continue
+                    if not (((a in m1) != (b in m1)) and ((a in m2) != (b in m2))):
+                        continue
+                    if a > b and b in a_side:
+                        continue  # each unordered pair once
+                    mover1 = a if a in m1 else b
+                    mover2 = a if a in m2 else b
+                    if ctx.symmetric(mover1, d1) or ctx.symmetric(mover2, d2):
+                        continue
+                    ba = _box(boxes, static_box, d1, d2, a, m1, m2)
+                    bb = _box(boxes, static_box, d1, d2, b, m1, m2)
+                    if box_distance(ba[0], ba[1], bb[0], bb[1]) > margin:
+                        continue
+                    key = tuple(sorted((a, b)))
+                    p = saved.get(key)
+                    if p is not None and p.overlapping:
+                        info["skipped_saved_overlap"] += 1
+                        continue
+                    if key in single_clash:
+                        info["skipped_single_joint_clash"] += 1
+                        continue
+                    v1 = ctx.speed_bound(d1, [mover1], *_box(boxes, static_box, d1, d2, mover1, m1, m2))
+                    v2 = ctx.speed_bound(d2, [mover2], *_box(boxes, static_box, d1, d2, mover2, m1, m2))
+                    cands.append((d1.label, d2.label, a, b, v1, v2))
+            if cands:
+                info["joint_pairs_that_can_interact"].append([d1.label, d2.label, len(cands)])
+            tasks.extend(cands)
+    info["part_pairs"] = len(tasks)
+    return tasks, info
+
+
+def _box(boxes, static_box, d1, d2, o, m1, m2):
+    """Box a part can reach with both joints moving (union of its single-joint sweeps, grown by
+    the other joint's sweep for a part both move)."""
+    if o in m1 and o in m2:
+        a1, b1 = boxes[d1.label][o]
+        a2, b2 = boxes[d2.label][o]
+        lo0, hi0 = static_box[o]
+        # growth from each joint, added together (conservative for nested motion)
+        grow_lo = (lo0 - a1) + (lo0 - a2)
+        grow_hi = (b1 - hi0) + (b2 - hi0)
+        return lo0 - grow_lo, hi0 + grow_hi
+    if o in m1:
+        return boxes[d1.label][o]
+    if o in m2:
+        return boxes[d2.label][o]
+    return static_box[o]
+
+
+def run(ctx: Ctx, report, enabled: set[str]) -> None:
+    tasks, info = plan(ctx)
+    results = parallel.run(ctx, "jig.audit.checks.combined.search_task", tasks, min_tasks=2)
+    groups: dict[tuple, list] = {}
+    evals = 0
+    for t, r in zip(tasks, results):
+        evals += r["evaluations"]
+        if r["clash"] is not None:
+            gk = (t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component)
+            groups.setdefault(gk, []).append((t, r))
+    info["exact_distance_calls"] = evals
+    info["budget_exhausted"] = [r["pair"] for r in results if r["exhausted_budget"]]
+    info["resolution_mm"] = ctx.opt.combined_resolution_mm
+    for (l1, l2, _ca, _cb), items in sorted(groups.items()):
+        t, r = max(items, key=lambda it: (it[1]["clash"]["volume_mm3"]))
+        c = r["clash"]
+        d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
+        a, b = t[2], t[3]
+        parts = sorted({p for it in items for p in (it[0][2], it[0][3])})
+        if not ctx.in_focus(parts):
+            continue
+        flexible = any(ctx.is_flexible(p) for p in parts)
+        pose = {}
+        for d, v in ((d1, c["worst"][0]), (d2, c["worst"][1])):
+            if d.multi:
+                pose.setdefault(d.joint, {})[d.dof] = v
+            else:
+                pose[d.joint] = v
+        s1, s2 = _slug(l1), _slug(l2)
+        numbers = {
+            "overlap_depth_mm": c["depth_mm"],
+            "max_overlap_volume_mm3": c["volume_mm3"],
+            f"{s1}_worst_{d1.unit}": c["worst"][0],
+            f"{s2}_worst_{d2.unit}": c["worst"][1],
+            f"{s1}_clash_from_{d1.unit}": c["range1"][0],
+            f"{s1}_clash_to_{d1.unit}": c["range1"][1],
+            f"{s2}_clash_from_{d2.unit}": c["range2"][0],
+            f"{s2}_clash_to_{d2.unit}": c["range2"][1],
+            "resolution_mm": ctx.opt.combined_resolution_mm,
+        }
+        summary = (
+            f"With {l1} at {c['worst'][0]:.1f} {d1.unit} and {l2} at {c['worst'][1]:.1f} {d2.unit}, {ctx.label(a)} runs "
+            f"{c['depth_mm']:.2f} mm into {ctx.label(b)} ({l1} {c['range1'][0]:.1f} to {c['range1'][1]:.1f} {d1.unit}, "
+            f"{l2} {c['range2'][0]:.1f} to {c['range2'][1]:.1f} {d2.unit}); each joint alone is clear."
+        )
+        report.findings.append(
+            finding(
+                "combined",
+                "warning" if flexible else "blocker",
+                "sampled",
+                parts,
+                [ctx.name(p) for p in parts],
+                summary,
+                pose=pose,
+                numbers=numbers,
+                limit={"overlap_volume_mm3": 0.0},
+                hidden_involved=any(ctx.hidden(p) for p in parts),
+                size=c["depth_mm"],
+                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "pose": pose},
+            )
+        )
+    info["closest_without_clash"] = sorted(
+        ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"]} for r in results if r["clash"] is None),
+        key=lambda x: x["distance_mm"],
+    )[:10]
+    report.checked["combined"] = info
