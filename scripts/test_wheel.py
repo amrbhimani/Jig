@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(name)
     if not args.smoke_only:
         p = step("pytest (installed wheel)",
-                 [str(py), "-I", "-m", "pytest", "-p", "no:cacheprovider", *args.pytest_args.split()],
+                 [str(py), "-I", "-X", "utf8", "-m", "pytest", "-p", "no:cacheprovider", *args.pytest_args.split()],
                  cwd=proj, timeout=3600)
         print(p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "")
         results["pytest_tail"] = p.stdout.strip().splitlines()[-1:] if p.stdout else []
