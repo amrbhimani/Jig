@@ -60,11 +60,16 @@ everything = ("removed",)  # the filler parts too: all 1,000 occurrences
 static = [c for c in audit.CHECKS if c not in ("motion", "combined")]
 r = audit.run(snap, checks=static, exclude_tags=everything)
 s = audit.run(snap, checks=["motion", "combined"], exclude_tags=everything)
-rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-peak_mb = rss / 1e6 if sys.platform == "darwin" else rss / 1e3
+from jig.audit import parallel
+unit = 1e6 if sys.platform == "darwin" else 1e3
+own_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / unit
+worker_mb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / unit  # the largest worker
+workers = parallel.default_workers()
+peak_mb = own_mb + workers * worker_mb  # every worker at the largest one's peak at once: an upper bound
 print(json.dumps({"occurrences": len(snap.structure.occurrences), "load_s": load_s,
                   "static_s": r.checked["run"]["time_s"], "static_parts": r.checked["run"]["parts_with_geometry"],
-                  "motion_s": s.checked["run"]["time_s"], "joints": len(snap.joints), "peak_memory_mb": peak_mb}))
+                  "motion_s": s.checked["run"]["time_s"], "joints": len(snap.joints), "peak_memory_mb": peak_mb,
+                  "own_mb": own_mb, "worker_mb": worker_mb, "workers": workers}))
 """
 
 
@@ -148,8 +153,10 @@ def test_s10_snapshot_load(scale_run):
 @pytest.mark.slow
 def test_s10_peak_memory_whole_robot_loaded(scale_run):
     """Under 4 GB for the whole process, after loading the 1,000-occurrence robot and auditing it
-    fully (every exact shape loaded)."""
-    _report("10 peak memory", mb=scale_run["peak_memory_mb"], target_mb=4096)
+    fully (every exact shape loaded): the main process plus every worker process, each counted at
+    the largest worker's peak (an upper bound; the workers do not all peak at once)."""
+    _report("10 peak memory", mb=scale_run["peak_memory_mb"], own_mb=scale_run["own_mb"], worker_mb=scale_run["worker_mb"],
+            workers=scale_run["workers"], target_mb=4096)
     assert scale_run["peak_memory_mb"] < 4096
 
 

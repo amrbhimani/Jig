@@ -207,34 +207,35 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
 
     # 4. merge: the new results, then what the old audit found that no change can reach
     old_sizes = old_checked.get("finding_sizes", {})
-    findings, seen = [], set()
+    # new results are kept as they are (two findings can share parts and wording: two loose
+    # parts of the same kind); a carried item is dropped only when the rerun gave the same one
+    from collections import Counter
+
+    findings = []
     for r in reports:
         sizes = r.checked.get("finding_sizes", {})
-        for f in r.findings:
-            k = _key(f)
-            if k not in seen:
-                seen.add(k)
-                findings.append({**f, "_size": sizes.get(f["id"], 0.0)})
+        findings += [{**f, "_size": sizes.get(f["id"], 0.0)} for f in r.findings]
+    fresh = Counter(_key(f) for f in findings)
     carried_f = 0
     for f in old_pair_f:
-        if set(f["parts"]) & affected or not set(f["parts"]) <= set(snap.occurrences) or _key(f) in seen:
+        if set(f["parts"]) & affected or not set(f["parts"]) <= set(snap.occurrences):
             continue
-        seen.add(_key(f))
+        if fresh[_key(f)] > 0:
+            fresh[_key(f)] -= 1
+            continue
         findings.append({**f, "carried_over": True, "_size": old_sizes.get(f["id"], 0.0)})
         carried_f += 1
-    unknowns, useen = [], set()
-    for r in reports:
-        for u in r.unknowns:
-            if _key(u) not in useen:
-                useen.add(_key(u))
-                unknowns.append(dict(u))
+    unknowns = [dict(u) for r in reports for u in r.unknowns]
+    fresh_u = Counter(_key(u) for u in unknowns)
     carried_u = 0
     for u in old_pair_u:
-        if set(u.get("parts") or []) & affected or set(u.get("joints") or []) & set(joints_changed) or _key(u) in useen:
+        if set(u.get("parts") or []) & affected or set(u.get("joints") or []) & set(joints_changed):
             continue
         if not set(u.get("parts") or []) <= set(snap.occurrences):
             continue
-        useen.add(_key(u))
+        if fresh_u[_key(u)] > 0:
+            fresh_u[_key(u)] -= 1
+            continue
         unknowns.append({**u, "carried_over": True})
         carried_u += 1
     rank(findings)

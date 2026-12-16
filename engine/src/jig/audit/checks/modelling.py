@@ -133,13 +133,17 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
     from jig.audit import parallel
 
     loose = sorted(loose)
-    nearest = parallel.run(ctx, "jig.audit.checks.modelling.nearest_task", loose)
+    # with a focus, only the loose groups that hold a focus part are measured (the others report nothing)
+    measured = [g for g in loose if ctx.in_focus(g)]
+    found = dict(zip(map(tuple, measured), parallel.run(ctx, "jig.audit.checks.modelling.nearest_task", measured)))
     rows = []
-    for g, nb in zip(loose, nearest):
+    for g in loose:
+        if not ctx.in_focus(g):
+            rows.append({"parts": g, "nearest": None, "gap_mm": None, "outside_focus": True})
+            continue
+        nb = found[tuple(g)]
         best = (geom.Dist(nb["distance_mm"], np.asarray(nb["point_a"]), np.asarray(nb["point_b"]), False), nb["part"], nb["nearest"]) if nb else None
         rows.append({"parts": g, "nearest": best[2] if best else None, "gap_mm": best[0].distance_mm if best else None})
-        if not ctx.in_focus(g):
-            continue
         d, _m, o = best if best else (None, g[0], None)
         what = ctx.label(g[0]) if len(g) == 1 else f"{len(g)} parts ({ctx.label(g[0])} and others)"
         verb = "touches nothing" if len(g) == 1 else "touch only each other"

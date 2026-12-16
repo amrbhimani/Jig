@@ -27,10 +27,9 @@ def test_named_pose_is_checked_exactly(make_case):
     case.run(stop_on_fail=False)
     r2 = case.result("R2")
     assert r2["status"] == "fail"
-    given = [f for f in r2["measured"]["findings"] if f["summary"].startswith("In the given pose")]
-    assert given, r2["measured"]["findings"]
-    (f,) = [f for f in given if f["check"] == "interference"]
-    assert f["pose"] == PARKED  # exactly the named values, not a nearby sample
+    # the given pose's finding: an interference at exactly the named values, not a nearby sample
+    (f,) = [f for f in r2["measured"]["findings"] if f["check"] == "interference" and f["pose"] == PARKED]
+    assert f["summary"].startswith("In the pose Lift 62.37, Turret 173.21,")
     assert "Lift Carriage" in f["summary"] and "Turret bumper" in f["summary"]
     assert f["numbers"]["overlap_depth_mm"] > 0
 

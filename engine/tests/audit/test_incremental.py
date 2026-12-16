@@ -44,11 +44,11 @@ def _canon(path: Path):
     return f, u, r["checked"]
 
 
-def _compare(old: Path, new: Path, capsys, since=None):
+def _compare(old: Path, new: Path, capsys, since=None, extra=()):
     capsys.readouterr()
-    assert main(["audit", str(new), "--since", str(since or old / "old-report.json"), "--out", str(new.parent / f"{new.name}-inc.json"), "--workers", "2"]) == 0
+    assert main(["audit", str(new), "--since", str(since or old / "old-report.json"), "--out", str(new.parent / f"{new.name}-inc.json"), "--workers", "2", *extra]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert main(["audit", str(new), "--out", str(new.parent / f"{new.name}-full.json"), "--workers", "2"]) == 0
+    assert main(["audit", str(new), "--out", str(new.parent / f"{new.name}-full.json"), "--workers", "2", *extra]) == 0
     fi, ui, ci = _canon(new.parent / f"{new.name}-inc.json")
     ff, uf, _ = _canon(new.parent / f"{new.name}-full.json")
     assert fi == ff and ui == uf
@@ -56,7 +56,7 @@ def _compare(old: Path, new: Path, capsys, since=None):
 
 
 def _move_channel(st, mo, root):
-    next(o for o in st["occurrences"] if CHANNEL in o["id"])["placement"][11] += 1.5
+    next(o for o in st["occurrences"] if CHANNEL in o["id"] and not o["id"].startswith("Spares Rack"))["placement"][11] += 1.5
 
 
 def _lift_limit(st, mo, root):
@@ -108,3 +108,28 @@ def test_no_signatures_runs_in_full(old, tmp_path, capsys):
     new = _edit(old, "nosig", _move_channel)
     inc, _ = _compare(old, new, capsys, since=tmp_path / "r.json")
     assert inc["full"] is True and "signatures" in inc["reason"]
+
+
+def test_since_keeps_findings_that_share_parts_and_wording(tmp_path_factory, capsys):
+    """The scale variant with its filler audited: many loose filler parts of one kind give findings
+    with the same parts and the same sentence. Each is kept (a set comparison would hide a loss)."""
+    root = tmp_path_factory.mktemp("since-scale")
+    shutil.copytree(_robot_dir(tmp_path_factory, "scale-small", scale=300, unique=70) / "snapshot", root / "old")
+    assert main(["audit", str(root / "old"), "--out", str(root / "old-report.json"), "--include-reference"]) == 0
+    rep = json.loads((root / "old-report.json").read_text())
+    keys = [(f["check"], tuple(f["parts"]), f["summary"]) for f in rep["findings"]]
+    assert len(keys) > len(set(keys))  # the case this test is for
+    new = _edit(root, "move", _move_channel)
+    inc, _ = _compare(root, new, capsys, extra=["--include-reference"])
+    assert inc["full"] is False
+
+
+def _robot_dir(factory, name: str, **kwargs):
+    """The session's shared test robot folder (the conftest helper of the same name; imported
+    here by value because `conftest` resolves to another folder's module in a full run)."""
+    from jig.testrobot.write import make_snapshot
+
+    out = factory.getbasetemp() / "robots" / name
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out, **kwargs)
+    return out
