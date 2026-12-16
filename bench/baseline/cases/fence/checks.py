@@ -12,6 +12,10 @@ OUTSIDE = [(120, 14, 80), (140, 7.3, 70), (154, 5, 29.3), (140, 5, 29.3), (53.8,
            (100, 10, 50), (100, 30, 50), (60, 45, 50), (53.8, 46, 30)]
 HOLES_END = [(5, z) for z in (15.5, 29.3, 65.3, 85.5)]
 HOLES_TAB = [(44, 40), (44, 76)]
+# The pocket at Z 85.5 lies wholly inside the top relief (u 126-152, Z 81.1-89.9 is above the relief
+# line, which is at Z 73 or lower for u >= 126), so it cuts nothing and leaves no face. The copy in
+# bench/ftc/checks expected one; corrected here on 2026-12-16, before any arm was scored on it.
+POCKETS_END = [(5, z) for z in (15.5, 29.3, 65.3)]
 
 
 def check(name, ok, detail=''):
@@ -50,7 +54,7 @@ def run(_context: str):
     for y, z in HOLES_END + HOLES_TAB:
         hit = any(abs(r - 2.2) < 0.01 and abs(cy - y) < TOL and abs(cz - z) < TOL for r, cy, cz in cyl)
         all_ok &= check(f'M4 clearance hole r 2.2 at Y {y} Z {z}', hit)
-    for y, z in HOLES_END:
+    for y, z in POCKETS_END:
         hit = any(abs(r - 4.4) < 0.01 and abs(cy - y) < TOL and abs(cz - z) < TOL for r, cy, cz in cyl)
         all_ok &= check(f'head pocket r 4.4 at Y {y} Z {z}', hit)
     corner = any(isinstance(f.geometry, adsk.core.Cylinder) and abs(f.geometry.radius * 10 - 4.0) < 0.01
