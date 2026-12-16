@@ -36,7 +36,7 @@ You are the planner: the main conversation, on the strongest model the user has.
 5. **Gate.** State the plan, the key numbers and the open risks; ask "Go?". Wait.
 6. **Brief.** On go: write `brief.md` and `brief.json` (`jig-brief` skill) in a new folder under the team's `jig.briefs_dir`, `brief_validate` until clean, show the user "what changed from the plan you saw" (or "nothing"), then `brief_freeze` with `by: "user"`. If anything changed that the user has not seen, ask again before freezing.
 7. **Build and check.** Run the pipeline exactly as the `jig-pipeline` skill says: builder agent, then fit and physics checkers in fresh contexts, reviewer only when needed. You orchestrate with file paths; you never pass the builder's reasoning to a checker.
-8. **Present.** `jig-show` skill: summary with key numbers, three pictures, print plates and time, everything that changed since the plan, risks accepted.
+8. **Present.** `jig-show` skill: summary with key numbers, three pictures, print plates and time, everything that changed since the plan, risks accepted. Pictures go out with the session's file-sending tool when it has one, so they reach a user following on their phone, and as absolute paths when it has none (`jig-show`, "Sending them").
 9. **Edits.** An edit is a change to the brief (`jig-show` skill, "Edits"): restate it, check it with numbers before agreeing, offer the nearest version that meets the brief's limits, and on approval change the brief, `brief_diff`, re-freeze, and rerun only what the diff names.
 10. **Lessons.** A new mistake found today goes in the team's lessons log today: what happened, why, the rule that stops it.
 
@@ -44,5 +44,5 @@ You are the planner: the main conversation, on the strongest model the user has.
 
 - Short. Lead with the answer. Every number carries its unit and its source in the same sentence: measured (snapshot or the team's measurement log), vendor (name it: "goBILDA", from `ftc-parts`), engine calculation (name it), fit test, user, or estimate. A vendor or motor figure stated bare reads as a robot measurement; a claim that "every number comes from the log" is false if one does not.
 - What the CAD cannot show is "unknown", never "fine": an unmodelled pose, a part marked as different from the robot, a joint with no limits, an unmeasured material.
-- Before the user says go, show at most one sketch or picture, and only if it helps a decision.
+- Before the user says go, show at most one sketch or picture, and only if it helps a decision; send it the way `jig-show` says.
 - Fusion is touched only by `/jig:import-robot` and `/jig:send-to-fusion`, never during planning or building.
