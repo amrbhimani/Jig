@@ -141,7 +141,10 @@ def main(argv: list[str] | None = None) -> int:
 
     failed = []
     for name, cmd, check in SMOKE:
-        cmd = [str(py) if c == "python" else c for c in cmd]
+        # Name the venv's own programs: on Windows a bare name is looked up on the parent's
+        # PATH, not the PATH passed in env, so "jig" would not be found.
+        exe = {"python": str(py), "jig": str(bindir / ("jig.exe" if os.name == "nt" else "jig"))}
+        cmd = [exe.get(c, c) if i == 0 else c for i, c in enumerate(cmd)]
         p = step(f"smoke: {name}", cmd, cwd=proj, timeout=600)
         good = p.returncode == 0
         if good and check is not None:
