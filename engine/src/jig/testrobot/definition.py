@@ -103,6 +103,7 @@ class ContactRule(_M):
 
 class GroundTruth(_M):
     robot: str
+    revision: int = 1  # the robot's geometry revision (robot.REVISION); files written before revisions existed are 1
     variant: str  # "faulty", "clean", or "custom"
     faults_enabled: list[str]
     faults: list[FaultTruth]

@@ -42,7 +42,7 @@ from jig.testrobot.definition import (
     PartDef,
     RobotDef,
 )
-from jig.testrobot.recipes import box, cut, cyl, cyl_x, cyl_z, union
+from jig.testrobot.recipes import box, cut, cyl, cyl_x, cyl_z, prism, union
 
 ROBOT_NAME = "jig-test-robot"
 IMPORTED_AT = "2026-12-15T00:00:00Z"
@@ -117,6 +117,9 @@ HUB_HALF = 36.0
 WHIP_R = 3.175
 WHIP_LONG = 37.5  # tip radius 45
 WHIP_SHORT = 20.5  # tip radius 28
+WHIP_TRIMMED = 36.5  # tip radius 44: shafts A and B from revision 2 (the 37.5 mm whip passed 4.89 mm from the deck)
+REX_HEX_AF = 7.0  # goBILDA 8 mm REX: a 7 mm hex with its corners turned to an 8 mm round
+REVISION = 2  # 1: the robot built in the sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B)
 PULLEY_R = 12.0
 PULLEY_X = 61.0
 PULLEY_HALF_W = 6.0
@@ -294,11 +297,38 @@ def rex_shaft_part(length_mm: float) -> PartDef:
     )
 
 
-def pulley_part() -> PartDef:
+def rex_section(z0: float, z1: float):
+    """The 8 mm REX profile along z from z0 to z1: a 7 mm across-flats hex whose corners are an
+    8 mm round (radius SHAFT_R). Flats face 0, 60, ..., 300 deg in the part's xy plane, so a corner
+    points along +y (robot +z for a shaft placed with R_X). Drawn as an 8 mm round with the six
+    regions beyond the flats cut away, so it is built from box, cylinder and prism recipes only."""
+    h = REX_HEX_AF / 2
+    tools = []
+    for k in range(6):
+        a = math.radians(60.0 * k)
+        n = (math.cos(a), math.sin(a))
+        t = (-math.sin(a), math.cos(a))
+        quad = [(n[0] * d + t[0] * s, n[1] * d + t[1] * s) for d, s in ((h, -5.0), (h, 5.0), (6.0, 5.0), (6.0, -5.0))]
+        tools.append(prism("xy", quad, z0 - 1, z1 + 1))
+    return cut(cyl_z(z0, z1, 0, 0, SHAFT_R), *tools)
+
+
+def rex_hex_shaft_part(length_mm: float) -> PartDef:
+    """8 mm REX shaft drawn with its real profile (rex_section). Part frame: axis +z, 0 to length."""
+    code = round(length_mm * 10)
     return PartDef(
-        id="pulley-htd-16t",
+        id=f"rex-hex-shaft-{code}",
+        name=f"2106-4008-{code:04d} 8mm REX Shaft ({length_mm:g}mm)",
+        bodies=[BodyDef(name="Body1", material="Stainless Steel", solid=rex_section(0, length_mm))],
+    )
+
+
+def pulley_part(rex_bore: bool = False) -> PartDef:
+    bore = rex_section(-7, 7) if rex_bore else cyl_z(-7, 7, 0, 0, SHAFT_R)
+    return PartDef(
+        id="pulley-htd-16t-rex" if rex_bore else "pulley-htd-16t",
         name="3417-4008-0016 5mm HTD Pinion Pulley (16 Tooth, 8mm REX Bore)",
-        bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=cut(cyl_z(-PULLEY_HALF_W, PULLEY_HALF_W, 0, 0, PULLEY_R), cyl_z(-7, 7, 0, 0, SHAFT_R)))],
+        bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=cut(cyl_z(-PULLEY_HALF_W, PULLEY_HALF_W, 0, 0, PULLEY_R), bore))],
     )
 
 
@@ -431,11 +461,69 @@ def lens_area(r: float, d: float) -> float:
     return 2 * r * r * math.acos(d / (2 * r)) - (d / 2) * math.sqrt(4 * r * r - d * d)
 
 
+def _polygon_area(p: np.ndarray) -> float:
+    x, y = p[:, 0], p[:, 1]
+    return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+
+
+def _clip_convex(subject: np.ndarray, clip: np.ndarray) -> np.ndarray:
+    """Sutherland-Hodgman: the part of convex polygon `subject` inside convex polygon `clip`
+    (both counter-clockwise)."""
+    out = subject
+    for i in range(len(clip)):
+        a, b = clip[i], clip[(i + 1) % len(clip)]
+        if not len(out):
+            break
+        e = b - a
+        side = e[0] * (out[:, 1] - a[1]) - e[1] * (out[:, 0] - a[0])  # >= 0: inside (left of a->b)
+        nxt = np.roll(out, -1, axis=0)
+        sn = np.roll(side, -1)
+        pts = []
+        for p, q, sp, sq in zip(out, nxt, side, sn):
+            if sp >= 0:
+                pts.append(p)
+            if (sp >= 0) != (sq >= 0):
+                pts.append(p + (q - p) * (sp / (sp - sq)))
+        out = np.array(pts)
+    return out
+
+
+def rex_polygon(n: int = 6000, centre=(0.0, 0.0)) -> np.ndarray:
+    """The REX section (rex_section) as a fine counter-clockwise polygon, independent of the kernel."""
+    t = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+    u = np.stack([np.cos(t), np.sin(t)], axis=1)
+    # distance to the boundary along each direction: the circle, or the nearest flat
+    flats = np.radians(60.0 * np.arange(6))
+    cosines = u @ np.stack([np.cos(flats), np.sin(flats)])  # (n, 6)
+    with np.errstate(divide="ignore"):
+        to_flat = np.where(cosines > 1e-12, (REX_HEX_AF / 2) / cosines, np.inf).min(axis=1)
+    r = np.minimum(SHAFT_R, to_flat)
+    return u * r[:, None] + np.asarray(centre, dtype=float)
+
+
+def rex_outside_area(offset_mm: float, bore: str) -> float:
+    """Area of a REX shaft section lying outside a bore whose centre is offset_mm away along the
+    shaft's corner direction (+y): bore "round" (8 mm) or "rex" (the same REX profile)."""
+    shaft = rex_polygon(centre=(0.0, offset_mm))
+    if bore == "round":
+        t = np.linspace(0.0, 2 * math.pi, 6000, endpoint=False)
+        hole = np.stack([np.cos(t), np.sin(t)], axis=1) * SHAFT_R
+    else:
+        hole = rex_polygon()
+    return _polygon_area(shaft) - _polygon_area(_clip_convex(shaft, hole))
+
+
 # ---------------------------------------------------------------- the robot
 
 
-def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[RobotDef, GroundTruth, dict]:
+def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: int = REVISION) -> tuple[RobotDef, GroundTruth, dict]:
     """Build the robot definition with the given faults planted.
+
+    revision 2 (the default): the transfer shafts are REX (a 7 mm hex with 8 mm round corners)
+    with REX bores in their hubs and pulleys, and the whips on shafts A and B are trimmed to
+    36.5 mm so they clear the hidden deck by 5.9 mm. revision 1 is the robot as first built in the
+    sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B): the recorded Fusion import
+    in tests/fusion/recorded was made from it.
 
     Returns (definition, ground truth, handles) where handles maps short names to occurrence ids.
     """
@@ -444,7 +532,13 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
         from jig.core import JigError
 
         raise JigError("unknown_fault", f"unknown fault names: {sorted(unknown)}", known=sorted(FAULTS))
+    if revision not in (1, 2):
+        from jig.core import JigError
+
+        raise JigError("unknown_revision", f"test robot revision {revision} does not exist", known=[1, 2],
+                       fix="use revision 2 (current) or 1 (the robot built in the sandbox Fusion)")
     F = set(faults)
+    rev2 = revision >= 2
     a = _Asm()
     h: dict[str, str] = {}
 
@@ -563,8 +657,11 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
     hub = PartDef(
         id="whip-hub",
         name="Whip Hub",
-        bodies=[BodyDef(name="Body1", material="PLA", solid=cut(cyl_z(-HUB_HALF, HUB_HALF, 0, 0, HUB_R), cyl_z(-HUB_HALF - 1, HUB_HALF + 1, 0, 0, SHAFT_R)))],
+        bodies=[BodyDef(name="Body1", material="PLA", solid=cut(cyl_z(-HUB_HALF, HUB_HALF, 0, 0, HUB_R),
+                                                                  rex_section(-HUB_HALF - 1, HUB_HALF + 1) if rev2 else cyl_z(-HUB_HALF - 1, HUB_HALF + 1, 0, 0, SHAFT_R)))],
     )
+    if rev2:
+        hub = hub.model_copy(update={"id": "whip-hub-rex", "name": "Whip Hub (REX bore)"})
     whip_long = PartDef(
         id="whip-long",
         name=f"Surgical Tubing Whip ({WHIP_LONG:g}mm)",
@@ -575,7 +672,12 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
         name=f"Surgical Tubing Whip ({WHIP_SHORT:g}mm)",
         bodies=[BodyDef(name="Body1", material="Latex Rubber", solid=cyl_z(0, WHIP_SHORT, 0, 0, WHIP_R))],
     )
-    pulley = pulley_part()
+    whip_trimmed = PartDef(
+        id="whip-trimmed",
+        name=f"Surgical Tubing Whip ({WHIP_TRIMMED:g}mm)",
+        bodies=[BodyDef(name="Body1", material="Latex Rubber", solid=cyl_z(0, WHIP_TRIMMED, 0, 0, WHIP_R))],
+    )
+    pulley = pulley_part(rex_bore=rev2)
     up_y = _rot((1, 0, 0), (0, 0, -1), (0, 1, 0))  # part z -> +y
     down_y = _rot((1, 0, 0), (0, 0, 1), (0, -1, 0))  # part z -> -y
     slots = {"A": (-30.0, 6.0), "B": (-18.0, 18.0), "C": (-6.0, 30.0)}
@@ -585,13 +687,17 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
         y, z = centres[s]
         length = 100.0 if s == "C" else 120.0
         shaft_z = z + (SHAFT_B_OFFSET if (s == "B" and "shaft_off_bearing" in F) else 0.0)
-        members = [a.add(rex_shaft_part(length), _place(R_X, -PLATE_X_OUT, y, shaft_z), transfer)]
+        shaft_part = rex_hex_shaft_part(length) if rev2 else rex_shaft_part(length)
+        members = [a.add(shaft_part, _place(R_X, -PLATE_X_OUT, y, shaft_z), transfer)]
         h[f"shaft_{s}"] = members[0]
         a.add(brg, _place(rot_in_r, PLATE_X_IN, y, z), transfer)
         a.add(brg, _place(rot_in_l, -PLATE_X_IN, y, z), transfer)
         members.append(a.add(hub, _place(R_X, 0, y, z), transfer))
         h[f"hub_{s}"] = members[-1]
-        wpart = whip_short if (s == "C" and "whip_through_tiles" not in F) else whip_long
+        if s == "C":
+            wpart = whip_long if "whip_through_tiles" in F else whip_short
+        else:
+            wpart = whip_trimmed if rev2 else whip_long
         x1, x2 = slots[s]
         members.append(a.add(wpart, _place(up_y, x1, y + HUB_R, z), transfer))
         members.append(a.add(wpart, _place(down_y, x2, y - HUB_R, z), transfer))
@@ -742,7 +848,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS)) -> tuple[R
         rigid_groups=groups,
         notes=notes,
     )
-    truth = _ground_truth(F, h, robot, hood_len, rail_len, belt_top)
+    truth = _ground_truth(F, h, robot, hood_len, rail_len, belt_top, revision)
     return robot, truth, h
 
 
@@ -771,10 +877,15 @@ def hood_reach_angle(hood_len: float, half_w: float, y_face: float) -> float:
     return phi + math.degrees(math.acos(y_face / R))
 
 
-def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_len: float, belt_top: float) -> GroundTruth:
+def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_len: float, belt_top: float, revision: int = REVISION) -> GroundTruth:
     faults: list[FaultTruth] = []
-    # the shaft's cross-section outside an 8 mm bore that is 1.5 mm off its axis
-    crescent = math.pi * SHAFT_R**2 - lens_area(SHAFT_R, SHAFT_B_OFFSET)
+    # the shaft's cross-section outside a bore that is 1.5 mm off its axis: an 8 mm round bore in
+    # the bearings; in revision 2 the shaft is REX and so are the hub and pulley bores
+    if revision >= 2:
+        crescent = rex_outside_area(SHAFT_B_OFFSET, "round")
+        crescent_rex = rex_outside_area(SHAFT_B_OFFSET, "rex")
+    else:
+        crescent = crescent_rex = math.pi * SHAFT_R**2 - lens_area(SHAFT_R, SHAFT_B_OFFSET)
     motors = [o.id for o in robot.occurrences if o.part.startswith("motor-")]
     if "shaft_off_bearing" in F:
         bearings_b = [o.id for o in robot.occurrences if o.part == "bearing-1611-rex" and abs(o.placement[11] - SHAFT_B[1]) < 1e-9 and abs(o.placement[7] - SHAFT_B[0]) < 1e-9]
@@ -791,9 +902,10 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
                     "shaft_axis_yz_mm": [SHAFT_B[0], SHAFT_B[1] + SHAFT_B_OFFSET],
                     "bearing_axis_yz_mm": list(SHAFT_B),
                     "overlap_cross_section_mm2": crescent,
+                    "overlap_cross_section_in_rex_bore_mm2": crescent_rex,
                     "overlap_volume_per_bearing_mm3": 5.0 * crescent,
-                    "overlap_volume_hub_mm3": 2 * HUB_HALF * crescent,
-                    "overlap_volume_pulley_mm3": 2 * PULLEY_HALF_W * crescent,
+                    "overlap_volume_hub_mm3": 2 * HUB_HALF * crescent_rex,
+                    "overlap_volume_pulley_mm3": 2 * PULLEY_HALF_W * crescent_rex,
                     "same_at_every_angle_of_joint": "Transfer B",
                     "min_clearance_to_side_plates_mm": 7.0 - SHAFT_R - SHAFT_B_OFFSET,
                 },
@@ -1003,20 +1115,27 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
         )
     contacts = [
         ContactRule(kind="screw_in_hole", description="M4 screw shanks (4 mm) in 4 mm grid holes and motor face holes; heads seated on faces", examples=[[o.id, h["rail_r"]] for o in robot.occurrences if o.parent and o.parent == "Drive Module FR:1" and o.part == "screw-m4x8"][:1]),
-        ContactRule(kind="shaft_in_bearing", description="8 mm shafts in 8 mm bearing bores; 14 mm bearing bodies in 14 mm plate bores; flanges on plate faces", examples=[[h["shaft_A"], h["plate_r"]], [h["intake_pivot_shaft"], h["intake_mount_r"]]]),
+        ContactRule(kind="shaft_in_bearing", description="8 mm shafts in 8 mm bearing bores (a REX shaft's round corners on the bore); 14 mm bearing bodies in 14 mm plate bores; flanges on plate faces", examples=[[h["shaft_A"], h["plate_r"]], [h["intake_pivot_shaft"], h["intake_mount_r"]]]),
         ContactRule(kind="shaft_through_bearing_bore", description="a shaft passes through the 14 mm plate bore that holds its bearing with 3.0 mm radial clearance (the bearing fills the gap)", examples=[[h["shaft_A"], h["plate_l"]], [h["intake_pivot_shaft"], h["intake_mount_l"]]]),
         ContactRule(kind="shaft_on_motor", description="a driven shaft's end face against its motor's output face", examples=[[h["shaft_A"], h["transfer_motor"]], [h["intake_pivot_shaft"], h["intake_motor"]]]),
-        ContactRule(kind="shaft_in_bore", description="shafts through hubs, pulleys, arms, the roller, the flywheel and wheel bores", examples=[[h["shaft_A"], h["hub_A"]], [h["flywheel_shaft"], h["flywheel"]]]),
+        ContactRule(kind="shaft_in_bore", description="shafts through hubs, pulleys, arms, the roller, the flywheel and wheel bores (REX shafts in REX bores in revision 2)", examples=[[h["shaft_A"], h["hub_A"]], [h["flywheel_shaft"], h["flywheel"]]]),
         ContactRule(kind="belt_on_pulley", description="the belt's inner surface sits on both pulleys", examples=[[h["belt"], h["pulley_A"]], [h["belt"], h["pulley_B"]]]),
         ContactRule(kind="wheel_on_floor", description="drive wheels touch the field tiles (tangent)", examples=[[h["wheel_FR"], "Field Tile (24 in):3"]]),
         ContactRule(kind="sliding", description="the lift carriage slides on the front faces of the goRAILs", examples=[[h["carriage"], h["gorail_l"]]]),
         ContactRule(kind="seated", description="plates, rings and motors resting on or bolted face to face with their mounts (deck, channels, plates)", examples=[[h["turret_ring"], h["deck"]], [h["transfer_motor"], h["plate_l"]]]),
         ContactRule(kind="whip_in_hub", description="whip ends touch the hub surface", examples=[[h["whips_A"].split(",")[0], h["hub_A"]]]),
     ]
+    ab_tip = HUB_R + (WHIP_TRIMMED if revision >= 2 else WHIP_LONG)
+    whip_to_deck = DECK_Z0 - SHAFT_A[1] - math.hypot(ab_tip, WHIP_R)
     clean = {
         "overlaps_in_saved_pose": "none (only contacts listed in intended_contacts)",
         "moving_clearance_floor_mm": RULES["clearance_floor_mm"],
-        "min_moving_clearance_mm_at_least": 5.0,
+        "moving_clearance_preferred_mm": RULES["clearance_preferred_mm"],
+        # each whip on shafts A and B: its flat end's corner, sqrt(tip^2 + r^2) from the shaft,
+        # passes under the hidden deck (revision 1: 4.89 mm, under the preferred 5 mm)
+        "whip_ab_corner_to_deck_mm": whip_to_deck,
+        "min_moving_clearance_mm_at_least": min(5.0, round(whip_to_deck, 6)),
+        "findings_expected": 0 if whip_to_deck >= RULES["clearance_preferred_mm"] else 2,
         "min_moving_clearance_excludes": "intended contacts, and shafts 3.0 mm inside the plate bores that hold their bearings",
         "motor_count": 8,
         "size_mm": [size_x, size_y, GORAIL_Z0 + GORAIL_LEN_CLEAN + TOP_BLOCK_T],
@@ -1026,6 +1145,7 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
     variant = "faulty" if F == set(FAULTS) else ("clean" if not F else "custom")
     return GroundTruth(
         robot=ROBOT_NAME,
+        revision=revision,
         variant=variant,
         faults_enabled=sorted(F),
         faults=faults,
