@@ -106,6 +106,12 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             groups.setdefault(gk, []).append((a, b, c, r))
         info = per_dof[label]
         cl = r.get("closest")
+        if r["clashes"]:
+            w = max(r["clashes"], key=lambda c: c["depth_mm"])
+            seg = w.get("segment") or [w["centre"], w["centre"]]
+            ctx.note_closest(a, b, 0.0, d.pose(w["worst_value"]), seg[0], seg[1])
+        elif cl:
+            ctx.note_closest(a, b, cl["distance_mm"], d.pose(cl["value"]), cl["point_a"], cl["point_b"])
         if cl and not r["clashes"]:
             best = info.get("closest_approach")
             if best is None or cl["distance_mm"] < best["distance_mm"]:

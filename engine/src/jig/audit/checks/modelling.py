@@ -51,7 +51,7 @@ def _concentric(ctx: Ctx, report, checked: dict) -> None:
         parts = sorted({shaft, *bores})
         if not ctx.in_focus(parts):
             continue
-        numbers = {"axis_offset_mm": offset, "overlap_volume_mm3": total, "bores_off_axis": float(len(bores))}
+        numbers = {"axis_offset_mm": offset, "overlap_volume_mm3": total, "bores_off_axis_count": len(bores)}
         if mount_gap is not None:
             numbers["min_clearance_to_mounts_mm"] = mount_gap
         if joint_note is not None:
@@ -130,27 +130,17 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
         return
     main = max(groups.values(), key=lambda g: (len(g), sorted(g)))
     loose = [sorted(g) for g in groups.values() if g is not main]
-    ids, lo, hi = ctx.boxes()
-    idx = {o: i for i, o in enumerate(ids)}
+    from jig.audit import parallel
+
+    loose = sorted(loose)
+    nearest = parallel.run(ctx, "jig.audit.checks.modelling.nearest_task", loose)
     rows = []
-    for g in sorted(loose):
-        gs = set(g)
-        best = None
-        glo = np.min([lo[idx[o]] for o in g], axis=0)
-        ghi = np.max([hi[idx[o]] for o in g], axis=0)
-        radius = 5.0
-        while best is None and radius < 5000:
-            near = [o for o in ctx.snap.near_box(glo, ghi, radius) if o in ctx.geom_set and o not in gs]
-            for o in near:
-                for m in g:
-                    d = geom.distance(ctx.shape(m), ctx.shape(o))
-                    if best is None or d.distance_mm < best[0].distance_mm:
-                        best = (d, m, o)
-            radius *= 4
+    for g, nb in zip(loose, nearest):
+        best = (geom.Dist(nb["distance_mm"], np.asarray(nb["point_a"]), np.asarray(nb["point_b"]), False), nb["part"], nb["nearest"]) if nb else None
         rows.append({"parts": g, "nearest": best[2] if best else None, "gap_mm": best[0].distance_mm if best else None})
         if not ctx.in_focus(g):
             continue
-        d, m, o = best if best else (None, g[0], None)
+        d, _m, o = best if best else (None, g[0], None)
         what = ctx.label(g[0]) if len(g) == 1 else f"{len(g)} parts ({ctx.label(g[0])} and others)"
         verb = "touches nothing" if len(g) == 1 else "touch only each other"
         summary = f"{what} {verb}: {'it floats' if len(g) == 1 else 'they float'} {d.distance_mm:.2f} mm from {ctx.label(o)}, the nearest part." if d else f"{what} {verb}."
@@ -171,6 +161,42 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
             )
         )
     checked["floating"] = {"connected_groups": len(groups), "main_group_parts": len(main), "loose_groups": rows, "touch_tolerance_mm": ctx.opt.contact_tol_mm}
+
+
+def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
+    """The part nearest a loose group, by exact distance. Candidates are taken in order of their
+    (padded, so conservative) box distance, and the search stops when the next box is further than
+    the best exact distance found."""
+    from jig.audit import geom
+    from jig.snapshot.bvh import box_distance
+
+    ids, lo, hi = ctx.boxes()
+    idx = {o: i for i, o in enumerate(ids)}
+    gs = set(group)
+    glo = np.min([lo[idx[o]] for o in group], axis=0)
+    ghi = np.max([hi[idx[o]] for o in group], axis=0)
+    radius = 5.0
+    best = None
+    while radius < 1e5:
+        near = [o for o in ctx.snap.near_box(glo, ghi, radius) if o in idx and o not in gs]
+        cands = sorted(
+            (box_distance(lo[idx[m]], hi[idx[m]], lo[idx[o]], hi[idx[o]]), m, o) for o in near for m in group
+        )
+        for bd, m, o in cands:
+            if best is not None and bd >= best[0].distance_mm:
+                break
+            d = geom.distance(ctx.shape(m), ctx.shape(o))
+            if best is None or d.distance_mm < best[0].distance_mm:
+                best = (d, m, o)
+        # every part whose (mesh) box is within `radius` of the group's box was examined; mesh boxes
+        # can fall short of a curved part by the mesh tolerance, so a nearer one cannot lie outside
+        if best is not None and best[0].distance_mm <= radius - ctx.mesh_pad:
+            break
+        radius *= 4
+    if best is None:
+        return None
+    d, m, o = best
+    return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "part": m, "nearest": o}
 
 
 # ---------------------------------------------------------------- duplicates
@@ -221,7 +247,7 @@ def _duplicates(ctx: Ctx, report, checked: dict) -> None:
                         occs,
                         [ctx.name(x) for x in occs],
                         summary,
-                        numbers={"overlap_volume_mm3": v, "body_count": float(len(comp.bodies)), "mass_g": mass},
+                        numbers={"overlap_volume_mm3": v, "body_count": len(comp.bodies), "mass_g": mass},
                         limit={"overlap_volume_mm3": 0.0},
                         hidden_involved=any(ctx.hidden(x) for x in occs),
                         size=v / 1000.0,

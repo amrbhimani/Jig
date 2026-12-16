@@ -19,6 +19,7 @@ from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp, BRepGProp_Face
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.Extrema import Extrema_ExtFlag_MIN
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
@@ -61,7 +62,10 @@ class Dist:
 
 def distance(a, b) -> Dist:
     """Exact minimum distance between two shapes, with the closest points."""
-    d = BRepExtrema_DistShapeShape(unwrap(a), unwrap(b))
+    d = BRepExtrema_DistShapeShape()
+    d.LoadS1(unwrap(a))
+    d.LoadS2(unwrap(b))
+    d.SetFlag(Extrema_ExtFlag_MIN)  # the minimum only: about twice as fast as the default
     d.Perform()
     if not d.IsDone() or d.NbSolution() == 0:
         raise RuntimeError("distance computation failed")

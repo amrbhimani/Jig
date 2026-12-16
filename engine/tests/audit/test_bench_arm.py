@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 from assembly2 import CLIP_GAP_MM, GEAR_CENTRE_MM, SINK_MM, arm_clash_range_deg
 
@@ -37,7 +38,7 @@ def test_findings_follow_the_contract(bench_report):
         assert f["id"].startswith(f["check"] + "-")
         assert f["confidence"] in ("measured", "sampled", "inferred")
         for k in list(f["numbers"]) + list(f["limit"]):
-            assert k.endswith(("_mm", "_mm3", "_deg", "_g")), k  # units in the key names
+            assert k.endswith(("_mm", "_mm3", "_deg", "_g", "_count")), k  # units in the key names
 
 
 def test_interference(bench):
@@ -154,3 +155,22 @@ def test_cli_audit_and_score(bench_dir, tmp_path, capsys):
 def test_cli_errors_are_json(tmp_path, capsys):
     assert main(["audit", str(tmp_path / "missing")]) == 1
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "snapshot_not_found"
+
+
+def test_closest_approach_for_the_fit_stage(bench):
+    """A caller pose with the arm 14 deg round: the pillar's corner (120, 40) is 3.78 mm from the
+    arm's side face, above the 3 mm floor (no finding) but reported as the closest approach."""
+    t = math.radians(14.0)
+    want = -120 * math.sin(t) + 40 * math.cos(t) - 6.0
+    r = audit.run(bench, checks=["interference"], poses=[{"Swing": 14.0}], workers=1)
+    assert r.findings == [f for f in r.findings if f["check"] == "interference" and not f["pose"]]
+    assert r.checked["closest_search_mm"] == 5.0
+    (c,) = [c for c in r.checked["closest"] if set(c["parts"]) == {"Swing Arm:1", "Stop Pillar:1"}]
+    assert c["clearance_mm"] == pytest.approx(want, abs=1e-6)
+    assert c["pose"] == {"Swing": 14.0}
+    p, q = (np.asarray(x) for x in c["points_mm"])
+    assert np.linalg.norm(p - q) == pytest.approx(want, abs=1e-6)
+    # the motion sweep reports the same pair at zero: they clash further round
+    m = audit.run(bench, checks=["motion"], focus=["Stop Pillar:1"], workers=1)
+    (c,) = m.checked["closest"]
+    assert c["clearance_mm"] == 0.0 and set(c["parts"]) == {"Swing Arm:1", "Stop Pillar:1"}

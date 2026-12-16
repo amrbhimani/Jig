@@ -22,7 +22,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
         moved = {o for i, o in enumerate(ids) if not (np.allclose(lo[i], lo0[i]) and np.allclose(hi[i], hi0[i]))}
         tree = BVH(lo, hi)
         n = 0
-        for i, j in tree.pairs(ctx.opt.floor_mm):
+        for i, j in tree.pairs(max(ctx.opt.floor_mm, ctx.opt.preferred_mm)):
             a, b = sorted((ids[i], ids[j]))
             if (a in moved) == (b in moved):
                 continue
@@ -35,6 +35,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             sa, sb = ctx.shape(a, pose), ctx.shape(b, pose)
             d = geom.distance(sa, sb)
             vol = geom.common(sa, sb)[0] if d.distance_mm <= 1e-7 else 0.0
+            ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
             if vol > ctx.opt.volume_tol_mm3:
                 _, shp = geom.common(sa, sb)
                 dep = geom.overlap_depth(sa, sb, shp)

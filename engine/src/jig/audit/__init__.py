@@ -94,6 +94,11 @@ def run(
             times["pictures"] = time.perf_counter() - t
     finally:
         parallel.shutdown()
+    # closest approach of parts that move relative to each other (motion sweeps and given poses);
+    # pairs further apart than closest_search_mm everywhere were not measured
+    if "motion" in enabled or poses:
+        report.checked["closest"] = sorted(ctx.closest.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
+        report.checked["closest_search_mm"] = max(opt.floor_mm, opt.preferred_mm)
     for f in report.findings:
         f.pop("_size", None)
         f.pop("_draw", None)
@@ -114,7 +119,7 @@ def run(
 
 
 def score(report, ground_truth):
-    from jig.audit.score import score as _score
+    from jig.audit.scoring import score as _score
 
     return _score(report, ground_truth)
 

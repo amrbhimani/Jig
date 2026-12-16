@@ -49,7 +49,7 @@ def _main(args: argparse.Namespace) -> dict:
     if args.target[0] == "score":
         if len(args.target) != 3:
             raise JigError("bad_arguments", "usage: jig audit score <report.json> <ground-truth.json>")
-        from jig.audit.score import score
+        from jig.audit.scoring import score
 
         for f in args.target[1:]:
             if not Path(f).is_file():

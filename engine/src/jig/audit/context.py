@@ -134,6 +134,7 @@ class Ctx:
         self._moved_err: dict[str, str] = {}
         self._sym: dict[tuple[str, str], bool] = {}
         self.sweeps: dict = {}  # cache shared by motion and clearance
+        self.closest: dict = {}  # (a, b) -> closest approach of parts that move relative to each other
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
 
     # ------------------------------------------------------------ names and helpers
@@ -154,6 +155,22 @@ class Ctx:
 
     def is_flexible(self, o: str) -> bool:
         return K.is_flexible(self.comp_of[o])
+
+    def note_closest(self, a: str, b: str, distance_mm: float, pose: dict, point_a, point_b) -> None:
+        """Record a closest approach between two parts that move relative to each other (the
+        pipeline's fit stage reads these from checked["closest"]). Keeps the smallest per pair."""
+        if not self.in_focus([a, b]):
+            return
+        p = self.pairs().get((a, b) if a < b else (b, a))
+        if p is not None and p.touching and not p.overlapping:
+            return  # joined in the saved pose (a shaft in its bore): no clearance to speak of
+        key = (a, b) if a < b else (b, a)
+        if key[0] != a:
+            point_a, point_b = point_b, point_a
+        old = self.closest.get(key)
+        if old is None or distance_mm < old["clearance_mm"]:
+            self.closest[key] = {"parts": list(key), "clearance_mm": float(distance_mm), "pose": pose,
+                                 "points_mm": [np.asarray(point_a, dtype=float).tolist(), np.asarray(point_b, dtype=float).tolist()]}
 
     def in_focus(self, parts) -> bool:
         return self.focus is None or bool(self.focus & set(parts))
@@ -176,20 +193,19 @@ class Ctx:
         if not pose:
             return self.snap.placement(occ_id, None)
         g = getattr(self.snap, "graph", None)
-        if g is not None:
+        if g is not None and occ_id in g.index:  # fast path; an overlay's new parts go the long way
             T = g.link_transforms(pose)
-            i = g.index[occ_id]
-            return T[g.link_of[i]] @ self.snap.placement(occ_id, None)
+            return T[g.link_of[g.index[occ_id]]] @ self.snap.placement(occ_id, None)
         return self.snap.placement(occ_id, pose)
 
     def placements_for(self, occ_ids, pose) -> dict[str, np.ndarray]:
         if not pose:
             return {o: self.snap.placement(o, None) for o in occ_ids}
         g = getattr(self.snap, "graph", None)
-        if g is not None:
+        if g is not None and all(o in g.index for o in occ_ids):
             T = g.link_transforms(pose)
             return {o: T[g.link_of[g.index[o]]] @ self.snap.placement(o, None) for o in occ_ids}
-        return {o: self.snap.placement(o, pose) for o in occ_ids}
+        return {o: self.placement(o, pose) for o in occ_ids}
 
     def shape(self, occ_id: str, pose=None, placement: np.ndarray | None = None):
         from jig.audit import geom
@@ -216,6 +232,14 @@ class Ctx:
         return [r.moved(m) for r in self._rounds_local[cid]]
 
     def boxes(self, pose=None) -> tuple[list[str], np.ndarray, np.ndarray]:
+        if pose is None and getattr(self, "_saved_boxes", None) is not None:
+            return self._saved_boxes
+        out = self._boxes(pose)
+        if pose is None:
+            self._saved_boxes = out
+        return out
+
+    def _boxes(self, pose) -> tuple[list[str], np.ndarray, np.ndarray]:
         ids, lo, hi = self.snap.world_boxes(pose)
         keep = [i for i, o in enumerate(ids) if o in self.geom_set]
         # mesh boxes come from mesh vertices, which lie on the surface; a curved face bulges up
