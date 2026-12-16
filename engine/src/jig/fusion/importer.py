@@ -34,14 +34,16 @@ _TO_ROBOT = {
 }
 
 
-def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = None, previous: str | Path | None = None,
-                budget_s: float = DEFAULT_BUDGET_S, read_properties: bool = False, hidden_pass: bool = False) -> dict:
+def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = None, folder: str | None = None,
+                previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S, read_properties: bool = False,
+                hidden_pass: bool = False) -> dict:
     return {
         "mode": "hidden" if hidden_pass else "read",
         "read_properties": read_properties,
         "out_dir": str(Path(out_dir).resolve()),
         "doc_name": doc_name,
         "project": project,
+        "folder": folder.strip("/") if folder else None,
         "previous": str(Path(previous).resolve()) if previous else None,
         "budget_s": float(budget_s),
     }
@@ -58,7 +60,7 @@ def script_text(plan: dict) -> str:
 
 
 def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: str, *, project: str | None = None,
-                        previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S,
+                        folder: str | None = None, previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S,
                         read_properties: bool = False, hidden_pass: bool = False) -> dict:
     """Write the import script. The read pass is read-only: run it (readOnly: true) until it reports
     remaining 0. If it then reports hidden_remaining > 0, write the hidden pass (hidden_pass=True)
@@ -69,7 +71,7 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
-    plan = import_plan(out_dir, doc_name, project=project, previous=previous, budget_s=budget_s,
+    plan = import_plan(out_dir, doc_name, project=project, folder=folder, previous=previous, budget_s=budget_s,
                        read_properties=read_properties, hidden_pass=hidden_pass)
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
     if hidden_pass:

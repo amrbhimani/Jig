@@ -243,3 +243,12 @@ def test_cli_import_changes(tmp_path, capsys):
     assert main(["fusion-import-changes", str(prev), str(cur)]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["parts_changed"] == ["flywheel"]
+
+
+def test_folder_check_in_the_plan_and_runtime(tmp_path):
+    plan = import_plan(tmp_path, "Robot", folder="/robot/assemblies/")
+    assert plan["folder"] == "robot/assemblies"
+    text = script_text(plan)
+    assert "is in folder %r, not %r" in text
+    # a link inside a linked document has no readable documentReference; the scan falls back
+    assert "def linked_document(occ)" in text and "parentDesign.parentDocument.dataFile" in text

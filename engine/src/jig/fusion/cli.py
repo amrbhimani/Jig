@@ -47,7 +47,8 @@ def _import_script(args) -> dict:
     out = args.out
     if out is None:
         out = _robots_dir(args.local_config) / (re.sub(r"[^A-Za-z0-9._-]+", "-", args.doc_name).strip("-") or "robot")
-    return write_import_script(args.output, out, args.doc_name, project=args.project, previous=args.previous,
+    return write_import_script(args.output, out, args.doc_name, project=args.project, folder=args.folder,
+                               previous=args.previous,
                                budget_s=args.budget_s, read_properties=args.read_properties, hidden_pass=args.hidden_pass)
 
 
@@ -98,6 +99,8 @@ def register(sub) -> None:
     p.add_argument("--doc-name", required=True, help="the robot document's name; the script refuses any other active document")
     p.add_argument("--out", help="import folder (default: robots/<doc name> next to jig-local.json, ignored by git)")
     p.add_argument("--project", help="also require the document to be in this project")
+    p.add_argument("--folder", help="also require the document to be in this folder of its project, e.g. robot/assemblies "
+                   "(documents in different folders can share a name)")
     p.add_argument("--previous", help="an earlier import of the same robot: unchanged parts are copied, not exported")
     p.add_argument("--budget-s", type=float, default=40.0, help="seconds of STEP export per run (default 40)")
     p.add_argument("--read-properties", action="store_true", help="also read part numbers and descriptions (about 1 s per part)")

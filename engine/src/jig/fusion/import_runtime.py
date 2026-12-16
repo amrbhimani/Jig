@@ -102,6 +102,14 @@ class Scanner(object):
             raise Exception('Refusing to run: the active document has never been saved')
         if self.plan.get('project') and df.parentProject.name != self.plan['project']:
             raise Exception('Refusing to run: the active document is not in project %r' % self.plan['project'])
+        if self.plan.get('folder'):
+            parts, f = [], df.parentFolder
+            while f is not None and not f.isRoot:
+                parts.append(f.name)
+                f = f.parentFolder
+            path = '/'.join(reversed(parts))
+            if path != self.plan['folder']:
+                raise Exception('Refusing to run: the active document is in folder %r, not %r' % (path, self.plan['folder']))
         design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         if design is None:
             raise Exception('Refusing to run: the active document has no design')
@@ -185,15 +193,17 @@ class Scanner(object):
             oid = name if parent_id is None else parent_id + '+' + name
             doc_key = parent_doc
             if occ.isReferencedComponent:
-                ref = occ.documentReference
-                rdf = ref.dataFile
+                rdf, version, out_of_date, nested = linked_document(occ)
                 k = doc_keys.get(rdf.id)
                 if k is None:
                     k = 'doc%d' % len(docs)
                     doc_keys[rdf.id] = k
-                    docs.append(self.doc_record(k, rdf, ref.version, False, ref))
-                    if ref.isOutOfDate:
-                        issues.append({'code': 'linked_out_of_date', 'message': 'linked document %r: v%s used, v%s is the latest' % (rdf.name, ref.version, rdf.latestVersionNumber), 'occurrence': oid})
+                    rec = self.doc_record(k, rdf, version, False)
+                    rec['out_of_date'] = out_of_date
+                    rec['nested'] = nested
+                    docs.append(rec)
+                    if out_of_date:
+                        issues.append({'code': 'linked_out_of_date', 'message': 'linked document %r: v%s used, v%s is the latest' % (rdf.name, version, rdf.latestVersionNumber), 'occurrence': oid})
                 doc_key = k
             comp = occ.component
             ck = comp_key(comp)
@@ -556,6 +566,21 @@ class Scanner(object):
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
                             % (len(self.changes), line))
         print('JIG_IMPORT ' + line)
+
+
+def linked_document(occ):
+    """The linked document an occurrence comes from: (data file, version used, out of date, nested).
+    A link inside a linked document has no readable documentReference ("Cannot get
+    allDocumentReferences of a non-top-level document", Fusion 2707); its component's design
+    belongs to the linked document as loaded, whose data file is the version in use."""
+    try:
+        ref = occ.documentReference
+    except RuntimeError:
+        ref = None
+    if ref is not None:
+        return ref.dataFile, ref.version, bool(ref.isOutOfDate), False
+    df = occ.component.parentDesign.parentDocument.dataFile
+    return df, df.versionNumber, df.versionNumber != df.latestVersionNumber, True
 
 
 def needs_unhide(scan):
