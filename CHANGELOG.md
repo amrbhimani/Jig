@@ -10,6 +10,11 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Added: the parts library (2026-12-16)
+- `jig.parts`: published dimensions of 129 goBILDA and REV part numbers, each with its vendor
+  source; `jig parts lookup` and `jig parts check SNAPSHOT`, which compares each bought part's size
+  (and mass, where published) with the library. Unknown part numbers are reported, never passed.
+
 ### Added: the Claude Code plugin and Fusion placement (2026-12-16)
 - The `jig` plugin and its marketplace: commands `/jig:import-robot`, `/jig:audit`,
   `/jig:new-part`, `/jig:show` and `/jig:send-to-fusion`; planner, builder and checker agents;

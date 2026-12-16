@@ -31,6 +31,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig mcp`](#jig-mcp): run the MCP server on stdio: every jig command as a tool, with the geometry kernel and build cache kept loaded
 - [`jig measure`](#jig-measure): exact measurements: volume, box, mass, holes, wall, distance, sections
 - [`jig build`](#jig-build): build a part file natively (volume, bounding box, faces, timings)
+- [`jig parts`](#jig-parts): published dimensions of goBILDA and REV parts, and a check of a snapshot's bought parts against them
 - [`jig physics`](#jig-physics): closed-form engineering calculations
 - [`jig brief`](#jig-brief): brief contract: validate, freeze (approve), diff
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
@@ -44,13 +45,13 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 
 ```text
 usage: jig [-h] [--version]
-           {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
+           {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
            ...
 
 Jig engine
 
 positional arguments:
-  {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
+  {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
     audit               audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain,
                         rules, mass, unknowns)
     export              write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and
@@ -80,6 +81,8 @@ positional arguments:
                         geometry kernel and build cache kept loaded
     measure             exact measurements: volume, box, mass, holes, wall, distance, sections
     build               build a part file natively (volume, bounding box, faces, timings)
+    parts               published dimensions of goBILDA and REV parts, and a check of a snapshot's
+                        bought parts against them
     physics             closed-form engineering calculations
     brief               brief contract: validate, freeze (approve), diff
     check               run the verification stages for a frozen brief and its parts
@@ -451,6 +454,60 @@ options:
   --features        also list each feature's volume and faces
   --step PATH       write the result as STEP
   --brep PATH       write the result as BREP
+```
+
+## `jig parts`
+
+Published dimensions of goBILDA and REV parts, and a check of a snapshot's bought parts against them.
+
+```text
+usage: jig parts [-h] {lookup,check} ...
+
+positional arguments:
+  {lookup,check}
+    lookup        the published dimensions of a part number, each with its source
+    check         compare every part-numbered component's size (and mass, where published) with
+                  the library; unknown part numbers are reported, never passed
+
+options:
+  -h, --help      show this help message and exit
+```
+
+### `jig parts lookup`
+
+The published dimensions of a part number, each with its source.
+
+```text
+usage: jig parts lookup [-h] part_number
+
+positional arguments:
+  part_number  a part number such as 1120-0015-0384 or REV-41-1300, or a name that contains one
+
+options:
+  -h, --help   show this help message and exit
+```
+
+### `jig parts check`
+
+Compare every part-numbered component's size (and mass, where published) with the library; unknown part numbers are reported, never passed.
+
+```text
+usage: jig parts check [-h] [--holes] [--tolerance-mm TOLERANCE_MM]
+                       [--mass-tolerance MASS_TOLERANCE] [--all]
+                       snapshot
+
+positional arguments:
+  snapshot              snapshot folder
+
+options:
+  -h, --help            show this help message and exit
+  --holes               also count and space the bores of channels (exact shapes; about 0.5 s per
+                        channel)
+  --tolerance-mm TOLERANCE_MM
+                        size tolerance (default 0.5)
+  --mass-tolerance MASS_TOLERANCE
+                        mass tolerance as a fraction (default 0.15)
+  --all                 list passing parts too (default: mismatches and unknowns only)
 ```
 
 ## `jig physics`
