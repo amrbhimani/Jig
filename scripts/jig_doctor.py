@@ -155,8 +155,8 @@ def check_kernel(r: Report, py: str) -> None:
     rc, out, err, wall = run_py(py, code, timeout=300)
     if rc != 0:
         r.add("kernel", FAIL, f"the geometry kernel does not import: {err.strip()[-300:]}",
-              "Reinstall Jig with Python 3.12. On Linux, the kernel needs the system's OpenGL "
-              "library: install libgl1 (Debian, Ubuntu) or mesa-libGL (Fedora).")
+              "Reinstall Jig with Python 3.12 (docs/guide/getting-started.md, step 2). If it still "
+              "fails, open an install issue with this message.")
         return
     import_s, vol = out.split()
     status = OK if float(vol) == 1000.0 else FAIL
@@ -172,9 +172,11 @@ def _mem_gb() -> tuple[float | None, float | None]:
     """(total, available) in GB, from the operating system, or None."""
     try:
         if sys.platform == "darwin":
-            total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True,
+            sysctl = shutil.which("sysctl") or "/usr/sbin/sysctl"  # /usr/sbin is often not on PATH
+            vm_stat = shutil.which("vm_stat") or "/usr/bin/vm_stat"
+            total = int(subprocess.run([sysctl, "-n", "hw.memsize"], capture_output=True,
                                        text=True).stdout)
-            vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
+            vm = subprocess.run([vm_stat], capture_output=True, text=True).stdout
             page = int(vm.split("page size of")[1].split()[0])
             pages = {ln.split(":")[0].strip(): int(ln.split(":")[1].strip(" .\n"))
                      for ln in vm.splitlines()[1:] if ":" in ln and ln.split(":")[1].strip(" .").isdigit()}

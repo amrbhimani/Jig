@@ -1,0 +1,228 @@
+# Your robot
+
+How Jig gets your team's robot out of Autodesk Fusion, what it promises about your files, and how
+to keep its copy of the robot current.
+
+> **Not run for this guide.** The Fusion steps on this page were not run in this pass: they need
+> Fusion open with a real robot, and this guide's author was not allowed to use Fusion. They are
+> written from the engine's own notes (`docs/modules/snapshot-testrobot.md`) and the import's
+> decision record (`docs/decisions/007-fusion-import.md`), where the import was tested on a
+> 100-part test robot built in Fusion. **No team's real robot has been imported yet.** The
+> commands that do not need Fusion (`jig snapshot info`, `jig snapshot verify`, the doctor) were
+> run on the test robot, and their output is shown.
+
+## What you need
+
+- Autodesk Fusion with your robot, and the Fusion MCP connected to Claude Code (Autodesk's
+  [Fusion MCP overview](https://help.autodesk.com/cloudhelp/ENU/Fusion-MCP/files/FMCP-OVERVIEW.htm)
+  explains how).
+- Jig installed ([getting started](getting-started.md)) and the Jig plugin in Claude Code.
+- A folder for your team's Jig files, for example your team's robot or notebook repository.
+  Run Claude Code from there.
+
+## The team config: `jig-team.json`
+
+One file holds everything that differs between teams, so nothing about your team is built into
+Jig. It sits at the top of the folder you run Claude Code from. The first time you use Jig on your
+own robot, Claude asks you the questions and writes it for you; you can also copy this example and
+edit it. It holds no passwords or secrets; commit it to your team's repository so everyone uses the
+same values.
+
+```json
+{
+  "jig_team_version": 2,
+  "team": "FTC 00000 Example Robotics",
+  "fusion": {
+    "project": "RobotCAD",
+    "work_folder": "assemblies/Jig",
+    "work_subfolders": ["parts", "reference", "tests"],
+    "robot_copy": "assemblies/Jig/robot copy",
+    "robot_originals": ["competition/robot", "assemblies/robot wip"],
+    "never_edit": ["competition", "subassemblies"]
+  },
+  "jig": {
+    "snapshot": "robots/competition/snapshot",
+    "robot_document": "competition/robot",
+    "briefs_dir": "jig/briefs",
+    "floor_mm": 3.0,
+    "preferred_mm": 5.0
+  },
+  "printer": {"name": "Bambu Lab X1 Carbon", "bed_mm": [256, 256, 256], "nozzle_mm": 0.4,
+              "slicer": "Bambu Studio", "print_rates_mm3_s": {}},
+  "print_settings": {"infill_percent": 40, "wall_count": 4, "layer_height_mm": 0.2},
+  "materials": {"default": "PETG", "available": ["PETG", "PLA", "TPU 95A"],
+                "engine_names": {"PETG": "bambu_petg_basic", "PLA": "bambu_pla_basic",
+                                 "TPU 95A": "bambu_tpu_95a"}},
+  "fits_mm": {"source": "not yet tested: print the fit coupon and fill these in"},
+  "agents": {"builder": {"model": "opus", "effort": "medium"}, "fit_checker": {"model": "opus"},
+             "physics_checker": {"model": "haiku"}, "reviewer": {"model": "fable"},
+             "token_budget_per_run": 250000},
+  "export_folder": "prints",
+  "lessons_log": "jig-lessons.md",
+  "robot_notes": []
+}
+```
+
+The parts that matter most:
+
+| Key | What to put | Why |
+|---|---|---|
+| `fusion.project` | Your Fusion project's name, exactly as Fusion shows it | Every Fusion lookup starts there |
+| `fusion.work_folder` | The one folder where Jig may create documents, such as `assemblies/Jig` | Everything else in the project is read-only to Jig |
+| `fusion.robot_originals` | Your full-robot documents | Never edited; Jig checks their latest version before each job |
+| `fusion.robot_copy` | A copy of the robot inside the work folder | New parts are placed here, never in your originals |
+| `fusion.never_edit` | Folders nobody but your team may touch | Added to what Jig refuses to write |
+| `jig.snapshot` | Where the imported robot lives on this computer | The audit and the checks read it |
+| `printer.bed_mm` | Your printer's build volume from the maker's spec sheet | Bed-fit checks |
+| `materials.engine_names` | Your material names mapped to the engine's | Strength numbers in the physics checks |
+| `fits_mm` | Sizes that fit on *your* printer, from a printed fit coupon | Hole and bore sizes; untested values are reported as untested |
+
+The full list of keys and what reads each is in the plugin's `ftc-cad` skill,
+`references/team-config.md`.
+
+**If your repository is public, add the snapshot folder to `.gitignore`.** The snapshot is your
+robot. The doctor warns when it is not ignored.
+
+### The engine's own Fusion settings: `jig-local.json`
+
+The engine's Fusion script writers (`jig fusion-script`, `jig fusion-import-script`) do not read
+`jig-team.json` yet. They need a second small file, `jig-local.json`, in your folder or a folder
+above it, naming where they may write:
+
+```json
+{"fusion": {"sandbox_hub": "<a hub Jig may write in>", "sandbox_project": "<a project in it>",
+            "sandbox_folders": ["parts", "export-checks"],
+            "team_hub_read_only": "<your team's hub>", "team_project_read_only": "<your robot project>"}}
+```
+
+Today the part scripts refuse to run when the sandbox hub or project is the same as the team's
+read-only one, so exported parts need a separate hub (for example a personal one) for now. Keep the
+file out of git (it names your hubs). Without it you get `no_local_config`
+([troubleshooting](troubleshooting.md#no_local_config)). Joining the two files is on the engine's
+to-do list.
+
+## What Jig promises about your Fusion files
+
+These rules are always on. The plugin's safety hooks enforce the ones marked with a star, so they
+hold even if a model makes a mistake.
+
+- **Jig never edits, saves or closes your own documents, or a linked component in place.** It
+  writes only *new* documents, only in the work folder, and (when you ask) places parts in the
+  robot copy. (*)
+- **Every Fusion script first checks which document is open**, and refuses to run on any other.
+  Import scripts run read-only. (*)
+- **One Fusion script at a time**, and only from the main conversation, never from a helper agent. (*)
+- **It asks before any Fusion read or write you have not already approved** in the conversation,
+  and never saves without your approval. (*)
+- **Your robot stays on your computer.** Nothing from your team's files is sent to an outside
+  service by the engine. (The conversation itself goes to Claude, as any Claude Code session does.)
+
+What it does *not* promise: that a part it made is right on the real robot. The checks are only as
+good as the CAD; see [limits](limits.md).
+
+One step is not read-only: Fusion's STEP export leaves out hidden parts, so to get them the import
+runs a separate **hidden pass** that copies hidden bodies into a temporary component, exports
+them, and then deliberately fails so Fusion undoes the change. It never saves, but Fusion still
+marks the document as modified: **close it without saving and reopen it** afterwards. Claude asks
+before running this pass.
+
+## Importing the robot from Fusion
+
+In Claude Code, run the plugin's import command, `/jig:import-robot`, and answer its questions. It
+does the steps below. The engine commands are shown so you know what happens; you do not need to
+type them.
+
+1. **Which robot is current.** Jig lists your robot documents and their latest versions (the
+   newest save is not always the competition robot) and asks you to confirm one.
+2. **Write the import script** for that document:
+
+   ```bash
+   jig fusion-import-script --doc-name "<robot document>" -o import.py
+   ```
+
+   The import goes into `robots/<document name>/`, next to `jig-local.json`.
+3. **Run it read-only** through the Fusion MCP, again and again until its `JIG_IMPORT` line says
+   `remaining 0`. Each run exports parts for up to 40 seconds and then stops, because the Fusion
+   MCP gives up after about a minute; the next run carries on.
+4. **If it says `hidden_remaining` is more than 0**, the hidden pass:
+
+   ```bash
+   jig fusion-import-script --doc-name "<robot document>" --hidden-pass -o hidden.py
+   ```
+
+   Run `hidden.py` once (not read-only; it ends in a `JIG_ROLLBACK` error on purpose), then close
+   the document without saving and reopen it.
+5. **Prepare and check** the snapshot:
+
+   ```bash
+   jig snapshot prepare robots/<name>
+   jig snapshot verify robots/<name> --source both
+   ```
+
+   `verify` compares every part's volume, bounding box and face count with Fusion's own numbers.
+   A mismatch fails that part, by name.
+
+On the test robot in Fusion, steps 2 to 5 took 17 to 20 seconds in all (decision 007).
+
+### What a good snapshot looks like
+
+These two commands were run on the test robot:
+
+```bash
+jig snapshot info robot/snapshot
+```
+
+```
+{"ok":true,"robot":"jig-test-robot","stage":"ready",...,"documents":[{"name":"jig-test-robot","version":42,
+ "saved_at":"2026-12-01T10:00:00Z","root":true},{"name":"Turret","version":7,...,"root":false}],
+ "counts":{"components":43,"components_with_geometry":34,"occurrences":100,"occurrences_with_geometry":91,
+ "hidden_occurrences":2,"linked_components":9,"bodies":35,"joints":22,"rigid_groups":6,...},
+ "joints":[{"name":"Drive FR","type":"revolute","rotation_deg":[0.0,0.0,360.0],"moves":1}, ...]}
+```
+
+```bash
+jig snapshot verify robot/snapshot
+```
+
+```
+{"ok":true,"checked":34,"mismatch_count":0,"mismatches":[],"unchecked":[],"tolerances":{"volume_rel_ratio":0.0001,
+ "volume_abs_mm3":0.001,"bbox_mm":0.01,"com_mm":0.01,"face_count":0}}
+```
+
+Check in `info` that the document and version are the ones you meant, that hidden parts are
+counted (`hidden_occurrences`), and that the joints you expect are there with limits. Joints with
+no limits and parts at Fusion's default material show up in the audit.
+
+What the import cannot see yet: contact sets, motion links (gear ratios between joints), joint
+drive relationships, surface and mesh bodies, bodies in the root component, sketches and
+parameters (decision 007).
+
+## Keeping the snapshot current
+
+The snapshot is a copy. When the robot changes in Fusion, re-import it, or Jig will reason about
+the old robot.
+
+- **Re-import only what changed.** Pass the earlier import, and parts whose document version or
+  numbers are unchanged are copied instead of exported (9.8 s on the test robot after one part
+  changed):
+
+  ```bash
+  jig fusion-import-script --doc-name "<robot document>" --previous robots/<name> -o import.py
+  ```
+
+- **See what changed** between two imports: `jig fusion-import-changes robots/<old> robots/<new>`.
+- **Then re-run the audit.** Claude does this after `/jig:import-robot`.
+- **The doctor tells you the snapshot's age** and warns after two weeks:
+
+  ```
+  [ok  ] team config: .../jig-team.json (format 2)
+  [ok  ] snapshot: robot/snapshot: imported 1 days ago
+  [warn] snapshot privacy: the snapshot folder is inside a git repository and not ignored
+         fix: If the repository is public, add the snapshot folder to .gitignore: it holds your robot.
+  ```
+
+  (Run on a folder with the example team config pointing at the test robot.)
+
+Team notes (a "notes" file next to the snapshot) are read by the audit and checked against the
+CAD: a note that says the transfer channel is 146 mm wide when the CAD says 88 mm comes back as
+an unknown asking which is the real robot.
