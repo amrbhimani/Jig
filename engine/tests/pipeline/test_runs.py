@@ -1,0 +1,153 @@
+"""End-to-end runs on the test robot: controls pass every stage, each planted defect is caught by
+the intended stage (and by no earlier one) with the right number, edits rerun only what they
+reach, loops stop after two failures, the token budget stops a run, parts build in parallel."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+
+import pytest
+
+from jig.core import JigError
+from jig.pipeline.impact import diff_briefs
+from pipeline import audit_standin
+from pipeline.defects import BY_NAME, DEFECTS
+
+ORDER = ("part", "fit", "physics")
+
+
+def _failing(case, stage):
+    return {c["id"] for c in case.stage(stage)["checks"] if c["status"] == "fail"}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("example", ["rail-sensor-mount", "transfer-fin"])
+def test_control_passes_every_stage(make_case, example):
+    case = make_case(example)
+    s = case.run(stop_on_fail=False)
+    assert s["status"] == "pass", s.get("failures")
+    assert {k: v["status"] for k, v in s["stages"].items()} == dict.fromkeys(ORDER, "pass")
+    assert s["reused"] == [] and s["to_reviewer"] == []
+    # the clearance check really measured something (the stand-in reports the closest pair)
+    clr = next(c for c in case.stage("fit")["checks"] if c["kind"] == "clearance")
+    assert clr["measured"]["closest"] is not None or clr["measured"].get("clearance_at_least_mm")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("defect", DEFECTS, ids=[d.name for d in DEFECTS])
+def test_planted_defect_caught_by_intended_stage(make_case, defect):
+    case = make_case(defect.example, defect)
+    s = case.run(stop_on_fail=False)
+    assert s["status"] == "fail"
+    for earlier in ORDER[: ORDER.index(defect.stage)]:
+        assert _failing(case, earlier) == set(), f"{defect.name} was caught early, by {earlier}"
+    failing = _failing(case, defect.stage)
+    assert set(defect.fails) <= failing, failing
+    msg = case.result(defect.fails[0])["message"]
+    assert defect.number in msg, msg
+
+
+@pytest.mark.slow
+def test_edit_reruns_only_what_it_reaches(make_case):
+    """G7: "make the fins longer" is a brief change; only the fin's checks rerun."""
+    case = make_case("transfer-fin")
+    first = case.run()
+    assert first["status"] == "pass"
+    old_raw = json.loads(case.brief.read_text())
+    calls_before = len(audit_standin.CALLS)
+
+    case.edit_brief(BY_NAME["fin_hits_deck"].brief_edit)
+    with pytest.raises(JigError) as e:  # an edit needs a new approval
+        case.run()
+    assert e.value.code == "brief_changed_without_approval"
+    case.freeze(note="fins longer")
+    new_raw = json.loads(case.brief.read_text())
+    expected = diff_briefs(old_raw, new_raw)
+
+    s = case.run(stop_on_fail=False)
+    assert s["rerun"] == expected["rerun"]
+    assert set(s["reused"]) == set(expected["reuse"])
+    assert {"R6", "R7", "R8", "R9", "style:drive-hub"} <= set(s["reused"])
+    assert s["rebuilt"] == ["fin"]
+    assert len(audit_standin.CALLS) == calls_before + 1  # one clearance check, once
+    assert _failing(case, "fit") == {"R2"}
+
+    # a requirement-only edit reruns that one check and builds nothing
+    case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R8").update(torque_Nm=1.5))
+    case.freeze(note="lower torque")
+    s2 = case.run(stop_on_fail=False)
+    assert s2["rerun"] == ["R8"] and s2["rebuilt"] == []
+
+    # pictures: parts, in place, close-ups, before/after of the fin from the edit
+    from jig.pipeline.present import present
+
+    case.edit_brief(lambda raw: next(p for p in raw["parts"] if p["id"] == "fin")["params"].update(fin_len=40))
+    case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R1").update(size_mm=[6, 3, 40]))
+    case.freeze(note="fins a bit shorter")
+    s3 = case.run(stop_on_fail=False)
+    assert s3["rebuilt"] == ["fin"]
+    doc = present(case.run_dir, case.brief, snapshot=case.snap)
+    kinds = {p["kind"] for p in doc["pictures"]}
+    assert {"part", "in_place", "closeup_clearance", "closeup_margin", "before_after"} <= kinds
+    for p in doc["pictures"]:
+        for f in p["files"]:
+            assert (case.run_dir / "pictures").exists() and f and __import__("pathlib").Path(f).is_file()
+    assert doc["lowest_margin"]["check"] in ("R3", "R8")
+    assert doc["tightest_clearance"]["clearance_mm"] > 0
+    assert (case.run_dir / "presentation.json").is_file()
+
+
+def test_unapproved_brief_is_refused(tmp_path):
+    from jig.pipeline.runner import run
+    from pipeline.defects import make_case
+
+    bp = make_case("transfer-fin", tmp_path / "c")
+    with pytest.raises(JigError) as e:
+        run(bp, bp.parent / "parts", run_dir=tmp_path / "run")
+    assert e.value.code == "brief_not_approved"
+
+
+def test_two_failed_loops_stop_and_go_back_to_planner(make_case):
+    case = make_case("rail-sensor-mount", BY_NAME["param_not_driving"])
+    s1 = case.run(stages=("part",))
+    assert s1["status"] == "fail" and s1["loops"] == {"R4": 1}
+    assert "hole_d" in s1["next_failure"]
+    s2 = case.run(stages=("part",))  # the builder changed nothing that fixes it
+    assert s2["status"] == "stopped" and s2["back_to_planner"] == ["R4"]
+    s3 = case.run(stages=("part",))  # nothing more runs until the brief or plan changes
+    assert s3["status"] == "stopped" and "rerun" not in s3
+    # a new contract for R4 (brief edit + approval) starts its loops again
+    case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R4").update(test_value=5.2))
+    case.freeze()
+    s4 = case.run(stages=("part",))
+    assert s4["status"] == "fail" and s4["loops"] == {"R4": 1} and s4["rerun"] == ["R4"]
+
+
+def test_token_budget_stops_the_run(make_case):
+    case = make_case("transfer-fin")
+    s = case.run(stages=("part",), tokens_used=40_000, token_budget=100_000)
+    assert s["status"] == "pass" and s["tokens_used"] == 40_000
+    s = case.run(stages=("part",), tokens_used=70_000)
+    assert s["status"] == "over_budget" and s["tokens_used"] == 110_000 and "100000" in s["message"]
+
+
+def test_independent_parts_build_in_parallel(make_case, monkeypatch):
+    from jig.pipeline import partcheck
+
+    real = partcheck.build_part
+    seen: set[int] = set()
+
+    def slow(*a, **kw):
+        seen.add(threading.get_ident())
+        time.sleep(0.3)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(partcheck, "build_part", slow)
+    case = make_case("rail-sensor-mount", name="parallel")
+    t = time.perf_counter()
+    s = case.run(stages=("part",), workers=3)
+    assert s["status"] == "pass" and len(s["rebuilt"]) == 3
+    assert len(seen) >= 2
+    assert time.perf_counter() - t < 20

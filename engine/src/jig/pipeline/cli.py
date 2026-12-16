@@ -1,0 +1,122 @@
+"""`jig brief validate|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
+
+Each prints one compact JSON document. The fit stage calls the real jig.audit; when it is not in
+this build, fit checks that need it come back "unknown" with the reason.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+from pathlib import Path
+
+from jig.core import JigError
+
+
+def _validate(args: argparse.Namespace) -> dict:
+    from jig.pipeline.brief import KIND_STAGE, load, stage_of
+
+    b = load(args.brief)
+    stages: dict[str, int] = {}
+    for r in b.requirements:
+        s = stage_of(r)
+        stages[s] = stages.get(s, 0) + 1
+    unknown_kinds = sorted({r.kind for r in b.requirements} - set(KIND_STAGE))
+    return {"ok": True, "brief": b.name, "parts": [p.id for p in b.parts], "requirements": len(b.requirements),
+            "interfaces": len(b.interfaces), "by_stage": stages, "unknown_kinds": unknown_kinds}
+
+
+def _freeze(args: argparse.Namespace) -> dict:
+    from jig.pipeline.brief import freeze
+
+    on = args.on or _dt.date.today().isoformat()
+    return {"ok": True, **freeze(args.brief, approved_by=args.by, approved_on=on, note=args.note)}
+
+
+def _diff(args: argparse.Namespace) -> dict:
+    from jig.pipeline.brief import read_lock, read_raw
+    from jig.pipeline.impact import diff_briefs
+
+    new_path = Path(args.brief)
+    if args.old:
+        old_path = Path(args.old)
+    else:
+        lock = read_lock(new_path)
+        if not lock or not lock.get("versions"):
+            raise JigError("brief_not_approved", "no approved version to compare with; pass the old brief as a second argument", brief=str(new_path))
+        old_path = new_path.parent / lock["versions"][-1]["file"]
+    return {"ok": True, "old": str(old_path), "new": str(new_path), **diff_briefs(read_raw(old_path), read_raw(new_path))}
+
+
+def _check(args: argparse.Namespace) -> dict:
+    from jig.pipeline.runner import STAGE_ORDER, run
+
+    stages = STAGE_ORDER if args.stage == "all" else (args.stage,)
+    run_dir = Path(args.run_dir) if args.run_dir else Path(args.brief).parent / "run"
+    summary = run(args.brief, args.parts, run_dir=run_dir, snapshot=args.snapshot, stages=stages,
+                  tokens_used=args.tokens_used, token_budget=args.token_budget, stop_on_fail=not args.keep_going,
+                  workers=args.workers)
+    out = {"ok": summary["status"] == "pass", "run_dir": str(run_dir), **summary}
+    if args.pictures:
+        from jig.pipeline.present import present
+
+        pres = present(run_dir, args.brief, snapshot=args.snapshot)
+        out["presentation"] = str(run_dir / "presentation.json")
+        out["pictures"] = [f for p in pres["pictures"] for f in p["files"] if f.endswith(".png")]
+    return out
+
+
+def _style(args: argparse.Namespace) -> dict:
+    from jig.pipeline.style import compare, extract
+    from jig.snapshot.loader import load
+
+    snap = load(args.snapshot)
+    profile = extract(snap)
+    out = {"ok": True, "profile": profile}
+    if args.part:
+        from jig.measure import load_shape
+
+        placement = json.loads(args.placement) if args.placement else None
+        out["comparison"] = compare(profile, load_shape(args.part), name=Path(args.part).stem, material=args.material,
+                                    placement=placement, attach_to=args.attach_to, snap=snap)
+    return out
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    b = subparsers.add_parser("brief", help="brief contract: validate, freeze (approve), diff")
+    sub = b.add_subparsers(dest="brief_command", required=True)
+    v = sub.add_parser("validate", help="check a brief.json; every problem with where and how to fix it")
+    v.add_argument("brief")
+    v.set_defaults(func=_validate)
+    f = sub.add_parser("freeze", help="record the user's approval: hash, keep a version, append to <brief>.lock.json")
+    f.add_argument("brief")
+    f.add_argument("--by", required=True, help="who approved (a role or handle, e.g. 'user')")
+    f.add_argument("--on", help="approval date, YYYY-MM-DD (default today)")
+    f.add_argument("--note")
+    f.set_defaults(func=_freeze)
+    d = sub.add_parser("diff", help="what an edit changes and which checks it reruns")
+    d.add_argument("brief", help="the new brief")
+    d.add_argument("old", nargs="?", help="the old brief (default: the last approved version)")
+    d.set_defaults(func=_diff)
+
+    c = subparsers.add_parser("check", help="run the verification stages for a frozen brief and its parts")
+    c.add_argument("brief")
+    c.add_argument("--parts", required=True, help="folder with the part files named in the brief")
+    c.add_argument("--snapshot", help="prepared robot snapshot folder (needed by the fit stage)")
+    c.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="all")
+    c.add_argument("--run-dir", help="run folder (default: run/ next to the brief)")
+    c.add_argument("--tokens-used", type=int, default=0, help="tokens spent so far (from the caller)")
+    c.add_argument("--token-budget", type=int, help="stop when tokens used reach this")
+    c.add_argument("--keep-going", action="store_true", help="run later stages even when an earlier one fails")
+    c.add_argument("--pictures", action="store_true", help="also draw the picture set (stage 4)")
+    c.add_argument("--workers", type=int, default=4)
+    c.set_defaults(func=_check)
+
+    s = subparsers.add_parser("style", help="the robot's style profile; with --part, how a new part differs")
+    s.add_argument("snapshot")
+    s.add_argument("--part", help="a built part (.brep/.step) to compare")
+    s.add_argument("--material")
+    s.add_argument("--placement", help="4x4 row-major matrix as JSON (part frame to robot frame)")
+    s.add_argument("--attach-to", help="occurrence the part mounts on")
+    s.set_defaults(func=_style)

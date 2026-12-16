@@ -1,0 +1,31 @@
+jig_part: 0
+name: Sensor plate
+description: >
+  Plate that carries the distance sensor; bolts to the bracket tab with two M3 screws on the
+  shared interface. Part frame: origin on the plate's tab-side face between the two holes,
+  axes as the robot's; the plate lies on the -x side of x = 0.
+material: PETG
+params:
+  - {name: plate_t, value: 3, unit: mm, comment: Plate thickness}
+  - {name: plate_w, value: 28, unit: mm, comment: Plate width along Y}
+  - {name: plate_h, value: 20, unit: mm, comment: Plate height along Z}
+  - {name: grid, value: 8, unit: mm, comment: Hole spacing is two grid steps}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance hole}
+features:
+  - sketch: Plate profile
+    plane: YZ
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_h]}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+    direction: reverse
+  - sketch: Hole points
+    on: Plate.start
+    entities:
+      - point: [-grid, 0]
+      - point: [grid, 0]
+  - hole: Holes
+    sketch: Hole points
+    d: m3_d
+    through_all: true

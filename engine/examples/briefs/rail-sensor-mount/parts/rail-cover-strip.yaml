@@ -1,0 +1,29 @@
+jig_part: 0
+name: Rail cover strip
+description: >
+  Flat strip that covers the top of the left drive rail to keep wires off the grid holes.
+  Part frame: origin on the rail top at the strip's centre, axes as the robot's, bed face Z = 0.
+material: PETG
+params:
+  - {name: strip_len, value: 255, unit: mm, comment: Length along Y (longest that fits the bed with the layout fixed)}
+  - {name: strip_w, value: 40, unit: mm, comment: Width along X}
+  - {name: strip_t, value: 3, unit: mm, comment: Thickness}
+  - {name: grid, value: 8, unit: mm, comment: goBILDA hole grid pitch}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance hole}
+features:
+  - sketch: Strip profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [strip_w, strip_len]}
+  - extrude: Strip
+    sketch: Strip profile
+    distance: strip_t
+  - sketch: Hole points
+    on: Strip.bottom
+    entities:
+      - point: [-grid, -14 * grid]
+      - point: [-grid, 14 * grid]
+  - hole: Holes
+    sketch: Hole points
+    d: hole_d
+    through_all: true
