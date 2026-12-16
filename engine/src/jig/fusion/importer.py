@@ -292,3 +292,57 @@ def placement_error_mm(a, b) -> float:
     a = np.asarray(a, float).reshape(4, 4)
     b = np.asarray(b, float).reshape(4, 4)
     return float(max(np.abs(a[:3, 3] - b[:3, 3]).max(), 100.0 * np.abs(a[:3, :3] - b[:3, :3]).max()))
+
+
+# ---------------------------------------------------------------- candidate list
+
+LIST_RUNTIME = Path(__file__).with_name("list_runtime.py")
+
+
+def write_candidates_script(out_script: str | Path, out_file: str | Path, *, local_config: str | Path,
+                            budget_s: float = DEFAULT_BUDGET_S) -> dict:
+    """Write the read-only script that lists the team project's documents (names from the local
+    config at run time) into out_file, opening nothing, and returns to the sandbox hub."""
+    plan = {"local_config": str(Path(local_config).resolve()), "out": str(Path(out_file).resolve()), "budget_s": float(budget_s)}
+    text = (f"{LIST_RUNTIME.read_text(encoding='utf-8')}\n\n# ---- plan written by `jig fusion-candidates-script` ----\n"
+            f"PLAN = json.loads({json.dumps(plan, separators=(',', ':'))!r})\n\n\n"
+            "def run(_context: str):\n    run_listing(PLAN)\n")
+    Path(out_script).write_text(text, encoding="utf-8")
+    return {"ok": True, "script": str(out_script), "out": plan["out"], "read_only": True,
+            "run": "readOnly: true, once; prints JIG_CANDIDATES with counts only"}
+
+
+# ---------------------------------------------------------------- re-import report
+
+
+def changes(previous: str | Path, current: str | Path) -> dict:
+    """What a re-import found changed since the previous import: documents whose version moved,
+    parts whose numbers (fingerprint) changed, parts added or removed, and which STEP files were
+    fetched from Fusion again versus copied from the previous import."""
+    a, b = read_scan(Path(previous)), read_scan(Path(current))
+    da = {d["name"]: d for d in a["documents"]}
+    docs = []
+    for d in b["documents"]:
+        old = da.get(d["name"])
+        if old is None:
+            docs.append({"document": d["name"], "change": "new", "version": d["version"]})
+        elif old["version"] != d["version"]:
+            docs.append({"document": d["name"], "change": "version", "from": old["version"], "to": d["version"]})
+    ca = {c["key"]: c for c in a["components"]}
+    cb = {c["key"]: c for c in b["components"]}
+    changed = [c["id"] for k, c in cb.items() if k in ca and c["bodies"] and ca[k]["fingerprint"] != c["fingerprint"]]
+    added = [c["id"] for k, c in cb.items() if k not in ca]
+    removed = [c["id"] for k, c in ca.items() if k not in cb]
+    oa = {o["id"] for o in a["occurrences"]}
+    ob = {o["id"] for o in b["occurrences"]}
+    state_path = Path(current) / "fusion" / "export-state.json"
+    log = Path(current) / "fusion" / "progress.log"
+    fetched = []
+    if log.is_file():
+        fetched = [line.split("export ", 1)[1].strip() for line in log.read_text(encoding="utf-8").splitlines() if " export " in line]
+    with_bodies = [c["id"] for c in b["components"] if c["bodies"]]
+    exported = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
+    return {"ok": True, "documents_changed": docs, "parts_changed": changed, "parts_added": added, "parts_removed": removed,
+            "occurrences_added": sorted(ob - oa), "occurrences_removed": sorted(oa - ob),
+            "steps_fetched": fetched, "steps_reused": [i for i in with_bodies if i in exported and i not in fetched],
+            "steps_missing": [i for i in with_bodies if i not in exported]}
