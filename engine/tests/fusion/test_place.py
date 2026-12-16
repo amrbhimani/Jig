@@ -7,10 +7,7 @@ synthetic reports made from the expectation.
 
 import ast
 import json
-import sys
-import types
 from pathlib import Path
-from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
@@ -120,8 +117,8 @@ def test_documents_and_parts_options(snapshot_dir, local_config):
 
 @pytest.mark.parametrize("kw, code", [
     ({"copy_name": "jig-test-robot"}, "not_a_copy"),
-    ({"copy_name": COPY, "copy_mark": " "}, "not_a_copy"),
-    ({"copy_name": COPY, "copy_folder": "parts"}, "bad_folder"),
+    ({"copy_name": None}, "no_robot_copy"),
+    ({"copy_name": COPY, "parts_folder": "test-robot"}, "bad_folder"),
     ({"copy_name": COPY, "parts": ["drive-hub"]}, "not_placed"),
     ({"copy_name": COPY, "parts": ["nope"]}, "unknown_part"),
     ({"copy_name": COPY, "mode": "save"}, "bad_option"),
@@ -153,11 +150,10 @@ def test_script_and_expectation_files(tmp_path, snapshot_dir, local_config):
 def test_copy_script(tmp_path, local_config):
     out = tmp_path / "copy.py"
     r = write_copy_script(out, source_name="jig-test-robot", copy_name=COPY, local_config=local_config)
-    assert r["ok"] and "copy_robot(PLAN)" in out.read_text()
+    assert r["ok"] and r["folder"] == "test-robot" and "copy_robot(PLAN)" in out.read_text()
     ast.parse(out.read_text())
     for kw, code in [({"source_name": "x", "copy_name": "x copy"}, "not_a_copy"),
-                     ({"source_name": "a Jig copy", "copy_name": "b Jig copy"}, "not_a_copy"),
-                     ({"source_name": "x", "copy_name": COPY, "folder": "export-checks"}, "bad_folder")]:
+                     ({"source_name": "a Jig copy", "copy_name": "b Jig copy"}, "not_a_copy")]:
         with pytest.raises(JigError) as e:
             write_copy_script(out, local_config=local_config, **kw)
         assert e.value.code == code
@@ -233,74 +229,7 @@ def test_mat_diff():
     assert abs(mat_diff(a, d)[1] - 1e-4) < 1e-7
 
 
-# ---------------------------------------------------------------- the runtime's guard, on fake Fusion objects
-
-def _runtime(monkeypatch):
-    adsk = types.ModuleType("adsk")
-    adsk.core = types.ModuleType("adsk.core")
-    adsk.fusion = types.ModuleType("adsk.fusion")
-    adsk.fusion.Design = NS(cast=lambda x: x)
-    monkeypatch.setitem(sys.modules, "adsk", adsk)
-    monkeypatch.setitem(sys.modules, "adsk.core", adsk.core)
-    monkeypatch.setitem(sys.modules, "adsk.fusion", adsk.fusion)
-    g = {"__name__": "place_runtime"}
-    exec(compile(place.RUNTIME.read_text(), str(place.RUNTIME), "exec"), g)  # noqa: S102 - runs the Fusion runtime against fakes
-    return g, adsk
-
-
-class _Coll:
-    def __init__(self, items):
-        self.items = list(items)
-        self.count = len(self.items)
-
-    def item(self, i):
-        return self.items[i]
-
-    def itemByName(self, n):
-        return next((x for x in self.items if x.name == n), None)
-
-
-def _fusion(hub="HUB_1", doc_name=COPY, folder="test-robot", modified=False, self_link=False):
-    parts = NS(name="parts")
-    proj = NS(name="PROJECT_2", id="ID_3", rootFolder=NS(dataFolders=_Coll([parts])))
-    df = NS(name=doc_name, id="F1", parentProject=proj, parentFolder=NS(name=folder))
-    refs = _Coll([NS(dataFile=NS(id="F1" if self_link else "F2"))])
-    design = NS(rootComponent=NS())
-    doc = NS(dataFile=df, isModified=modified, documentReferences=refs, products=NS(itemByProductType=lambda t: design))
-    return NS(data=NS(activeHub=NS(name=hub, dataProjects=_Coll([proj]))), activeDocument=doc)
-
-
-@pytest.mark.parametrize("kw, text", [
-    ({}, None),
-    ({"hub": "TEAM_4"}, "not the sandbox hub"),
-    ({"doc_name": "jig-test-robot"}, "not the robot copy"),
-    ({"folder": "parts"}, "not the robot copy"),
-    ({"modified": True}, "unsaved changes"),
-    ({"self_link": True}, "links to itself"),
-])
-def test_runtime_guard(monkeypatch, local_config, kw, text):
-    g, adsk = _runtime(monkeypatch)
-    app = _fusion(**kw)
-    adsk.core.Application = NS(get=lambda: app)
-    plan = {"copy_name": COPY, "copy_mark": "Jig copy", "copy_folder": "test-robot", "mode": "place",
-            "local_config": str(local_config)}
-    placer = g["Placer"](plan)
-    if text is None:
-        assert placer.guard().id == "ID_3"
-    else:
-        with pytest.raises(Exception, match=text):
-            placer.guard()
-
-
-def test_runtime_refuses_a_name_without_the_mark(monkeypatch, local_config):
-    g, adsk = _runtime(monkeypatch)
-    app = _fusion(doc_name="jig-test-robot")
-    adsk.core.Application = NS(get=lambda: app)
-    plan = {"copy_name": "jig-test-robot", "copy_mark": "Jig copy", "copy_folder": "test-robot", "mode": "place",
-            "local_config": str(local_config)}
-    with pytest.raises(Exception, match="not a named robot copy"):
-        g["Placer"](plan).guard()
-
+# ---------------------------------------------------------------- the runtime (guards: test_target.py)
 
 def test_runtime_checks_before_any_write():
     src = place.RUNTIME.read_text()
@@ -308,11 +237,13 @@ def test_runtime_checks_before_any_write():
     assert run.index("self.guard()") < run.index("self.place()") < run.index("self.doc.save(")
     assert run.index("JIG_PLACE_FAILED") < run.index("self.doc.save(")
     cp = src[src.index("def copy_robot"):]
-    assert cp.index("sandbox_hub") < cp.index(".copy(folder)")
+    assert cp.index("target_project(") < cp.index("robot_copy(") < cp.index(".copy(folder)")
 
 
 def test_runtime_helpers(monkeypatch):
-    g, _ = _runtime(monkeypatch)
+    from fusion import fakefusion as ff
+
+    g = ff.load_runtime(monkeypatch, place.RUNTIME, ff.app())
     assert g["strip_path"]("Chassis v3:1+Channel v12:2") == "Chassis:1+Channel:2"
     a = [0.0, -1, 0, 5, 1, 0, 0, -2, 0, 0, 1, 7, 0, 0, 0, 1]
     ident = g["mul"](g["inv_rigid"](a), a)

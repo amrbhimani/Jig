@@ -10,7 +10,8 @@ from pathlib import Path
 from jig.core import JigError
 
 RUNTIME = Path(__file__).with_name("runtime.py")
-ALLOWED_FOLDERS = ("parts", "export-checks")
+TARGET_RUNTIME = Path(__file__).with_name("target.py")
+GUARD_RUNTIME = Path(__file__).with_name("guard_runtime.py")
 VOLUME_REL_TOL = 1e-4  # 0.01 %
 BBOX_TOL_MM = 1e-3
 
@@ -26,11 +27,14 @@ def find_local_config(*starts: Path) -> Path:
                    "Fusion sandbox hub and project and is required for any Fusion script")
 
 
-def make_plan(result, *, folder: str = "export-checks", local_config: str | Path, doc_name: str | None = None,
-              fallback_step: str | None = None, overrides: dict | None = None) -> dict:
-    if folder not in ALLOWED_FOLDERS:
-        raise JigError("bad_folder", f"folder must be one of {', '.join(ALLOWED_FOLDERS)} (sandbox only)",
-                       folder=folder)
+def make_plan(result, *, folder: str | None = None, local_config=None, team_config=None, doc_name: str | None = None,
+              fallback_step: str | None = None, overrides: dict | None = None, target=None) -> dict:
+    """The plan the Fusion script runs. Where it saves comes from jig-team.json (work folder and
+    subfolder), pinned to the sandbox by jig-local.json when that names one (see jig.fusion.target)."""
+    from jig.fusion import config
+
+    t = target or config.load(team_config, local_config)
+    folder = t.folder(folder)
     part = result.part
     overrides = overrides or {}
     params = []
@@ -44,7 +48,8 @@ def make_plan(result, *, folder: str = "export-checks", local_config: str | Path
         "part": part.name,
         "doc_name": doc_name or f"Jig - {part.name} - {digest}",
         "folder": folder,
-        "local_config": str(Path(local_config).resolve()),
+        "target_mode": t.mode,
+        **t.plan_fields(),
         "fallback_step": fallback_step if unsupported else None,
         "fallback_feature": unsupported[0] if unsupported else None,
         "params": params,
@@ -52,8 +57,14 @@ def make_plan(result, *, folder: str = "export-checks", local_config: str | Path
     }
 
 
+def guard_text() -> str:
+    """target.py and guard_runtime.py, pasted into every write script after its runtime."""
+    return (f"\n\n# ---- jig.fusion.target ----\n{TARGET_RUNTIME.read_text(encoding='utf-8')}"
+            f"\n\n# ---- jig.fusion.guard_runtime ----\n{GUARD_RUNTIME.read_text(encoding='utf-8')}")
+
+
 def script_text(plan: dict, entry: str = "build") -> str:
-    runtime = RUNTIME.read_text(encoding="utf-8")
+    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()
     data = json.dumps(plan, separators=(",", ":"))
     call = "Runner(PLAN).run()" if entry == "build" else "live_params(PLAN)"
     return (
@@ -63,13 +74,15 @@ def script_text(plan: dict, entry: str = "build") -> str:
     )
 
 
-def write_script(part_path, out_path, *, overrides=None, folder="export-checks", local_config=None,
+def write_script(part_path, out_path, *, overrides=None, folder=None, local_config=None, team_config=None,
                  doc_name=None) -> dict:
+    from jig.fusion import config
     from jig.part import build
 
     out = Path(out_path)
+    t = config.load(team_config, local_config, Path.cwd(), Path(part_path).parent)
+    folder = t.folder(folder)
     result = build(part_path, overrides)
-    cfg = Path(local_config) if local_config else find_local_config(Path.cwd(), Path(part_path).parent)
     step = None
     if any(f.fusion.get("fusion_supported", True) is False for f in result.features):
         from build123d import export_step
@@ -77,16 +90,16 @@ def write_script(part_path, out_path, *, overrides=None, folder="export-checks",
         step = out.with_suffix(".fallback.step")
         export_step(result.shape(), str(step))
         step = str(step.resolve())
-    plan = make_plan(result, folder=folder, local_config=cfg, doc_name=doc_name, fallback_step=step,
-                     overrides=overrides)
+    plan = make_plan(result, folder=folder, doc_name=doc_name, fallback_step=step, overrides=overrides, target=t)
     out.write_text(script_text(plan), encoding="utf-8")
-    return {"ok": True, "script": str(out), "document": plan["doc_name"], "folder": folder,
+    return {"ok": True, "script": str(out), "document": plan["doc_name"], "folder": folder, "target": t.mode,
             "features": len(plan["features"]), "fallback_from": plan["fallback_feature"], "fallback_step": step,
             "native": result.summary()}
 
 
-def write_params_script(part_path, out_path, sets: dict, *, doc_name: str, folder="export-checks",
-                        local_config=None) -> dict:
+def write_params_script(part_path, out_path, sets: dict, *, doc_name: str, folder=None,
+                        local_config=None, team_config=None) -> dict:
+    from jig.fusion import config
     from jig.part import load_part
 
     part = load_part(part_path)
@@ -94,8 +107,10 @@ def write_params_script(part_path, out_path, sets: dict, *, doc_name: str, folde
     for k in sets:
         if k not in kinds:
             raise JigError("unknown_param", f"--set {k}: no parameter called {k!r}", param=k)
-    cfg = Path(local_config) if local_config else find_local_config(Path.cwd(), Path(part_path).parent)
-    plan = {"doc_name": doc_name, "folder": folder, "local_config": str(cfg.resolve()), "set": sets,
+    t = config.load(team_config, local_config, Path.cwd(), Path(part_path).parent)
+    folder = t.folder(folder)
+    config.call(config.tg.check_document, t.data, list(t.data["work_folder"]) + [folder], doc_name)
+    plan = {"doc_name": doc_name, "folder": folder, "target_mode": t.mode, **t.plan_fields(), "set": sets,
             "kinds": kinds}
     Path(out_path).write_text(script_text(plan, entry="params"), encoding="utf-8")
     return {"ok": True, "script": str(out_path), "document": doc_name, "set": sets}

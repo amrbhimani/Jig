@@ -26,11 +26,10 @@ from pathlib import Path
 import numpy as np
 
 from jig.core import JigError
-from jig.fusion.writer import find_local_config
+from jig.fusion import config
+from jig.fusion.target import COPY_MARK
 
 RUNTIME = Path(__file__).with_name("place_runtime.py")
-COPY_MARK = "Jig copy"
-COPY_FOLDERS = ("test-robot",)
 TOL_MM = 1e-3
 TOL_DEG = 1e-3
 ROTATE_STEP_DEG = 90.0
@@ -86,7 +85,7 @@ def source_to_robot(snap, source_up: str | None = None) -> np.ndarray:
     return np.asarray(s, dtype=float).reshape(4, 4)
 
 
-def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, local_config: Path) -> dict[str, str]:
+def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target) -> dict[str, str]:
     """The Fusion document each part was exported to: given, or the name `jig fusion-script` gives it."""
     from jig.fusion.writer import make_plan
     from jig.part import build
@@ -98,24 +97,15 @@ def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, local_config
             continue
         spec = brief.part(pid)
         r = build(parts_dir / spec.filename, dict(spec.params) or None)
-        out[pid] = make_plan(r, folder="parts", local_config=local_config, overrides=dict(spec.params) or None)["doc_name"]
+        out[pid] = make_plan(r, overrides=dict(spec.params) or None, target=target)["doc_name"]
     return out
 
 
-def _check_copy(copy_name: str, copy_folder: str, copy_mark: str, snap=None) -> None:
-    if not copy_mark.strip():
-        raise JigError("not_a_copy", "the copy mark must not be empty")
-    if copy_mark not in copy_name:
-        raise JigError("not_a_copy", f"{copy_name!r} is not a named robot copy: its name must contain {copy_mark!r}",
-                       fix=f"copy the robot with `jig fusion-copy-script` and give the copy a name with {copy_mark!r} in it")
-    if copy_folder not in COPY_FOLDERS:
-        raise JigError("bad_folder", f"the robot copy must be in the sandbox folder {' or '.join(COPY_FOLDERS)}",
-                       folder=copy_folder)
-    if snap is not None:
-        names = [d.name for d in snap.manifest.documents if d.is_root]
-        if names and copy_mark not in names[0] and snap.manifest.source_application == "Autodesk Fusion":
-            raise JigError("snapshot_not_the_copy", f"the snapshot was imported from {names[0]!r}, not from a robot copy",
-                           fix="import the robot copy itself, so its occurrence ids and joint values are the copy's")
+def _check_snapshot(snap, copy_name: str) -> None:
+    names = [d.name for d in snap.manifest.documents if d.is_root]
+    if names and names[0] != copy_name and snap.manifest.source_application == "Autodesk Fusion":
+        raise JigError("snapshot_not_the_copy", f"the snapshot was imported from {names[0]!r}, not from the robot copy {copy_name!r}",
+                       fix="import the robot copy itself, so its occurrence ids and joint values are the copy's")
 
 
 def _joint_value(j) -> float:
@@ -152,11 +142,16 @@ def _moving_joints(ov, occ_id: str, prefer: list[str]) -> list[str]:
 
 # ---------------------------------------------------------------- the plan
 
-def make_place_plan(brief_path, snapshot_dir, *, copy_name: str, copy_folder: str = "test-robot",
-                    copy_mark: str = COPY_MARK, parts: list[str] | None = None, documents: dict | None = None,
+def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, parts_folder: str = "parts",
+                    parts: list[str] | None = None, documents: dict | None = None,
                     mode: str = "place", source_up: str | None = None, neighbour_mm: float = NEIGHBOUR_MM,
-                    motion_step: float | None = None, audit: bool = True, local_config=None) -> tuple[dict, dict]:
-    """(plan for the Fusion script, expectation for `compare` and `verify_import`)."""
+                    motion_step: float | None = None, audit: bool = True, local_config=None,
+                    team_config=None) -> tuple[dict, dict]:
+    """(plan for the Fusion script, expectation for `compare` and `verify_import`).
+
+    The robot copy and the folder holding the exported parts come from jig-team.json, pinned to the
+    sandbox by jig-local.json (see jig.fusion.target): in the sandbox `copy_name` names the copy and
+    must carry the copy mark; in a team's project the copy is the one jig-team.json names."""
     from jig.part import build
     from jig.pipeline import brief as briefs
     from jig.snapshot.loader import load
@@ -167,9 +162,11 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str, copy_folder: st
     bp = Path(brief_path)
     brief = briefs.load(bp)
     parts_dir = bp.parent / "parts"
-    cfg = Path(local_config) if local_config else find_local_config(Path.cwd(), bp.parent)
+    tgt = config.load(team_config, local_config, Path.cwd(), bp.parent)
+    copy_folder, copy_name = tgt.robot_copy(copy_name)
+    parts_folder = tgt.folder(parts_folder)
     snap = load(Path(snapshot_dir))
-    _check_copy(copy_name, copy_folder, copy_mark, snap)
+    _check_snapshot(snap, copy_name)
     placed = [p for p in brief.parts if p.placement is not None]
     if parts:
         unknown = [i for i in parts if i not in {p.id for p in brief.parts}]
@@ -185,7 +182,7 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str, copy_folder: st
         if p.placement.attach_to is not None and p.placement.attach_to not in snap.occurrences:
             raise JigError("unknown_occurrence", f"part {p.id!r} mounts on {p.placement.attach_to!r}, which is not in the snapshot",
                            part=p.id, occurrence=p.placement.attach_to)
-    docs = _doc_names(brief, [p.id for p in placed], parts_dir, documents, cfg)
+    docs = _doc_names(brief, [p.id for p in placed], parts_dir, documents, tgt)
     S = source_to_robot(snap, source_up)
     Sinv = np.linalg.inv(S)
 
@@ -269,14 +266,15 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str, copy_folder: st
                         "time_s": round(time.time() - t, 2)}
 
     plan = {
-        "copy_name": copy_name, "copy_mark": copy_mark, "copy_folder": copy_folder,
-        "local_config": str(cfg.resolve()), "mode": mode, "tol_mm": TOL_MM, "tol_deg": TOL_DEG,
+        "copy_name": copy_name, "parts_folder": parts_folder, "target_mode": tgt.mode, **tgt.plan_fields(),
+        "mode": mode, "tol_mm": TOL_MM, "tol_deg": TOL_DEG,
         "parts": plan_parts, "motion_tests": motion_tests,
         "interference": {"new": [fusion_id[p.id] for p in placed], "neighbours": neighbours},
         "save_description": "Jig: placed " + ", ".join(p.name for p in placed),
     }
     expect = {
-        "brief": brief.name, "copy_name": copy_name, "source_to_robot": _flat(S),
+        "brief": brief.name, "copy_name": copy_name, "copy_folder": "/".join(copy_folder), "target": tgt.mode,
+        "source_to_robot": _flat(S),
         "parts": [{"id": p["id"], "name": p["name"], "document": p["document"], "occurrence": p["occurrence"],
                    "jig_occurrence": jig_id[p["id"]], "attach_to": p["attach_to"],
                    "placement_robot_mm": p["placement_robot_mm"], "placement_fusion_mm": p["placement_fusion_mm"],
@@ -289,7 +287,9 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str, copy_folder: st
 
 
 def script_text(plan: dict, entry: str = "place") -> str:
-    runtime = RUNTIME.read_text(encoding="utf-8")
+    from jig.fusion.writer import guard_text
+
+    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()
     data = json.dumps(plan, separators=(",", ":"))
     call = "Placer(PLAN).run()" if entry == "place" else "copy_robot(PLAN)"
     return (f"{runtime}\n\n# ---- plan written by `jig fusion-{entry}-script` ----\n"
@@ -297,13 +297,14 @@ def script_text(plan: dict, entry: str = "place") -> str:
             f"def run(_context: str):\n    {call}\n")
 
 
-def write_place_script(brief_path, snapshot_dir, out_path, *, copy_name: str, **kw) -> dict:
+def write_place_script(brief_path, snapshot_dir, out_path, *, copy_name: str | None = None, **kw) -> dict:
     out = Path(out_path)
     plan, expect = make_place_plan(brief_path, snapshot_dir, copy_name=copy_name, **kw)
     out.write_text(script_text(plan), encoding="utf-8")
     exp = out.with_suffix(".expect.json")
     exp.write_text(json.dumps(expect, indent=1), encoding="utf-8")
-    return {"ok": True, "script": str(out), "expect": str(exp), "copy": copy_name, "mode": plan["mode"],
+    return {"ok": True, "script": str(out), "expect": str(exp), "copy": plan["copy_name"], "target": plan["target_mode"],
+            "mode": plan["mode"],
             "parts": [{"id": p["id"], "document": p["document"], "occurrence": p["occurrence"], "attach_to": p["attach_to"]}
                       for p in plan["parts"]],
             "motion_tests": [{"part": m["part"], "joint": m["joint"], "delta": m["delta"]} for m in plan["motion_tests"]],
@@ -314,17 +315,19 @@ def write_place_script(brief_path, snapshot_dir, out_path, *, copy_name: str, **
                                                           "time_s": expect["audit"]["time_s"]}}
 
 
-def write_copy_script(out_path, *, source_name: str, copy_name: str, folder: str = "test-robot",
-                      copy_mark: str = COPY_MARK, local_config=None) -> dict:
-    """The script that copies the robot document into a plainly named copy (part 1)."""
-    cfg = Path(local_config) if local_config else find_local_config(Path.cwd())
-    _check_copy(copy_name, folder, copy_mark)
-    if copy_mark in source_name:
-        raise JigError("not_a_copy", f"the source {source_name!r} already carries the copy mark {copy_mark!r}")
-    plan = {"source_name": source_name, "copy_name": copy_name, "copy_mark": copy_mark, "folder": folder,
-            "local_config": str(cfg.resolve())}
+def write_copy_script(out_path, *, source_name: str, copy_name: str, local_config=None, team_config=None) -> dict:
+    """The script that copies the robot document into a plainly named copy (part 1). Sandbox only:
+    in a team's project the team makes the copy and records it in jig-team.json."""
+    t = config.load(team_config, local_config)
+    if t.mode != "sandbox":
+        raise JigError("copy_by_team", "Jig copies the robot only in the sandbox; in a team's project the team makes "
+                       "the copy in Fusion and names it in jig-team.json (fusion.robot_copy)")
+    folder, copy_name = t.robot_copy(copy_name)
+    if COPY_MARK in source_name:
+        raise JigError("not_a_copy", f"the source {source_name!r} already carries the copy mark {COPY_MARK!r}")
+    plan = {"source_name": source_name, "copy_name": copy_name, **t.plan_fields()}
     Path(out_path).write_text(script_text(plan, entry="copy"), encoding="utf-8")
-    return {"ok": True, "script": str(out_path), "source": source_name, "copy": copy_name, "folder": folder}
+    return {"ok": True, "script": str(out_path), "source": source_name, "copy": copy_name, "folder": "/".join(folder)}
 
 
 # ---------------------------------------------------------------- reading results

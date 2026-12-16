@@ -54,10 +54,8 @@ def test_runtime_guards_before_creating_a_document():
     text = RUNTIME.read_text()
     run = text[text.index("    def run(self):"):]
     assert run.index("self.guard()") < run.index("documents.add(")
-    guard = text[text.index("    def guard(self"):text.index("    def guard(self") + 4000]
-    for key in ("sandbox_hub", "sandbox_project", "team_hub_read_only", "team_project_read_only",
-                "sandbox_folders"):
-        assert key in guard
+    guard = text[text.index("    def guard(self"):text.index("    # ----- measuring")]
+    assert "new_doc_target(self.app, self.plan)" in guard  # guard_runtime.py; tested in test_target.py
 
 
 def test_script_compiles_and_holds_no_sandbox_names(tmp_path, local_config):
@@ -91,11 +89,17 @@ def test_plan_name_changes_with_parameters(local_config):
     assert a["doc_name"] != b["doc_name"]
 
 
-@pytest.mark.parametrize("folder", ["test-robot", "anything", ""])
+@pytest.mark.parametrize("folder", ["test-robot", "anything", "parts/sub"])
 def test_plan_refuses_folders_outside_parts_and_export_checks(folder, local_config):
     with pytest.raises(JigError) as e:
         make_plan(build(PARTS / "spacer.yaml"), folder=folder, local_config=local_config)
     assert e.value.code == "bad_folder"
+
+
+def test_plan_default_folder_and_config_paths(local_config):
+    plan = make_plan(build(PARTS / "spacer.yaml"), local_config=local_config)
+    assert plan["folder"] == "export-checks" and plan["target_mode"] == "sandbox"
+    assert plan["local_config"] == str(local_config.resolve())
 
 
 def test_unsupported_feature_writes_fallback_step(tmp_path, local_config):

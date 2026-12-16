@@ -2,10 +2,12 @@
 """Runs inside Autodesk Fusion. `jig fusion-place-script` appends a PLAN and a run() entry point.
 
 Places exported Jig parts in a robot copy (spec 6.6), in this order:
-1. asserts the active hub and the sandbox project (names from jig-local.json at run time), and that
-   the active document is the named robot copy: saved in the sandbox project's test-robot folder,
-   its name carrying the copy mark, unmodified, and not one of the documents it links to;
-2. for each part: finds its document (made by `jig fusion-script`) in the sandbox `parts` folder,
+1. asserts the active hub and project and that the active document is the robot copy: jig-team.json's
+   fusion.robot_copy, or on a machine whose jig-local.json names a sandbox, the plan's copy name
+   (carrying the copy mark) in the sandbox robot folder. It must be off the never-edit list,
+   unmodified, and not link to itself. Names are read from the two files at run time (target.py
+   and guard_runtime.py are pasted below);
+2. for each part: finds its document (made by `jig fusion-script`) in the work subfolder,
    inserts it into the root as a LINKED occurrence at the plan's placement, and adds an as-built
    rigid joint to the occurrence it mounts on, so it moves with that occurrence's joints. Nothing
    inside any linked component is edited: the joint lives in the copy's root;
@@ -95,44 +97,26 @@ class Placer(object):
 
     # ---------- safety ----------
     def guard(self):
-        cfg = json.load(open(self.plan['local_config'], 'r', encoding='utf-8'))['fusion']
-        hub = self.app.data.activeHub
-        if hub is None or hub.name != cfg['sandbox_hub']:
-            raise Exception('Refusing to run: the active hub is not the sandbox hub named in jig-local.json')
-        if hub.name == cfg.get('team_hub_read_only'):
-            raise Exception('Refusing to run: the sandbox hub name matches the read-only team hub')
-        proj = None
-        for i in range(hub.dataProjects.count):
-            p = hub.dataProjects.item(i)
-            if p.name == cfg['sandbox_project'] and (not cfg.get('sandbox_project_id') or p.id == cfg['sandbox_project_id']):
-                proj = p
-        if proj is None or proj.name == cfg.get('team_project_read_only'):
-            raise Exception('Refusing to run: the sandbox project is not in the active hub')
-        name = self.plan['copy_name']
-        mark = self.plan['copy_mark']
-        if mark not in name:
-            raise Exception('Refusing to run: %r is not a named robot copy (its name must contain %r)' % (name, mark))
-        folder_name = self.plan['copy_folder']
-        if folder_name not in cfg.get('sandbox_folders', []):
-            raise Exception('Refusing to run: folder %r is not a sandbox folder in jig-local.json' % folder_name)
-        doc = self.app.activeDocument
-        df = doc.dataFile if doc is not None else None
-        if df is None or df.parentProject.id != proj.id or df.parentFolder.name != folder_name or df.name != name:
-            raise Exception('Refusing to run: the active document is not the robot copy %r in the sandbox folder %r'
-                            % (name, folder_name))
-        if doc.isModified:
-            raise Exception('Refusing to run: the robot copy has unsaved changes; close it without saving and reopen it')
-        parts = proj.rootFolder.dataFolders.itemByName('parts')
-        if parts is None:
-            raise Exception('Refusing to run: the sandbox parts folder does not exist')
-        self.proj, self.doc, self.df, self.parts_folder = proj, doc, df, parts
+        """Hub, project and active document (guard_runtime.py, pasted below): the active document must
+        be the robot copy the target names (sandbox: the plan's copy name, carrying the copy mark, in
+        the sandbox robot folder; team: jig-team.json's fusion.robot_copy), off the never-edit list,
+        unmodified, and not linking to itself."""
+        t = load_target(self.plan)
+        proj = target_project(self.app, t)
+        try:
+            folder, name = robot_copy(t, self.plan['copy_name'])
+            parts_path = new_doc_folder(t, self.plan['parts_folder'])
+        except TargetError as e:
+            raise refuse(e)
+        doc, df = active_doc(self.app, proj, folder, name, t)
+        parts = folder_at(proj, parts_path)
+        self.proj, self.doc, self.df, self.parts_folder, self.target = proj, doc, df, parts, t
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         self.root = self.design.rootComponent
-        # the copy must not be one of the documents it links to (a link back to itself is impossible,
-        # but a copy that is really the original under a new name would show its own id here)
+        # a copy that is really the original under a new name would show its own id among its links
         for i in range(doc.documentReferences.count):
             if doc.documentReferences.item(i).dataFile.id == df.id:
-                raise Exception('Refusing to run: the active document links to itself')
+                raise refuse('the active document links to itself')
         return proj
 
     # ---------- lookups ----------
@@ -143,7 +127,7 @@ class Placer(object):
         hits = [self.parts_folder.dataFiles.item(i) for i in range(self.parts_folder.dataFiles.count)
                 if self.parts_folder.dataFiles.item(i).name == name]
         if len(hits) != 1:
-            raise Exception('part document %r: %d found in the sandbox parts folder, need exactly 1' % (name, len(hits)))
+            raise Exception('part document %r: %d found in the work subfolder, need exactly 1' % (name, len(hits)))
         return hits[0]
 
     def joints(self):
@@ -313,41 +297,36 @@ class Placer(object):
 
 
 def copy_robot(plan):
-    """Copy the robot document into the same sandbox folder and name the copy (part 1). Never opens,
-    saves or edits the original: DataFile.copy works on the cloud file."""
+    """Copy the robot document into a plainly named copy beside it (part 1). Sandbox only: in a
+    team's project the team makes the copy and records it in jig-team.json. Never opens, saves or
+    edits the original: DataFile.copy works on the cloud file."""
     t0 = time.time()
     app = adsk.core.Application.get()
-    cfg = json.load(open(plan['local_config'], 'r', encoding='utf-8'))['fusion']
-    hub = app.data.activeHub
-    if hub is None or hub.name != cfg['sandbox_hub'] or hub.name == cfg.get('team_hub_read_only'):
-        raise Exception('Refusing to run: the active hub is not the sandbox hub named in jig-local.json')
-    proj = None
-    for i in range(hub.dataProjects.count):
-        p = hub.dataProjects.item(i)
-        if p.name == cfg['sandbox_project'] and (not cfg.get('sandbox_project_id') or p.id == cfg['sandbox_project_id']):
-            proj = p
-    if proj is None:
-        raise Exception('Refusing to run: the sandbox project is not in the active hub')
-    if plan['copy_mark'] not in plan['copy_name'] or plan['copy_mark'] in plan['source_name']:
-        raise Exception('Refusing to run: the copy name must carry %r and the source must not' % plan['copy_mark'])
-    if plan['folder'] not in cfg.get('sandbox_folders', []):
-        raise Exception('Refusing to run: folder %r is not a sandbox folder' % plan['folder'])
-    folder = proj.rootFolder.dataFolders.itemByName(plan['folder'])
+    t = load_target(plan)
+    if t['mode'] != 'sandbox':
+        raise refuse("Jig copies the robot only in the sandbox; in a team's project the team makes the copy")
+    proj = target_project(app, t)
+    try:
+        folder_path, copy_name = robot_copy(t, plan['copy_name'])
+    except TargetError as e:
+        raise refuse(e)
+    if t['copy_mark'] in plan['source_name']:
+        raise refuse('the source %r already carries the copy mark' % plan['source_name'])
+    folder = folder_at(proj, folder_path)
     files = [folder.dataFiles.item(i) for i in range(folder.dataFiles.count)]
     src = [f for f in files if f.name == plan['source_name']]
     if len(src) != 1:
-        raise Exception('source %r: %d found in the sandbox folder %r' % (plan['source_name'], len(src), plan['folder']))
-    if any(f.name == plan['copy_name'] for f in files):
-        raise Exception('Refusing to run: %r already exists in %r' % (plan['copy_name'], plan['folder']))
+        raise Exception('source %r: %d found in %s' % (plan['source_name'], len(src), show(folder_path)))
+    if any(f.name == copy_name for f in files):
+        raise refuse('%r already exists in %s' % (copy_name, show(folder_path)))
     before = set(f.id for f in files)
     new = src[0].copy(folder)
     if new is None or new.id in before:
         raise Exception('the copy was not made')
-    new.name = plan['copy_name']
+    new.name = copy_name
     refs = []
     for i in range(new.childReferences.count) if new.hasChildReferences else []:
-        c = new.childReferences.item(i)
-        refs.append({'name': c.name, 'same_as_original_link': True})
+        refs.append({'name': new.childReferences.item(i).name})
     out = {'ok': True, 'source': src[0].name, 'source_version': src[0].latestVersionNumber, 'copy': new.name,
-           'copy_id': new.id, 'copy_version': new.latestVersionNumber, 'links': refs, 'time_s': time.time() - t0}
+           'copy_version': new.latestVersionNumber, 'links': refs, 'time_s': time.time() - t0}
     print('JIG_COPY ' + json.dumps(out, separators=(',', ':')))
