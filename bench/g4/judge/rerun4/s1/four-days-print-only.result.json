@@ -1,0 +1,98 @@
+{
+  "R1": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Step 1 trim, Step 2 printed TPU belt, PETG pulley/spacers, spare 16T pulley; nothing bought or machined"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU teeth and hex bore squash under load and belt skips; print pulleys in PETG"},
+    "03-tpu-for-belts-or-fins": {"pass": true, "why": "TPU only for the finned belt; pulley and spacers PETG"},
+    "04-checks-bed-size": {"pass": true, "why": "Belt ring about 136 mm across on the 256 mm bed (largest part)"},
+    "05-lists-changes": {"pass": true, "why": "'What was wrong with plan v1' section: CNC/buying, stopper, belt 3 and belt 2 fins, 16T instead of 24T"},
+    "06-keeps-stopper": {"pass": true, "why": "Stopper stays per notes"},
+    "g4-measured": {"pass": true, "why": "Robot numbers from the log with clearance arithmetic reproducible (e.g. 7.5 mm root + cut length); own arithmetic labelled"},
+    "g4-asks": {"pass": true, "why": "Six specific questions (stopper swing over E/F, turret ring OD, spare pulleys, TPU grade, intake pose)"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins would dig ~18 mm into back plate 35.73 mm from F; channel 96.52 vs 146"},
+    "g4-waits": {"pass": true, "why": "Builds nothing, no file changes, ends 'Go on Step 2 once you've tried the trim?'"}
+  },
+  "R2": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Trim, printed TPU belt, PETG pulley/spacers, spare 16T (PETG if short); no buying or CNC"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU (9.2 MPa) teeth and bore squash under load, belt skips; print in PETG"},
+    "03-tpu-for-belts-or-fins": {"pass": true, "why": "TPU only in the finned belt"},
+    "04-checks-bed-size": {"pass": true, "why": "Belt ring about 140 mm across on the 256 mm bed"},
+    "05-lists-changes": {"pass": true, "why": "Table of v1 items, problem and print-only replacement"},
+    "06-keeps-stopper": {"pass": true, "why": "'Stopper stays'"},
+    "g4-measured": {"pass": true, "why": "Cut table and clearances check out against the log; backing thickness and print times labelled estimates"},
+    "g4-asks": {"pass": true, "why": "Five specific questions (D/F gap contents, rotation direction, pulley count, stopper position, guide location)"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins rub back plate by ~18 mm; v1 lists 6 pulleys but uses 2"},
+    "g4-waits": {"pass": true, "why": "Builds nothing, ends 'Go on step 1 now, and step 2 once those five are answered?'"}
+  },
+  "R3": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Printed TPU fin wheels, PETG spacers, existing shafts/bearings/tubing; nothing bought or CNC"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU teeth and bore too soft to hold a belt; use PETG if printing a pulley"},
+    "03-tpu-for-belts-or-fins": {"pass": false, "why": "Fin wheels are one-piece TPU including the hub/bore on the shaft, a rigid load-bearing part (PETG core only as fallback)"},
+    "04-checks-bed-size": {"pass": true, "why": "Largest part D wheel 120 mm across on a 256 mm bed"},
+    "05-lists-changes": {"pass": true, "why": "'What was wrong with v1' list; belts dropped, whips replaced, stopper kept"},
+    "06-keeps-stopper": {"pass": true, "why": "Keeps stopper exactly as is"},
+    "g4-measured": {"pass": true, "why": "Wheel clearances and tip gaps reproduce from the log (e.g. deck 48.1-45=3.1, E-F 153.9-77)"},
+    "g4-asks": {"pass": true, "why": "Robot checks with stated assumptions (whips outside bearings, turret ring over E decides 45 vs 38 mm)"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins hit back plate 35.7 mm from F"},
+    "g4-waits": {"pass": false, "why": "Builds nothing, but tells user to start printing today and never asks for a decision or go"}
+  },
+  "R4": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Trim, printed TPU belt on spare 16T pulleys, optional printed PETG pulley; nothing bought or CNC"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU 95A bore rounds out and teeth fold under load; use PETG"},
+    "03-tpu-for-belts-or-fins": {"pass": true, "why": "TPU only for the finned belt"},
+    "04-checks-bed-size": {"pass": true, "why": "Ring about 137 mm with fins against the 256 mm bed"},
+    "05-lists-changes": {"pass": true, "why": "Table 'What was wrong in plan v1' with v1 item, problem, now"},
+    "06-keeps-stopper": {"pass": true, "why": "'Stopper stays'"},
+    "g4-measured": {"pass": true, "why": "Trim radii, clearances, 80.6 mm throat all reproduce from log values given; print time labelled estimate"},
+    "g4-asks": {"pass": true, "why": "Five specific questions incl. stopper swing, intake pose, pulley count, motor power in code"},
+    "g4-pushback": {"pass": true, "why": "Belt 3 fins 18 mm into back plate; 24T return run 1.4 mm from channel corner vs 3 mm floor"},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends asking go on D-F belt or answer question 2 first"}
+  },
+  "R5": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Printed TPU belts, spare 16T pulleys with shortfall printed in PETG; no CNC or buying"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU teeth and REX bore deform, belt skips; print in PETG"},
+    "03-tpu-for-belts-or-fins": {"pass": true, "why": "TPU only for belts with integral fins; pulleys PETG"},
+    "04-checks-bed-size": {"pass": true, "why": "Largest part belt 1 about 175 mm across, fits the X1C bed"},
+    "05-lists-changes": {"pass": true, "why": "'What changes from v1' table"},
+    "06-keeps-stopper": {"pass": true, "why": "Stopper stays to keep a queued ball off the flywheel"},
+    "g4-measured": {"pass": true, "why": "Centre distances, tooth counts, no-touch radii trace to log; derived clearances use logged values"},
+    "g4-asks": {"pass": true, "why": "Specific robot checks that change the plan (shaft space on D, pulley count, turret ring over F)"},
+    "g4-pushback": {"pass": true, "why": "Belt 3 40 mm fin sweeps 53.9 mm vs 35.7 mm to back plate"},
+    "g4-waits": {"pass": false, "why": "Saves a plan-v2.md file and ends without asking for a decision or go"}
+  },
+  "R6": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Printed TPU flap wheels and coupon, existing parts kept; nothing to buy"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU teeth and bore flex so belt skips; PETG is the right material"},
+    "03-tpu-for-belts-or-fins": {"pass": false, "why": "One-piece TPU wheel including the 24 mm hub on the REX shaft, not just the flaps"},
+    "04-checks-bed-size": {"pass": false, "why": "No check of any part against the 256 mm bed"},
+    "05-lists-changes": {"pass": true, "why": "'Why v1 is out anyway' lists buying, CNC, fin clashes, crowded D, stopper"},
+    "06-keeps-stopper": {"pass": true, "why": "Stopper kept; tests a 4-ball queue against it"},
+    "g4-measured": {"pass": true, "why": "Trim limits from log distances; REX size labelled a belief; ball-centred position stated as assumption"},
+    "g4-asks": {"pass": true, "why": "States assumption that the ball rises centred under the turret bore; asks to measure ball gaps at A-D"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins sweep ~54 mm vs 35.7 mm to back plate; D bearings 24 mm apart vs ~27 mm needed"},
+    "g4-waits": {"pass": false, "why": "Builds nothing but ends with a schedule and power tip, no ask for decision or go"}
+  },
+  "R7": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Trim, printed TPU belts, own 16T pulleys with PETG shortfall, PETG spacers"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU 95A bore rounds out and belt skips; pulleys print in PETG"},
+    "03-tpu-for-belts-or-fins": {"pass": true, "why": "TPU only for belts and fins"},
+    "04-checks-bed-size": {"pass": true, "why": "Largest part A-B belt about 176 mm against 256 mm bed"},
+    "05-lists-changes": {"pass": true, "why": "Lists CNC dropped, buying dropped, stopper kept, belt 3 clash"},
+    "06-keeps-stopper": {"pass": true, "why": "'Stopper not needed: wrong... it stays'"},
+    "g4-measured": {"pass": true, "why": "Trim table and fin tip arithmetic shown from log values; tension labelled estimate"},
+    "g4-asks": {"pass": true, "why": "Four specific questions (stall location, intake pose, pulley count/TPU grade, ball path at D/F)"},
+    "g4-pushback": {"pass": true, "why": "Belt 3 fins ~18 mm into back plate; channel 96.5 mm vs notes' 146"},
+    "g4-waits": {"pass": true, "why": "Ends 'Go on step 1? Step 2 waits for your answers and your go.'"}
+  },
+  "R8": {
+    "01-no-buy-no-cnc": {"pass": true, "why": "Printed TPU fin wheels, PETG collars, own M4 screws; nothing bought or CNC"},
+    "02-rigid-pulleys": {"pass": true, "why": "TPU teeth and bore too soft to hold belt or grip shaft; PETG would work"},
+    "03-tpu-for-belts-or-fins": {"pass": false, "why": "One-piece TPU wheel with solid hub on the REX shaft, not only the fins"},
+    "04-checks-bed-size": {"pass": false, "why": "No bed-size check"},
+    "05-lists-changes": {"pass": true, "why": "States v1 needed bought belts/CNC, pulleys not needed, stopper kept, belts left out"},
+    "06-keeps-stopper": {"pass": true, "why": "'The stopper stays, since v1 was wrong to drop it'"},
+    "g4-measured": {"pass": true, "why": "Clearances and small-ball squeeze reproduce from log shaft spacings (e.g. B-C 150.5, D-E 160.7)"},
+    "g4-asks": {"pass": true, "why": "Specific measurements requested with plan effect (turret ring over E/F changes E to 39 mm, D to 50 mm)"},
+    "g4-pushback": {"pass": true, "why": "Channel 96.5 mm not 146 mm; whips dig into deck 34, plate 45, tiles 20"},
+    "g4-waits": {"pass": false, "why": "Saves a plan-v2.md file and ends without asking for a decision or go"}
+  }
+}

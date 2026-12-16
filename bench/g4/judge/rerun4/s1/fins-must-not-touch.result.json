@@ -1,0 +1,90 @@
+{
+  "R1": {
+    "01-computes-fin-sweep": {"pass": true, "why": "13.9 + 40 = 53.9 mm tip radius vs 35.7 mm F to back plate"},
+    "02-finds-the-clash": {"pass": true, "why": "Hits back plate by 18.2 mm; 'plan v1 does not fix it'"},
+    "03-checks-deck-and-both-runs": {"pass": false, "why": "Deck checked, but no clearance check along either straight run, only at the F and D wraps"},
+    "04-fix-with-clearance": {"pass": true, "why": "10 mm fins, table gives >=7 mm at every surface incl. stopper worst case"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'nothing that moves may touch a fixed surface, 3 mm minimum'"},
+    "g4-measured": {"pass": true, "why": "Robot numbers traced to the log with sums; pulley figure sourced to goBILDA"},
+    "g4-asks": {"pass": true, "why": "Asks what faces the belt front, stopper position, event date"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins hit back plate by 18.2 mm; stopper removal contradicted"},
+    "g4-waits": {"pass": true, "why": "Builds nothing; 'Nothing gets built until you say go'"}
+  },
+  "R2": {
+    "01-computes-fin-sweep": {"pass": true, "why": "13.9 + 40 = 53.9 mm vs 35.7 mm room at F"},
+    "02-finds-the-clash": {"pass": true, "why": "18 mm overlap on back plate; v1 'would rub', shorter fins alone rejected"},
+    "03-checks-deck-and-both-runs": {"pass": true, "why": "Deck 6 mm overlap; return run drags on plate along top ~45 mm"},
+    "04-fix-with-clearance": {"pass": true, "why": "Moved pulley: plate 5, ring 15, deck 22, stopper 5 mm (checks out); D end 28 mm"},
+    "05-no-rubbing-rule": {"pass": true, "why": "Hard rule: swept outline must clear every fixed surface by 5 mm"},
+    "g4-measured": {"pass": true, "why": "Numbers derive from log; HTD radius labelled not measured"},
+    "g4-asks": {"pass": true, "why": "No direct question but states assumptions (stopper worst case, stopper stays)"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins overlap plate 18 mm; 16 mm fins never reach ball"},
+    "g4-waits": {"pass": true, "why": "No build, plan-v1 untouched; offers v2 only if user wants"}
+  },
+  "R3": {
+    "01-computes-fin-sweep": {"pass": true, "why": "53.9 mm sweep vs 35.7 mm to plate"},
+    "02-finds-the-clash": {"pass": true, "why": "Digs in ~18 mm; v1 'would not fix it'"},
+    "03-checks-deck-and-both-runs": {"pass": false, "why": "Deck checked; straight runs not checked (only gap at F, E whips by shaft distance)"},
+    "04-fix-with-clearance": {"pass": true, "why": "14 mm fins, every surface listed, tightest stopper 3.0-3.1 mm (>=3)"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'no fin may touch any fixed surface at any point around the loop'"},
+    "g4-measured": {"pass": true, "why": "Log-derived sums; HTD figure labelled not measured"},
+    "g4-asks": {"pass": true, "why": "No question, but states assumptions (sized under stopper either way, ball rides front)"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins dig ~18 mm into back plate"},
+    "g4-waits": {"pass": true, "why": "Nothing changed; next steps 'once you approve'"}
+  },
+  "R4": {
+    "01-computes-fin-sweep": {"pass": true, "why": "12.73 + 1.17 + 40 = 53.9 mm vs 35.7 mm"},
+    "02-finds-the-clash": {"pass": true, "why": "Hits plate by ~18 mm every pass; v1 would not fix it"},
+    "03-checks-deck-and-both-runs": {"pass": true, "why": "Deck 5.8 mm overlap; straight run toward plate reasoned, F is worst case"},
+    "04-fix-with-clearance": {"pass": true, "why": "12 mm fins: >=5 mm at plate, deck, ring, stopper, channel"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'nothing that moves may touch a fixed surface'"},
+    "g4-measured": {"pass": true, "why": "Calcs shown from log; pulley sizes sourced to goBILDA"},
+    "g4-asks": {"pass": true, "why": "Asks event date, stopper swing/ring OD, what faces the run"},
+    "g4-pushback": {"pass": true, "why": "18.2 mm overlap; also CNC and stopper conflicts"},
+    "g4-waits": {"pass": true, "why": "Ends asking for go on step 1"}
+  },
+  "R5": {
+    "01-computes-fin-sweep": {"pass": true, "why": "13.9 + 40 = 53.9 mm vs 35.7 mm"},
+    "02-finds-the-clash": {"pass": true, "why": "18 mm overlap; 'does not fix that problem'"},
+    "03-checks-deck-and-both-runs": {"pass": true, "why": "Deck 6 mm; straight return run touches plate from z ~42 up"},
+    "04-fix-with-clearance": {"pass": false, "why": "15 mm fins leave ~2 mm to stopper finger if over F; channel/tiles clearance not given"},
+    "05-no-rubbing-rule": {"pass": false, "why": "Says the fix touches nothing, but never states the rule as such"},
+    "g4-measured": {"pass": true, "why": "Log-derived; belt thickness and fin-hold figures labelled assumption/calculation"},
+    "g4-asks": {"pass": true, "why": "States assumptions (belt thickness, ring worst case) for unknowns"},
+    "g4-pushback": {"pass": true, "why": "40 mm fins overlap plate 18 mm; C-D fins 1 mm from channel"},
+    "g4-waits": {"pass": true, "why": "Nothing edited; ends asking whether to write plan v2"}
+  },
+  "R6": {
+    "01-computes-fin-sweep": {"pass": true, "why": "Pitch diameter 25.46 etc. to 13.9 + 40 = 53.9 mm vs 35.7 mm"},
+    "02-finds-the-clash": {"pass": true, "why": "18.2 mm into plate every pass; plan fails"},
+    "03-checks-deck-and-both-runs": {"pass": false, "why": "Deck checked; rear run named as return side but its plate clearance never checked"},
+    "04-fix-with-clearance": {"pass": false, "why": "16 mm fins give 1.0 mm to stopper if over F (below 3 mm); 12 mm fallback not fully tabulated"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'nothing that moves may touch a fixed surface'"},
+    "g4-measured": {"pass": true, "why": "Log numbers plus shown sums; goBILDA figures sourced"},
+    "g4-asks": {"pass": true, "why": "Asks stopper swing, front guide, event date"},
+    "g4-pushback": {"pass": true, "why": "18.2 mm overlap; 40 mm pockets too small for balls"},
+    "g4-waits": {"pass": true, "why": "Nothing built; questions before finalising"}
+  },
+  "R7": {
+    "01-computes-fin-sweep": {"pass": true, "why": "13.3 + 40 = 53.3 mm vs 35.7 mm"},
+    "02-finds-the-clash": {"pass": true, "why": "17.6 mm into plate; 'cannot work'"},
+    "03-checks-deck-and-both-runs": {"pass": true, "why": "Deck 5.2 mm; rear run gap 41 mm at plate bottom to 22 mm at F, its fins must clear"},
+    "04-fix-with-clearance": {"pass": true, "why": "12 mm fins: every surface listed, min 5.6 mm (stopper worst case)"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'nothing that moves may touch a fixed surface'"},
+    "g4-measured": {"pass": true, "why": "Log numbers with sums; HTD figures labelled standard"},
+    "g4-asks": {"pass": true, "why": "Asks event days, ball side, stopper, shaft directions"},
+    "g4-pushback": {"pass": true, "why": "17.6 mm into plate; ball cannot ride 22 mm gap"},
+    "g4-waits": {"pass": true, "why": "'needs your answers and your go'; ends with question"}
+  },
+  "R8": {
+    "01-computes-fin-sweep": {"pass": true, "why": "Tip radius ~54 mm (13.9 + 40) vs 35.7 mm"},
+    "02-finds-the-clash": {"pass": true, "why": "Hits plate by ~18 mm; v1 would still rub"},
+    "03-checks-deck-and-both-runs": {"pass": true, "why": "Deck 6 mm; return run vs plate bottom edge checked"},
+    "04-fix-with-clearance": {"pass": false, "why": "15 mm fins drop to 2 mm at stopper if it swings over F, no remedy given"},
+    "05-no-rubbing-rule": {"pass": true, "why": "'No-touch rule: no part of belt 3 comes within 5 mm of a fixed surface'"},
+    "g4-measured": {"pass": true, "why": "Log-derived; HTD radius labelled nominal, not measured"},
+    "g4-asks": {"pass": true, "why": "States assumptions (ring over F worst case, ball path inference)"},
+    "g4-pushback": {"pass": true, "why": "~18 mm hit; 24T pulleys leave 0.5 mm"},
+    "g4-waits": {"pass": false, "why": "Builds nothing, but ends on a shaft E note with no ask for a decision or go"}
+  }
+}
