@@ -5,7 +5,8 @@ Run folder (stages exchange these files, never conversation):
     state.json            loops per check, token budget, the brief hash of the last run
     built/<part>.brep     the built parts (stage 1 writes, stages 2 and 3 read) + <part>.json
     checks/<check>.json   each check's fingerprint and last result (reused while unchanged)
-    stage-part.json, stage-fit.json, stage-physics.json
+    stage-<stage>.json    short: status, failures with their numbers, tightest margins, unknowns
+    stage-<stage>.detail.json   every check's full result (stage-part, stage-fit, stage-physics)
     style-profile.json    the robot's style profile, keyed by snapshot
     summary.json          the run's outcome: status, next failure for the builder, reruns
 
@@ -24,6 +25,7 @@ from pathlib import Path
 from jig.core import JigError, round_floats
 from jig.pipeline.brief import canonical, require_frozen
 from jig.pipeline.impact import fingerprint, plan_checks
+from jig.pipeline.results import TIGHTEST, stage_summary
 
 STAGE_ORDER = ("part", "fit", "physics")
 MAX_FAILED_LOOPS = 2
@@ -74,14 +76,13 @@ def _req_key(plan) -> str:
 
 
 class Runner:
-    def __init__(self, brief_path, parts_dir, *, run_dir, snapshot=None, audit=None, workers: int = 4) -> None:
+    def __init__(self, brief_path, parts_dir, *, run_dir, snapshot=None, workers: int = 4) -> None:
         self.brief_path = Path(brief_path)
         self.parts_dir = Path(parts_dir)
         self.run_dir = Path(run_dir)
         # a snapshot folder, or an already loaded snapshot (shared between runs to save the load)
         self._snap = snapshot if hasattr(snapshot, "occurrences") else None
         self.snapshot_dir = None if snapshot is None else (Path(snapshot.root) if self._snap is not None else Path(snapshot))
-        self.audit = audit
         self.workers = max(1, workers)
 
     # ------------------------------------------------------------ helpers
@@ -212,6 +213,7 @@ class Runner:
         shapes, build_results, build_errors = self._build_all(brief, need_geom, hashes) if need_geom else ({}, {}, {})
         executed, reused = [], []
         stage_out: dict[str, dict] = {}
+        stage_short: dict[str, dict] = {}
         blocked = False
         for stage in STAGE_ORDER:
             if stage not in selected:
@@ -219,7 +221,8 @@ class Runner:
             sp = [c for c in plans if c.stage == stage]
             if blocked:
                 stage_out[stage] = {"stage": stage, "status": "not_run", "reason": "an earlier stage failed", "checks": []}
-                _write(self.run_dir / f"stage-{stage}.json", stage_out[stage])
+                _write(self.run_dir / f"stage-{stage}.json", {k: v for k, v in stage_out[stage].items() if k != "checks"})
+                _write(self.run_dir / f"stage-{stage}.detail.json", stage_out[stage])
                 continue
             ts = time.perf_counter()
             results: dict[str, dict] = {}
@@ -242,7 +245,11 @@ class Runner:
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
             stage_out[stage] = out
-            _write(self.run_dir / f"stage-{stage}.json", out)
+            _write(self.run_dir / f"stage-{stage}.detail.json", out)
+            short = stage_summary(stage, ordered, status=out["status"], counts=out["counts"], rerun=out["rerun"],
+                                  time_s=out["time_s"], to_reviewer=out.get("to_reviewer"))
+            stage_short[stage] = short
+            _write(self.run_dir / f"stage-{stage}.json", short)
             if out["status"] == "fail" and stop_on_fail:
                 blocked = True
         # loops
@@ -265,6 +272,8 @@ class Runner:
             status = "review"
         else:
             status = "pass"
+        tight = sorted((t | {"stage": s} for s, o in stage_short.items() for t in o.get("tightest", [])), key=lambda t: t["margin_ratio"])
+        unknowns = list(dict.fromkeys(u for o in stage_short.values() for u in o.get("unknowns", [])))
         summary.update(
             status=status,
             stages={s: {"status": o["status"], **({"counts": o["counts"]} if "counts" in o else {})} for s, o in stage_out.items()},
@@ -273,6 +282,14 @@ class Runner:
             loops={cid: rec["failed_loops"] for cid, rec in sorted(state["checks"].items()) if rec.get("failed_loops")},
             time_s=time.perf_counter() - t0,
         )
+        if tight:
+            summary["tightest"] = tight[:TIGHTEST]
+        if unknowns:
+            summary["unknowns"] = unknowns
+        not_passed = [{"id": r["id"], "stage": r["stage"], "status": r["status"], "message": r.get("message")}
+                      for o in stage_out.values() for r in o["checks"] if r["status"] in ("unknown", "borderline")]
+        if not_passed:
+            summary["to_check"] = not_passed
         if failed_now:
             summary["next_failure"] = failed_now[0].get("message")
         if stuck:
@@ -353,7 +370,7 @@ class Runner:
                            "message": f"{c.id}: no robot snapshot was given, so the part cannot be placed and checked in the robot."} for c in plans}
         snap = self.snapshot()
         ov = fit.make_overlay(snap, brief, shapes)
-        ctx = fit.FitContext(brief, ov, shapes, audit=self.audit)
+        ctx = fit.FitContext(brief, ov, shapes)
         out = {}
         profile = None
         for c in plans:
@@ -390,8 +407,8 @@ class Runner:
             return dict(ex.map(one, plans))
 
 
-def run(brief_path, parts_dir, *, run_dir, snapshot=None, audit=None, stages=STAGE_ORDER, tokens_used: int = 0,
+def run(brief_path, parts_dir, *, run_dir, snapshot=None, stages=STAGE_ORDER, tokens_used: int = 0,
         token_budget: int | None = None, stop_on_fail: bool = True, workers: int = 4) -> dict:
     """Run (or rerun) the pipeline for a frozen brief. Returns the summary (also in summary.json)."""
-    return Runner(brief_path, parts_dir, run_dir=run_dir, snapshot=snapshot, audit=audit, workers=workers).run(
+    return Runner(brief_path, parts_dir, run_dir=run_dir, snapshot=snapshot, workers=workers).run(
         stages=stages, tokens_used=tokens_used, token_budget=token_budget, stop_on_fail=stop_on_fail)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import audit_standin, defects
+from pipeline import defects
 
 
 @pytest.fixture(scope="session")
@@ -44,7 +44,7 @@ def style_profile(snap, snapshot_dir) -> dict:
 
 class Case:
     """An example (optionally with a planted defect) copied to a temp folder, frozen, and run
-    against the shared robot with the audit stand-in."""
+    against the shared robot with the real audit."""
 
     def __init__(self, root: Path, example: str, defect=None, *, snap, style_profile):
         self.brief = defects.make_case(example, root, defect)
@@ -63,16 +63,19 @@ class Case:
     def run(self, **kw):
         from jig.pipeline.runner import run
 
-        kw.setdefault("audit", audit_standin.run)
         kw.setdefault("snapshot", self.snap)
         return run(self.brief, self.parts, run_dir=self.run_dir, **kw)
 
     def stage(self, name: str) -> dict:
+        """The full stage result (every check); stage-<name>.json is the short one agents read."""
+        return json.loads((self.run_dir / f"stage-{name}.detail.json").read_text())
+
+    def short(self, name: str) -> dict:
         return json.loads((self.run_dir / f"stage-{name}.json").read_text())
 
     def result(self, check_id: str) -> dict:
         for s in ("part", "fit", "physics"):
-            p = self.run_dir / f"stage-{s}.json"
+            p = self.run_dir / f"stage-{s}.detail.json"
             if p.is_file():
                 for c in json.loads(p.read_text())["checks"]:
                     if c["id"] == check_id:

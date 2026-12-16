@@ -237,6 +237,8 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
                         continue
                     if a > b and b in a_side:
                         continue  # each unordered pair once
+                    if ctx.focus is not None and not ctx.in_focus([a, b]):
+                        continue  # with a focus, only pairs that involve it are searched
                     mover1 = a if a in m1 else b
                     mover2 = a if a in m2 else b
                     if ctx.symmetric(mover1, d1) or ctx.symmetric(mover2, d2):

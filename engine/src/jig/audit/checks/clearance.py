@@ -74,10 +74,11 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 continue
             for k in tree.query_box(lo[idx[a]], hi[idx[a]], pref):
                 b = ids[k]
-                if b in moving:
+                if b in moving or (ctx.focus is not None and not ctx.in_focus([a, b])):
                     continue
                 sym_checked += 1
                 dd = geom.distance(ctx.shape(a), ctx.shape(b))
+                ctx.note_closest(a, b, dd.distance_mm, {}, dd.point_a, dd.point_b)
                 if dd.distance_mm < pref:
                     rows.append((d.label, a, b, dd.distance_mm, None, dd.point_a.tolist(), dd.point_b.tolist(), "measured"))
     found: dict[tuple, list] = {}
@@ -188,6 +189,10 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
             entry["runs_note"] = f"{len(pulleys)} pulleys touch the belt: runs not split"
         touching = set(ctx.contacts_of(belt))
         near = [ids[k] for k in tree.query_box(lo[idx[belt]], hi[idx[belt]], pref) if ids[k] != belt and ids[k] not in touching]
+        if ctx.focus is not None and belt not in ctx.focus:
+            near = [b for b in near if b in ctx.focus]  # with a focus, each run against the focus parts
+            if not near:
+                continue
         for run_name, part in runs:
             best = None
             for b in near:
@@ -195,6 +200,8 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
                 if best is None or dd.distance_mm < best[1].distance_mm:
                     best = (b, dd)
             row = {"run": run_name, "nearest": best[0] if best else None, "clearance_mm": best[1].distance_mm if best else None}
+            if best is not None:  # a belt run moves past everything near it
+                ctx.note_closest(belt, best[0], best[1].distance_mm, {}, best[1].point_a, best[1].point_b)
             entry["runs"].append(row)
             if best is None or best[1].distance_mm >= pref:
                 continue

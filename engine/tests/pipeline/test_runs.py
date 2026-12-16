@@ -12,7 +12,6 @@ import pytest
 
 from jig.core import JigError
 from jig.pipeline.impact import diff_briefs
-from pipeline import audit_standin
 from pipeline.defects import BY_NAME, DEFECTS
 
 ORDER = ("part", "fit", "physics")
@@ -30,7 +29,7 @@ def test_control_passes_every_stage(make_case, example):
     assert s["status"] == "pass", s.get("failures")
     assert {k: v["status"] for k, v in s["stages"].items()} == dict.fromkeys(ORDER, "pass")
     assert s["reused"] == [] and s["to_reviewer"] == []
-    # the clearance check really measured something (the stand-in reports the closest pair)
+    # the clearance check really measured something: the audit's closest pair, or "at least"
     clr = next(c for c in case.stage("fit")["checks"] if c["kind"] == "clearance")
     assert clr["measured"]["closest"] is not None or clr["measured"].get("clearance_at_least_mm")
 
@@ -50,13 +49,18 @@ def test_planted_defect_caught_by_intended_stage(make_case, defect):
 
 
 @pytest.mark.slow
-def test_edit_reruns_only_what_it_reaches(make_case):
+def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
     """G7: "make the fins longer" is a brief change; only the fin's checks rerun."""
+    import jig.audit
+
+    calls = []
+    real = jig.audit.run
+    monkeypatch.setattr(jig.audit, "run", lambda *a, **kw: calls.append(kw.get("focus")) or real(*a, **kw))
     case = make_case("transfer-fin")
     first = case.run()
     assert first["status"] == "pass"
     old_raw = json.loads(case.brief.read_text())
-    calls_before = len(audit_standin.CALLS)
+    calls_before = len(calls)
 
     case.edit_brief(BY_NAME["fin_hits_deck"].brief_edit)
     with pytest.raises(JigError) as e:  # an edit needs a new approval
@@ -71,7 +75,7 @@ def test_edit_reruns_only_what_it_reaches(make_case):
     assert set(s["reused"]) == set(expected["reuse"])
     assert {"R6", "R7", "R8", "R9", "style:drive-hub"} <= set(s["reused"])
     assert s["rebuilt"] == ["fin"]
-    assert len(audit_standin.CALLS) == calls_before + 1  # one clearance check, once
+    assert len(calls) == calls_before + 1  # one clearance check, once
     assert _failing(case, "fit") == {"R2"}
 
     # a requirement-only edit reruns that one check and builds nothing

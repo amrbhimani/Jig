@@ -37,7 +37,7 @@ def _xf(P, p):
 def _checks(run_dir: Path) -> dict[str, list[dict]]:
     out = {}
     for stage in ("part", "fit", "physics"):
-        doc = _read(run_dir / f"stage-{stage}.json")
+        doc = _read(run_dir / f"stage-{stage}.detail.json")
         out[stage] = doc["checks"] if doc else []
     return out
 

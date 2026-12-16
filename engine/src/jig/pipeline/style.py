@@ -166,59 +166,14 @@ def edge_habits(shape) -> dict:
 # ---------------------------------------------------------------- fast round-hole scan
 
 def round_holes(shape) -> list[dict]:
-    """Round holes (concave cylinders that close a full turn, coaxial pieces merged): centre,
-    axis and diameter only, read analytically from the surfaces. jig.measure.holes gives the
-    full description (ends, depth, through, counterbores) but takes about 20 s on a 384 mm
-    channel with 160 holes; the style profile and the interface check need only these three."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GeomAbs import GeomAbs_Cylinder
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_REVERSED
+    """Round holes: centre, axis and diameter only (jig.measure.holes without the inside/outside
+    tests that decide entry and through; about 0.02 s for a 384 mm channel with 350 holes).
+    Counterbores and countersinks belong to their hole, so the diameter is the hole's own."""
+    from jig import measure
 
-    groups: dict[tuple, dict] = {}
-    for f in shape.faces():
-        s = BRepAdaptor_Surface(f.wrapped)
-        if s.GetType() != GeomAbs_Cylinder:
-            continue
-        cyl = s.Cylinder()
-        ax = cyl.Axis()
-        loc, d = ax.Location(), ax.Direction()
-        dv = np.array([d.X(), d.Y(), d.Z()])
-        k = int(np.argmax(np.abs(dv)))
-        if dv[k] < 0:
-            dv = -dv
-        lv = np.array([loc.X(), loc.Y(), loc.Z()])
-        foot = lv - dv * (lv @ dv)  # axis point closest to the origin
-        u0, u1 = s.FirstUParameter(), s.LastUParameter()
-        v0, v1 = s.FirstVParameter(), s.LastVParameter()
-        p, du, dvv = gp_Pnt(), gp_Vec(), gp_Vec()
-        s.D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dvv)
-        n = du.Crossed(dvv)
-        if f.wrapped.Orientation() == TopAbs_REVERSED:
-            n.Reverse()
-        pv = np.array([p.X(), p.Y(), p.Z()])
-        radial = (pv - lv) - dv * ((pv - lv) @ dv)
-        if float(radial @ np.array([n.X(), n.Y(), n.Z()])) >= 0:
-            continue  # convex: a boss or a shaft, not a hole
-        props = GProp_GProps()
-        BRepGProp.SurfaceProperties_s(f.wrapped, props)
-        c = props.CentreOfMass()
-        t = float(np.array([c.X(), c.Y(), c.Z()]) @ dv)
-        r = cyl.Radius()
-        key = (tuple(np.round(dv, 6)), tuple(np.round(foot, 4)), round(r, 4))
-        g = groups.setdefault(key, {"span": 0.0, "t": [], "axis": dv, "foot": foot, "r": r, "area": 0.0})
-        g["span"] += u1 - u0
-        g["t"].append(t)
-    out = []
-    for g in groups.values():
-        if g["span"] < 2 * math.pi - 1e-6:
-            continue
-        t = float(np.mean(g["t"]))
-        out.append({"center_mm": (g["foot"] + g["axis"] * t).tolist(), "axis": g["axis"].tolist(), "diameter_mm": 2 * g["r"]})
-    out.sort(key=lambda h: tuple(round(v, 3) for v in h["center_mm"]))
-    return [{"id": f"H{i}", **h} for i, h in enumerate(out, 1)]
+    return [{"id": h["id"], "center_mm": h["center_mm"], "axis": h["axis"], "diameter_mm": h["diameter_mm"]}
+            for h in measure.holes(shape, ends=False)["holes"]]
+
 
 # ---------------------------------------------------------------- extraction
 

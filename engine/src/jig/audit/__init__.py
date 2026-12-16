@@ -85,7 +85,9 @@ def run(
         rank(report.findings)
         number_unknowns(report.unknowns)
         if focus:
-            report.unknowns = [u for u in report.unknowns if not u["parts"] or set(u["parts"]) & set(focus)]
+            # what concerns the focus: its parts, or a joint that moves them or brings parts near them
+            report.unknowns = [u for u in report.unknowns
+                               if not u["parts"] or set(u["parts"]) & set(focus) or set(u.get("joints") or []) & ctx.focus_joints]
         if pictures_dir is not None:
             from jig.audit import pictures
 
@@ -110,6 +112,7 @@ def run(
         "field_parts": len(ctx.field_ids),
         "excluded_tags": list(exclude_tags),
         "focus": sorted(focus) if focus else None,
+        "focus_joints": sorted(ctx.focus_joints) if focus else None,
         "workers": opt.workers,
         "time_s": time.perf_counter() - t0,
         "time_by_check_s": times,

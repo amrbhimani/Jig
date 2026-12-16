@@ -53,7 +53,7 @@ DEFECTS = [
            "fit", ("R9", "style:sensor-bracket"), "0.60 mm",
            file_edits={"sensor-bracket.yaml": [("      - point: [grid, -grid]", "      - point: [8.6, -grid]")]}),
     Defect("fin_hits_deck", "transfer-fin", "fin 8 mm longer: its tip reaches into the deck at one shaft angle only",
-           "fit", ("R2",), "(Transfer A 0)", brief_edit=_fin_longer),
+           "fit", ("R2",), "2.00 mm deep", brief_edit=_fin_longer),
     Defect("hex_bore_thin", "transfer-fin", "hub relieved to a 4 mm long hex: too little engagement for the drive torque",
            "physics", ("R8",), "safety factor of 1.09",
            file_edits={"drive-hub.yaml": [("  - cut: Hex bore\n", RELIEF + "  - cut: Hex bore\n")]}),
