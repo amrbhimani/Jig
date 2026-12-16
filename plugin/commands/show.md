@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 description: Show the latest Jig result for a brief (key numbers, three pictures, what changed since the plan), or the before/after of the last edit
 argument-hint: "[brief folder or job name; empty = the most recent]"
 ---

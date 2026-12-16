@@ -1,6 +1,6 @@
 ---
 name: jig-stage-review
-description: "Checklist for the Jig reviewer agent: called only for pipeline failures and borderline margins, it judges from the brief, the engine's results and the pictures whether the concept does its job on the robot, what the numbers do not cover, and the smallest change that would fix it. Loaded by the jig:reviewer agent."
+description: "Reviewer agent checklist (Jig pipeline). Preloaded by jig:reviewer; not for the planner."
 user-invocable: false
 ---
 

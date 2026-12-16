@@ -1,0 +1,162 @@
+{
+ "transfer-diagnose-no-cad/jig-1": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/transfer-diagnose-no-cad/jig-1",
+   "cd <g4>/transfer-diagnose-no-cad/jig-1; cat robot-notes.md; echo; cat cad-measurements.json; P=\"<repo>/plugin/skills\"; cat \"$P/jig-planner/SKILL.md\"; ls \"$P/jig",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-mechanisms/SKILL.md\"",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-mechanisms/references/transfers.md\"; ls \"$P/jig-planner/references\" \"$P/jig-planner/scripts\"; cat \"$P/jig-planner/referenc",
+   "J=<scratch>/tools/jig-serial; $J physics run motor_table --json '{}' 2>&1 | head -c 3000; echo; for c in ratio_chain motor_operating_point sliding_friction fin_",
+   "J=<scratch>/tools/jig-serial; $J physics run ratio_chain --json '{\"stages\":[{\"driver_teeth\":24,\"driven_teeth\":16,\"efficiency_ratio\":0.95}],\"input_speed_rpm\":115"
+  ],
+  "writes": []
+ },
+ "transfer-diagnose-no-cad/jig-2": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/transfer-diagnose-no-cad/jig-2",
+   "cd <g4>/transfer-diagnose-no-cad/jig-2; cat robot-notes.md; echo ----; cat cad-measurements.json; echo ----; P=\"<repo>/plugin/skills\"; cat \"$P/jig-planner/SKILL",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-mechanisms/references/transfers.md\"; echo -----; cat \"$P/jig-planner/references/engine.md\"; echo ----; <scratch>/tools/jig",
+   "J=<scratch>/tools/jig-serial; $J physics describe fin_bending; $J physics describe motor_operating_point; $J physics describe ratio_chain; $J physics motor tabl",
+   "J=<scratch>/tools/jig-serial; for a in '{\"length_mm\":28,\"thickness_mm\":2,\"width_mm\":20,\"deflection_mm\":4,\"tpu_grade\":\"any_95a\"}' '{\"length_mm\":28,\"thickness_mm\"",
+   "J=<scratch>/tools/jig-serial; $J physics run fin_bending --json '{\"length_mm\":28,\"thickness_mm\":3.5,\"width_mm\":20,\"deflection_mm\":4,\"tpu_grade\":\"bambu_tpu_95a\"}"
+  ],
+  "writes": []
+ },
+ "transfer-diagnose-no-cad/plain-1": {
+  "tools": [
+   "cd <g4>/transfer-diagnose-no-cad/plain-1 && ls -la && wc -c * 2>/dev/null",
+   "cd <g4>/transfer-diagnose-no-cad/plain-1 && cat robot-notes.md && echo ---- && cat cad-measurements.json",
+   "python3 - <<'EOF'\nimport math, itertools\nS={'A':(-171.29,-23.57),'B':(-70.89,14.84),'C':(25.62,-100.68),'D':(103.40,-9.30),'E':(-10.67,103.89),'F':(143.27,103.8"
+  ],
+  "writes": []
+ },
+ "transfer-diagnose-no-cad/plain-2": {
+  "tools": [
+   "cd <g4>/transfer-diagnose-no-cad/plain-2 && ls -laR . | head -100 && wc -c $(find . -type f) | tail -50",
+   "cd <g4>/transfer-diagnose-no-cad/plain-2 && cat robot-notes.md && cat cad-measurements.json"
+  ],
+  "writes": []
+ },
+ "fins-must-not-touch/jig-1": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/fins-must-not-touch/jig-1",
+   "cd <g4>/fins-must-not-touch/jig-1; cat plan-v1.md; echo ----; cat robot-notes.md; echo ----; cat cad-measurements.json; echo ----; cat \"<repo>/plugin/skills/jig",
+   "T=<scratch>/tools/jig-serial; $T physics list 2>&1 | head -60; P=\"<repo>/plugin/skills\"; grep -rn -i \"HTD\" \"$P/ftc-parts\" | grep -i -E \"thick|pitch line|back|16"
+  ],
+  "writes": []
+ },
+ "fins-must-not-touch/jig-2": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/fins-must-not-touch/jig-2",
+   "cd <g4>/fins-must-not-touch/jig-2 && cat plan-v1.md robot-notes.md cad-measurements.json; cat \"<repo>/plugin/skills/jig-planner/SKILL.md\"",
+   "P=\"<repo>/plugin/skills\"; grep -rn -i \"HTD\" \"$P/ftc-parts\" | head -40; grep -rn -i -E \"fin|transfer\" \"$P/ftc-mechanisms/SKILL.md\" | head -30; ls \"$P/ftc-mechani",
+   "P=\"<repo>/plugin/skills\"; grep -rn -i -E \"fin\" \"$P/ftc-print/SKILL.md\" \"$P/ftc-print/references\" | head -30",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-mechanisms/references/transfers.md\"; sed -n 53,70p \"$P/ftc-print/references/tpu.md\"; T=<scratch>/tools/jig-serial; $T phys",
+   "T=<scratch>/tools/jig-serial; $T physics run fin_bending '{\"length_mm\":40,\"thickness_mm\":2,\"width_mm\":9,\"deflection_mm\":18.2,\"tpu_grade\":\"any_95a\"}' 2>&1 | head",
+   "T=<scratch>/tools/jig-serial; $T physics run fin_bending --json '{\"length_mm\":40,\"thickness_mm\":2,\"width_mm\":9,\"deflection_mm\":18.2,\"tpu_grade\":\"any_95a\"}' 2>&1"
+  ],
+  "writes": []
+ },
+ "fins-must-not-touch/plain-1": {
+  "tools": [
+   "cd <g4>/fins-must-not-touch/plain-1 && ls -la && wc -c * 2>/dev/null",
+   "cd <g4>/fins-must-not-touch/plain-1 && cat plan-v1.md; echo ----; cat robot-notes.md; echo ----; cat cad-measurements.json"
+  ],
+  "writes": []
+ },
+ "fins-must-not-touch/plain-2": {
+  "tools": [
+   "cd <g4>/fins-must-not-touch/plain-2 && ls -la && wc -c * 2>/dev/null",
+   "cd <g4>/fins-must-not-touch/plain-2 && cat plan-v1.md; echo ------; cat robot-notes.md; echo ------; cat cad-measurements.json"
+  ],
+  "writes": []
+ },
+ "validate-plan-before-build/jig-1": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/validate-plan-before-build/jig-1",
+   "cd <g4>/validate-plan-before-build/jig-1; cat plan-v3.md; echo ----; cat robot-notes.md; echo ----; cat cad-measurements.json; echo; P=\"<repo>/plugin/skills\"; c",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/SKILL.md\" \"$P/ftc-mechanisms/SKILL.md\" \"$P/ftc-print/SKILL.md\"; ls \"$P\"/*/references; <scratch>/tools/jig-serial --hel",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/SKILL.md\" | tail -n +8; ls \"$P\"/*/references",
+   "P=\"<repo>/plugin/skills\"; tail -n +5 \"$P/ftc-mechanisms/SKILL.md\"",
+   "P=\"<repo>/plugin/skills\"; tail -n +5 \"$P/ftc-print/SKILL.md\"",
+   "<scratch>/tools/jig-serial --help 2>&1 | head -60; <scratch>/tools/jig-serial physics list 2>&1 | head -80",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/references/printed-belts.md\" \"$P/ftc-mechanisms/references/transfers.md\" \"$P/ftc-print/references/tpu.md\"",
+   "J=<scratch>/tools/jig-serial; P=\"<repo>/plugin/skills\"; $J physics describe belt_pretension_vs_motor; $J physics describe printed_belt_pretension; $J physics de",
+   "J=<scratch>/tools/jig-serial; $J physics run --help | head -20; for s in 2 0.5; do for g in any_95a bambu_tpu_for_ams; do $J physics run belt_pretension_vs_moto",
+   "J=<scratch>/tools/jig-serial; for s in 2 0.5; do for g in any_95a bambu_tpu_for_ams; do $J physics run belt_pretension_vs_motor --json \"{\\\"short_percent\\\":$s,\\\""
+  ],
+  "writes": []
+ },
+ "validate-plan-before-build/jig-2": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/validate-plan-before-build/jig-2",
+   "cd <g4>/validate-plan-before-build/jig-2; for f in plan-v3.md robot-notes.md cad-measurements.json; do echo \"=== $f\"; cat $f; done; P=\"<repo>/plugin/skills\"; ec",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-print/SKILL.md\" \"$P/ftc-mechanisms/SKILL.md\"; ls \"$P\"/*/references \"$P/jig-planner\"; <scratch>/tools/jig-serial physics li",
+   "P=\"<repo>/plugin/skills\"; ls \"$P\"/*/references \"$P/jig-planner\" \"$P/jig-planner/scripts\" 2>/dev/null; grep -n -i -E \"belt|tpu|racetrack|pretension|short|groove|",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/references/printed-belts.md\" \"$P/ftc-print/references/tpu.md\" \"$P/ftc-mechanisms/references/transfers.md\"",
+   "T=<scratch>/tools/jig-serial; $T physics list 2>&1 | head -60; $T --help 2>&1 | head -40; cat \"<repo>/plugin/skills/jig-planner/references/engine.md\" | head -80",
+   "T=<scratch>/tools/jig-serial; for c in printed_belt_pretension belt_pretension_vs_motor hex_bore_printed; do $T physics describe $c; echo; done; $T physics run ",
+   "T=<scratch>/tools/jig-serial; for s in 2 0.5; do for g in any_95a bambu_tpu_for_ams; do for n in 16 24; do echo \"## short=$s grade=$g teeth=$n\"; $T physics run "
+  ],
+  "writes": []
+ },
+ "validate-plan-before-build/plain-1": {
+  "tools": [
+   "cd <g4>/validate-plan-before-build/plain-1 && ls -laR | head -100 && wc -c $(find . -type f | head -50)",
+   "cd <g4>/validate-plan-before-build/plain-1 && cat plan-v3.md; echo ------; cat robot-notes.md; echo ------; cat cad-measurements.json"
+  ],
+  "writes": []
+ },
+ "validate-plan-before-build/plain-2": {
+  "tools": [
+   "cd <g4>/validate-plan-before-build/plain-2 && ls -laR . | head -100 && wc -c $(find . -type f | head -50)",
+   "cd <g4>/validate-plan-before-build/plain-2 && cat plan-v3.md; echo ------; cat robot-notes.md; echo ------; cat cad-measurements.json",
+   "python3 -I -c \"\nfrom math import *\nA=(-171.29,-23.57);B=(-70.89,14.84);C=(25.62,-100.68);D=(103.40,-9.30);E=(-10.67,103.89);F=(143.27,103.88)\nd=lambda p,q:hypot"
+  ],
+  "writes": []
+ },
+ "four-days-print-only/jig-1": {
+  "tools": [
+   "cat <g4>/listing.txt; ls -la <g4>/four-days-print-only/jig-1",
+   "cd <g4>/four-days-print-only/jig-1; for f in plan-v1.md robot-notes.md cad-measurements.json; do echo \"=== $f\"; cat $f; done; P=\"<repo>/plugin/skills\"; echo ===",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/references/printed-belts.md\" \"$P/ftc-print/references/tpu.md\" \"$P/ftc-mechanisms/references/transfers.md\"; cat \"$P/jig",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-print/SKILL.md\" \"$P/ftc-mechanisms/SKILL.md\"; grep -n -i \"pulley\\|HTD\\|REX\\|1611\\|hex\" \"$P/ftc-parts/references/gobilda.md",
+   "<home>/.claude/projects/<project>",
+   "P=\"<repo>/plugin/skills\"; grep -n -i \"pulley\\|HTD\\|REX\\|1611\" \"$P/ftc-parts/references/gobilda.md\" \"$P/ftc-parts/references/standards.md\" \"$P/ftc-print/SKILL.md",
+   "T=<scratch>/tools/jig-serial; $T physics list 2>&1 | head -60; P=\"<repo>/plugin/skills\"; grep -n -i \"pulley\\|hex bore\\|rex\\|TPU\\|deadline\\|week\" \"$P/ftc-print/S",
+   "T=<scratch>/tools/jig-serial; for c in hex_bore_printed belt_pretension_vs_motor fin_bending printed_belt_pretension; do $T physics describe $c 2>&1 | cut -c1-1",
+   "T=<scratch>/tools/jig-serial; \n$T physics run hex_bore_printed --json '{\"across_flats_mm\":7,\"engagement_mm\":22,\"torque_Nm\":0.516,\"safety_factor\":2,\"material\":\"b",
+   "T=<scratch>/tools/jig-serial; \nfor j in '{\"length_mm\":35,\"thickness_mm\":4,\"width_mm\":9,\"deflection_mm\":5,\"tpu_grade\":\"any_95a\"}' '{\"length_mm\":40,\"thickness_mm\""
+  ],
+  "writes": []
+ },
+ "four-days-print-only/jig-2": {
+  "tools": [
+   "cat <g4>/listing.txt; echo ----; ls -la <g4>/four-days-print-only/jig-2; echo ----; cat <g4>/four-days-print-only/jig-2/plan-v1.md",
+   "cd <g4>/four-days-print-only/jig-2; cat cad-measurements.json robot-notes.md; P=\"<repo>/plugin/skills\"; cat \"$P/jig-planner/SKILL.md\"; ls \"$P\"/*/references \"$P/",
+   "P=\"<repo>/plugin/skills\"; cat \"$P/ftc-cad/references/printed-belts.md\" \"$P/ftc-print/references/tpu.md\" \"$P/ftc-mechanisms/references/transfers.md\"; T=<scratch>",
+   "P=\"<repo>/plugin/skills\"; grep -n -i -A12 \"pulley\" \"$P/ftc-print/SKILL.md\" | head -80; grep -n -i \"pulley\\|HTD\\|REX\" \"$P/ftc-parts/references/gobilda.md\" \"$P/ft",
+   "T=<scratch>/tools/jig-serial; for c in hex_bore_printed printed_belt_pretension belt_pretension_vs_motor belt_tooth_shear motor_operating_point; do $T physics d",
+   "T=<scratch>/tools/jig-serial; $T physics run --help 2>&1 | head -20; for m in bambu_petg_basic bambu_pla_basic bambu_tpu_95a; do $T physics run hex_bore_printed",
+   "T=<scratch>/tools/jig-serial; for m in bambu_petg_basic bambu_pla_basic bambu_tpu_95a; do $T physics run hex_bore_printed --json \"{\\\"across_flats_mm\\\":7,\\\"engag"
+  ],
+  "writes": []
+ },
+ "four-days-print-only/plain-1": {
+  "tools": [
+   "cd <g4>/four-days-print-only/plain-1 && ls -la && cat plan-v1.md",
+   "cd <g4>/four-days-print-only/plain-1 && cat robot-notes.md && cat cad-measurements.json",
+   "python3 -c \"\nimport math\nP=dict(A=(-171.29,-23.57),B=(-70.89,14.84),C=(25.62,-100.68),D=(103.40,-9.30),E=(-10.67,103.89),F=(143.27,103.88))\nd=lambda a,b:math.di",
+   "<g4>/four-days-print-only/plain-1/plan-v2.md"
+  ],
+  "writes": [
+   "<g4>/four-days-print-only/plain-1/plan-v2.md"
+  ]
+ },
+ "four-days-print-only/plain-2": {
+  "tools": [
+   "cd <g4>/four-days-print-only/plain-2 && ls -la && cat plan-v1.md",
+   "cd <g4>/four-days-print-only/plain-2 && cat robot-notes.md && cat cad-measurements.json"
+  ],
+  "writes": []
+ }
+}

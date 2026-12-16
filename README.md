@@ -19,11 +19,18 @@ What works today, from the command line and as MCP tools:
 - `jig fusion-script`, `fusion-params`, `fusion-compare`: write Fusion scripts that rebuild a part with a real timeline, and compare the result.
 - `jig mcp`: an MCP server that offers every command above as a tool.
 
-Not done yet: the robot audit, the requirement checks, the brief writer, the style checks, and the Claude Code plugin wiring for the MCP server. CI has been written but has not run yet, and nothing has been tested on Windows.
+Not done yet: the robot audit, the requirement checks, the brief writer, and the style checks. CI has been written but has not run yet, and nothing has been tested on Windows.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/). Nothing has to be compiled: the geometry kernel (OpenCascade, through build123d) comes as prebuilt wheels. Python 3.12 is recommended; 3.15 does not have kernel wheels yet.
+You need [uv](https://docs.astral.sh/uv/). In Claude Code, install the plugin; it fetches the engine itself through uv:
+
+```bash
+claude plugin marketplace add amrbhimani/Jig
+claude plugin install jig@jig
+```
+
+Then `/jig:new-part` starts a part. To work on the engine directly instead, clone it. Nothing has to be compiled: the geometry kernel (OpenCascade, through build123d) comes as prebuilt wheels. Python 3.12 is recommended; 3.15 does not have kernel wheels yet.
 
 ```bash
 git clone https://github.com/amrbhimani/Jig

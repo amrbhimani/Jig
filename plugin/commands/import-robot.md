@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 description: Import the team's robot from Fusion into a Jig snapshot (read-only on the team's files), check the import, and run the audit
 argument-hint: "[robot document name, if you know it]"
 ---

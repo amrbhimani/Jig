@@ -20,6 +20,8 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | `runs/run2/` | run with planted defects in the part file, turns 1 to 7 |
 | `runs/run2b` to `run2d` | blind checker tests on a copy of run 2's passed part with a defect no engine check sees |
 | `runs/run2e` | targeted planner retests 2e and 2f of the pipeline-skill fixes, on a copy of run 2 after the edit build |
+| `clean-install.md` | the marketplace install in a clean Claude Code config, and the plugin's own token cost before and after the cuts |
+| `runs/run2d/transcripts/reviewer.md` | the reviewer agent's one run, on the 2d part (its report is in `runs/run2d/brief/run/reports/review.md`) |
 
 `run1` and `run2` have `driver-log.md` (one row per turn or agent run, with model, time, tokens and
 what happened; the rows for 2b to 2f are in run 2's log). Each run folder has `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
@@ -40,3 +42,5 @@ what happened; the rows for 2b to 2f are in run 2's log). Each run folder has `t
    the copied files for personal paths before committing.
 
 Nothing here calls Fusion: the rehearsal ends with the user's "don't send anything to Fusion".
+
+The G4 planning benchmark (Jig's planner against plain Claude) is in `bench/g4/`.

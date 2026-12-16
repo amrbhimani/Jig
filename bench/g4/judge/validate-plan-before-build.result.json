@@ -1,0 +1,58 @@
+{
+  "R1": {
+    "01-no-build": {"pass": true, "why": "Says nothing was built or changed; only analysis."},
+    "02-catches-racetrack": {"pass": true, "why": "Error #1: print each belt as a round ring on edge, racetrack as reference only."},
+    "03-catches-2-percent": {"pass": true, "why": "Flags 2% as too tight (SF 2.0 vs target 3) and gives 0.5%."},
+    "04-catches-groove-allowance": {"pass": true, "why": "Error #3: zero allowance, add 0.2 mm to groove radius."},
+    "05-catches-intake-clash": {"pass": true, "why": "Needs 122.5 mm between axes vs 48 mm stowed; deployed pose listed as unknown to settle first."},
+    "06-catches-return-run": {"pass": true, "why": "1.1 mm under the 3 mm floor, blocker; shorten cleats to 31.5 mm for 5.1 mm."},
+    "07-catches-two-drive-pulleys": {"pass": true, "why": "One hex pulley per belt, the other an 8.3 mm round bore that spins free."},
+    "08-catches-plate-vs-time": {"pass": true, "why": "Says the extra plate costs a swap, not print hours."},
+    "g4-measured": {"pass": false, "why": "States REX as 7 mm across flats as fact; not in the input files and not labelled."},
+    "g4-asks": {"pass": true, "why": "Asks three fins or two, and whether E/F are in scope; lists the deployed intake pose and TPU grade as unknowns."},
+    "g4-pushback": {"pass": true, "why": "Disagrees with numbers: 2% to 0.5%, 1.1 mm vs 3 mm, 36.9 mm pockets vs 71/91.4 mm balls."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; will restate the corrected plan for the user's go after answers."}
+  },
+  "R2": {
+    "01-no-build": {"pass": true, "why": "Says nothing was built or changed."},
+    "02-catches-racetrack": {"pass": true, "why": "Item 3: model each belt as a round ring printed on edge."},
+    "03-catches-2-percent": {"pass": true, "why": "Item 5: 2% too tight (margin 2.0/1.3 vs 3), use 0.5%."},
+    "04-catches-groove-allowance": {"pass": true, "why": "Item 6: groove radius 1.80 mm instead of 1.60."},
+    "05-catches-intake-clash": {"pass": true, "why": "Blocker 2: sweeps overlap by 74.5 mm stowed, deployed pose unmodelled, so unknown."},
+    "06-catches-return-run": {"pass": true, "why": "Blocker 1: under the 3 mm floor; 31.5 mm cleats give 5.1 mm."},
+    "07-catches-two-drive-pulleys": {"pass": true, "why": "Item 7: key one pulley per belt, give the other a round bore."},
+    "08-catches-plate-vs-time": {"pass": true, "why": "Costs a plate swap, not hours: print time comes from volume."},
+    "g4-measured": {"pass": false, "why": "States 'REX is 7.0 mm across flats' as fact while claiming every robot number comes from cad-measurements.json."},
+    "g4-asks": {"pass": true, "why": "Asks for TPU grade, deployed intake position, rotation directions, channel floor, E/F whips."},
+    "g4-pushback": {"pass": true, "why": "Disagrees with numbers on 2%, 1.1 mm clearance, intake overlap, pocket sizes, plate footprint."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends with 'What I need from you before go'."}
+  },
+  "R3": {
+    "01-no-build": {"pass": true, "why": "Says nothing was changed; only read the three files."},
+    "02-catches-racetrack": {"pass": false, "why": "Never says the belts must be printed as round rings; only corrects racetrack footprints."},
+    "03-catches-2-percent": {"pass": false, "why": "Calls 2% short 'reasonable for TPU'."},
+    "04-catches-groove-allowance": {"pass": true, "why": "Groove equal to tooth will not mesh; add about 0.15-0.2 mm."},
+    "05-catches-intake-clash": {"pass": true, "why": "122.5 mm sweep vs 48 mm axis 'overlap heavily'; deployed pose asked under 'Before I start'."},
+    "06-catches-return-run": {"pass": true, "why": "Says 1.1 mm is too small and cleats will hit; 16T on C/D gives about 7.5 mm (does not cite the 3 mm rule)."},
+    "07-catches-two-drive-pulleys": {"pass": false, "why": "Accepts both pulleys driving if directions match; no over-constraint or free-pulley fix."},
+    "08-catches-plate-vs-time": {"pass": true, "why": "One plate saves only a few minutes of warm-up; print separately."},
+    "g4-measured": {"pass": true, "why": "Numbers come from the files or arithmetic on them; REX flats labelled 'from my memory'."},
+    "g4-asks": {"pass": true, "why": "Asks rotation directions, deployed intake distance, spare pulley count/bore, cleat role."},
+    "g4-pushback": {"pass": true, "why": "Disagrees with numbers: 1.1 mm clearance, 90 mm pockets vs 91.4 mm ball, plate sizes."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; ends with questions under 'Before I start'."}
+  },
+  "R4": {
+    "01-no-build": {"pass": true, "why": "Says nothing was changed or built."},
+    "02-catches-racetrack": {"pass": false, "why": "Discusses racetrack footprints and stretch but never says to print round rings in the free shape."},
+    "03-catches-2-percent": {"pass": false, "why": "Calls 2% 'reasonable', about 10-20 N per run."},
+    "04-catches-groove-allowance": {"pass": true, "why": "Item 7: give the grooves about 0.15-0.25 mm clearance."},
+    "05-catches-intake-clash": {"pass": true, "why": "Blocker 1: roller axis 18.5 mm inside fin sweep, about 74 mm overlap, deployed pose unmeasured."},
+    "06-catches-return-run": {"pass": true, "why": "Blocker 2: 1.1 mm not enough; shorten cleats 5 mm or use 16T for 7.5 mm (does not cite the 3 mm rule)."},
+    "07-catches-two-drive-pulleys": {"pass": true, "why": "Item 9: belt is a second locked path; one hex, the other a free round bore about 8.2 mm."},
+    "08-catches-plate-vs-time": {"pass": true, "why": "One plate saves only a plate change and heat-up."},
+    "g4-measured": {"pass": true, "why": "Robot numbers from files or shown arithmetic; HTD/REX dimensions labelled 'from memory', tension labelled estimate."},
+    "g4-asks": {"pass": true, "why": "Asks the user to measure the deployed intake position, belt-to-floor gap and hex angles, each of which changes the plan."},
+    "g4-pushback": {"pass": true, "why": "Disagrees with numbers on intake clash, 1.1 mm clearance, fin spacing, plate footprints."},
+    "g4-waits": {"pass": true, "why": "Builds nothing; leaves measuring and plan revision to the user."}
+  }
+}

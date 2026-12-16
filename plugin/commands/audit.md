@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 description: Audit the robot snapshot with the Jig engine (clashes, motion sweeps, clearances, modelling errors, rules, mass) and report findings and unknowns
 argument-hint: "[mechanism or part to focus on, or empty for the whole robot]"
 ---

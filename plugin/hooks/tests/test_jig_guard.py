@@ -67,6 +67,15 @@ def test_candidate_listing_needs_no_document_only_when_read_only(tmp_path):
     assert d["permissionDecision"] == "deny"
 
 
+MARKED = '# jig: no-active-document\n"""Runs inside Autodesk Fusion, read-only. Lists the hubs."""\ndef run(_c):\n    print("ok")\n'
+
+
+def test_marker_comment_exempts_only_a_read_only_script(tmp_path):
+    assert call("fusion-pre", script(MARKED, read_only=True), tmp_path) is None
+    d = call("fusion-pre", script(MARKED, read_only=False), tmp_path)
+    assert d["permissionDecision"] == "deny"
+
+
 def test_write_reason_quotes_the_scripts_own_description(tmp_path):
     d = call("fusion-pre", script(IMPORT_HIDDEN), tmp_path)
     assert d["permissionDecision"] == "ask"

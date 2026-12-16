@@ -64,21 +64,49 @@ the v3 builder, given a compacted summary that quotes decision 2 A word for word
 | Builder (opus, medium) | 83,001 (76 s) + 85,564 (56 s) | 87,145 (76 s) + 78,870 (39 s) + 83,732 (43 s) + 82,966 (47 s) |
 | Fit checker (opus) | 76,916 (54 s) + 97,456 (112 s) | 86,936 (129 s); 2b: 86,197 (127 s) |
 | Physics checker (haiku) | 76,630 (44 s) + 75,977 (42 s) | 82,316 (52 s); 2b: 81,439 (90 s); 2c: 75,890 (32 s); 2d: 95,395 (175 s) |
-| Reviewer (fable) | not run (user skipped at SF 69 and 115) | not run (user skipped) |
+| Reviewer (fable) | not run (user skipped at SF 69 and 115) | not run in the session (user skipped); run once on 2d afterwards: 102,078 (101 s) |
 | All subagents for the run | 495,544 | 501,965 (two builds caused by the plants) |
 
 Each agent starts with about 50,000 tokens of context before its first step (measured on the
 run-2 edit builder and the 2d checker): the agent's system prompt, its tool definitions and this
 machine's long list of installed skills, from the rehearsal's general-purpose agents. The plugin's
 own share of a build (agent file, three skills, brief, part file, engine output, reasoning) is
-about 32,000 tokens. A real `jig:builder` gets only its listed tools, so its start is smaller, by
-an amount not measured here.
+about 32,000 tokens. A real `jig:builder` gets only its listed tools, so its start is smaller.
+`clean-install.md` has the clean-config install and the plugin's own start cost (about 8 to 9k
+tokens); the clean `/jig:new-part` run itself could not be made from this session (no headless login).
+
+## Reviewer, run once (2d part)
+
+The reviewer agent (fable) was run once afterwards on the 2d run, with the triggers the pipeline
+would send: R22 (physics checker fail, hex engagement 22 mm against the brief's 72 mm) and R20/R21
+(engine borderline). Its report is `runs/run2d/brief/run/reports/review.md`; transcript
+`runs/run2d/transcripts/reviewer.md`. 102,078 tokens, 101 s, 25 tool calls.
+
+What it added beyond the physics checker:
+
+- **Why the engine passed the defect.** `hex_bore_printed` takes `engagement_mm` from the brief and
+  measures nothing, and the brief's R3 probes the bore wall only at x 0, a point a 5 mm radius
+  relief also satisfies.
+- **The smallest brief change that closes it.** Four more R3 points along the hub ("hex along the
+  whole hub, no relief"). Expected effect: R22 goes from 1.44 back to 4.71, and the volume returns
+  to about 16,425 mm3. It also gave the shortest engagement that passes: 31 mm, factor 2.03.
+- **What the numbers do not cover.** Finger 2 now sits on a 2.5 mm wall tube 15 mm from the
+  nearest hex, so its push winds the hub in torsion (its estimate, not an engine calculation).
+  Root strain at the 15 mm bend is 10.2%, right at the brief's own 10% judgement, so a finger left
+  folded may take a set. And the R20/R21 "borderline" comes from the large-deflection warning, not
+  the margin: the engine's message "within 20% of the required 2" at factor 94 is wrong.
+- **Four tests on the real robot.** Rotational play on the shaft, one finger pass moving a stopped
+  ball, spring-back after a minute folded, and whitening or rounding after 20 cycles.
+
+It kept to its limits: it did not open the builder's report, and it confirmed the physics
+checker's finding itself with `measure` and `physics run` before agreeing. It used `find` once
+because Glob was not available to the emulated agent.
 
 ### Against spec section 10
 
 | Measure | Target | Measured here |
 |---|---|---|
-| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above) |
+| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above). Clean-install estimate 45-55k, still **not met**; not yet measured (`clean-install.md`) |
 | "Go" to a checked part with pictures | under 5 minutes | run 1: about 6 minutes from "go" (132 s writing, validating and freezing the brief, 76 s build, 54 s for the two checkers in parallel, about 100 s of planner turns); about 4 minutes from the frozen brief. Run 2's edit: 47 s build, about 3 minutes to the presentation, with the checks run by the planner |
 | Rebuild after one parameter change | under 1 s | an engine figure (not this module); the builder agent around it takes 47-56 s |
 
@@ -96,3 +124,5 @@ checks report overlap only, so there is no tightest pair to frame.
 | Physics checker trusted the brief's sizes (2c) | `jig-stage-physics` step 3: measure every size input of a calculation on the built part; a mismatch fails the stage, with a diagnostic rerun at the measured size (2d caught it) |
 | Planner carried a one-off "run it yourself" choice to a new build and said "fully checked" (run 2) | `jig-pipeline`: self-run checks are the user's choice for one named run, offered next to the fresh checkers' cost; never "fully checked" (2e: fixed) |
 | Planner started agents it expected to take the run over budget (2e) | `jig-pipeline`: add each agent's expected cost before starting it; ask if that crosses the budget (2f: fixed) |
+| Planner made a redesign the default and gave a motor figure with no source (G4 transfer case, `bench/g4`) | `jig-planner`: a free test of a measured cause is step 1; every number names its source in the same sentence (retest: 19/22 against plain's 12/22) |
+| Always-on listing cost every session about 3.2k tokens; builder carried `render` it never uses | commands set `disable-model-invocation`; one-line descriptions for agent- and planner-loaded skills; builder tools without `render` (`clean-install.md`) |

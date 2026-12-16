@@ -1,6 +1,6 @@
 ---
 name: jig-pipeline
-description: "How the Jig planner runs the build-and-verify pipeline after a brief is frozen: which agent runs each stage (builder, fit checker, physics checker, reviewer), what each is given (file paths only, never another agent's reasoning), how failures loop back to the builder with one failure and its numbers, when the pipeline stops and goes back to the user (two failed loops on one requirement, a requirement that cannot be met, the token budget), and what the planner checks in the run folder before believing a stage passed. Use it right after freezing a brief, and after every approved edit."
+description: "How the Jig planner runs the build-and-check pipeline after a brief is frozen: which agent runs each stage, what each is given, failure loops, when to stop and ask, the token budget. Loaded by jig-planner step 7."
 ---
 
 # Running the pipeline (spec 6.4)
