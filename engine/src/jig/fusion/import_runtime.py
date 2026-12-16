@@ -189,8 +189,7 @@ class Scanner(object):
         seen_ids = set()
         self.ambiguous_paths = set()  # full paths two occurrences share (same name, different documents)
 
-        def comp_key(comp):
-            return comp.id
+        comp_key = component_key
 
         self.log('scan: start')
 
@@ -416,7 +415,7 @@ class Scanner(object):
     def components_by_key(self):
         out = {}
         for c in self.design.allComponents:
-            out[c.id] = c
+            out[component_key(c)] = c
         return out
 
     def export(self, scan, t_start):
@@ -634,6 +633,14 @@ class Scanner(object):
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
                             % (len(self.changes), line))
         print('JIG_IMPORT ' + line)
+
+
+def component_key(comp):
+    """A component's key: its document's id and its own id. Component.id alone is not unique:
+    Fusion keeps component ids when a document is copied, so a robot linking a document and its
+    copies holds several different components with one id."""
+    df = comp.parentDesign.parentDocument.dataFile
+    return '%s#%s' % (df.id if df is not None else 'unsaved', comp.id)
 
 
 def unique_ids(names):

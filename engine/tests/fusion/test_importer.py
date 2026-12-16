@@ -291,4 +291,14 @@ def test_runtime_files_are_utf8():
     from jig.fusion.importer import RUNTIME
 
     opens = re.findall(r"open\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
-    assert opens and all("encoding='utf-8'" in o for o in opens if "os.path.isfile" not in o or "json.load" in o)
+    assert opens and all("encoding='utf-8'" in o for o in opens if "'rb'" not in o)
+
+
+def test_component_key_includes_the_document():
+    """Fusion keeps Component.id when a document is copied; a robot linking a document and its copies
+    must not merge their components."""
+    from jig.fusion.importer import RUNTIME
+
+    text = RUNTIME.read_text(encoding="utf-8")
+    assert "def component_key(comp)" in text and "comp_key = component_key" in text
+    assert "out[component_key(c)] = c" in text and "out[c.id] = c" not in text
