@@ -83,7 +83,7 @@ def test_planner_sequence_in_one_process(tmp_path, clean_snapshot):
     times["peak_memory_mb"] = status["peak_memory_mb"]
     times["warm_up_s"] = status["warm_up_s"]
     print("\nMCP planner sequence:", json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in times.items()}))
-    (tmp_path / "planner-times.json").write_text(json.dumps(times, indent=1))
+    (tmp_path / "planner-times.json").write_text(json.dumps(times, indent=1), encoding="utf-8")
     # what the warm caches serve: the loaded snapshot and the part's feature results (the audit and
     # the check run their geometry again; their time depends on the machine's load)
     assert times["warm.snapshot_info_s"] < times["cold.snapshot_info_s"]

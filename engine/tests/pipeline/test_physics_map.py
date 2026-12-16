@@ -34,7 +34,7 @@ def test_root_section_of_a_rectangular_fin():
 
 
 def _brief(**edit):
-    raw = json.loads((EXAMPLES / "transfer-fin" / "brief.json").read_text())
+    raw = json.loads((EXAMPLES / "transfer-fin" / "brief.json").read_text(encoding="utf-8"))
     r8 = next(r for r in raw["requirements"] if r["id"] == "R8")
     r8.update(edit)
     return validate_data(raw)
@@ -63,7 +63,7 @@ def test_borderline_goes_to_reviewer():
 
 
 def test_loads_are_never_filled_in():
-    raw = json.loads((EXAMPLES / "transfer-fin" / "brief.json").read_text())
+    raw = json.loads((EXAMPLES / "transfer-fin" / "brief.json").read_text(encoding="utf-8"))
     raw["requirements"].append({"id": "R11", "kind": "load_calc", "part": "fin", "calc": "beam", "source": "S1",
                                 "inputs": {"support": "cantilever", "load_type": "point_end", "length_mm": 36}, "safety_factor": 2})
     from jig.core import JigError

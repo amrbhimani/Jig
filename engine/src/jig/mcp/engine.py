@@ -148,7 +148,9 @@ class Engine:
                 func = getattr(args, "func", None)
                 if func is None:
                     raise JigError("bad_arguments", f"'{spec.command}' needs a sub-command")
-                result = func(args)
+                # stdout carries the MCP protocol: nothing a command prints may reach it
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = func(args)
                 if result is None:
                     result = {"ok": True}
                 elif not isinstance(result, dict):
@@ -157,7 +159,12 @@ class Engine:
             except JigError as err:
                 self.failed_calls += 1
                 return round_floats(err.to_dict()), True
-            except (Exception, SystemExit) as err:  # noqa: BLE001  one failed call never takes the server down
+            except SystemExit as err:
+                if isinstance(getattr(err, "result", None), dict):  # ran, and the result is a failure (`jig check`)
+                    return round_floats(err.result), False
+                self.failed_calls += 1
+                return {"ok": False, "error": {"code": "internal_error", "message": f"exit {err.code}", "command": spec.command}}, True
+            except Exception as err:  # noqa: BLE001  one failed call never takes the server down
                 self.failed_calls += 1
                 tb = traceback.extract_tb(err.__traceback__)
                 where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else None

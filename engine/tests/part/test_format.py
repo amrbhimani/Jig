@@ -158,7 +158,7 @@ def test_jig_build_reports_print_orientation(tmp_path, capsys):
     from jig.cli import main
 
     f = tmp_path / "plate.yaml"
-    f.write_text(BASE.replace("name: Test plate", "name: Test plate\nprint_orientation: {bed_normal: [0, 0, -1]}"))
+    f.write_text(BASE.replace("name: Test plate", "name: Test plate\nprint_orientation: {bed_normal: [0, 0, -1]}"), encoding="utf-8")
     assert main(["build", str(f)]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["print_orientation"] == {"bed_normal": [0.0, 0.0, -1.0], "bed_x": None, "reason": ""}

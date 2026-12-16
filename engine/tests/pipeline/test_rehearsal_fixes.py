@@ -19,7 +19,7 @@ from pipeline.defects import EXAMPLES
 
 
 def _raw(example="transfer-fin"):
-    return json.loads((EXAMPLES / example / "brief.json").read_text())
+    return json.loads((EXAMPLES / example / "brief.json").read_text(encoding="utf-8"))
 
 
 def _hub(length=72.0, af=8.0, counterbore_to=None):
@@ -65,7 +65,7 @@ def test_brief_validate_knows_keep_out(tmp_path, capsys):
     raw["requirements"].append({"id": "R99", "kind": "keep_out", "part": "fin", "frame": "part", "min_mm": 1,
                                 "box": {"min_mm": [50, 50, 50], "max_mm": [60, 60, 60]}, "source": "S1"})
     p = tmp_path / "brief.json"
-    p.write_text(json.dumps(raw))
+    p.write_text(json.dumps(raw), encoding="utf-8")
     assert main(["brief", "validate", str(p)]) == 0
     assert json.loads(capsys.readouterr().out)["unknown_kinds"] == []
 

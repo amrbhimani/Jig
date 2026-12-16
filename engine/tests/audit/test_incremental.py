@@ -29,16 +29,16 @@ def _edit(old: Path, name: str, fn) -> Path:
     new = old / f"new-{name}"
     shutil.rmtree(new, ignore_errors=True)
     shutil.copytree(old / "old", new)
-    st = json.loads((new / "structure.json").read_text())
-    mo = json.loads((new / "motion.json").read_text())
+    st = json.loads((new / "structure.json").read_text(encoding="utf-8"))
+    mo = json.loads((new / "motion.json").read_text(encoding="utf-8"))
     fn(st, mo, new)
-    (new / "structure.json").write_text(json.dumps(st))
-    (new / "motion.json").write_text(json.dumps(mo))
+    (new / "structure.json").write_text(json.dumps(st), encoding="utf-8")
+    (new / "motion.json").write_text(json.dumps(mo), encoding="utf-8")
     return new
 
 
 def _canon(path: Path):
-    r = json.loads(path.read_text())
+    r = json.loads(path.read_text(encoding="utf-8"))
     f = [(x["id"], x["check"], x["severity"], sorted(x["parts"]), x["summary"]) for x in r["findings"]]
     u = [(x["id"], x["check"], x["kind"], sorted(x["parts"]), sorted(x["joints"]), x["summary"]) for x in r["unknowns"]]
     return f, u, r["checked"]
@@ -70,7 +70,7 @@ def _material(st, mo, root):
 
 
 def _team(st, mo, root):
-    (root / "team.json").write_text(json.dumps({"poses": [{"name": "Start", "kind": "starting", "values": {"Lift": 0.0}}]}))
+    (root / "team.json").write_text(json.dumps({"poses": [{"name": "Start", "kind": "starting", "values": {"Lift": 0.0}}]}), encoding="utf-8")
 
 
 @pytest.mark.parametrize("name, fn", [("move", _move_channel), ("limit", _lift_limit), ("material", _material)])
@@ -83,7 +83,7 @@ def test_since_equals_a_full_audit(old, capsys, name, fn):
         assert len(inc["changed"]) == 1 and CHANNEL in inc["changed"][0]
     if name == "limit":
         assert inc["joints_changed"] == ["Lift"] and inc["changed"] == []
-    carried = [f for f in json.loads((new.parent / f"{new.name}-inc.json").read_text())["findings"] if f.get("carried_over")]
+    carried = [f for f in json.loads((new.parent / f"{new.name}-inc.json").read_text(encoding="utf-8"))["findings"] if f.get("carried_over")]
     assert len(carried) == inc["carried_over"]["findings"]
 
 
@@ -102,9 +102,9 @@ def test_a_changed_team_file_reruns_everything(old, capsys):
 
 
 def test_no_signatures_runs_in_full(old, tmp_path, capsys):
-    rep = json.loads((old / "old-report.json").read_text())
+    rep = json.loads((old / "old-report.json").read_text(encoding="utf-8"))
     rep["checked"].pop("signatures")
-    (tmp_path / "r.json").write_text(json.dumps(rep))
+    (tmp_path / "r.json").write_text(json.dumps(rep), encoding="utf-8")
     new = _edit(old, "nosig", _move_channel)
     inc, _ = _compare(old, new, capsys, since=tmp_path / "r.json")
     assert inc["full"] is True and "signatures" in inc["reason"]
@@ -116,7 +116,7 @@ def test_since_keeps_findings_that_share_parts_and_wording(tmp_path_factory, cap
     root = tmp_path_factory.mktemp("since-scale")
     shutil.copytree(_robot_dir(tmp_path_factory, "scale-small", scale=300, unique=70) / "snapshot", root / "old")
     assert main(["audit", str(root / "old"), "--out", str(root / "old-report.json"), "--include-reference"]) == 0
-    rep = json.loads((root / "old-report.json").read_text())
+    rep = json.loads((root / "old-report.json").read_text(encoding="utf-8"))
     keys = [(f["check"], tuple(f["parts"]), f["summary"]) for f in rep["findings"]]
     assert len(keys) > len(set(keys))  # the case this test is for
     new = _edit(root, "move", _move_channel)

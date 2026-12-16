@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from jig.audit.next_step import with_next_step
-from jig.core import JigError
+from jig.core import JigError, emit
 
 
 @with_next_step
@@ -63,14 +63,47 @@ def _check(args: argparse.Namespace) -> dict:
     summary = run(args.brief, args.parts, run_dir=run_dir, snapshot=args.snapshot, stages=stages,
                   tokens_used=args.tokens_used, token_budget=args.token_budget, stop_on_fail=not args.keep_going,
                   workers=args.workers)
-    out = {"ok": summary["status"] == "pass", "run_dir": str(run_dir), **summary}
+    out = {"ok": summary["status"] == "pass", "run_dir": str(run_dir), **(summary if args.full else compact(summary)),
+           "summary": str(run_dir / "summary.json")}
     if args.pictures:
         from jig.pipeline.present import present
 
         pres = present(run_dir, args.brief, snapshot=args.snapshot)
         out["presentation"] = str(run_dir / "presentation.json")
         out["pictures"] = [f for p in pres["pictures"] for f in p["files"] if f.endswith(".png")]
+    if not out["ok"]:
+        raise FailedResult(out)
     return out
+
+
+# what `jig check` prints by default; the rest is in run/summary.json and the stage files (or --full)
+COMPACT_KEEP = ("status", "message", "stages", "failures", "next_failure", "back_to_planner", "stopped_on", "to_reviewer",
+                "rebuilt", "tokens_used", "tokens_added", "token_budget", "time_s")
+
+
+def compact(summary: dict) -> dict:
+    """The short reply: statuses and counts, the failures with their messages, what the planner must
+    act on, and how much reran; lists of reused checks, consequences and restated values are left to
+    summary.json."""
+    out = {k: summary[k] for k in COMPACT_KEEP if k in summary}
+    out["rerun_count"] = len(summary.get("rerun", []))
+    out["reused_count"] = len(summary.get("reused", []))
+    if summary.get("tightest"):
+        out["tightest"] = summary["tightest"][0]
+    for k in ("unknowns", "to_check", "consequences", "restated"):
+        if summary.get(k):
+            out[f"{k}_count"] = len(summary[k])
+    return out
+
+
+class FailedResult(SystemExit):
+    """A command that ran and whose result is a failure: its JSON is printed as usual and the exit
+    status is 1. The MCP server returns `result` as an ordinary result."""
+
+    def __init__(self, result: dict):
+        super().__init__(1)
+        self.result = result
+        emit(result)
 
 
 @with_next_step
@@ -118,6 +151,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     c.add_argument("--keep-going", action="store_true", help="run later stages even when an earlier one fails")
     c.add_argument("--pictures", action="store_true", help="also draw the picture set (stage 4)")
     c.add_argument("--workers", type=int, default=4, help="parallel checks within a stage (default 4)")
+    c.add_argument("--full", action="store_true", help="print the whole summary (default: the short reply; the whole one is always in run/summary.json)")
     c.set_defaults(func=_check)
 
     s = subparsers.add_parser("style", help="the robot's style profile; with --part, how a new part differs")

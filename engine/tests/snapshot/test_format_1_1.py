@@ -34,15 +34,15 @@ def copy(clean_dir, tmp_path):
 def _as_1_0(root: Path) -> None:
     """Make a 1.1 snapshot look as a 1.0 import wrote it."""
     (root / store.TEAM).unlink(missing_ok=True)
-    m = json.loads((root / "manifest.json").read_text())
+    m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     m["format_version"] = "1.0"
-    (root / "manifest.json").write_text(json.dumps(m))
-    s = json.loads((root / "structure.json").read_text())
+    (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    s = json.loads((root / "structure.json").read_text(encoding="utf-8"))
     for c in s["components"]:
         if c.get("geometry"):
             c["geometry"].pop("box_min_mm", None)
             c["geometry"].pop("box_max_mm", None)
-    (root / "structure.json").write_text(json.dumps(s))
+    (root / "structure.json").write_text(json.dumps(s), encoding="utf-8")
 
 
 def test_new_snapshots_are_1_1_with_exact_boxes(clean_dir):
@@ -164,7 +164,7 @@ def test_roots_and_tree_give_the_placements(clean_dir, pose):
 
 def _raises_without_fix(path: Path) -> list[str]:
     bad = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "JigError"
                 and not any(k.arg == "fix" for k in node.keywords)):
             bad.append(f"{path.name}:{node.lineno}")

@@ -64,4 +64,4 @@ def test_joint_without_limits_is_unknown_in_the_same_words(make_case, no_limits_
     assert [u["summary"] for u in r2["unknowns"] if u["kind"] == "joint_no_limits"] == words
     assert words[0] in case.short("fit")["unknowns"]
     assert words[0] in s["unknowns"]
-    assert words[0] in json.dumps(json.loads((case.run_dir / "summary.json").read_text()))
+    assert words[0] in json.dumps(json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8")))

@@ -25,13 +25,13 @@ def clean(clean_dir):
 
 @pytest.fixture(scope="module")
 def truth(faulty_dir):
-    t = json.loads((faulty_dir / "ground-truth.json").read_text())
+    t = json.loads((faulty_dir / "ground-truth.json").read_text(encoding="utf-8"))
     return {f["id"]: f for f in t["faults"]} | {"_all": t}
 
 
 @pytest.fixture(scope="module")
 def clean_truth(clean_dir):
-    return json.loads((clean_dir / "ground-truth.json").read_text())
+    return json.loads((clean_dir / "ground-truth.json").read_text(encoding="utf-8"))
 
 
 def one(snap, text):
@@ -185,7 +185,7 @@ def test_limits_and_unmodelled_pose(faulty, clean):
     assert [n for n, j in clean.joints.items() if j.no_limits] == []
     d = faulty.joints["Intake Pivot"].dofs[0]
     assert (d.min_deg, d.max_deg) == (0.0, 0.0)
-    assert "intake is lowered to collect" in (faulty.root / faulty.notes.notes[0].file).read_text()
+    assert "intake is lowered to collect" in (faulty.root / faulty.notes.notes[0].file).read_text(encoding="utf-8")
     assert clean.joints["Intake Pivot"].dofs[0].max_deg == 135.0
 
 

@@ -35,7 +35,7 @@ Tool access: a 6 mm ball driver 30 mm long reaches each M4 head from above; a 5 
 20 mm long reaches the M3 heads (a longer driver hits the low-side channel 24 mm out).
 
 ## Loads
-30 N sideways on a 3.4 mm hole of the plate, safety factor 2 (S8).
+30 N sideways on one M4 base hole of the bracket (4 mm bolt in the 4.4 mm hole at -8, -8), safety factor 2 (S8).
 
 ## Shared interfaces
 IF1, sensor plate to bracket tab: M1 at (128, -8, 100) and M2 at (128, 8, 100), axis +x, both

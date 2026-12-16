@@ -31,7 +31,7 @@ def bench_copy(bench_dir, tmp_path):
             {"occurrence": "Swing Arm:1", "reason": "real arm is 2 mm thicker", "noted_by": "build team"},
             {"occurrence": "Gone:1", "reason": "removed"},
         ],
-    }))
+    }), encoding="utf-8")
     return root
 
 

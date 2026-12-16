@@ -148,17 +148,17 @@ def make_case(example: str, dest: Path, defect: Defect | None = None) -> Path:
     shutil.copytree(src, dest, ignore=shutil.ignore_patterns("*.lock.json", "versions", "run*"))
     if defect is not None:
         for fname, text in defect.new_files.items():
-            (dest / "parts" / fname).write_text(text)
+            (dest / "parts" / fname).write_text(text, encoding="utf-8")
         for fname, edits in defect.file_edits.items():
             p = dest / "parts" / fname
-            text = p.read_text()
+            text = p.read_text(encoding="utf-8")
             for old, new in edits:
                 assert text.count(old) == 1, f"{defect.name}: {old!r} not found once in {fname}"
                 text = text.replace(old, new)
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
         if defect.brief_edit is not None:
             b = dest / "brief.json"
-            raw = json.loads(b.read_text())
+            raw = json.loads(b.read_text(encoding="utf-8"))
             defect.brief_edit(raw)
-            b.write_text(json.dumps(raw, indent=1))
+            b.write_text(json.dumps(raw, indent=1), encoding="utf-8")
     return dest / "brief.json"

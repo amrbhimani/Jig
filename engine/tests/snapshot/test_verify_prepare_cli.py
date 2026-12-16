@@ -62,7 +62,7 @@ def test_not_a_snapshot(tmp_path):
     with pytest.raises(JigError) as e:
         load(tmp_path / "nowhere")
     assert e.value.code == "snapshot_not_found"
-    (tmp_path / "manifest.json").write_text('{"format": "something-else"}')
+    (tmp_path / "manifest.json").write_text('{"format": "something-else"}', encoding="utf-8")
     with pytest.raises(JigError) as e:
         load(tmp_path)
     assert e.value.code == "not_a_snapshot"

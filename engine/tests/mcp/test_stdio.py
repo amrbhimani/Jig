@@ -85,7 +85,7 @@ def test_build_rebuild_render_and_errors(tmp_path):
         assert r.is_error and _json(r)["error"]["code"] == "bad_arguments"
         r = await c.call_tool("no_such_tool", {})
         assert r.is_error and _json(r)["error"]["code"] == "unknown_tool"
-        (tmp_path / "bad.yaml").write_text("jig_part: 0\nname: x\nfeatures: [\n")
+        (tmp_path / "bad.yaml").write_text("jig_part: 0\nname: x\nfeatures: [\n", encoding="utf-8")
         r = await c.call_tool("build", {"part": "bad.yaml"})
         assert r.is_error and _json(r)["ok"] is False
 

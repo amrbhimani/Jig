@@ -35,7 +35,7 @@ def local_config(tmp_path):
     p.write_text(json.dumps({"fusion": {
         "sandbox_hub": "HUB_SECRET_1", "sandbox_project": "PROJECT_SECRET_2", "sandbox_project_id": "ID_3",
         "sandbox_folders": ["parts", "test-robot", "export-checks"],
-        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}))
+        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}), encoding="utf-8")
     return p
 
 
@@ -52,7 +52,7 @@ def imported_dir(tmp_path_factory, fusion_built_dir) -> Path:
     (root / "fusion").mkdir(parents=True)
     (root / "parts").mkdir()
     shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
-    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
     ncomp = {c.id: c for c in nstruct.components}
     nocc = {o.id: o.component for o in nstruct.occurrences}
@@ -128,7 +128,7 @@ def test_builder_scripts(fusion_built_dir, tmp_path, local_config):
     assert names == ["01-linked-document-turret.py", "02-root-document-geometry.py", "03-root-document-links-joints-groups.py"]
     assert [s["joints"] for s in r["scripts"]] == [2, 0, 20]
     for s in r["scripts"]:
-        text = Path(s["script"]).read_text()
+        text = Path(s["script"]).read_text(encoding="utf-8")
         ast.parse(text)
         for secret in SECRETS:
             assert secret not in text

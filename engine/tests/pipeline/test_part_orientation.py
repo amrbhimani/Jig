@@ -16,18 +16,18 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "briefs" / "rail-se
 def _case(tmp_path, part_file_orientation: str | None) -> dict:
     root = tmp_path / "case"
     shutil.copytree(EXAMPLE, root)
-    raw = json.loads((root / "brief.json").read_text())
+    raw = json.loads((root / "brief.json").read_text(encoding="utf-8"))
     part = next(p for p in raw["parts"] if p["id"] == "sensor-bracket")
     part.pop("print_orientation")
     raw["requirements"] = [r for r in raw["requirements"] if r["id"] in ("R6", "R7")]
     raw["interfaces"] = []
-    (root / "brief.json").write_text(json.dumps(raw))
+    (root / "brief.json").write_text(json.dumps(raw), encoding="utf-8")
     f = root / "parts" / "sensor-bracket.yaml"
     if part_file_orientation:
-        f.write_text(f.read_text().replace("material: PETG", f"material: PETG\nprint_orientation: {part_file_orientation}", 1))
+        f.write_text(f.read_text(encoding="utf-8").replace("material: PETG", f"material: PETG\nprint_orientation: {part_file_orientation}", 1), encoding="utf-8")
     freeze(root / "brief.json", approved_by="user", approved_on="2026-12-15")
     run(root / "brief.json", root / "parts", run_dir=root / "run", stages=("part",))
-    checks = json.loads((root / "run" / "stage-part.detail.json").read_text())["checks"]
+    checks = json.loads((root / "run" / "stage-part.detail.json").read_text(encoding="utf-8"))["checks"]
     return {c["id"]: c for c in checks}
 
 

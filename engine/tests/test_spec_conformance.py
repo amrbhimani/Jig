@@ -209,7 +209,7 @@ def test_s12_g2_test_robot_import_matches_fusion(tmp_path_factory):
     (root / "fusion").mkdir()
     (root / "parts").mkdir()
     shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
-    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
     ncomp = {c.id: c for c in nstruct.components}
     nocc = {o.id: o.component for o in nstruct.occurrences}
@@ -247,7 +247,7 @@ def test_s12_g3_planted_faults_all_found_with_numbers(faulty_robot, clean_robot)
     t = time.perf_counter()
     faulty = audit.run(faulty_robot / "snapshot")
     took = time.perf_counter() - t
-    sc = audit.score(faulty, json.loads((faulty_robot / "ground-truth.json").read_text()))
+    sc = audit.score(faulty, json.loads((faulty_robot / "ground-truth.json").read_text(encoding="utf-8")))
     clean = audit.run(clean_robot / "snapshot")
     _report("12 G3", faults=sc["faults"], found=sc["found"], found_with_numbers=sc["found_with_numbers"],
             extra=len(sc["extra_findings"]), audit_s=took, clean_findings=len(clean.findings), clean_unknowns=len(clean.unknowns))
@@ -284,7 +284,7 @@ def test_s12_g5_g6_planted_defects_caught_by_the_right_stage(name, clean_robot, 
     order = ("part", "fit", "physics")
 
     def failing(stage):
-        return {c["id"] for c in json.loads((run_dir / f"stage-{stage}.detail.json").read_text())["checks"] if c["status"] == "fail"}
+        return {c["id"] for c in json.loads((run_dir / f"stage-{stage}.detail.json").read_text(encoding="utf-8"))["checks"] if c["status"] == "fail"}
 
     assert s["status"] == "fail"
     for earlier in order[: order.index(d.stage)]:

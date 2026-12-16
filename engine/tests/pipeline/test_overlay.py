@@ -97,7 +97,7 @@ def test_brief_replaces_and_remove(tmp_path):
 
     from jig.pipeline.brief import validate_data
 
-    raw = json.loads((Path(__file__).resolve().parents[2] / "examples" / "briefs" / "transfer-fin" / "brief.json").read_text())
+    raw = json.loads((Path(__file__).resolve().parents[2] / "examples" / "briefs" / "transfer-fin" / "brief.json").read_text(encoding="utf-8"))
     fin = next(p for p in raw["parts"] if p["id"] == "fin")
     fin["replaces"] = [HUB_A]
     raw["remove"] = [{"occurrence": RAIL_R, "reason": "rail cut short", "source": raw["sources"][0]["id"]}]
