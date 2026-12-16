@@ -63,7 +63,12 @@ def _concentric(ctx: Ctx, report, checked: dict) -> None:
             + (f"; it passes {mount_gap:.2f} mm from {ctx.label(nearest_mount)}" if mount_gap is not None else "")
             + "."
         )
-        centre = ctx.pair(shaft, bores[0]).point_a.tolist()
+        # picture: down the shaft axis at the fit with the largest overlap, where the offset shows as
+        # a crescent between shaft and bore
+        big = max(ps, key=lambda p: p.overlap_mm3)
+        shp = ctx.overlap_shape(big)
+        centre = (geom.volume_centroid(shp)[1] if shp is not None else np.asarray(big.point_a)).tolist()
+        view = big.detail.get("axis")
         report.findings.append(
             finding(
                 "modelling",
@@ -76,7 +81,8 @@ def _concentric(ctx: Ctx, report, checked: dict) -> None:
                 limit={"axis_offset_mm": CONCENTRIC_TOL_MM},
                 hidden_involved=any(ctx.hidden(p) for p in parts),
                 size=offset,
-                draw={"centre": centre, "label": f"{offset:.2f} mm off axis", "focus": parts, "kind": "concentric"},
+                draw={"centre": centre, "label": f"{offset:.2f} mm off axis", "focus": [shaft, big.detail["bore"]], "kind": "concentric",
+                      "overlap": True, "view": view, "radius": 1.5 * big.detail["bore_diameter_mm"] + 6.0},
             )
         )
     checked["shafts_off_axis"] = rows

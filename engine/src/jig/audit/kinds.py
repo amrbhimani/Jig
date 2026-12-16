@@ -31,7 +31,6 @@ FASTENERS = {"screw", "nut", "washer", "standoff", "collar", "insert"}
 ROTARY_ACTUATORS = {"motor", "servo"}
 FLEXIBLE_MATERIAL_WORDS = ("rubber", "latex", "silicone", "tpu", "foam", "neoprene", "urethane", "nitrile", "elastomer", "eva")
 _TOOTH_RE = re.compile(r"(\d+)\s*[- ]?\s*(?:t\b|tooth|teeth)", re.IGNORECASE)
-_PITCH_RE = re.compile(r"(\d+(?:\.\d+)?)\s*mm\s*(?:htd|gt2|gt3|pitch)|\b(gt2)\b|\b(htd)\b", re.IGNORECASE)
 
 
 def kind_of(component) -> tuple[str | None, str]:
@@ -65,13 +64,12 @@ def belt_pitch_mm(component) -> float | None:
             return float(m.group(1))
         if "GT2" in pn.description:
             return 2.0
-    m = _PITCH_RE.search(component.name)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*mm\s*(?:htd|gt2|gt3|pitch)", component.name, re.IGNORECASE)
     if m:
-        if m.group(1):
-            return float(m.group(1))
-        if m.group(2):
-            return 2.0
-    return None
+        return float(m.group(1))
+    if re.search(r"\bgt2\b", component.name, re.IGNORECASE):
+        return 2.0
+    return None  # a bare "HTD" names a profile made in several pitches
 
 
 def belt_pitch_length_mm(component) -> float | None:

@@ -269,21 +269,61 @@ def overlap_depth(a, b, overlap, *, tries: int = 6) -> Depth:
     scored.sort(key=lambda s: s[0])
     vol0 = volume(overlap)
     tol = max(VOLUME_TOL_MM3, 1e-6 * vol0)
+
+    def clears(d, step) -> bool:
+        v, _ = common(translated(a, d * step), b)
+        return v <= tol
+
+    best = None  # (move, direction)
+    rejected = []
     for ext, d, proj in scored[:tries]:
+        if best is not None and ext >= best[0]:
+            break
         for sgn in (1.0, -1.0):
-            step = ext + 1e-3
-            moved = translated(a, d * sgn * step)
-            v, _ = common(moved, b)
-            if v <= tol:
-                i0, i1 = int(np.argmin(proj)), int(np.argmax(proj))
-                if sgn > 0:
-                    p0 = pts[i0]
+            if clears(d * sgn, ext + 1e-3):
+                best = (ext, d * sgn)
+                break
+            rejected.append((ext, d * sgn))
+    # a direction whose overlap extent was not enough may still clear with a longer move that is
+    # shorter than the best found: bisect between the extent and the shorter of the best move and
+    # full separation along it (from the bounding boxes, which always clears)
+    if rejected:
+        (alo, ahi), (blo, bhi) = bbox(a), bbox(b)
+        corners_a = np.array([[x, y, z] for x in (alo[0], ahi[0]) for y in (alo[1], ahi[1]) for z in (alo[2], ahi[2])])
+        corners_b = np.array([[x, y, z] for x in (blo[0], bhi[0]) for y in (blo[1], bhi[1]) for z in (blo[2], bhi[2])])
+        for ext, d in sorted(rejected, key=lambda r: r[0]):
+            cap = best[0] - 1e-3 if best is not None else math.inf
+            hi_ = min(cap, float((corners_b @ d).max() - (corners_a @ d).min()) + 1e-3)
+            if hi_ <= ext or not clears(d, hi_):
+                continue
+            lo_ = ext
+            while hi_ - lo_ > 1e-3:
+                m = (lo_ + hi_) / 2
+                if clears(d, m):
+                    hi_ = m
                 else:
-                    p0 = pts[i1]
-                return Depth(ext, d * sgn, p0, p0 + d * sgn * ext, True)
+                    lo_ = m
+            best = (hi_, d)
+    if best is not None:
+        move, d = best
+        # start the dimension on the overlap's back face (along the move), at its middle
+        proj = pts @ d
+        back = pts[proj <= proj.min() + max(1e-3, 1e-3 * move)]
+        mid = volume_centroid(overlap)[1]
+        mid = mid - ((mid - back[0]) @ d) * d
+        p0 = mid if _point_on(overlap, mid) else back[int(np.argmin(np.linalg.norm(back - mid, axis=1)))]
+        return Depth(move, d, p0, p0 + d * move, True)
     ext, d, proj = scored[0]
     p0 = pts[int(np.argmin(proj))]
     return Depth(ext, d, p0, p0 + d * ext, False)
+
+
+def _point_on(shape, p, tol: float = 1e-3) -> bool:
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.gp import gp_Pnt
+
+    v = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, p))).Vertex()
+    return distance(v, shape).distance_mm <= tol
 
 
 def half_space_box(point, normal, size_mm: float = 1e4) -> TopoDS_Shape:

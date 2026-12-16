@@ -67,6 +67,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                     "centre": np.asarray(centre).tolist(),
                     "segment": [dep.point_from.tolist(), dep.point_to.tolist()] if dep is not None else None,
                     "label": f"overlap {dep.depth_mm:.2f} mm" if dep is not None else "overlap",
+                    "focus": [a, b],
+                    "overlap": True,
                 },
             )
         )
@@ -74,6 +76,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "pairs_tested": ctx.checked_pair_candidates,
         "touching_pairs": sum(contacts.values()),
         "contacts_by_kind": dict(sorted(contacts.items())),
+        "contacts": contact_list(ctx),
         "intended_overlaps_excluded": len(excluded),
         "intended_overlaps": excluded,
         "deferred_to_modelling": deferred,
@@ -96,9 +99,9 @@ def _fit_numbers(info) -> dict:
 
 
 def contact_list(ctx: Ctx) -> list[dict]:
-    """Every touching pair with its kind (for the full report)."""
+    """Every touching pair with its kind and gap (listed in the report so each exclusion can be read)."""
     return [
-        {"parts": [a, b], "kind": i.kind}
+        {"parts": [a, b], "kind": i.kind, "gap_mm": round(float(i.distance_mm), 4)}
         for (a, b), i in sorted(ctx.pairs().items())
         if not i.overlapping
     ]

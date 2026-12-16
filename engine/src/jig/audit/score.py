@@ -101,6 +101,29 @@ def number_checks(fault: dict, item: dict) -> list[str]:
         need(e["joint"] in item.get("joints", []), "joint")
     elif fid == "default_material":
         pass
+    else:
+        bad += generic_checks(e, n)
+    return bad
+
+
+def generic_checks(expected: dict, numbers: dict) -> list[str]:
+    """For a fault the scorer has no special rule for (a hand-built assembly): every expected number
+    must appear under the same key, within the tolerance its unit suffix implies."""
+    bad = []
+    for k, want in expected.items():
+        if isinstance(want, bool) or not isinstance(want, (int, float)):
+            continue
+        v = numbers.get(k)
+        if k.endswith("_mm3"):
+            ok = _rel(v, want)
+        elif k.endswith("_deg"):
+            ok = _near(v, want, DEG)
+        elif k.endswith("_mm"):
+            ok = _near(v, want, MM)
+        else:
+            ok = v == want
+        if not ok:
+            bad.append(k)
     return bad
 
 

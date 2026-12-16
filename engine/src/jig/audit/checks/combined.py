@@ -43,7 +43,7 @@ class Pair2:
         self.booleans = 0
 
     def _wrap(self, x, r, full, d: DofRange):
-        if full and (d.lo is not None or d.hi is not None):
+        if full and (d.lo is not None or d.hi is not None) and not (r[0] <= x <= r[1]):
             return r[0] + (x - r[0]) % 360.0
         return x
 
@@ -182,7 +182,7 @@ def search_task(ctx: Ctx, task) -> dict:
     r1 = (edge(lambda t: P.vol(t, y), x, -s1, lo1, hi1, P.full1), edge(lambda t: P.vol(t, y), x, s1, lo1, hi1, P.full1))
     r2 = (edge(lambda t: P.vol(x, t), y, -s2, lo2, hi2, P.full2), edge(lambda t: P.vol(x, t), y, s2, lo2, hi2, P.full2))
     out["clash"] = {
-        "worst": [P._wrap(x, P.r1, P.full1, P.d1), P._wrap(y, P.r2, P.full2, P.d2)],
+        "worst": [_in_frame(x, P.r1), _in_frame(y, P.r2)],
         "volume_mm3": vol,
         "depth_mm": dep.depth_mm,
         "depth_exact": dep.exact,
@@ -195,6 +195,13 @@ def search_task(ctx: Ctx, task) -> dict:
     out["evaluations"] = P.evals
     out["booleans"] = P.booleans
     return out
+
+
+def _in_frame(x: float, r) -> float:
+    """The worst value as found, in the same frame as its clash range (a full-turn rotation's range
+    may run past a limit, e.g. 136 to 224 deg for limits of -180 to 180); a hair past a limit from
+    the refinement is put back on it."""
+    return min(max(x, r[0]), r[1]) if r[0] - 0.01 <= x <= r[1] + 0.01 else x
 
 
 def plan(ctx: Ctx) -> tuple[list, dict]:
@@ -332,7 +339,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 limit={"overlap_volume_mm3": 0.0},
                 hidden_involved=any(ctx.hidden(p) for p in parts),
                 size=c["depth_mm"],
-                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "pose": pose},
+                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "pose": pose, "overlap": True},
             )
         )
     info["closest_without_clash"] = sorted(

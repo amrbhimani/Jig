@@ -43,7 +43,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                             f"In the given pose {pose}, {ctx.label(a)} overlaps {ctx.label(b)}: {vol:.1f} mm³, {dep.depth_mm:.2f} mm deep.",
                             pose=pose, numbers={"overlap_volume_mm3": vol, "overlap_depth_mm": dep.depth_mm}, limit={"overlap_volume_mm3": 0.0},
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=dep.depth_mm,
-                            draw={"segment": [dep.point_from.tolist(), dep.point_to.tolist()], "label": f"overlap {dep.depth_mm:.2f} mm", "focus": [a, b], "pose": pose}))
+                            draw={"segment": [dep.point_from.tolist(), dep.point_to.tolist()], "label": f"overlap {dep.depth_mm:.2f} mm", "focus": [a, b], "pose": pose, "overlap": True}))
             elif d.distance_mm < ctx.opt.floor_mm and d.distance_mm > ctx.opt.contact_tol_mm:
                 report.findings.append(
                     finding("clearance", "warning", "measured", [a, b], [ctx.name(a), ctx.name(b)],

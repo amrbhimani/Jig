@@ -479,6 +479,7 @@ def classify(ctx: Ctx, info: PairInfo) -> None:
         return
     if fit and _overlap_in_fit(ctx, info, fit):
         info.detail = {k: fit[k] for k in ("shaft", "bore", "offset_mm", "interference_mm", "shaft_diameter_mm", "bore_diameter_mm", "length_mm")}
+        info.detail["axis"] = np.asarray(fit["shaft_round"].axis).tolist()
         e, dr = fit["offset_mm"], fit["interference_mm"]
         fastener = ctx.is_fastener(fit["shaft"]) or ctx.is_fastener(fit["bore"])
         if e <= CONCENTRIC_TOL_MM:

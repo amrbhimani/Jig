@@ -162,7 +162,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 limit={"overlap_volume_mm3": 0.0},
                 hidden_involved=hidden,
                 size=c["depth_mm"],
-                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b]},
+                draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "overlap": True},
             )
         )
     report.checked["motion"] = {

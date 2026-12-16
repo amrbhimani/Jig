@@ -22,6 +22,8 @@ from jig.audit.context import Ctx, DofRange
 GOLDEN = (math.sqrt(5) - 1) / 2
 BISECT_MM = 1e-3
 MIN_TRAVEL_MM = 0.02
+DEPTH_SAMPLES = 12  # penetration depth samples per clash interval
+DEPTH_TOL_MM = 0.01  # travel tolerance when refining the deepest point
 
 
 def dof_by_label(ctx: Ctx, label: str) -> DofRange:
@@ -144,33 +146,37 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     for iv in intervals:
         start, end = iv[0][0], iv[-1][0]
         vmax, xv = max((s[2], s[0]) for s in iv)
-        # depth direction from the largest overlap, then extent along it over the interval
-        sa = ev.shape_a(xv)
-        vol, shp = geom.common(sa, ev.shape_b)
-        dep = geom.overlap_depth(sa, ev.shape_b, shp)
-        n = dep.direction
-
-        def extent(t: float, n=n) -> float:
-            _, s2 = ev.overlap(t)
+        # worst value: the deepest penetration (minimum clearing translation), measured at up to
+        # DEPTH_SAMPLES samples spread over the interval plus the largest-volume one, then refined
+        # by golden-section search between the best sample's neighbours
+        def depth(t: float) -> float:
+            sa_t = ev.shape_a(t)
+            _, s2 = geom.common(sa_t, ev.shape_b)
             if s2 is None:
                 return 0.0
-            p = geom.mesh_points(s2, 0.02)
-            if not len(p):
-                return 0.0
-            pr = p @ n
-            return float(pr.max() - pr.min())
+            return geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm
 
         xs = [s[0] for s in iv]
-        exts = [extent(t) for t in xs]
-        k = int(np.argmax(exts))
-        if len(xs) >= 3 and 0 < k < len(xs) - 1:
-            xd, _ = _golden_max(extent, xs[k - 1], xs[k + 1], tol=BISECT_MM / v)
+        if len(xs) > DEPTH_SAMPLES:
+            pick = sorted(set(np.linspace(0, len(xs) - 1, DEPTH_SAMPLES).round().astype(int).tolist()))
+            xs = sorted({xs[i] for i in pick} | {xv})
+        deps = [depth(t) for t in xs]
+        k = int(np.argmax(deps))
+        if len(xs) >= 3:
+            a_, b_ = xs[max(k - 1, 0)], xs[min(k + 1, len(xs) - 1)]
+            xd, dd = _golden_max(depth, a_, b_, tol=DEPTH_TOL_MM / v)
+            if dd < deps[k]:
+                xd = xs[k]
         else:
             xd = xs[k]
         sa = ev.shape_a(xd)
         vol_d, shp_d = geom.common(sa, ev.shape_b)
-        dep_d = geom.overlap_depth(sa, ev.shape_b, shp_d) if shp_d is not None else dep
-        _, centre = geom.volume_centroid(shp_d) if shp_d is not None else (0, dep_d.point_from)
+        if shp_d is None:  # an edge sample: fall back to the largest overlap
+            xd = xv
+            sa = ev.shape_a(xd)
+            vol_d, shp_d = geom.common(sa, ev.shape_b)
+        dep_d = geom.overlap_depth(sa, ev.shape_b, shp_d)
+        _, centre = geom.volume_centroid(shp_d)
         intervals_out = {
             "from": start,
             "to": end,
