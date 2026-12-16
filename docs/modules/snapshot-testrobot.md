@@ -29,3 +29,52 @@ Occurrence tags: "field" = tiles, "reference" = scale filler. Hidden parts are i
 `<dir>/ground-truth.json` (13 faults with exact numbers, contact rules, clean claims) and
 `<dir>/robot-definition.json` (neutral recipe data: box, cylinder, prism, union, cut).
 A stand-in audit used by the tests is in engine/tests/testrobot/geomcheck.py.
+
+## Importing a robot from Fusion (jig.fusion.importer)
+
+The import is a script you run in Fusion through the MCP, then `jig snapshot prepare`:
+
+```
+jig fusion-import-script --doc-name "<robot document>" -o import.py   # writes into robots/<name>/ (git-ignored)
+# run import.py with readOnly: true until its JIG_IMPORT line says remaining 0
+# if it says hidden_remaining > 0:
+jig fusion-import-script --doc-name "<robot document>" --hidden-pass -o hidden.py
+# run hidden.py once with readOnly: false; it ends in a JIG_ROLLBACK error on purpose
+jig snapshot prepare robots/<name>
+jig snapshot verify robots/<name> --source both
+```
+
+- The read pass asserts the active document is the named, saved one and modifies nothing. The
+  first run scans (about 0.1 s for 100 occurrences); each run then exports STEP files until its
+  time budget (40 s) is spent. Runs resume from `fusion/export-state.json`.
+- Fusion's STEP export leaves hidden geometry out. The hidden pass copies each hidden part's
+  bodies into a temporary component, exports it, and raises JIG_ROLLBACK so Fusion removes the
+  temporary components again; it never saves. Fusion still marks the document modified, so
+  close it without saving and reopen it before the next import.
+- Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
+  document version or fingerprint is unchanged are copied, not exported; `jig
+  fusion-import-changes OLD NEW` lists changed documents and parts and what was fetched.
+- `jig fusion-candidates-script -o list.py` writes a read-only script that lists the team
+  project's documents (names from jig-local.json at run time) into robots/candidates.json,
+  opening nothing and switching back to the sandbox hub; run it until it says complete.
+
+Python: `write_import_script`, `import_plan`, `convert` (scan.json to the raw snapshot JSON;
+`prepare` calls it), `changes`, `write_candidates_script`, `read_scan`, `up_axis`, `to_robot_matrix`.
+What the Fusion API gives and does not give is in docs/decisions/007-fusion-import.md.
+
+## The test robot in Fusion (jig.testrobot.fusion)
+
+`jig testrobot fusion-scripts <dir>/robot-definition.json <scripts>` writes three scripts that
+build the robot in the sandbox `test-robot` folder: the linked "Turret" document, then the
+root document's geometry, then its links, flags, joints and rigid groups. Each asserts the
+sandbox hub, project and folder from jig-local.json and checks every placement against the
+definition (1e-6 mm) before saving. Joint directions are found by creating the joint and
+reading back the direction Fusion moves it; where only the reverse exists (the mirrored left
+drive modules), the joint is made reversed with negated limits.
+
+`jig testrobot fusion-motion-script <definition> -o motion.py --out motion.json` writes the
+motion check (readOnly: false, ends in JIG_ROLLBACK). `jig testrobot roundtrip <native snapshot>
+<imported snapshot> [--motion motion.json] [--markdown]` compares the two snapshots part by part
+and joint by joint, and with `--motion` the placements of both against Fusion's at the same
+joint values. Offline versions of these checks run on recorded Fusion output in
+engine/tests/testrobot/test_fusion_roundtrip.py.

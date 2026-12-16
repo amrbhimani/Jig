@@ -33,7 +33,7 @@ markers = [
     "slow: takes more than a few seconds",
     "fusion: needs a running Fusion with the MCP (never run in CI)",
 ]
-addopts = "-m 'not fusion'"
+addopts = "-m 'not fusion and not slow'"  # the slow set: uv run pytest -m "slow and not fusion"
 
 [tool.ruff]
 line-length = 100

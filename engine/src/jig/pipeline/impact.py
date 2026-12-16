@@ -54,7 +54,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
             geom = [pid]
             deps["geometry"] = _geometry(p)
             if r.kind in ("material", "mass_limit"):
-                deps["material"] = {"material": p.material, "density_g_cm3": p.density_g_cm3}
+                deps["material"] = {"material": p.material, "density_g_cm3": p.density()[0]}
             if r.kind in ("bed_fit", "print_orientation"):
                 deps["orientation"] = _dump(p.print_orientation)
             if r.kind == "bed_fit" and r.bed_mm is None:
@@ -80,7 +80,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
             p = brief.part(pid)
             parts = geom = [pid]
             deps["geometry"] = _geometry(p)
-            deps["material"] = {"material": p.material, "density_g_cm3": p.density_g_cm3}
+            deps["material"] = {"material": p.material, "density_g_cm3": p.density()[0]}
             deps["orientation"] = _dump(p.print_orientation)
             deps["print_settings"] = _dump(brief.team.print_settings)
         plans.append(CheckPlan(r.id, st, r.kind, parts, deps, geom, snap))
@@ -100,7 +100,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
     return plans
 
 
-CHECKS_VERSION = 1  # bump when a check's code changes what it reports, so cached results are redone
+CHECKS_VERSION = 2  # bump when a check's code changes what it reports, so cached results are redone
 
 
 def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snapshot_id: str | None = None) -> str:
@@ -110,6 +110,37 @@ def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snap
     if plan.uses_snapshot:
         rec["snapshot"] = snapshot_id
     return hashlib.sha256(canonical(rec).encode("utf-8")).hexdigest()
+
+
+def _leaves(old, new, where: str, out: list[dict]) -> None:
+    """Every value that differs between two JSON trees, with where it is."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        for k in sorted(set(old) | set(new)):
+            _leaves(old.get(k), new.get(k), f"{where}.{k}" if where else k, out)
+    elif isinstance(old, list) and isinstance(new, list) and len(old) == len(new) and any(isinstance(x, (dict, list)) for x in old + new):
+        for i, (a, b) in enumerate(zip(old, new)):
+            _leaves(a, b, f"{where}[{i}]", out)
+    elif canonical(old) != canonical(new):
+        out.append({"where": where, "old": old, "new": new})
+
+
+def restate(old_raw: dict, new_raw: dict) -> list[dict]:
+    """An edit in plain terms: each changed value with its old and new value, keyed by part id,
+    requirement id, motion name or interface id (so a reordering is not a change)."""
+    out: list[dict] = []
+    for key, ident in (("parts", "id"), ("requirements", "id"), ("motions", "name"), ("interfaces", "id")):
+        o = {x.get(ident): x for x in old_raw.get(key, [])}
+        n = {x.get(ident): x for x in new_raw.get(key, [])}
+        for k in sorted(set(o) | set(n), key=str):
+            if k not in o:
+                out.append({"where": f"{key}[{k}]", "old": None, "new": "added"})
+            elif k not in n:
+                out.append({"where": f"{key}[{k}]", "old": "present", "new": "removed"})
+            else:
+                _leaves(o[k], n[k], f"{key}[{k}]", out)
+    for key in ("team", "style"):
+        _leaves(old_raw.get(key), new_raw.get(key), key, out)
+    return [r for r in out if not r["where"].endswith((".text", ".source", ".note"))]
 
 
 def _changed_keys(a: dict, b: dict) -> list[str]:
@@ -161,6 +192,7 @@ def diff_briefs(old_raw: dict, new_raw: dict) -> dict:
     stages = sorted({new_plans[c].stage for c in rerun}, key=["part", "fit", "physics"].index)
     return {
         "changes": changes,
+        "restated": restate(old_raw, new_raw),
         "rerun": rerun,
         "reuse": reuse,
         "dropped": sorted(set(old_plans) - set(new_plans)),

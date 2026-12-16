@@ -1,0 +1,245 @@
+"""Robot import from Fusion, tested without Fusion.
+
+recorded/testrobot-import/ holds what real Fusion runs wrote for the sandbox test robot (Fusion
+2707.1.23, December 2026): the import script's scan of version 2 and, after one part changed, of
+version 3 (component and document ids replaced), the re-import's progress log and export state,
+and the placements Fusion reported in the motion check. The robot is synthetic (jig.testrobot);
+nothing here comes from a team's files.
+"""
+
+import ast
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from jig.core import JigError
+from jig.fusion.importer import (
+    changes,
+    convert,
+    import_plan,
+    is_fusion_import,
+    parse_output,
+    read_scan,
+    script_text,
+    to_robot_matrix,
+    up_axis,
+    write_candidates_script,
+    write_import_script,
+)
+
+RECORDED = Path(__file__).parent / "recorded" / "testrobot-import"
+SECRETS = ["HUB_SECRET_1", "PROJECT_SECRET_2", "ID_3", "TEAM_SECRET_4", "TEAM_SECRET_5"]
+
+
+@pytest.fixture
+def local_config(tmp_path):
+    p = tmp_path / "jig-local.json"
+    p.write_text(json.dumps({"fusion": {
+        "sandbox_hub": "HUB_SECRET_1", "sandbox_project": "PROJECT_SECRET_2", "sandbox_project_id": "ID_3",
+        "sandbox_folders": ["parts", "test-robot", "export-checks"],
+        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}))
+    return p
+
+
+def import_folder(tmp_path: Path, scan: str = "scan-v2.json") -> Path:
+    root = tmp_path / "import"
+    (root / "fusion").mkdir(parents=True)
+    shutil.copy(RECORDED / scan, root / "fusion" / "scan.json")
+    return root
+
+
+# ---------------------------------------------------------------- the script
+
+
+def test_import_script_is_valid_python_and_names_only_the_document(tmp_path):
+    out = tmp_path / "import.py"
+    r = write_import_script(out, tmp_path / "robot", "My Robot")
+    text = out.read_text()
+    ast.parse(text)
+    assert r["read_only"] and r["mode"] == "read"
+    assert "PLAN = json.loads(" in text and "Scanner(PLAN).run()" in text
+    plan = import_plan(tmp_path / "robot", "My Robot")
+    assert plan["doc_name"] == "My Robot" and plan["mode"] == "read" and plan["previous"] is None
+    assert plan["out_dir"] == str((tmp_path / "robot").resolve())
+
+
+def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
+    r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True)
+    assert r["read_only"] is False and r["mode"] == "hidden"
+    assert "JIG_ROLLBACK" in r["run"]
+    text = (tmp_path / "hidden.py").read_text()
+    assert '"mode":"hidden"' in text
+    # the runtime ends a hidden pass in a deliberate error and never saves
+    assert "raise Exception('JIG_ROLLBACK" in text
+    assert ".save(" not in text and "saveAs" not in text and ".close(" not in text
+
+
+def test_previous_must_be_an_import(tmp_path):
+    with pytest.raises(JigError) as e:
+        write_import_script(tmp_path / "s.py", tmp_path / "robot", "R", previous=tmp_path)
+    assert e.value.code == "previous_not_an_import"
+    prev = import_folder(tmp_path)
+    r = write_import_script(tmp_path / "s.py", tmp_path / "robot2", "R", previous=prev)
+    assert r["previous"] == str(prev.resolve())
+
+
+def test_script_text_carries_the_plan_verbatim():
+    plan = import_plan("/x", "Doc \"quoted\" v'1", budget_s=12.5, read_properties=True)
+    text = script_text(plan)
+    line = next(ln for ln in text.splitlines() if ln.startswith("PLAN = "))
+    call = ast.parse(line).body[0].value
+    assert json.loads(call.args[0].value) == plan
+
+
+def test_parse_output():
+    out = parse_output('noise\nJIG_IMPORT {"ok":true,"remaining":0}\n')
+    assert out == {"ok": True, "remaining": 0}
+
+
+def test_candidates_script_reads_names_at_run_time(tmp_path, local_config):
+    r = write_candidates_script(tmp_path / "c.py", tmp_path / "robots" / "candidates.json", local_config=local_config)
+    text = (tmp_path / "c.py").read_text()
+    ast.parse(text)
+    assert r["read_only"]
+    for s in SECRETS:
+        assert s not in text
+    assert "finally:" in text and "data.activeHub = home" in text
+
+
+# ---------------------------------------------------------------- frames
+
+
+@pytest.mark.parametrize("vec,axis", [((0, 1, 0), "+y"), ((0, 0, 1), "+z"), ((0, 0, -1), "-z"), ((1e-9, 1, 0), "+y")])
+def test_up_axis(vec, axis):
+    assert up_axis(vec) == axis
+
+
+def test_up_axis_unclear():
+    with pytest.raises(JigError):
+        up_axis((0.7, 0.7, 0))
+
+
+@pytest.mark.parametrize("axis", ["+x", "-x", "+y", "-y", "+z", "-z"])
+def test_to_robot_maps_up_to_z(axis):
+    m = to_robot_matrix(axis)
+    v = np.zeros(3)
+    v["xyz".index(axis[1])] = 1.0 if axis[0] == "+" else -1.0
+    assert np.allclose(m[:3, :3] @ v, (0, 0, 1))
+    assert np.isclose(np.linalg.det(m[:3, :3]), 1.0)
+
+
+def test_y_up_front_view_faces_minus_y():
+    m = to_robot_matrix("+y")
+    assert np.allclose(m[:3, :3] @ (0, 0, 1), (0, -1, 0))
+
+
+# ---------------------------------------------------------------- conversion of a recorded scan
+
+
+def test_read_scan_rejects_other_files(tmp_path):
+    with pytest.raises(JigError):
+        read_scan(tmp_path)
+    (tmp_path / "fusion").mkdir()
+    (tmp_path / "fusion" / "scan.json").write_text('{"format": "other"}')
+    with pytest.raises(JigError):
+        read_scan(tmp_path)
+    assert is_fusion_import(tmp_path)
+
+
+def test_convert_recorded_scan(tmp_path):
+    from jig.snapshot import store
+
+    root = import_folder(tmp_path)
+    r = convert(root)
+    assert r == {"components": 43, "occurrences": 100, "joints": 22, "rigid_groups": 6, "issues": r["issues"],
+                 "source_up_axis": "+y"}
+    m = store.read_manifest(root)
+    assert m.stage == "raw" and m.source_application == "Autodesk Fusion" and m.up_axis == "+z"
+    assert m.source_up_axis == "+y" and len(m.source_to_robot) == 16
+    assert [d.name for d in m.documents] == ["jig-test-robot", "Turret"]
+    assert m.documents[0].is_root and m.documents[1].version == 1
+    codes = {}
+    for i in m.issues:
+        codes.setdefault(i.code, []).append(i)
+    # no STEP files here: every part with bodies is reported, hidden ones with the hidden-pass hint
+    missing = {i.component: i.message for i in codes["geometry_not_exported"]}
+    assert len(missing) == 34
+    assert "hidden pass" in missing["deck-plate"] and "hidden pass" in missing["turret-cover"]
+    assert "hidden pass" not in missing["flywheel"]
+    assert [i.joint for i in codes["joint_no_limits"]] == ["Turret"]
+    assert set(codes) == {"geometry_not_exported", "joint_no_limits"}
+
+
+def test_converted_structure_and_motion(tmp_path):
+    from jig.snapshot import store
+
+    root = import_folder(tmp_path)
+    convert(root)
+    s, mo = store.read_structure(root), store.read_motion(root)
+    occ = {o.id: o for o in s.occurrences}
+    assert occ["Chassis:1+Deck Plate:1"].hidden and occ["Turret:1+Turret Cover:1"].hidden
+    assert sum(o.hidden for o in s.occurrences) == 2
+    comp = {c.id: c for c in s.components}
+    assert comp["flywheel"].linked and comp["flywheel"].document == "doc1"
+    assert comp["2106-4008-0480-8mm-rex-shaft-48mm"].part_number.sku == "2106-4008-0480"
+    assert comp["flywheel"].source_id and comp["flywheel"].fingerprint
+    j = {x.name: x for x in mo.joints}
+    # a joint inside the linked document, unproxied by Fusion, comes back with full paths
+    assert j["Flywheel"].occurrence_one == "Turret:1+Flywheel:1" and j["Flywheel"].as_built
+    assert np.allclose(j["Flywheel"].dofs[0].axis, (1, 0, 0))
+    assert np.allclose(j["Flywheel"].dofs[0].origin_mm, (0, -40, 266))
+    assert np.allclose(j["Lift"].dofs[0].axis, (0, 0, 1)) and j["Lift"].dofs[0].max_mm == pytest.approx(300)
+    assert j["Turret"].dofs[0].limits == "none"
+    assert np.allclose(j["Drive FL"].dofs[0].axis, (-1, 0, 0)) and j["Drive FL"].dofs[0].min_deg == pytest.approx(-360)
+    assert {g.name for g in mo.rigid_groups} >= {"Turret Top"}
+
+
+def test_changes_between_recorded_imports(tmp_path):
+    prev = import_folder(tmp_path)
+    cur = tmp_path / "import-v3"
+    (cur / "fusion").mkdir(parents=True)
+    shutil.copy(RECORDED / "scan-v3.json", cur / "fusion" / "scan.json")
+    shutil.copy(RECORDED / "progress-v3.log", cur / "fusion" / "progress.log")
+    shutil.copy(RECORDED / "export-state-v3.json", cur / "fusion" / "export-state.json")
+    r = changes(prev, cur)
+    assert r["parts_changed"] == ["flywheel"]
+    assert r["steps_fetched"] == ["flywheel"] and len(r["steps_reused"]) == 33 and r["steps_missing"] == []
+    assert {(d["document"], d["from"], d["to"]) for d in r["documents_changed"]} == {("jig-test-robot", 2, 3), ("Turret", 1, 2)}
+    assert r["parts_added"] == r["parts_removed"] == r["occurrences_added"] == r["occurrences_removed"] == []
+
+
+def test_recorded_scan_numbers_for_the_change():
+    a, b = (json.loads((RECORDED / n).read_text()) for n in ("scan-v2.json", "scan-v3.json"))
+    fa = next(c for c in a["components"] if c["id"] == "flywheel")
+    fb = next(c for c in b["components"] if c["id"] == "flywheel")
+    assert fa["source"]["volume_mm3"] - fb["source"]["volume_mm3"] == pytest.approx(np.pi * 4**2 * 20, rel=1e-9)
+    assert fb["source"]["face_count"] == fa["source"]["face_count"] + 1
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def test_cli_import_script_defaults_to_the_ignored_robots_folder(tmp_path, local_config):
+    from jig.cli import main
+
+    out = tmp_path / "s.py"
+    r = main(["fusion-import-script", "-o", str(out), "--doc-name", "Team Robot v2", "--local-config", str(local_config)])
+    assert r == 0
+    text = out.read_text()
+    # The path sits inside a JSON string inside Python source, so Windows backslashes are escaped there.
+    assert str(tmp_path / "robots" / "Team-Robot-v2").replace("\\", "") in text.replace("\\", "")
+
+
+def test_cli_import_changes(tmp_path, capsys):
+    from jig.cli import main
+
+    prev = import_folder(tmp_path)
+    cur = tmp_path / "v3"
+    (cur / "fusion").mkdir(parents=True)
+    shutil.copy(RECORDED / "scan-v3.json", cur / "fusion" / "scan.json")
+    assert main(["fusion-import-changes", str(prev), str(cur)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["parts_changed"] == ["flywheel"]

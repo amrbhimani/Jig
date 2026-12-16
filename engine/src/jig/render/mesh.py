@@ -85,7 +85,14 @@ def vertex_normals(vertices: np.ndarray, triangles: np.ndarray, face_ids: np.nda
 
 
 def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
-    """Edges worth drawing, as (K, 2, 3) segments.
+    """Edges worth drawing, as (K, 2, 3) segments (see `feature_edge_indices`)."""
+    if len(mesh.triangles) == 0:
+        return np.zeros((0, 2, 3))
+    return mesh.vertices[feature_edge_indices(mesh, angle_deg)]
+
+
+def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
+    """Edges worth drawing, as (K, 2) vertex index pairs.
 
     Vertices are welded by position first. An edge is kept when it borders only one triangle
     (open mesh), when its two triangles come from different B-rep faces (a real CAD edge,
@@ -94,7 +101,7 @@ def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     """
     tris = mesh.triangles
     if len(tris) == 0:
-        return np.zeros((0, 2, 3))
+        return np.zeros((0, 2), dtype=np.int64)
     verts = mesh.vertices
     scale = float(np.ptp(verts, axis=0).max()) or 1.0
     q = np.round(verts / (scale * 1e-7)).astype(np.int64)
@@ -117,13 +124,16 @@ def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     cos_lim = np.cos(np.radians(angle_deg))
 
     keep = counts != 2  # open borders (1) and non-manifold edges (>2)
+    for g in np.flatnonzero(counts > 2):  # e.g. two copies of one body: drop shared flat edges
+        tt = tri_of[starts[g]:starts[g] + counts[g]]
+        dots = np.abs(fn[tt] @ fn[tt[0]])
+        keep[g] = bool((dots < cos_lim).any())
     two = np.flatnonzero(counts == 2)
     a, b = tri_of[starts[two]], tri_of[starts[two] + 1]
     different_face = (fid[a] != fid[b]) & (fid[a] >= 0)
     sharp = np.einsum("ij,ij->i", fn[a], fn[b]) < cos_lim
     keep[two] = different_face | sharp
-    sel = raw[starts[keep]]
-    return verts[sel]
+    return raw[starts[keep]]
 
 
 def tessellate(shape, tolerance_mm: float | None = None, angle_deg: float = 12.0) -> Mesh:

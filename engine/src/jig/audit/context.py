@@ -136,6 +136,7 @@ class Ctx:
         self.sweeps: dict = {}  # cache shared by motion and clearance
         self.closest: dict = {}  # (a, b) -> closest approach of parts that move relative to each other
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
+        self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
 
     # ------------------------------------------------------------ names and helpers
 

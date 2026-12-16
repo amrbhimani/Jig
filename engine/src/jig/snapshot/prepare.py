@@ -31,6 +31,11 @@ def prepare(
     shapes: optional {component id: shape} already in memory (skips reading the STEP files).
     """
     root = Path(root)
+    from jig.fusion.importer import convert, is_fusion_import
+
+    converted = None
+    if is_fusion_import(root):
+        converted = convert(root)  # a Fusion import: (re)write the raw JSON from fusion/scan.json first
     manifest = store.read_manifest(root)
     structure = store.read_structure(root)
     motion = store.read_motion(root)
@@ -128,6 +133,7 @@ def prepare(
         "triangles": len(tris),
         "links": len(links),
         "issues": len(issues),
+        **({"converted_from_fusion": converted} if converted else {}),
     }
 
 

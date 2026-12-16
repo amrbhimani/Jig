@@ -50,13 +50,15 @@ def run(
     wanted = list(CHECKS) if checks is None else [c.strip() for c in checks]
     bad = sorted(set(wanted) - set(CHECKS))
     if bad:
-        raise JigError("unknown_check", f"unknown check names: {bad}", known=list(CHECKS))
+        raise JigError("unknown_check", f"unknown check names: {bad}", known=list(CHECKS), fix="use names from known, comma-separated")
     if floor_mm <= 0 or preferred_mm < floor_mm:
-        raise JigError("bad_option", "floor_mm must be positive and preferred_mm at least floor_mm", floor_mm=floor_mm, preferred_mm=preferred_mm)
+        raise JigError("bad_option", "floor_mm must be positive and preferred_mm at least floor_mm", floor_mm=floor_mm, preferred_mm=preferred_mm,
+                       fix="give a floor above 0 and a preferred clearance at least as large (defaults 3 and 5 mm)")
     if focus:
         missing = sorted(set(focus) - set(snap.occurrences))
         if missing:
-            raise JigError("unknown_occurrence", f"focus names unknown occurrences: {missing}", occurrences=missing)
+            raise JigError("unknown_occurrence", f"focus names unknown occurrences: {missing}", occurrences=missing,
+                           fix="use occurrence ids from the snapshot (`jig snapshot info` lists them); ids look like 'Parent:1+Child:1'")
     opt = Options(
         floor_mm=floor_mm,
         preferred_mm=preferred_mm,
@@ -85,7 +87,9 @@ def run(
         rank(report.findings)
         number_unknowns(report.unknowns)
         if focus:
-            report.unknowns = [u for u in report.unknowns if not u["parts"] or set(u["parts"]) & set(focus)]
+            # what concerns the focus: its parts, or a joint that moves them or brings parts near them
+            report.unknowns = [u for u in report.unknowns
+                               if not u["parts"] or set(u["parts"]) & set(focus) or set(u.get("joints") or []) & ctx.focus_joints]
         if pictures_dir is not None:
             from jig.audit import pictures
 
@@ -110,6 +114,7 @@ def run(
         "field_parts": len(ctx.field_ids),
         "excluded_tags": list(exclude_tags),
         "focus": sorted(focus) if focus else None,
+        "focus_joints": sorted(ctx.focus_joints) if focus else None,
         "workers": opt.workers,
         "time_s": time.perf_counter() - t0,
         "time_by_check_s": times,

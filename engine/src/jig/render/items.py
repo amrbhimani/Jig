@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,9 @@ class Item:
     color: Any = None
     opacity: float = 1.0
     placement: Any = None
+    hidden: bool = False  # hidden in the CAD's saved view (still on the robot): drawn hatched
+    group: str = ""  # subsystem or material, for colouring and legends
+    ref: str = ""  # caller's id for it (a snapshot occurrence id)
     _shape: Any = None
     _mesh: Mesh | None = None
 
@@ -64,6 +68,16 @@ class Item:
     def rgb(self, default: str) -> np.ndarray:
         return parse_color(self.color if self.color is not None else default)
 
+    @property
+    def short_name(self) -> str:
+        """The name without a trailing '(hidden)' marker or an instance suffix like ':2'."""
+        n = HIDDEN_MARK.sub("", self.name).strip()
+        return re.sub(r":\d+$", "", n)
+
+
+HIDDEN_MARK = re.compile(r"\s*\(hidden[^)]*\)\s*$", re.IGNORECASE)
+HIDDEN_WORDS = "hidden in CAD"
+
 
 def _place_shape(shape, matrix):
     import build123d as bd
@@ -90,7 +104,8 @@ def parse_color(c) -> np.ndarray:
 
 def as_items(things) -> list[Item]:
     """Accept one thing or a list: Item, shape, path, Mesh, or dict with keys
-    geom/shape/mesh/path, name, color, opacity, placement."""
+    geom/shape/mesh/path, name, color, opacity, placement, hidden, group.
+    A name ending in "(hidden)" (as jig.audit labels parts) also marks the item hidden."""
     if things is None:
         return []
     if isinstance(things, (Item, Mesh, str, Path, dict)) or hasattr(things, "wrapped"):
@@ -105,11 +120,14 @@ def as_items(things) -> list[Item]:
                 raise JigError("bad_item", "an item needs one of geom, shape, mesh or path",
                                index=i, keys=sorted(t))
             out.append(Item(geom, t.get("name", ""), t.get("color"), t.get("opacity", 1.0),
-                            t.get("placement")))
+                            t.get("placement"), bool(t.get("hidden", False)),
+                            str(t.get("group", "") or ""), str(t.get("ref", "") or "")))
         else:
             name = Path(t).stem if isinstance(t, (str, Path)) else getattr(t, "label", "") or ""
             out.append(Item(t, name))
     for i, it in enumerate(out):
         if not it.name:
             it.name = f"part{i + 1}"
+        if HIDDEN_MARK.search(it.name):  # jig.audit marks hidden parts "Name (hidden)"
+            it.hidden = True
     return out
