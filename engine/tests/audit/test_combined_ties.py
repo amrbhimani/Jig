@@ -31,7 +31,6 @@ def test_symmetric_clash_is_reported_the_same_whatever_the_boolean_noise(tmp_pat
     from jig.audit.checks import combined
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load
-
     from jig.testrobot.write import make_snapshot
 
     # Not `from conftest import ...`: with the whole suite collected, another folder's conftest wins.
