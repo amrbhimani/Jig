@@ -179,6 +179,11 @@ def convert(root: str | Path) -> dict:
     C = C4[:3, :3]
     issues: list[ImportIssue] = []
     key_to_id = {c["key"]: c["id"] for c in scan["components"]}
+    ids = [c["id"] for c in scan["components"]]
+    if len(set(ids)) != len(ids):
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        raise JigError("duplicate_component_ids", "the scan gave two components the same id, so their files collide; "
+                       "scan again with the current import script", ids=dup[:10])
     visible = {o["component"] for o in scan["occurrences"] if o["visible"]}
     hidden = {c["key"] for c in scan["components"] if c["bodies"] and (c["key"] not in visible or any(b["hidden"] for b in c["bodies"]))}
     uses: dict[str, int] = {}

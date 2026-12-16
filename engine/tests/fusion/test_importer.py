@@ -252,3 +252,43 @@ def test_folder_check_in_the_plan_and_runtime(tmp_path):
     assert "is in folder %r, not %r" in text
     # a link inside a linked document has no readable documentReference; the scan falls back
     assert "def linked_document(occ)" in text and "parentDesign.parentDocument.dataFile" in text
+
+
+def runtime_functions(*names):
+    """Pure helper functions from the Fusion-side runtime, without Fusion."""
+    from jig.fusion.importer import RUNTIME
+
+    tree = ast.parse(RUNTIME.read_text(encoding="utf-8"))
+    ns: dict = {"re": __import__("re")}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            code = compile(ast.Module(body=[node], type_ignores=[]), "import_runtime", "exec")
+            eval(code, ns)
+    return [ns[n] for n in names]
+
+
+def test_component_ids_never_collide():
+    _, unique_ids = runtime_functions("slug", "unique_ids")
+    assert unique_ids(["Roller", "Roller", "Roller 2", "roller-2", "Roller"]) == ["roller", "roller-2", "roller-2-2", "roller-2-3", "roller-3"]
+    ids = unique_ids(["A b", "a-b", "A B", "", "?"])
+    assert len(set(ids)) == 5 and ids[3] == "part" and ids[4] == "part-2"
+
+
+def test_convert_refuses_colliding_ids(tmp_path):
+    root = import_folder(tmp_path)
+    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    scan["components"][1]["id"] = scan["components"][0]["id"]
+    (root / "fusion" / "scan.json").write_text(json.dumps(scan))
+    with pytest.raises(JigError) as e:
+        convert(root)
+    assert e.value.code == "duplicate_component_ids"
+
+
+def test_runtime_files_are_utf8():
+    """Part names carry characters such as the degree sign; Fusion's Python may default to ASCII."""
+    import re
+
+    from jig.fusion.importer import RUNTIME
+
+    opens = re.findall(r"open\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
+    assert opens and all("encoding='utf-8'" in o for o in opens if "os.path.isfile" not in o or "json.load" in o)

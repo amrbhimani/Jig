@@ -89,7 +89,7 @@ class Scanner(object):
         time limit still shows how far it got."""
         if self.log_path is None:
             return
-        with open(self.log_path, 'a') as f:
+        with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write('%8.3f %s\n' % (time.time() - self.t0, msg))
 
     # ---------- guard ----------
@@ -184,6 +184,8 @@ class Scanner(object):
         comp_order = []
         occs = []
         by_path = {}  # Fusion fullPathName -> our occurrence id
+        seen_ids = set()
+        self.ambiguous_paths = set()  # full paths two occurrences share (same name, different documents)
 
         def comp_key(comp):
             return comp.id
@@ -193,6 +195,15 @@ class Scanner(object):
         def visit(occ, parent_id, parent_doc):
             name = strip_version(occ.name)
             oid = name if parent_id is None else parent_id + '+' + name
+            if oid in seen_ids:
+                # Fusion lets two siblings share a name when they come from different documents
+                # that share a name; the second (third, ...) gets ~2 (~3, ...).
+                k = 2
+                while '%s~%d' % (oid, k) in seen_ids:
+                    k += 1
+                issues.append({'code': 'occurrence_name_repeated', 'message': 'two sibling occurrences are both named %r in Fusion; this one is %r here' % (occ.name, '%s~%d' % (name, k)), 'occurrence': '%s~%d' % (oid, k)})
+                oid = '%s~%d' % (oid, k)
+            seen_ids.add(oid)
             doc_key = parent_doc
             if occ.isReferencedComponent:
                 rdf, version, out_of_date, nested = linked_document(occ)
@@ -234,7 +245,10 @@ class Scanner(object):
                          'placement_fusion_mm': mat_mm(occ.transform2), 'light_bulb_on': occ.isLightBulbOn,
                          'visible': occ.isVisible, 'grounded': occ.isGrounded, 'referenced': occ.isReferencedComponent,
                          'suppressed': bool(getattr(occ, 'isSuppressed', False))})
-            by_path[occ.fullPathName] = oid
+            if occ.fullPathName in by_path:
+                self.ambiguous_paths.add(occ.fullPathName)
+            else:
+                by_path[occ.fullPathName] = oid
             for i in range(occ.childOccurrences.count):
                 visit(occ.childOccurrences.item(i), oid, doc_key)
 
@@ -245,12 +259,8 @@ class Scanner(object):
             issues.append({'code': 'root_bodies', 'message': '%d solid bodies sit in the root component and are not imported' % len(root_solids)})
 
         # ids: slug of the name, made unique in order of first use
-        used = {}
-        for ck in comp_order:
-            base = slug(comps[ck]['name'])
-            n = used.get(base, 0)
-            used[base] = n + 1
-            comps[ck]['id'] = base if n == 0 else '%s-%d' % (base, n + 1)
+        for ck, cid in zip(comp_order, unique_ids([comps[ck]['name'] for ck in comp_order])):
+            comps[ck]['id'] = cid
 
         self.log('scan: %d occurrences, %d components' % (len(occs), len(comps)))
         joints = []
@@ -348,6 +358,8 @@ class Scanner(object):
             path = o.fullPathName
             if native and o.assemblyContext is None:
                 path = ctx.fullPathName + '+' + path
+            if path in self.ambiguous_paths:
+                issues.append({'code': 'joint_side_ambiguous', 'message': 'joint %r names %r, which two occurrences share in Fusion; the first was taken' % (j.name, path), 'joint': j.name})
             return by_path.get(path, '?' + path)
 
         def lim(l, scale):
@@ -410,7 +422,7 @@ class Scanner(object):
         parts = os.path.join(out, 'parts')
         os.makedirs(parts, exist_ok=True)
         state_path = os.path.join(out, 'fusion', 'export-state.json')
-        state = json.load(open(state_path)) if os.path.isfile(state_path) else {}
+        state = json.load(open(state_path, encoding='utf-8')) if os.path.isfile(state_path) else {}
         prev = self.previous_index()
         cmap = None
         em = self.design.exportManager
@@ -478,8 +490,8 @@ class Scanner(object):
             state[c['id']] = tag
             exported += 1
             exported_names.append(c['id'])
-            json.dump(state, open(state_path, 'w'))
-        json.dump(state, open(state_path, 'w'))
+            json.dump(state, open(state_path, 'w', encoding='utf-8'))
+        json.dump(state, open(state_path, 'w', encoding='utf-8'))
         return {'exported': exported, 'meshed': meshed, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
                 'exported_ids': exported_names, 'reused_ids': reused_names, 'remaining_ids': remaining[:20],
                 'hidden_total': len(hidden), 'hidden_remaining': len(hidden_remaining),
@@ -541,9 +553,9 @@ class Scanner(object):
         sp = os.path.join(pdir, 'fusion', 'scan.json')
         if not os.path.isfile(sp):
             raise Exception('previous import has no fusion/scan.json: %s' % pdir)
-        ps = json.load(open(sp))
+        ps = json.load(open(sp, encoding='utf-8'))
         pst = os.path.join(pdir, 'fusion', 'export-state.json')
-        pstate = json.load(open(pst)) if os.path.isfile(pst) else {}
+        pstate = json.load(open(pst, encoding='utf-8')) if os.path.isfile(pst) else {}
         dn = {d['key']: (d['name'], d['version']) for d in ps['documents']}
         out = {}
         for c in ps['components']:
@@ -563,13 +575,13 @@ class Scanner(object):
         fdir = os.path.join(out, 'fusion')
         os.makedirs(fdir, exist_ok=True)
         self.log_path = os.path.join(fdir, 'progress.log')
-        with open(os.path.join(fdir, 'plan.json'), 'w') as f:
+        with open(os.path.join(fdir, 'plan.json'), 'w', encoding='utf-8') as f:
             json.dump(self.plan, f, indent=1)
         self.log('run: start, document v%s' % self.df.versionNumber)
         scan_path = os.path.join(fdir, 'scan.json')
         fresh = False
         if os.path.isfile(scan_path):
-            scan = json.load(open(scan_path))
+            scan = json.load(open(scan_path, encoding='utf-8'))
             d = scan['document']
             if d['version'] != self.df.versionNumber:
                 raise Exception('Refusing to continue: the document changed since the scan in %s (v%s then, v%s now); '
@@ -584,7 +596,7 @@ class Scanner(object):
                 raise Exception('Refusing to run: the document has unsaved changes; the import reads the saved state')
             scan = self.scan()
             tmp = scan_path + '.part'
-            json.dump(scan, open(tmp, 'w'), indent=1)
+            json.dump(scan, open(tmp, 'w', encoding='utf-8'), indent=1)
             os.replace(tmp, scan_path)
             fresh = True
         t_scan = time.time() - t0
@@ -596,10 +608,12 @@ class Scanner(object):
                     'issues': len(scan['issues']), 'time_s': {'scan': t_scan, 'total': time.time() - t0}}
         out_json.update(res)
         line = json.dumps(out_json, separators=(',', ':'))
+        # A run longer than the MCP call's timeout keeps going in Fusion; this line says it finished.
+        self.log('run: done ' + line)
         if self.plan.get('mode') == 'hidden':
             out_json['changes_rolled_back'] = self.changes
             line = json.dumps(out_json, separators=(',', ':'))
-            with open(os.path.join(fdir, 'hidden-pass.json'), 'w') as f:
+            with open(os.path.join(fdir, 'hidden-pass.json'), 'w', encoding='utf-8') as f:
                 f.write(line)
             self.log('hidden pass: %d changes, rolling back' % len(self.changes))
             print('JIG_IMPORT ' + line)
@@ -607,6 +621,21 @@ class Scanner(object):
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
                             % (len(self.changes), line))
         print('JIG_IMPORT ' + line)
+
+
+def unique_ids(names):
+    """Component ids: the slug of each name, with -2, -3 ... added on repeats, never equal to an id
+    already given (a second "Roller" and a part named "Roller 2" must not both be roller-2)."""
+    taken, out = set(), []
+    for name in names:
+        base = slug(name)
+        cand, n = base, 1
+        while cand in taken:
+            n += 1
+            cand = '%s-%d' % (base, n)
+        taken.add(cand)
+        out.append(cand)
+    return out
 
 
 def part_files(parts, c, as_mesh):

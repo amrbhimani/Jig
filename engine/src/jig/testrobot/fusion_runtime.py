@@ -476,7 +476,7 @@ class Builder(object):
             placements = dict((strip_path(o.fullPathName), flat_mm(o.transform2)) for o in self.root.allOccurrences)
             out['poses'].append({'name': p['name'], 'pose': p['pose'], 'fusion_values': dict((n, want[n]) for n in p['pose']),
                                  'placements_fusion_mm': placements, 'time_s': time.time() - t})
-        with open(self.plan['out'], 'w') as f:
+        with open(self.plan['out'], 'w', encoding='utf-8') as f:
             json.dump(out, f)
         summary = {'ok': True, 'stage': 'motion', 'poses': len(out['poses']), 'out': self.plan['out'], 'total_s': time.time() - t0}
         print('JIG_TESTROBOT_MOTION ' + json.dumps(summary, separators=(',', ':')))
