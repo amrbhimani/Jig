@@ -8,6 +8,12 @@ Public API:
     parse_output(text, tag="JIG_SELF_CHECK") -> dict     the JSON a script printed
     compare(build_result, report) -> dict                first feature where Fusion and native disagree
     compare_metrics(native, fusion) -> dict              one feature's volume, box and face comparison
+
+Placing parts in a robot copy (jig.fusion.place, spec 6.6):
+    write_copy_script(out, source_name=..., copy_name=...)        script that copies the robot (name must carry "Jig copy")
+    write_place_script(brief, snapshot, out, copy_name=...)        placement script plus <out>.expect.json
+    make_place_plan(brief, snapshot, copy_name=...) -> (plan, expect)
+    compare(expect, report) / verify_import(expect, snapshot)     the self-check table; the re-import check
 """
 
 from jig.fusion.writer import (

@@ -209,6 +209,9 @@ class Placer(object):
             mo = j.jointMotion
             rotate = hasattr(mo, 'rotationValue')
             before = mo.rotationValue / D2R if rotate else mo.slideValue * 10.0
+            saved_diff = abs(before - m['value_saved'])
+            if rotate:
+                saved_diff = min(saved_diff, abs(360.0 - saved_diff))
             occs = self.occurrences_by_id()
             part, mount = occs[m['occurrence']], occs[m['mount']]
             rel0 = mul(inv_rigid(flat_mm(mount.transform2)), flat_mm(part.transform2))
@@ -233,11 +236,12 @@ class Placer(object):
             back_dt, back_da = mat_diff(flat_mm(occs[m['occurrence']].transform2), p0)
             tol_mm, tol_deg = self.plan['tol_mm'], self.plan['tol_deg']
             rows.append({'part': m['part'], 'joint': m['joint'], 'value_before': before, 'value_moved': target,
+                         'value_saved_in_snapshot': m['value_saved'], 'saved_value_diff': saved_diff,
                          'part_moved_mm': mv_dt, 'part_turned_deg': mv_da,
                          'relative_to_mount_diff_mm': rel_dt, 'relative_to_mount_diff_deg': rel_da,
                          'vs_snapshot_diff_mm': exp_dt, 'vs_snapshot_diff_deg': exp_da,
                          'restored_diff_mm': back_dt, 'restored_diff_deg': back_da,
-                         'ok': (mv_dt > 1.0 or mv_da > 1.0) and rel_dt <= tol_mm and rel_da <= tol_deg
+                         'ok': saved_diff <= tol_deg and (mv_dt > 1.0 or mv_da > 1.0) and rel_dt <= tol_mm and rel_da <= tol_deg
                                and exp_dt <= tol_mm and exp_da <= tol_deg and back_dt <= tol_mm and back_da <= tol_deg})
         return rows
 
