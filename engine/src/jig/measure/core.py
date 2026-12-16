@@ -248,7 +248,7 @@ def holes(shape, ends: bool = True) -> dict:
     Each hole: id (H1, H2, ... by centre: x, then y, then z), entry point (position_mm), centre
     and both ends on the axis, axis pointing into the part, diameter, depth, through or blind.
     Non-round holes (hex bores, slots) are not listed; partial cylinders (slot ends, grooves,
-    fillets) are not holes. Read analytically from the surfaces (no meshing): about 0.1 s for a
+    fillets) are not holes. Read analytically from the surfaces (no meshing): under half a second for a
     384 mm channel with 350 holes. ends=False skips the inside/outside tests that decide entry
     and through (axis, centre, diameter and depth only; the axis then points along the world
     axis it is closest to, positive)."""

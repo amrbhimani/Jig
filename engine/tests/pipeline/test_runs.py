@@ -146,8 +146,14 @@ def test_two_failed_loops_stop_and_go_back_to_planner(make_case):
     assert "hole_d" in s1["next_failure"]
     s2 = case.run(stages=("part",))  # the builder changed nothing that fixes it
     assert s2["status"] == "stopped" and s2["back_to_planner"] == ["R4"]
+    # one specific failure, with its numbers, for the planner to take to the user
+    (why,) = s2["stopped_on"]
+    assert why["id"] == "R4" and why["message"] == s2["failures"][0]["message"]
+    assert "from 4.4 to 5" in why["message"] and "diameters [3.4, 4.4]" in why["message"]
+    assert "R4 failed in 2 loops" in s2["message"]
     s3 = case.run(stages=("part",))  # nothing more runs until the brief or plan changes
-    assert s3["status"] == "stopped" and "rerun" not in s3
+    assert s3["status"] == "stopped" and "rerun" not in s3 and s3["stopped_on"] == s2["stopped_on"]
+    assert json.loads((case.run_dir / "summary.json").read_text())["stopped_on"] == s2["stopped_on"]
     # a new contract for R4 (brief edit + approval) starts its loops again
     case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R4").update(test_value=5.2))
     case.freeze()
@@ -161,6 +167,13 @@ def test_token_budget_stops_the_run(make_case):
     assert s["status"] == "pass" and s["tokens_used"] == 40_000
     s = case.run(stages=("part",), tokens_used=70_000)
     assert s["status"] == "over_budget" and s["tokens_used"] == 110_000 and "100000" in s["message"]
+    assert s["message"] == "110000 tokens used against a budget of 100000; stopped before loop 2."
+    # it stopped: nothing was checked, and the stage results on disk are the first loop's
+    assert "rerun" not in s and "stages" not in s
+    assert json.loads((case.run_dir / "summary.json").read_text())["status"] == "over_budget"
+    # and it stays stopped until the budget is raised
+    assert case.run(stages=("part",))["status"] == "over_budget"
+    assert case.run(stages=("part",), token_budget=200_000)["status"] == "pass"
 
 
 def test_independent_parts_build_in_parallel(make_case, monkeypatch):

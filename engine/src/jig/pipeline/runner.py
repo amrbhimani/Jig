@@ -24,8 +24,8 @@ from pathlib import Path
 
 from jig.core import JigError, round_floats
 from jig.pipeline.brief import canonical, require_frozen
-from jig.pipeline.impact import fingerprint, plan_checks
-from jig.pipeline.results import TIGHTEST, stage_summary
+from jig.pipeline.impact import fingerprint, plan_checks, restate
+from jig.pipeline.results import TIGHTEST, headline, stage_summary
 
 STAGE_ORDER = ("part", "fit", "physics")
 MAX_FAILED_LOOPS = 2
@@ -67,6 +67,21 @@ def _stage_status(results: list[dict]) -> str:
     if "unknown" in st or "borderline" in st:
         return "review" if "borderline" in st and "unknown" not in st else "unknown"
     return "pass"
+
+
+def _before_after(cid: str, old: dict, new: dict) -> dict:
+    """What a rerun changed for one check: status and its deciding number, before and after."""
+    def side(r):
+        h = headline(r) or {}
+        out = {"status": r["status"]}
+        for k in ("what", "value", "limit", "unit"):
+            if k in h:
+                out[k] = h[k]
+        if r["status"] != "pass" and r.get("message"):
+            out["message"] = r["message"]
+        return out
+
+    return {"id": cid, "before": side(old), "after": side(new)}
 
 
 def _req_key(plan) -> str:
@@ -184,11 +199,19 @@ class Runner:
         stuck = sorted(cid for cid, rec in state["checks"].items() if cid in by_id and rec.get("failed_loops", 0) >= MAX_FAILED_LOOPS)
         if stuck:
             summary.update(status="stopped", back_to_planner=stuck,
-                           message=f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user (change the brief or the plan).")
+                           message=f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user (change the brief or the plan).",
+                           stopped_on=self._last_failures(stuck))
             state["loop"] -= 1
             _write(self.run_dir / "state.json", state)
             _write(self.run_dir / "summary.json", summary)
             return summary
+
+        # the approved edit since the last run, restated value by value (its consequences in
+        # numbers follow, from the checks it reran)
+        last = _read(self.run_dir / "brief.last.json")
+        if last is not None and last.get("sha256") != approval["sha256"]:
+            summary["restated"] = restate(last["raw"], _raw)
+        _write(self.run_dir / "brief.last.json", {"sha256": approval["sha256"], "raw": _raw})
 
         hashes = self._file_hashes(brief)
         snap_id = snapshot_id(self.snapshot_dir)
@@ -211,9 +234,25 @@ class Runner:
                     need_geom |= {p.id for p in brief.parts if p.placement is not None}
         self._rebuilt = []
         shapes, build_results, build_errors = self._build_all(brief, need_geom, hashes) if need_geom else ({}, {}, {})
+        # fit and physics checks read only the built geometry: a part-file change that leaves the
+        # shape as it was (its material line, a comment) does not rerun them
+        bdir = self.run_dir / "built"
+        shape_hashes = {p.id: _sha((bdir / f"{p.id}.brep").read_bytes()) for p in brief.parts
+                        if p.id not in build_errors and (bdir / f"{p.id}.brep").is_file()}
+        sfps = {c.id: fingerprint(c, shape_hashes, snap_id) for c in plans
+                if c.stage in ("fit", "physics") and all(pid in shape_hashes for pid in c.geometry_of)}
+        same_shape = []
+        for cid in sorted(todo):
+            rec = _read(cdir / f"{_safe(cid)}.json")
+            if cid in sfps and rec and rec.get("shape_fingerprint") == sfps[cid]:
+                rec["fingerprint"] = fps[cid]
+                _write(cdir / f"{_safe(cid)}.json", rec)
+                todo.discard(cid)
+                same_shape.append(cid)
         executed, reused = [], []
         stage_out: dict[str, dict] = {}
         stage_short: dict[str, dict] = {}
+        consequences: list[dict] = []
         blocked = False
         for stage in STAGE_ORDER:
             if stage not in selected:
@@ -235,7 +274,13 @@ class Runner:
                 fresh = self._run_stage(stage, brief, run_now, shapes, build_results, build_errors)
                 for c in run_now:
                     r = fresh[c.id]
-                    _write(cdir / f"{_safe(c.id)}.json", {"fingerprint": fps[c.id], "result": r})
+                    prev = _read(cdir / f"{_safe(c.id)}.json")
+                    if prev is not None:
+                        consequences.append(_before_after(c.id, prev["result"], r))
+                    rec = {"fingerprint": fps[c.id], "result": r}
+                    if c.id in sfps:
+                        rec["shape_fingerprint"] = sfps[c.id]
+                    _write(cdir / f"{_safe(c.id)}.json", rec)
                     results[c.id] = {**r, "reused": False}
                     executed.append(c.id)
             ordered = [results[c.id] for c in sp]
@@ -282,6 +327,10 @@ class Runner:
             loops={cid: rec["failed_loops"] for cid, rec in sorted(state["checks"].items()) if rec.get("failed_loops")},
             time_s=time.perf_counter() - t0,
         )
+        if consequences:
+            summary["consequences"] = consequences
+        if same_shape:
+            summary["reused_same_shape"] = same_shape
         if tight:
             summary["tightest"] = tight[:TIGHTEST]
         if unknowns:
@@ -294,6 +343,9 @@ class Runner:
             summary["next_failure"] = failed_now[0].get("message")
         if stuck:
             summary["back_to_planner"] = stuck
+            summary["message"] = (f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user "
+                                  "(change the brief or the plan).")
+            summary["stopped_on"] = self._last_failures(stuck)
         if "physics" in stage_out:
             summary["to_reviewer"] = stage_out["physics"].get("to_reviewer", [])
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
@@ -301,6 +353,21 @@ class Runner:
         _write(self.run_dir / "state.json", state)
         _write(self.run_dir / "summary.json", summary)
         return summary
+
+    def _last_failures(self, ids) -> list[dict]:
+        """The last failing result of each check, with its numbers, for the planner."""
+        out = []
+        for cid in ids:
+            rec = _read(self.run_dir / "checks" / f"{_safe(cid)}.json") or {}
+            r = rec.get("result") or {}
+            row = {"id": cid, "message": r.get("message")}
+            h = headline(r)
+            if h:
+                row.update({k: h[k] for k in ("what", "value", "limit", "unit") if k in h})
+            else:
+                row.update(measured=r.get("measured"), limit=r.get("limit"))
+            out.append(row)
+        return out
 
     # ------------------------------------------------------------ stages
 
