@@ -67,7 +67,9 @@ def test_script_compiles_and_holds_no_sandbox_names(tmp_path, local_config):
     compile(text, str(out), "exec")
     for secret in ("HUB_SECRET_1", "PROJECT_SECRET_2", "ID_3", "TEAM_SECRET_4", "TEAM_SECRET_5"):
         assert secret not in text
-    assert str(local_config.resolve()) in text  # read at run time, by absolute path
+    # Read at run time, by absolute path. The path sits in JSON inside a Python string, so on
+    # Windows its backslashes are escaped; compare with backslashes removed from both sides.
+    assert str(local_config.resolve()).replace("\\", "") in text.replace("\\", "")
     assert info["features"] == 11 and info["fallback_from"] is None
     assert info["document"].startswith("Jig - Motor bracket - ")
 
