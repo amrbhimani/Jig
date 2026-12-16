@@ -126,6 +126,7 @@ class PartSpec(_M):
     params: dict[str, float] = {}  # parameter values the brief fixes; the builder may not change them
     print_orientation: PrintOrientation | None = None
     placement: Placement | None = None
+    replaces: list[str] = []  # robot occurrence ids this part takes the place of: left out of the fit checks
     note: str | None = None
 
     @field_validator("id")
@@ -364,6 +365,14 @@ class KeepOut(_Req):
     frame: Literal["part", "robot"]
     box: Box
     motions: list[str] = []  # robot frame only: also check at these motions' poses
+    min_mm: float = 0.0  # the part must also stay this far outside the box (0: only not inside)
+
+    @field_validator("min_mm")
+    @classmethod
+    def _min(cls, v: float) -> float:
+        if v < 0:
+            raise ValueError("min_mm must be 0 or more")
+        return v
 
 
 class Clearance(_Req):
@@ -509,13 +518,35 @@ class LoadInsert(_Load):
     load_N: float
 
 
+class Measure(_M):
+    """A size for a load_calc measured on the built part (part frame), not typed in, so an
+    edit that changes the part (a counterbore that shortens a bore) changes the number.
+    hex_engagement: grip length of a hex bore (point_mm on its axis, axis, across_flats_mm);
+    hole_depth, hole_diameter: of the round hole whose axis passes nearest point_mm."""
+
+    what: Literal["hex_engagement", "hole_depth", "hole_diameter"]
+    point_mm: Vec3
+    axis: Vec3 | None = None
+    across_flats_mm: float | None = None
+
+    @model_validator(mode="after")
+    def _hex(self) -> Measure:
+        if self.what == "hex_engagement" and (self.axis is None or self.across_flats_mm is None):
+            raise ValueError("hex_engagement needs axis and across_flats_mm")
+        return self
+
+
 class LoadCalc(_Load):
     """Any jig.physics calculation; every load and size is given here, nothing is filled in
-    except the part's material, the print direction and the team's print settings."""
+    except the part's material, the print direction and the team's print settings. A size
+    named in `measure` is measured on the built part instead; a size (an input in mm) typed
+    into `inputs` is not checked against the part, so a pass with one is reported as unknown."""
 
     kind: Literal["load_calc"]
     calc: str
     inputs: dict[str, Any]
+    measure: dict[str, Measure] = {}
+    sizes_from_brief_ok: bool = False  # the typed sizes are not on the part (a mating part's), so they need no measuring
 
 
 Requirement = Annotated[
@@ -548,10 +579,22 @@ KIND_STAGE = {
 }
 
 
+KINDS = frozenset(KIND_STAGE) | {"keep_out"}  # keep_out's stage depends on its frame
+
+
 def stage_of(req) -> str:
     if req.kind == "keep_out":
         return "part" if req.frame == "part" else "fit"
     return KIND_STAGE[req.kind]
+
+
+class Removed(_M):
+    """A robot occurrence that will not be on the robot with the new parts (taken off, not
+    replaced by one of them): left out of the fit checks, with its children."""
+
+    occurrence: str
+    reason: str
+    source: str
 
 
 class Brief(_M):
@@ -565,8 +608,17 @@ class Brief(_M):
     parts: list[PartSpec]
     motions: list[Motion] = []
     interfaces: list[SharedInterface] = []
+    remove: list[Removed] = []
     style: Style = Style()
     requirements: list[Requirement]
+
+    def removed(self) -> dict[str, str]:
+        """Robot occurrences left out of the fit checks: {occurrence id: why}."""
+        out = {x.occurrence: x.reason for x in self.remove}
+        for q in self.parts:
+            for o in q.replaces:
+                out[o] = f"replaced by the new part {q.name!r}"
+        return out
 
     def part(self, pid: str) -> PartSpec:
         for p in self.parts:
@@ -689,6 +741,16 @@ def _semantic_problems(b: Brief) -> list[dict]:
             src(f"{w}.placement.source", q.placement.source)
     for i, m in enumerate(b.motions):
         src(f"motions[{i}] ({m.name}).source", m.source)
+    gone = [x.occurrence for x in b.remove] + [o for q in b.parts for o in q.replaces]
+    dupes(gone, "removed or replaced occurrence")
+    for i, x in enumerate(b.remove):
+        src(f"remove[{i}] ({x.occurrence}).source", x.source)
+    for i, q in enumerate(b.parts):
+        if q.replaces and q.placement is None:
+            add(f"parts[{i}] ({q.id}).replaces", "a part that replaces robot parts needs a placement", f"give parts[{q.id}].placement")
+        if q.placement is not None and q.placement.attach_to in gone:
+            add(f"parts[{i}] ({q.id}).placement.attach_to", f"{q.placement.attach_to!r} is removed or replaced",
+                "attach the part to an occurrence that stays on the robot")
     for i, itf in enumerate(b.interfaces):
         w = f"interfaces[{i}] ({itf.id})"
         src(f"{w}.source", itf.source)

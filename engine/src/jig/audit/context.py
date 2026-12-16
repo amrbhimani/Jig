@@ -26,7 +26,7 @@ class Options:
     volume_tol_mm3: float = VOLUME_TOL_MM3
     sweep_step_mm: float = 1.0  # point travel between samples while two parts touch or overlap
     combined_resolution_mm: float = 2.0  # smallest cell (point travel) in the combined-pose search
-    exclude_tags: tuple[str, ...] = ("reference",)
+    exclude_tags: tuple[str, ...] = ("reference", "removed")  # removed: taken off in an overlay
     workers: int = 1
     rules: dict | None = None
 

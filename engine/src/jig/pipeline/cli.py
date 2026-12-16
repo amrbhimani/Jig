@@ -17,14 +17,14 @@ from jig.core import JigError
 
 @with_next_step
 def _validate(args: argparse.Namespace) -> dict:
-    from jig.pipeline.brief import KIND_STAGE, load, stage_of
+    from jig.pipeline.brief import KINDS, load, stage_of
 
     b = load(args.brief)
     stages: dict[str, int] = {}
     for r in b.requirements:
         s = stage_of(r)
         stages[s] = stages.get(s, 0) + 1
-    unknown_kinds = sorted({r.kind for r in b.requirements} - set(KIND_STAGE))
+    unknown_kinds = sorted({r.kind for r in b.requirements} - KINDS)
     return {"ok": True, "brief": b.name, "parts": [p.id for p in b.parts], "requirements": len(b.requirements),
             "interfaces": len(b.interfaces), "by_stage": stages, "unknown_kinds": unknown_kinds}
 
@@ -113,8 +113,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     c.add_argument("--snapshot", help="prepared robot snapshot folder (needed by the fit stage)")
     c.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="all")
     c.add_argument("--run-dir", help="run folder (default: run/ next to the brief)")
-    c.add_argument("--tokens-used", type=int, default=0, help="tokens spent so far (from the caller)")
-    c.add_argument("--token-budget", type=int, help="stop when tokens used reach this")
+    c.add_argument("--tokens-used", type=int, default=0, help="tokens spent since the last run (added to the run's running total in state.json; not the total so far)")
+    c.add_argument("--token-budget", type=int, help="the whole run's budget: stop when the running total passes it")
     c.add_argument("--keep-going", action="store_true", help="run later stages even when an earlier one fails")
     c.add_argument("--pictures", action="store_true", help="also draw the picture set (stage 4)")
     c.add_argument("--workers", type=int, default=4)

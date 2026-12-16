@@ -60,10 +60,17 @@ def _as_shape(src):
     return load_shape(src)
 
 
-class Overlay(Snapshot):
-    """A loaded snapshot with new parts added. Construct from a loaded ``Snapshot``."""
+REMOVED_TAG = "removed"
 
-    def __init__(self, base: Snapshot, parts: list[NewPart]) -> None:
+
+class Overlay(Snapshot):
+    """A loaded snapshot with new parts added. Construct from a loaded ``Snapshot``.
+
+    removed: {occurrence id: reason} for robot parts that will not be there with the new parts
+    (taken off, or replaced by one). They and their children keep their place in the snapshot
+    but carry the tag ``removed``, which the audit leaves out by default."""
+
+    def __init__(self, base: Snapshot, parts: list[NewPart], removed: dict[str, str] | None = None) -> None:
         self.__dict__.update(copy.copy(base.__dict__))
         self.base = base
         self._new: dict[str, dict] = {}  # component id -> {shape, vertices, triangles}
@@ -124,6 +131,24 @@ class Overlay(Snapshot):
                 joints.append(Joint(name=jn, type="rigid", occurrence_one=oid, occurrence_two=p.attach_to))
             self._new[cid] = {"shape": shape, "vertices": verts, "triangles": tris, "part": p}
             self.new_occurrences[p.id] = oid
+        self.removed: dict[str, str] = {}
+        for rid, why in (removed or {}).items():
+            if rid not in base.occurrences:
+                raise JigError("unknown_occurrence", f"{rid!r} is marked removed, but it is not in the snapshot", occurrence=rid,
+                               fix="use an occurrence id from the snapshot (`jig snapshot info` lists them); it may have been renamed since")
+            self.removed[rid] = why
+        if self.removed:
+            gone = set(self.removed)
+            changed = True
+            while changed:  # children go with their parent
+                changed = False
+                for o in occs:
+                    if o.parent in gone and o.id not in gone:
+                        gone.add(o.id)
+                        self.removed.setdefault(o.id, f"inside {o.parent!r}, which is removed")
+                        changed = True
+            occs = [o.model_copy(update={"tags": [*o.tags, REMOVED_TAG]}) if o.id in gone and REMOVED_TAG not in o.tags else o
+                    for o in occs]
         self.structure = Structure(components=comps, occurrences=occs)
         self.motion = Motion(joints=joints, rigid_groups=base.motion.rigid_groups, links=base.motion.links)
         self.components = {c.id: c for c in comps}
@@ -174,9 +199,9 @@ class Overlay(Snapshot):
         return out
 
 
-def overlay(snap: Snapshot, parts: list[NewPart]) -> Overlay:
-    """Snapshot plus new parts (see ``Overlay``)."""
-    return Overlay(snap, parts)
+def overlay(snap: Snapshot, parts: list[NewPart], removed: dict[str, str] | None = None) -> Overlay:
+    """Snapshot plus new parts, less removed ones (see ``Overlay``)."""
+    return Overlay(snap, parts, removed)
 
 
-__all__ = ["NEW_TAG", "NewPart", "Overlay", "overlay"]
+__all__ = ["NEW_TAG", "REMOVED_TAG", "NewPart", "Overlay", "overlay"]

@@ -61,6 +61,8 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
                 deps["printer"] = _dump(brief.team.printer)
         elif st == "fit":
             snap = True
+            if brief.removed():
+                deps["removed"] = dict(sorted(brief.removed().items()))
             if r.kind in ("interface", "keep_out"):
                 p = brief.part(pid)
                 parts = geom = [pid]
@@ -90,6 +92,8 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
             "parts": {pid: {"geometry": _geometry(brief.part(pid)), "placement": _dump(brief.part(pid).placement)} for pid in itf.parts},
             "placed": all_placed(),  # keep-out zones may be filled by any new part
         }
+        if brief.removed():
+            deps["removed"] = dict(sorted(brief.removed().items()))
         plans.append(CheckPlan(itf.id, "fit", "shared_interface", list(itf.parts), deps, [p.id for p in placed], True))
     for p in brief.parts:
         deps = {
@@ -100,7 +104,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
     return plans
 
 
-CHECKS_VERSION = 2  # bump when a check's code changes what it reports, so cached results are redone
+CHECKS_VERSION = 3  # bump when a check's code changes what it reports, so cached results are redone
 
 
 def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snapshot_id: str | None = None) -> str:

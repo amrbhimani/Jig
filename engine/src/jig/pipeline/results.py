@@ -54,6 +54,15 @@ def headline(r: dict) -> dict | None:
         tol = lim.get("tolerance_mm") or 0.0
         return {"value": dev, "limit": tol, "unit": "mm", "what": "largest size difference",
                 "margin_ratio": _ratio(dev, tol, False) if tol else None}
+    if kind == "keep_out" and isinstance(m.get("distance_mm"), (int, float)):
+        out = {"value": m["distance_mm"], "limit": lim.get("min_mm", 0.0), "unit": "mm", "what": "distance from the keep-out box"}
+        if lim.get("min_mm"):
+            out["margin_ratio"] = _ratio(m["distance_mm"], lim["min_mm"], True)
+        else:
+            out["margin_ratio"] = None
+        if "closest_pose" in m:
+            out["pose"] = m["closest_pose"]
+        return out
     if kind == "print_orientation" and "bed_contact_area_mm2" in m:
         return {"value": m["bed_contact_area_mm2"], "limit": lim.get("min_contact_area_mm2"), "unit": "mm2", "what": "bed contact area",
                 "margin_ratio": _ratio(m["bed_contact_area_mm2"], lim.get("min_contact_area_mm2"), True)}

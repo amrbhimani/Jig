@@ -28,7 +28,7 @@ def run(
     preferred_mm: float = 5.0,
     rules=None,
     workers: int | None = None,
-    exclude_tags=("reference",),
+    exclude_tags=("reference", "removed"),
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 

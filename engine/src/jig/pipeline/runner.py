@@ -174,6 +174,12 @@ class Runner:
 
     def run(self, *, stages=STAGE_ORDER, tokens_used: int = 0, token_budget: int | None = None, stop_on_fail: bool = True) -> dict:
         t0 = time.perf_counter()
+        if int(tokens_used) < 0:
+            raise JigError("bad_tokens", f"tokens_used is {tokens_used}; it is the tokens spent since the last run, so 0 or more",
+                           value=tokens_used, fix="pass the tokens this loop spent (added to the run's total), never a negative number")
+        if token_budget is not None and int(token_budget) <= 0:
+            raise JigError("bad_tokens", f"token_budget is {token_budget}; it must be more than 0", value=token_budget,
+                           fix="pass the whole run's budget in tokens, or leave it out")
         brief, _raw, approval = require_frozen(self.brief_path)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         state = _read(self.run_dir / "state.json") or {"loop": 0, "tokens_used": 0, "token_budget": None, "checks": {}, "history": []}
@@ -191,7 +197,8 @@ class Runner:
         state["brief_sha256"] = approval["sha256"]
         state["brief_version"] = approval["version"]
         summary: dict = {"brief": brief.name, "brief_version": approval["version"], "brief_sha256": approval["sha256"],
-                         "loop": state["loop"], "tokens_used": state["tokens_used"], "token_budget": state["token_budget"]}
+                         "loop": state["loop"], "tokens_used": state["tokens_used"], "tokens_added": int(tokens_used),
+                         "token_budget": state["token_budget"]}
         if state["token_budget"] is not None and state["tokens_used"] > state["token_budget"]:
             summary.update(status="over_budget", message=f"{state['tokens_used']} tokens used against a budget of {state['token_budget']}; stopped before loop {state['loop']}.")
             _write(self.run_dir / "state.json", state)

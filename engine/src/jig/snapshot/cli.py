@@ -8,7 +8,7 @@ from jig.core import JigError
 
 
 def register(subparsers) -> None:
-    p = subparsers.add_parser("snapshot", help="robot snapshot: info, verify, pose, prepare, bench")
+    p = subparsers.add_parser("snapshot", help="robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench")
     sub = p.add_subparsers(dest="snapshot_command", required=True)
 
     s = sub.add_parser("info", help="counts, joints, unknowns and sizes")
@@ -47,6 +47,16 @@ def register(subparsers) -> None:
     s = sub.add_parser("tree", help="the kinematic roots and the joint tree forward kinematics walks")
     s.add_argument("dir")
     s.set_defaults(func=_tree)
+
+    s = sub.add_parser("measure", help="measure the robot for a brief: find, joints, box, axes, planes, distance, near (robot frame, mm)")
+    s.add_argument("dir")
+    s.add_argument("what", choices=["find", "joints", "box", "axes", "planes", "distance", "near"],
+                   help="find TEXT | joints | box OCC | axes OCC | planes OCC | distance A B | near OCC MM")
+    s.add_argument("args", nargs="*", help="OCC is an occurrence id or text matching exactly one occurrence")
+    s.add_argument("--joint", action="append", default=[], metavar="NAME=VALUE", help="measure in this pose (absolute joint values)")
+    s.add_argument("--name", default=None, help="measure in this named pose (team.json); --joint values go on top")
+    s.add_argument("--normal", choices=["x", "y", "z", "any"], default="any", help="planes: only faces facing along this axis")
+    s.set_defaults(func=_measure)
 
     s = sub.add_parser("bench", help="load time, sizes, peak memory, STEP vs BREP read times")
     s.add_argument("dir")
@@ -143,6 +153,44 @@ def _tree(args: argparse.Namespace) -> dict:
     return {"ok": True, "roots": snap.kinematic_roots(),
             "tree": [{"parent_link": e.parent, "child_link": e.child, "joint": e.joint, "inverse": e.inverse,
                       "moves": g.link_members[e.child]} for e in snap.joint_tree()]}
+
+
+_MEASURE_ARGS = {"find": (1, "TEXT"), "joints": (0, ""), "box": (1, "OCC"), "axes": (1, "OCC"), "planes": (1, "OCC"),
+                 "distance": (2, "A B"), "near": (2, "OCC MM")}
+
+
+def _measure(args: argparse.Namespace) -> dict:
+    from jig.measure import robot as rm
+    from jig.snapshot.loader import load
+
+    n, usage = _MEASURE_ARGS[args.what]
+    a = list(args.args)
+    if args.what == "find":
+        a = [" ".join(a)] if a else []
+    if len(a) != n:
+        raise JigError("bad_arguments", f"`measure {args.what}` takes {usage or 'nothing'}", given=args.args,
+                       fix=f"jig snapshot measure DIR {args.what} {usage}".rstrip())
+    snap = load(args.dir)
+    pose = dict(snap.named_pose(args.name)) if args.name else {}
+    pose.update(parse_pose(args.joint))
+    pose = pose or None
+    if args.what == "find":
+        out = rm.find(snap, a[0])
+    elif args.what == "joints":
+        out = rm.joints(snap)
+    elif args.what in ("box", "axes"):
+        out = getattr(rm, args.what)(snap, rm.resolve(snap, a[0]), pose)
+    elif args.what == "planes":
+        out = rm.planes(snap, rm.resolve(snap, a[0]), pose, args.normal)
+    elif args.what == "distance":
+        out = rm.distance(snap, rm.resolve(snap, a[0]), rm.resolve(snap, a[1]), pose)
+    else:
+        try:
+            mm = float(a[1])
+        except ValueError:
+            raise JigError("bad_value", f"{a[1]!r} is not a distance in mm", fix="jig snapshot measure DIR near OCC 10") from None
+        out = rm.near(snap, rm.resolve(snap, a[0]), mm, pose)
+    return {"ok": True, "pose": pose or {}, **out}
 
 
 def _bench(args: argparse.Namespace) -> dict:

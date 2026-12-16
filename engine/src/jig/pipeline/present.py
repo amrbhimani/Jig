@@ -45,7 +45,6 @@ def _checks(run_dir: Path) -> dict[str, list[dict]]:
 def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool = True) -> dict:
     """Picture set and summary for a run. snapshot: folder or loaded snapshot (for in-place views)."""
     from jig import measure, render
-    from jig.render import Mesh
 
     t0 = time.perf_counter()
     run_dir = Path(run_dir)
@@ -85,33 +84,20 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
         if rho:
             rec["mass_g"] = sh.volume / 1000.0 * rho
         parts_out.append(rec)
-        if pictures:
-            labels = []
-            for r in brief.requirements:
-                if r.kind == "faces" and r.part == p.id:
-                    labels += [{"name": f.name, "point": list(f.point_mm), "normal": list(f.normal)} for f in r.faces]
-            holes = measure.holes(sh)["holes"]
-            res = render.line_drawing(sh, out / "parts", name=p.id, labels=labels or None, holes=holes or False)
-            pics.append({"kind": "part", "part": p.id, "files": _files(res), "what": f"{p.name} alone, holes labelled as in the checks"})
 
-    placed = [p for p in brief.parts if p.placement is not None and p.id in shapes]
-    if pictures and snap is not None and placed:
-        focus = [{"geom": shapes[p.id], "name": p.name, "placement": p.placement.matrix} for p in placed]
-        near: set[str] = set()
-        for p in placed:
-            bb = shapes[p.id].bounding_box()
-            P = np.asarray(p.placement.matrix, dtype=float).reshape(4, 4)
-            corners = np.array([[x, y, z] for x in (bb.min.X, bb.max.X) for y in (bb.min.Y, bb.max.Y) for z in (bb.min.Z, bb.max.Z)])
-            w = (P[:3, :3] @ corners.T).T + P[:3, 3]
-            near |= set(snap.near_box(w.min(axis=0), w.max(axis=0), NEIGHBOUR_MM))
-        context = []
-        for o in sorted(near):
-            v, t = snap.mesh(o)  # near_box only returns occurrences with geometry
-            context.append({"geom": Mesh(v, t), "name": snap.occurrences[o].name})
-        res = render.scene_view(focus, context, out / "in-place.png", title=f"{brief.name}: new parts in place")
-        pics.append({"kind": "in_place", "files": _files(res), "neighbours": len(context),
-                     "what": f"new parts in colour among {len(context)} neighbouring parts (saved pose)"})
+    # tightest clearance (fit stage)
+    tight = None
+    for c in checks["fit"]:
+        cl = (c.get("measured") or {}).get("closest")
+        if cl and (tight is None or cl["clearance_mm"] < tight[1]["clearance_mm"]):
+            tight = (c, cl)
+    tight_out = None
+    if tight is not None:
+        c, cl = tight
+        tight_out = {"check": c["id"], "clearance_mm": cl["clearance_mm"], "parts": cl["parts"], "pose": cl.get("pose", {})}
 
+    if pictures:
+        pics += _picture_sets(brief, shapes, snap, ov, tight, summary_in, built, out)
     # worst clash: a failing clearance check's worst finding, centred on the overlap
     clash_out = None
     for c in checks["fit"]:
@@ -130,30 +116,12 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
             centre, view = _overlap_centre(ov, occ, f.get("pose") or {})
             if centre is not None:
                 items = _pose_items(ov, sorted(occ, key=lambda o: not ov.is_new(o)), f.get("pose") or {})
-                res = render.closeup(items, centre, 30.0, out / "closeup-clash.png", view=view, focus=[items[0]["name"]],
+                res = render.closeup(items, centre, 30.0, out / "closeup-clash.png", view=view, focus=[it["name"] for it in items],
+                                     inset=ov, inset_pose=f.get("pose") or None,
                                      caption=f"{c['id']}: {' and '.join(f['names'])} overlap "
                                              f"{nums.get('overlap_depth_mm', 0):.2f} mm, {_pose_words(f.get('pose'))}")
                 pics.append({"kind": "closeup_clash", "files": _files(res), "what": f"worst clash, {c['id']}"})
         break
-
-    # tightest clearance
-    tight = None
-    for c in checks["fit"]:
-        cl = (c.get("measured") or {}).get("closest")
-        if cl and (tight is None or cl["clearance_mm"] < tight[1]["clearance_mm"]):
-            tight = (c, cl)
-    tight_out = None
-    if tight is not None:
-        c, cl = tight
-        tight_out = {"check": c["id"], "clearance_mm": cl["clearance_mm"], "parts": cl["parts"], "pose": cl.get("pose", {})}
-        if pictures and ov is not None and cl.get("points_mm"):
-            items = _pose_items(ov, cl["parts"], cl.get("pose") or {})
-            p1, p2 = cl["points_mm"]
-            mid = ((np.asarray(p1) + np.asarray(p2)) / 2).tolist()
-            res = render.closeup(items, mid, max(15.0, 4 * cl["clearance_mm"]), out / "closeup-clearance.png",
-                                 focus=[items[0]["name"]], clearance=(p1, p2),
-                                 caption=f"{c['id']}: {cl['clearance_mm']:.2f} mm, {_pose_words(cl.get('pose'))}")
-            pics.append({"kind": "closeup_clearance", "files": _files(res), "what": f"tightest clearance, {cl['clearance_mm']:.2f} mm"})
 
     # lowest margin
     low = None
@@ -176,13 +144,6 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
                                  caption=f"{c['id']}: safety factor {c['margin']['safety_factor']:.2f} (needs {c['margin']['required_safety_factor']:g})")
             pics.append({"kind": "closeup_margin", "files": _files(res), "what": f"lowest margin, {c['id']}"})
 
-    # before / after
-    for pid in summary_in.get("rebuilt", []):
-        prev = built / "previous" / f"{pid}.brep"
-        if pictures and prev.is_file() and pid in shapes:
-            res = render.before_after(measure.load_shape(prev), shapes[pid], out / f"before-after-{pid}.png")
-            pics.append({"kind": "before_after", "part": pid, "files": _files(res), "what": f"{brief.part(pid).name} before and after the edit"})
-
     doc = {
         "brief": brief.name,
         "status": summary_in.get("status"),
@@ -198,6 +159,80 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
     }
     (run_dir / "presentation.json").write_text(json.dumps(round_floats(doc, 4), indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return round_floats(doc, 4)
+
+
+def _base(name: str) -> str:
+    import re
+
+    return re.sub(r":\d+$", "", name)
+
+
+def _picture_sets(brief, shapes, snap, ov, tight, summary_in, built: Path, out: Path) -> list[dict]:
+    """render.picture_set for the placed parts (in the robot, with the tightest clearance's
+    close-up and its locator, in that clearance's pose) and for parts with no placement
+    (alone only); before and after for every part the last run rebuilt."""
+    from jig import measure, render
+
+    labels: dict[str, list] = {}
+    for r in brief.requirements:
+        if r.kind == "faces":
+            labels.setdefault(brief.part(r.part).name, []).extend(
+                {"name": f.name, "point": list(f.point_mm), "normal": list(f.normal)} for f in r.faces)
+    holes = {p.name: measure.holes(shapes[p.id])["holes"] for p in brief.parts if p.id in shapes}
+    before = {}
+    for pid in summary_in.get("rebuilt", []):
+        prev = built / "previous" / f"{pid}.brep"
+        if prev.is_file() and pid in shapes:
+            before[pid] = measure.load_shape(prev)
+    placed = [p for p in brief.parts if p.id in shapes and p.placement is not None and ov is not None]
+    loose = [p for p in brief.parts if p.id in shapes and p not in placed]
+    pics: list[dict] = []
+    if placed:
+        pose, tightest = {}, None
+        if tight is not None and tight[1].get("points_mm"):
+            c, cl = tight
+            pose = cl.get("pose") or {}
+            tightest = {"points_mm": cl["points_mm"], "clearance_mm": cl["clearance_mm"],
+                        "parts": [_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences],
+                        "label": f"{c['id']}: tightest clearance {cl['clearance_mm']:.2f} mm between "
+                                 + " and ".join(_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences)
+                                 + f", {_pose_words(pose)}"}
+        new_occ = {o: _base(ov.occurrences[o].name) for o in ov.occurrences if ov.is_new(o)}
+        items = []
+        for p in placed:
+            occ = next((o for o, n in new_occ.items() if n == p.name), None)
+            pl = ov.placement(occ, pose or None) if occ is not None else np.asarray(p.placement.matrix, float).reshape(4, 4)
+            items.append({"geom": shapes[p.id], "name": p.name, "placement": pl})
+        res = render.picture_set(items, out, robot=snap, pose=pose or None, tightest=tightest, holes=holes,
+                                 labels=labels, name="placed",
+                                 before={brief.part(pid).name: sh for pid, sh in before.items() if brief.part(pid) in placed})
+        pics += _set_pics(res, brief)
+    if loose:
+        res = render.picture_set([{"geom": shapes[p.id], "name": p.name} for p in loose], out, holes=holes, labels=labels,
+                                 name="alone", before={brief.part(pid).name: sh for pid, sh in before.items() if brief.part(pid) in loose})
+        pics += _set_pics(res, brief, sheet=not placed)
+    return pics
+
+
+def _set_pics(res: dict, brief, sheet: bool = True) -> list[dict]:
+    by_name = {p.name: p.id for p in brief.parts}
+    kinds = {"parts": "part", "in_place": "in_place", "closeup_clearance": "closeup_clearance",
+             "closeup_margin": "closeup_margin", "before_after": "before_after"}
+    what = {"part": "{n} alone, holes labelled as in the checks", "in_place": "new parts in colour among the robot's parts",
+            "closeup_clearance": "tightest clearance, {c:.2f} mm, with where it is on the robot", "before_after": "{n} before and after the edit"}
+    out = []
+    for pic in res["pictures"]:
+        k = kinds.get(pic["kind"], pic["kind"])
+        rec = {"kind": k, "files": [str(pic[x]) for x in ("path", "svg") if pic.get(x)],
+               "what": what.get(k, k).format(n=pic.get("part", ""), c=pic.get("clearance_mm", 0.0))}
+        if pic.get("part"):
+            rec["part"] = by_name.get(pic["part"], pic["part"])
+        if "neighbours" in pic:
+            rec["neighbours"] = pic["neighbours"]
+        out.append(rec)
+    if sheet and res.get("sheet"):
+        out.append({"kind": "sheet", "files": [str(res["sheet"])], "what": "the three pictures on one sheet, small enough to send to a phone"})
+    return out
 
 
 def _files(res: dict) -> list[str]:

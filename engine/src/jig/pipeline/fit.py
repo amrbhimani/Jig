@@ -82,12 +82,14 @@ class FitContext:
 # ---------------------------------------------------------------- poses
 
 def make_overlay(snap, brief, shapes: dict):
-    """The snapshot with every placed new part added (moves with what it is attached to)."""
+    """The snapshot with every placed new part added (moves with what it is attached to), and the
+    occurrences the brief removes or replaces left out of the checks."""
     from jig.snapshot.overlay import NewPart, Overlay
 
     placed = [p for p in brief.parts if p.placement is not None and p.id in shapes]
     return Overlay(snap, [NewPart(p.id, p.name, shapes[p.id], p.placement.matrix, attach_to=p.placement.attach_to,
-                                  material=p.material, density_g_per_cm3=p.density()[0]) for p in placed])
+                                  material=p.material, density_g_per_cm3=p.density()[0]) for p in placed],
+                   removed=brief.removed())
 
 
 def pose_text(ov, pose: dict, joints: list[str]) -> str:
@@ -185,21 +187,37 @@ def check_clearance(r, ctx: FitContext) -> dict:
 
 
 def check_keep_out_robot(r, ctx: FitContext) -> dict:
+    """The part (in the robot frame, at the saved pose and the motions' poses) against a box:
+    no volume inside, and at least min_mm outside. Reports the smallest distance and its pose."""
+    from jig import measure
+
     zone = box_solid(r.box.min_mm, r.box.max_mm)
     occ = ctx.occ(r.part)
     poses = _unique([{}] + [p for m in r.motions for p in ctx.brief.motion(m).poses()])
     worst = (0.0, {})
+    near = (math.inf, {})
     for pose in poses:
-        v = overlap_volume(ctx.ov.shape(occ, pose), zone)
+        sh = ctx.ov.shape(occ, pose)
+        v = overlap_volume(sh, zone)
         if v > worst[0]:
             worst = (v, pose)
-    measured = {"overlap_volume_mm3": worst[0], "worst_pose": worst[1], "poses_checked": len(poses)}
-    if worst[0] <= EPS_MM3:
-        return _res(r.id, r.kind, [r.part], "pass", measured, {"overlap_volume_mm3": 0.0})
-    where = ", ".join(f"{k} {v:g}" for k, v in worst[1].items()) or "the saved pose"
+        d = 0.0 if v > EPS_MM3 else measure.min_distance(sh, zone)["distance_mm"]
+        if d < near[0]:
+            near = (d, pose)
+    measured = {"overlap_volume_mm3": worst[0], "worst_pose": worst[1], "distance_mm": near[0], "closest_pose": near[1],
+                "poses_checked": len(poses)}
+    limit = {"overlap_volume_mm3": 0.0, "min_mm": r.min_mm}
     name = ctx.brief.part(r.part).name
-    return _res(r.id, r.kind, [r.part], "fail", measured, {"overlap_volume_mm3": 0.0},
-                f"{r.id} {name}: {worst[0]:.1f} mm³ of the part is inside the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm at {where}.")
+    box = f"the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm"
+    if worst[0] > EPS_MM3:
+        where = ", ".join(f"{k} {v:g}" for k, v in worst[1].items()) or "the saved pose"
+        return _res(r.id, r.kind, [r.part], "fail", measured, limit,
+                    f"{r.id} {name}: {worst[0]:.1f} mm³ of the part is inside {box} at {where}.")
+    if near[0] < r.min_mm - 1e-9:
+        where = ", ".join(f"{k} {v:g}" for k, v in near[1].items()) or "the saved pose"
+        return _res(r.id, r.kind, [r.part], "fail", measured, limit,
+                    f"{r.id} {name}: the part comes {near[0]:.2f} mm from {box} at {where}; it must stay {r.min_mm:g} mm away.")
+    return _res(r.id, r.kind, [r.part], "pass", measured, limit)
 
 
 def check_interface(r, ctx: FitContext) -> dict:

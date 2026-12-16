@@ -226,14 +226,20 @@ def overlap_volume(a, b) -> float:
 
 
 def check_keep_out_part(r, part, shape, ctx):
-    zone = box_solid(r.box.min_mm, r.box.max_mm)
-    v = overlap_volume(shape, zone)
     from jig import measure
 
+    zone = box_solid(r.box.min_mm, r.box.max_mm)
+    v = overlap_volume(shape, zone)
     d = measure.min_distance(shape, zone)["distance_mm"]
-    ok = v <= EPS_MM3
-    msg = None if ok else f"{r.id} {part.name}: {v:.1f} mm³ of the part is inside the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm (part frame); none is allowed."
-    return _res(r, part, "pass" if ok else "fail", {"overlap_volume_mm3": v, "distance_mm": d}, {"overlap_volume_mm3": 0.0}, msg)
+    limit = {"overlap_volume_mm3": 0.0, "min_mm": r.min_mm}
+    box = f"the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm (part frame)"
+    if v > EPS_MM3:
+        return _res(r, part, "fail", {"overlap_volume_mm3": v, "distance_mm": 0.0}, limit,
+                    f"{r.id} {part.name}: {v:.1f} mm³ of the part is inside {box}; none is allowed.")
+    if d < r.min_mm - 1e-9:
+        return _res(r, part, "fail", {"overlap_volume_mm3": v, "distance_mm": d}, limit,
+                    f"{r.id} {part.name}: the part comes {d:.2f} mm from {box}; it must stay {r.min_mm:g} mm away.")
+    return _res(r, part, "pass", {"overlap_volume_mm3": v, "distance_mm": d}, limit)
 
 
 def orient_matrix(orient):
@@ -356,11 +362,46 @@ def check_mass_limit(r, part, shape, ctx):
     return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v, "density_source": src}, {"max_g": r.max_g, "density_g_cm3": rho}, msg)
 
 
+def material_family(name: str | None) -> tuple[str | None, str | None]:
+    """(family, the data entry's key or None) for a material name: a key of the printed or TPU
+    data (bambu_petg_basic), its display name (Bambu PETG Basic), or a family itself (PETG)."""
+    if name is None or not name.strip():
+        return None, None
+    from jig.physics._base import data
+
+    n = name.strip()
+    pm = data("printed_materials")["materials"]
+    tpu = data("tpu")["grades"]
+    for key, e in pm.items():
+        if n.lower() in (key.lower(), str(e.get("name", "")).lower()):
+            return e["family"].upper(), key
+    for key, e in tpu.items():
+        if n.lower() in (key.lower(), str(e.get("name", "")).lower()):
+            return "TPU", key
+    families = {e["family"].upper() for e in pm.values()} | {"TPU"}
+    if n.upper() in families:
+        return n.upper(), None
+    first = n.split()[0].upper()  # "TPU 95A" is TPU; "PETG-CF" is not PETG
+    return (first if first in families else n.upper()), None
+
+
 def check_material(r, part, shape, ctx):
+    """The part file's material against the brief's: a family (PETG) accepts any material of
+    that family; a specific material (bambu_petg_basic) needs that material."""
     got = ctx.build_result.part.material if ctx.build_result is not None else None
-    ok = got is not None and got.strip().lower() == r.material.strip().lower()
-    msg = None if ok else f"{r.id} {part.name}: the part file says material {got!r}; the brief fixes {r.material!r}."
-    return _res(r, part, "pass" if ok else "fail", {"material": got}, {"material": r.material}, msg)
+    want_fam, want_key = material_family(r.material)
+    got_fam, got_key = material_family(got)
+    if want_key is not None:  # a specific filament
+        ok = got_key == want_key
+        rule = "the same material"
+    else:
+        ok = got_fam is not None and got_fam == want_fam
+        rule = f"any {want_fam}"
+    msg = None if ok else (f"{r.id} {part.name}: the part file says material {got!r}"
+                           + (f" ({got_fam})" if got_fam and got_fam != (got or "").upper() else "")
+                           + f"; the brief needs {rule} ({r.material!r}).")
+    return _res(r, part, "pass" if ok else "fail", {"material": got, "family": got_fam},
+                {"material": r.material, "family": want_fam, "match": "material" if want_key else "family"}, msg)
 
 
 def check_print_orientation(r, part, shape, ctx):
@@ -398,7 +439,7 @@ def check_min_wall(r, part, shape, ctx):
         return _res(r, part, "unknown", {"min_wall_mm": None}, {"min_mm": r.min_mm}, f"{r.id} {part.name}: wall could not be measured ({mw.get('reason')}).")
     ok = w >= r.min_mm
     msg = None if ok else f"{r.id} {part.name}: thinnest wall found is {w:.2f} mm (from {_fmt(mw['from_mm'])}), below the {r.min_mm:g} mm minimum."
-    return _res(r, part, "pass" if ok else "fail", {"min_wall_mm": w, "method": "approximate, an upper bound"}, {"min_mm": r.min_mm}, msg)
+    return _res(r, part, "pass" if ok else "fail", {"min_wall_mm": w, "method": mw["method"], "exact": mw["refined"]}, {"min_mm": r.min_mm}, msg)
 
 
 CHECKS = {
