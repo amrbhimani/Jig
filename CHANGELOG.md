@@ -10,6 +10,13 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Added: the Claude Code plugin and Fusion placement (2026-12-16)
+- The `jig` plugin and its marketplace: commands `/jig:import-robot`, `/jig:audit`,
+  `/jig:new-part`, `/jig:show` and `/jig:send-to-fusion`; planner, builder and checker agents;
+  safety hooks; team config `jig-team.json` version 2.
+- Fusion writes go to the team's work folder from `jig-team.json`; placing parts in the robot
+  copy (`jig fusion-place-script` and its compare and verify commands).
+
 ### Added: installing, releasing and docs (2026-12-16)
 - Install from the repository with `uv tool install` or `uvx`, a wheel and sdist built with
   `uv build`, and tests run against the installed wheel (`scripts/test_wheel.py`).

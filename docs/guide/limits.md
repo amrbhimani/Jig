@@ -72,8 +72,8 @@ And some things it cannot know at all:
 - Supported features: sketches (line, arc, circle, rectangle, slot, polygon), extrude, revolve,
   cut, holes (simple, counterbore, countersink), fillet, chamfer, shell, linear and circular
   pattern, mirror, combine. Anything else comes across as a STEP body from that feature on.
-- Exported parts are saved in a separate sandbox project, which must be in a different hub from the
-  team's; placing them in the team's robot copy is not finished.
+- Exported parts are new documents in the work folder named in `jig-team.json`. Placing them in
+  the team's robot copy is written and tested offline but has not been run in a team's project.
 - The import cannot see contact sets, motion links between joints, joint drives, surface and mesh
   bodies, bodies in the root component, sketches or parameters.
 

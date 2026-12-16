@@ -69,9 +69,11 @@ conversation is in section 5 of [the spec](docs/SPEC.md).
   are covered by CI only.
 - **Memory has been measured on a 16 GB machine only** (an audit of the test robot peaks at about
   1.2 GB); the 8 GB target is not measured.
-- The Claude Code plugin (planner, builder and checker agents, commands, safety hooks) is being
-  finished, and the planner has not been measured against the benchmark yet.
-- Parts sent to Fusion go to a separate sandbox project for now, not into the team's robot copy.
+- The Claude Code plugin (planner, builder and checker agents, commands, safety hooks) has been
+  rehearsed only by the people building it, and its builder uses about 85k tokens per part
+  against a target of about 34k.
+- Sending parts into a team's Fusion work folder and placing them in the robot copy are written and
+  tested offline, but not yet run in a team's project.
 
 What Jig does not do and cannot know is in [limits](docs/guide/limits.md).
 

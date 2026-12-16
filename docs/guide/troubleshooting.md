@@ -129,16 +129,27 @@ approved it. Look at the brief (or `jig brief diff` for a change), then freeze i
 Every problem comes back with where it is and what to do; see
 [designing a part](designing-a-part.md#you-approve-it).
 
+### `no_team_config`
+
+```
+$ jig fusion-script motor-bracket.yaml -o x.py
+{"ok":false,"error":{"code":"no_team_config","message":"no jig-team.json with a fusion section, and no sandbox in jig-local.json",
+ "fix":"write jig-team.json (the ftc-cad skill's team setup) or, on a developer machine, a jig-local.json that names the sandbox"}}
+```
+
+Run from your team's folder, or set up `jig-team.json`
+([your robot](your-robot.md#where-jig-writes-in-fusion)).
+
 ### `no_local_config`
 
 ```
-$ jig fusion-script examples/parts/motor-bracket.yaml -o x.py
+$ jig fusion-candidates-script -o out/cand.py
 {"ok":false,"error":{"code":"no_local_config","message":"jig-local.json not found in this folder or any parent;
  it names the Fusion sandbox hub and project and is required for any Fusion script"}}
 ```
 
-Fusion scripts need `jig-local.json` to know where they may write; see
-[your robot](your-robot.md#the-engines-own-fusion-settings-jig-localjson).
+The robot import scripts still need `jig-local.json`; see
+[your robot](your-robot.md#where-jig-writes-in-fusion).
 
 ### `plate_too_small`, `part_too_tall`
 

@@ -29,8 +29,9 @@ What the planner (the strongest Claude model) does, from the spec and its skill:
   you own.
 - **Nothing is built until you say "go"** to a stated plan.
 
-> Not run for this guide: the plugin's planner and agents were being finished at the same time.
-> The section 5 example session in `docs/SPEC.md` shows the intended conversation.
+> Not run for this guide. The plugin's planner and agents were rehearsed by the people building
+> them (`bench/rehearsal/README.md` has the transcripts and timings); the section 5 example session
+> in `docs/SPEC.md` shows the intended conversation.
 
 ## 2. The brief: the contract
 
@@ -194,29 +195,28 @@ can edit it like your own work. The script then compares volume, bounding box an
 Fusion with Jig's build, feature by feature; a mismatch names the first feature where they differ.
 In the plugin: `/jig:send-to-fusion`.
 
-Writing the script was run for this guide (with placeholder names in `jig-local.json`); running it
-in Fusion was not:
+Writing the script was run for this guide, from a folder holding the plugin's example
+`jig-team.json`; running it in Fusion was not:
 
 ```bash
-jig fusion-script examples/briefs/rail-sensor-mount/parts/sensor-bracket.yaml -o fusion-demo/sensor-bracket.py
+jig fusion-script parts/motor-bracket.yaml -o out/bracket.py
 ```
 
 ```
-{"ok":true,"script":"fusion-demo/sensor-bracket.py","document":"Jig - Sensor bracket - 480e993e",
- "folder":"export-checks","features":10,"fallback_from":null,"fallback_step":null,
- "native":{"part":"Sensor bracket","bodies":1,"volume_mm3":10948.0814,...}}
+{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
+ "target":"team","features":11,"fallback_from":null,"fallback_step":null,
+ "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
 ```
 
-Before it creates anything, the script refuses to run unless the active hub and project are the
-ones named in `jig-local.json`, the folder is one it is allowed to save in, and those names are
-not your team's read-only ones. On the engine's 8 example parts, every feature matched Fusion to
-within 1e-10 of the volume (decision 001).
+It took 3.8 s. Before it creates anything, the script checks that Fusion's active project is the
+one in `jig-team.json`, that the folder is one of its work subfolders, and that nothing it touches
+is on the never-edit list or one of your robot originals ([your robot](your-robot.md#where-jig-writes-in-fusion)).
+On the engine's 8 example parts, every feature matched Fusion to within 1e-10 of the volume
+(decision 001).
 
 Today's limits, stated plainly:
 
-- The script saves only into a `parts` or `export-checks` folder of the project named in
-  `jig-local.json`, and refuses to run when that hub or project is the team's own read-only one.
-  So exported parts go to a separate project (and hub) from your robot for now; placing them in
-  the team's robot copy, as the spec asks, is not finished.
+- The script makes a *new* document in the work folder. Placing the part in the team's robot copy
+  is written (`jig fusion-place-script`) but has not been run in a team's project.
 - Features the Fusion writer does not support come across as a STEP body from that point on, and
   the report says which feature stopped it (`fallback_from`).

@@ -83,11 +83,31 @@ The full list of keys and what reads each is in the plugin's `ftc-cad` skill,
 **If your repository is public, add the snapshot folder to `.gitignore`.** The snapshot is your
 robot. The doctor warns when it is not ignored.
 
-### The engine's own Fusion settings: `jig-local.json`
+### Where Jig writes in Fusion
 
-The engine's Fusion script writers (`jig fusion-script`, `jig fusion-import-script`) do not read
-`jig-team.json` yet. They need a second small file, `jig-local.json`, in your folder or a folder
-above it, naming where they may write:
+Sending a part to Fusion (`jig fusion-script`, `/jig:send-to-fusion`) reads the `fusion` section
+of `jig-team.json`: the new document goes into one of `work_subfolders` inside `work_folder`, and
+the script refuses anything on `never_edit` or in `robot_originals`. Run on 2026-12-16 with the
+plugin's example team file (`plugin/skills/ftc-cad/references/jig-team.example.json`) and a copy
+of the motor bracket next to it:
+
+```
+$ jig fusion-script parts/motor-bracket.yaml -o out/bracket.py
+{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
+ "target":"team","features":11,"fallback_from":null,"fallback_step":null,
+ "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
+
+$ jig fusion-script parts/motor-bracket.yaml -o out/b2.py --folder prints
+{"ok":false,"error":{"code":"bad_folder","message":"folder 'prints' is not one of the work subfolders (parts, reference, tests)"}}
+```
+
+The script carries only the paths of your config files, not your project's names, and checks the
+project, folder and document again inside Fusion before it creates anything.
+
+**Importing the robot still needs a second small file**, `jig-local.json`, in your folder or a
+folder above it. The import commands (`jig fusion-import-script`, `jig fusion-candidates-script`)
+read it to know where to keep imported robots, and stop with `no_local_config` without it
+([troubleshooting](troubleshooting.md#no_local_config)):
 
 ```json
 {"fusion": {"sandbox_hub": "<a hub Jig may write in>", "sandbox_project": "<a project in it>",
@@ -95,11 +115,11 @@ above it, naming where they may write:
             "team_hub_read_only": "<your team's hub>", "team_project_read_only": "<your robot project>"}}
 ```
 
-Today the part scripts refuse to run when the sandbox hub or project is the same as the team's
-read-only one, so exported parts need a separate hub (for example a personal one) for now. Keep the
-file out of git (it names your hubs). Without it you get `no_local_config`
-([troubleshooting](troubleshooting.md#no_local_config)). Joining the two files is on the engine's
-to-do list.
+Be careful: **when `jig-local.json` names a `sandbox_project`, every Fusion write goes to that
+sandbox instead of your team's work folder.** That is meant for people developing Jig. The engine
+looks for both files upward from your current folder *and* from the part file's folder. Keep
+`jig-local.json` out of git (it names your hubs). Letting the import read `jig-team.json` alone is
+on the engine's to-do list.
 
 ## What Jig promises about your Fusion files
 

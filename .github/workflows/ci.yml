@@ -131,6 +131,9 @@ jobs:
       - name: One version (engine, jig --version, plugin, marketplace)
         run: uv run --no-project python scripts/version.py
 
+      - name: Plugin safety hook tests
+        run: uv run --no-project --python 3.12 --with pytest pytest plugin/hooks/tests -q -p no:cacheprovider
+
       - name: Command reference is up to date
         working-directory: engine
         run: |

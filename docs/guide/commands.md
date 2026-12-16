@@ -24,6 +24,10 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig fusion-import-script`](#jig-fusion-import-script): write the Fusion script that imports the active robot document
 - [`jig fusion-import-changes`](#jig-fusion-import-changes): what changed between two imports of the same robot
 - [`jig fusion-candidates-script`](#jig-fusion-candidates-script): write the read-only script that lists the team project's documents
+- [`jig fusion-copy-script`](#jig-fusion-copy-script): write the Fusion script that copies the robot into a named copy (sandbox only)
+- [`jig fusion-place-script`](#jig-fusion-place-script): write the Fusion script that places a brief's parts in a robot copy, with its self-check
+- [`jig fusion-place-compare`](#jig-fusion-place-compare): compare a placement run's output with its expectation
+- [`jig fusion-place-verify`](#jig-fusion-place-verify): check a fresh import of the copy holds the placed parts where the brief put them
 - [`jig mcp`](#jig-mcp): run the MCP server on stdio: every jig command as a tool, with the geometry kernel and build cache kept loaded
 - [`jig measure`](#jig-measure): exact measurements: volume, box, mass, holes, wall, distance, sections
 - [`jig build`](#jig-build): build a part file natively (volume, bounding box, faces, timings)
@@ -40,13 +44,13 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 
 ```text
 usage: jig [-h] [--version]
-           {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
+           {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
            ...
 
 Jig engine
 
 positional arguments:
-  {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
+  {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,physics,brief,check,style,render,snapshot,testrobot,view}
     audit               audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain,
                         rules, mass, unknowns)
     export              write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and
@@ -62,6 +66,16 @@ positional arguments:
                         what changed between two imports of the same robot
     fusion-candidates-script
                         write the read-only script that lists the team project's documents
+    fusion-copy-script  write the Fusion script that copies the robot into a named copy (sandbox
+                        only)
+    fusion-place-script
+                        write the Fusion script that places a brief's parts in a robot copy, with
+                        its self-check
+    fusion-place-compare
+                        compare a placement run's output with its expectation
+    fusion-place-verify
+                        check a fresh import of the copy holds the placed parts where the brief
+                        put them
     mcp                 run the MCP server on stdio: every jig command as a tool, with the
                         geometry kernel and build cache kept loaded
     measure             exact measurements: volume, box, mass, holes, wall, distance, sections
@@ -171,8 +185,8 @@ options:
 Write a Fusion script that makes the part with a real timeline.
 
 ```text
-usage: jig fusion-script [-h] -o OUTPUT [--set NAME=VALUE] [--folder {parts,export-checks}]
-                         [--doc-name DOC_NAME] [--local-config LOCAL_CONFIG]
+usage: jig fusion-script [-h] -o OUTPUT [--set NAME=VALUE] [--folder FOLDER] [--doc-name DOC_NAME]
+                         [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
                          part
 
 positional arguments:
@@ -183,11 +197,15 @@ options:
   -o OUTPUT, --output OUTPUT
                         where to write the script (.py)
   --set NAME=VALUE      override a parameter
-  --folder {parts,export-checks}
-                        sandbox folder to save the new document in
+  --folder FOLDER       work subfolder to save the new document in (from jig-team.json; in the
+                        sandbox one of its folders; default export-checks in the sandbox, else the
+                        first subfolder)
   --doc-name DOC_NAME   name of the new Fusion document
+  --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
-                        path to jig-local.json (default: found in a parent folder)
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
 ```
 
 ## `jig fusion-params`
@@ -195,8 +213,8 @@ options:
 Write a Fusion script that changes user parameters in a made part.
 
 ```text
-usage: jig fusion-params [-h] -o OUTPUT --set NAME=VALUE --doc-name DOC_NAME
-                         [--folder {parts,export-checks}] [--local-config LOCAL_CONFIG]
+usage: jig fusion-params [-h] -o OUTPUT --set NAME=VALUE --doc-name DOC_NAME [--folder FOLDER]
+                         [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
                          part
 
 positional arguments:
@@ -207,7 +225,8 @@ options:
   -o OUTPUT, --output OUTPUT
   --set NAME=VALUE
   --doc-name DOC_NAME   the document the export made
-  --folder {parts,export-checks}
+  --folder FOLDER       the work subfolder it is in
+  --team-config TEAM_CONFIG
   --local-config LOCAL_CONFIG
 ```
 
@@ -282,6 +301,98 @@ options:
   --out OUT             JSON to write (default: robots/candidates.json next to jig-local.json)
   --budget-s BUDGET_S   seconds per run (default 38; one MCP call times out at about 60)
   --local-config LOCAL_CONFIG
+```
+
+## `jig fusion-copy-script`
+
+Write the Fusion script that copies the robot into a named copy (sandbox only).
+
+```text
+usage: jig fusion-copy-script [-h] -o OUTPUT --source SOURCE --copy-name COPY_NAME
+                              [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -o OUTPUT, --output OUTPUT
+  --source SOURCE       the robot document to copy (in the sandbox robot folder)
+  --copy-name COPY_NAME
+                        name of the copy; must contain 'Jig copy'
+  --team-config TEAM_CONFIG
+  --local-config LOCAL_CONFIG
+```
+
+## `jig fusion-place-script`
+
+Write the Fusion script that places a brief's parts in a robot copy, with its self-check.
+
+```text
+usage: jig fusion-place-script [-h] --snapshot SNAPSHOT -o OUTPUT [--copy-name COPY_NAME]
+                               [--parts-folder PARTS_FOLDER] [--parts PARTS] [--doc ID=DOCUMENT]
+                               [--mode {place,check}] [--source-up SOURCE_UP]
+                               [--neighbour-mm NEIGHBOUR_MM] [--motion-step MOTION_STEP]
+                               [--no-audit] [--team-config TEAM_CONFIG]
+                               [--local-config LOCAL_CONFIG]
+                               brief
+
+positional arguments:
+  brief                 brief.json; its parts/ folder holds the part files
+
+options:
+  -h, --help            show this help message and exit
+  --snapshot SNAPSHOT   snapshot of the robot copy (from `jig fusion-import-script`)
+  -o OUTPUT, --output OUTPUT
+                        script to write; the expectation goes beside it (.expect.json)
+  --copy-name COPY_NAME
+                        the robot copy document; the script refuses any other (sandbox: required,
+                        must contain 'Jig copy'; team: default and only allowed value is jig-
+                        team.json's fusion.robot_copy)
+  --parts-folder PARTS_FOLDER
+                        work subfolder holding the exported parts (default parts)
+  --parts PARTS         comma-separated part ids (default: every placed part)
+  --doc ID=DOCUMENT     the Fusion document a part was exported to (default: the name `jig fusion-
+                        script` gives it)
+  --mode {place,check}  check: only the self-check on an already placed copy (rolled back, nothing
+                        saved)
+  --source-up SOURCE_UP
+                        Fusion's up axis when the snapshot does not record it (+y for the Jig test
+                        robot)
+  --neighbour-mm NEIGHBOUR_MM
+                        interference neighbours: within this distance (default 5)
+  --motion-step MOTION_STEP
+                        how far to move each mount's joint (default 90 deg or 10 mm)
+  --no-audit            skip the jig.audit run on the same overlay
+  --team-config TEAM_CONFIG
+  --local-config LOCAL_CONFIG
+```
+
+## `jig fusion-place-compare`
+
+Compare a placement run's output with its expectation.
+
+```text
+usage: jig fusion-place-compare [-h] expect report
+
+positional arguments:
+  expect      the .expect.json written beside the script
+  report      file holding the Fusion script's output
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## `jig fusion-place-verify`
+
+Check a fresh import of the copy holds the placed parts where the brief put them.
+
+```text
+usage: jig fusion-place-verify [-h] --snapshot SNAPSHOT expect
+
+positional arguments:
+  expect
+
+options:
+  -h, --help           show this help message and exit
+  --snapshot SNAPSHOT
 ```
 
 ## `jig mcp`

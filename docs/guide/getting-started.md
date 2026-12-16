@@ -327,8 +327,9 @@ every check is reused and it takes 0.02 s.
 Everything above is what Claude does for you in a session, through the engine's MCP server
 (`jig mcp`), which keeps the geometry kernel loaded so a rebuild takes well under a second.
 
-> This step was not run for this guide: the plugin's commands and agents were being finished in
-> parallel. The commands below are from Claude Code's documentation.
+> Installing the plugin into Claude Code was not run for this guide. The plugin and marketplace
+> files pass `claude plugin validate --strict` (run 2026-12-16), and the commands below are from
+> Claude Code's documentation.
 
 1. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux, or
    `irm https://claude.ai/install.ps1 | iex` in PowerShell on Windows. You need a Claude Pro,

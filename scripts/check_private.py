@@ -85,7 +85,7 @@ def scan(files: list[Path], words: list[str]) -> list[str]:
                 continue
             for m in HOME_RE.finditer(line):
                 user = m.group(1).rstrip(".,;:")
-                if user.lower() not in PLACEHOLDER_USERS and not user.startswith(("<", "$", "{", "%")):
+                if user.lower() not in PLACEHOLDER_USERS and not user.startswith(("<", "$", "{", "%", "[", "(", "*", "\\")):
                     hits.append(f"{rel}:{n}: home-folder path ({m.group(0)}...)")
             for m in EMAIL_RE.finditer(line):
                 if not EMAIL_OK.search(m.group(0)):
