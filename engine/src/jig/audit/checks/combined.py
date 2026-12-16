@@ -142,7 +142,7 @@ def search_task(ctx: Ctx, task) -> dict:
            "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None}}
     if not clash_cells:
         return out
-    vol, x, y, h1, h2 = max(clash_cells)
+    vol, x, y, h1, h2 = worst_cell(clash_cells, P.r1, P.full1, P.r2, P.full2)
     # refine the worst pose by coordinate golden search on volume
     from jig.audit.sweep import _golden_max
 
@@ -195,6 +195,24 @@ def search_task(ctx: Ctx, task) -> dict:
     out["evaluations"] = P.evals
     out["booleans"] = P.booleans
     return out
+
+
+TIE_REL = 1e-6  # clash volumes this close (relative) are the same clash seen twice
+
+
+def worst_cell(cells: list[tuple], r1, full1: bool, r2, full2: bool) -> tuple:
+    """The clash cell to refine: the largest shared volume. Cells whose volumes agree to TIE_REL are
+    ties (a symmetric clash, such as a turret at +180 and -180 deg, which is one pose seen from both
+    ends of the sweep); among ties the one with the larger joint values, each read in its sweep's
+    frame, wins. Without this the last bits of a boolean decided, and they differ between
+    platforms (Linux reported -180 deg where macOS reported 180 deg)."""
+    vmax = max(c[0] for c in cells)
+    ties = [c for c in cells if c[0] >= vmax * (1 - TIE_REL)]
+
+    def frame(x, r, full):
+        return r[0] + (x - r[0]) % 360.0 if full else x
+
+    return max(ties, key=lambda c: (frame(c[1], r1, full1), frame(c[2], r2, full2)))
 
 
 def _in_frame(x: float, r) -> float:
