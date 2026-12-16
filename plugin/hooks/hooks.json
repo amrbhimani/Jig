@@ -1,0 +1,25 @@
+{
+  "description": "Jig safety rules that code can enforce: Fusion scripts must assert the active document, never touch protected paths or hub files, run one at a time and ask before any write; a brief is frozen only after the user's go; approval records and (for subagents) briefs are never edited.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "fusion_mcp_(execute|update)$",
+        "hooks": [{"type": "command", "command": "uv", "args": ["run", "--quiet", "--no-project", "--python", "3.12", "${CLAUDE_PLUGIN_ROOT}/hooks/jig_guard.py", "fusion-pre"], "timeout": 30}]
+      },
+      {
+        "matcher": "^mcp__plugin_jig_jig__brief_freeze$|^Bash$",
+        "hooks": [{"type": "command", "command": "uv", "args": ["run", "--quiet", "--no-project", "--python", "3.12", "${CLAUDE_PLUGIN_ROOT}/hooks/jig_guard.py", "freeze"], "timeout": 30}]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [{"type": "command", "command": "uv", "args": ["run", "--quiet", "--no-project", "--python", "3.12", "${CLAUDE_PLUGIN_ROOT}/hooks/jig_guard.py", "files"], "timeout": 30}]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "fusion_mcp_(execute|update)$",
+        "hooks": [{"type": "command", "command": "uv", "args": ["run", "--quiet", "--no-project", "--python", "3.12", "${CLAUDE_PLUGIN_ROOT}/hooks/jig_guard.py", "fusion-post"], "timeout": 30}]
+      }
+    ]
+  }
+}

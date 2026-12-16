@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "jig": {
+      "command": "uvx",
+      "args": [
+        "--python", "3.12",
+        "--from", "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@38ef1a97591dbc2fb372cd17bdf3ef47aa924d93#subdirectory=engine}",
+        "jig", "mcp"
+      ],
+      "timeout": 600000
+    }
+  }
+}

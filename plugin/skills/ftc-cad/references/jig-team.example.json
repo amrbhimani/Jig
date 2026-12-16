@@ -1,5 +1,5 @@
 {
-  "jig_team_version": 1,
+  "jig_team_version": 2,
   "team": "FTC 00000 Example Robotics",
   "fusion": {
     "project": "RobotCAD",
@@ -9,6 +9,13 @@
     "robot_originals": ["competition/robot", "assemblies/robot wip"],
     "never_edit": ["competition", "subassemblies"]
   },
+  "jig": {
+    "snapshot": "robots/competition/snapshot",
+    "robot_document": "competition/robot",
+    "briefs_dir": "jig/briefs",
+    "floor_mm": 3.0,
+    "preferred_mm": 5.0
+  },
   "printer": {
     "name": "Bambu Lab X1 Carbon",
     "bed_mm": [256, 256, 256],
@@ -16,12 +23,25 @@
     "slicer": "Bambu Studio",
     "print_rates_mm3_s": {}
   },
+  "print_settings": {
+    "infill_percent": 40,
+    "wall_count": 4,
+    "layer_height_mm": 0.2
+  },
   "materials": {
     "default": "PETG",
-    "available": ["PETG", "PLA", "TPU 95A"]
+    "available": ["PETG", "PLA", "TPU 95A"],
+    "engine_names": {"PETG": "bambu_petg_basic", "PLA": "bambu_pla_basic", "TPU 95A": "bambu_tpu_95a"}
   },
   "fits_mm": {
     "source": "not yet tested: print the fit coupon and fill these in"
+  },
+  "agents": {
+    "builder": {"model": "opus", "effort": "medium"},
+    "fit_checker": {"model": "opus"},
+    "physics_checker": {"model": "haiku"},
+    "reviewer": {"model": "fable"},
+    "token_budget_per_run": 250000
   },
   "export_folder": "prints",
   "lessons_log": "jig-lessons.md",
