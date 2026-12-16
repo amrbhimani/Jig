@@ -293,7 +293,7 @@ class Runner:
                     executed.append(c.id)
             ordered = [results[c.id] for c in sp]
             out = {"stage": stage, "status": _stage_status(ordered), "checks": ordered,
-                   "counts": {s: sum(1 for r in ordered if r["status"] == s) for s in ("pass", "fail", "unknown", "borderline")},
+                   "counts": {s: sum(1 for r in ordered if r["status"] == s) for s in ("pass", "fail", "unknown", "borderline", "accepted")},
                    "rerun": [c.id for c in run_now], "time_s": time.perf_counter() - ts}
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
@@ -354,6 +354,10 @@ class Runner:
             summary["message"] = (f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user "
                                   "(change the brief or the plan).")
             summary["stopped_on"] = self._last_failures(stuck)
+        accepted = [{"id": r["id"], "stage": r["stage"], "accepted": r.get("accepted", []), "message": r.get("message")}
+                    for o in stage_out.values() for r in o["checks"] if r["status"] == "accepted"]
+        if accepted:
+            summary["accepted"] = accepted  # risks the user accepted, still present: the planner says so
         if "physics" in stage_out:
             summary["to_reviewer"] = stage_out["physics"].get("to_reviewer", [])
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,

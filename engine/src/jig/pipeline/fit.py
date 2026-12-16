@@ -168,12 +168,25 @@ def check_clearance(r, ctx: FitContext) -> dict:
         "audit_time_s": rep["time_s"],
     }
     limit = {"min_mm": r.min_mm}
+    under = closest is not None and closest["clearance_mm"] < r.min_mm and not bad
+    accepted = [a for a in brief.accepted if a.requirement == r.id]
+    if accepted and (bad or under):
+        items = bad if bad else [{"parts": closest["parts"], "numbers": {"clearance_mm": closest["clearance_mm"]},
+                                  "pose": closest.get("pose") or {},
+                                  "summary": f"{' and '.join(ctx.ov.occurrences[p].name for p in closest['parts'])} come "
+                                             f"{closest['clearance_mm']:.2f} mm apart"}]
+        res = _against_accepted(items, accepted, ctx)
+        if res is not None:
+            status, msg, rows = res
+            measured["accepted"] = rows
+            return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
+                        picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
     if bad:
         f = _worst(bad)
         more = f" ({len(bad)} findings; the worst is given)" if len(bad) > 1 else ""
         msg = f"{r.id}: {f.get('summary', '').rstrip('.')}. The minimum clearance is {r.min_mm:g} mm{more}."
         return _res(r.id, r.kind, parts, "fail", measured, limit, msg, unknowns=rep["unknowns"], picture=f.get("picture"))
-    if closest is not None and closest["clearance_mm"] < r.min_mm:
+    if under:
         names = " and ".join(ctx.ov.occurrences[p].name for p in closest["parts"])
         msg = (f"{r.id}: {names} come {closest['clearance_mm']:.2f} mm apart at {pose_text(ctx.ov, closest.get('pose') or {}, sorted(named_joints))}; "
                f"the minimum clearance is {r.min_mm:g} mm.")
@@ -184,6 +197,61 @@ def check_clearance(r, ctx: FitContext) -> dict:
                         f"{r.id}: the audit reported no closest clearance, so there is no measured number.", unknowns=rep["unknowns"])
         measured["clearance_at_least_mm"] = rep["search_mm"]
     return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"])
+
+
+ACCEPT_TOL = {"overlap_depth_mm": 0.05, "clearance_mm": 0.05}  # mm; volumes: 2% or 1 mm3
+
+
+def _worse(now: dict, then: dict) -> list[str]:
+    """What got worse than the accepted numbers, in words; empty when nothing did."""
+    out = []
+    clash_now = "overlap_depth_mm" in now or "overlap_volume_mm3" in now
+    clash_then = "overlap_depth_mm" in then or "overlap_volume_mm3" in then
+    if clash_now and not clash_then:
+        out.append(f"it now overlaps ({now.get('overlap_depth_mm', 0.0):.2f} mm deep) where {then['clearance_mm']:.2f} mm clearance was accepted")
+        return out
+    if "overlap_depth_mm" in now and "overlap_depth_mm" in then and now["overlap_depth_mm"] > then["overlap_depth_mm"] + ACCEPT_TOL["overlap_depth_mm"]:
+        out.append(f"{now['overlap_depth_mm']:.2f} mm deep against {then['overlap_depth_mm']:.2f} mm accepted")
+    if "overlap_volume_mm3" in now and "overlap_volume_mm3" in then and \
+            now["overlap_volume_mm3"] > then["overlap_volume_mm3"] + max(1.0, 0.02 * then["overlap_volume_mm3"]):
+        out.append(f"{now['overlap_volume_mm3']:.2f} mm3 of overlap against {then['overlap_volume_mm3']:.2f} mm3 accepted")
+    if "clearance_mm" in now and "clearance_mm" in then and now["clearance_mm"] < then["clearance_mm"] - ACCEPT_TOL["clearance_mm"]:
+        out.append(f"{now['clearance_mm']:.2f} mm clearance against {then['clearance_mm']:.2f} mm accepted")
+    return out
+
+
+def _against_accepted(items: list[dict], accepted: list, ctx: FitContext):
+    """Match each failing finding with an accepted risk (its parts named in the record). Returns
+    None when some finding is not accepted (the check fails as usual); else (status, message, rows):
+    "accepted" when every one is still within what was accepted, "fail" when one got worse."""
+    recs = []
+    for a in accepted:
+        occ = set()
+        for p in a.parts:
+            occ.add(p if ":" in p else ctx.occ(p))
+        recs.append((a, occ))
+    rows, worse_rows = [], []
+    for f in items:
+        match = [(a, occ) for a, occ in recs if occ <= set(f.get("parts", []))]
+        if not match:
+            return None
+        a, _ = match[0]
+        nums = {k: float(v) for k, v in f.get("numbers", {}).items() if k in ("overlap_depth_mm", "overlap_volume_mm3", "clearance_mm")}
+        w = _worse(nums, a.numbers)
+        row = {"id": a.id, "summary": f.get("summary", ""), "pose": f.get("pose") or {}, "numbers_now": nums,
+               "numbers_accepted": dict(a.numbers), "accepted_by": a.accepted_by, "accepted_on": a.accepted_on,
+               "reason": a.reason, "worse": w}
+        rows.append(row)
+        if w:
+            worse_rows.append(row)
+    if worse_rows:
+        row = worse_rows[0]
+        return "fail", (f"worse than the accepted risk {row['id']}: {'; '.join(row['worse'])}. "
+                        f"{row['summary'].rstrip('.')}. Accepted by {row['accepted_by']} on {row['accepted_on']}: {row['reason']}"), rows
+    ids = ", ".join(dict.fromkeys(r["id"] for r in rows))
+    row = rows[0]
+    return "accepted", (f"accepted, still present ({ids}, by {row['accepted_by']} on {row['accepted_on']}: {row['reason']}). "
+                        f"{row['summary'].rstrip('.')}."), rows
 
 
 def check_keep_out_robot(r, ctx: FitContext) -> dict:

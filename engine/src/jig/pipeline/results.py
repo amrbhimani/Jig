@@ -92,7 +92,7 @@ def stage_summary(stage: str, results: list[dict], *, status: str, counts: dict,
     """The short stage file: failures and unknowns with their messages, the tightest margins."""
     out: dict = {"stage": stage, "status": status, "counts": counts, "rerun": rerun, "time_s": time_s,
                  "detail": f"stage-{stage}.detail.json", "checks": {r["id"]: r["status"] for r in results}}
-    bad = [{"id": r["id"], "message": r.get("message")} for r in results if r["status"] in ("fail", "unknown", "borderline")]
+    bad = [{"id": r["id"], "message": r.get("message")} for r in results if r["status"] in ("fail", "unknown", "borderline", "accepted")]
     if bad:
         out["not_passed"] = bad
     tight = []

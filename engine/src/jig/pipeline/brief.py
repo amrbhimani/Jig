@@ -10,6 +10,7 @@ snapshot's robot frame (mm, the snapshot's up axis). Every number carries its un
 
 from __future__ import annotations
 
+import datetime as _dt
 import hashlib
 import json
 import math
@@ -243,6 +244,24 @@ class AcceptedDifference(_M):
     item: str  # style item: hole_grid, fasteners, wall, material, fillets, chamfers
     part: str | None = None
     reason: str
+
+
+ACCEPT_NUMBERS = ("overlap_depth_mm", "overlap_volume_mm3", "clearance_mm")
+
+
+class AcceptedRisk(_M):
+    """A clash or clearance the user decided to build with (spec section 7, principle 7): the fit
+    stage reports it as accepted while it is still present, and fails again if it gets worse than
+    the numbers recorded here."""
+
+    id: str
+    requirement: str  # the clearance requirement whose finding this is
+    parts: list[str]  # the parts involved: brief part ids or robot occurrence ids
+    numbers: dict[str, float]  # at acceptance: overlap_depth_mm, overlap_volume_mm3 and/or clearance_mm
+    accepted_by: str  # who decided (a role or handle, e.g. "user")
+    accepted_on: str  # YYYY-MM-DD
+    reason: str  # why it is acceptable
+    source: str
 
 
 class Style(_M):
@@ -611,6 +630,7 @@ class Brief(_M):
     remove: list[Removed] = []
     style: Style = Style()
     requirements: list[Requirement]
+    accepted: list[AcceptedRisk] = []
 
     def removed(self) -> dict[str, str]:
         """Robot occurrences left out of the fit checks: {occurrence id: why}."""
@@ -770,6 +790,28 @@ def _semantic_problems(b: Brief) -> list[dict]:
     for a in b.style.accepted:
         if a.part is not None:
             part("style.accepted", a.part)
+    reqs = {r.id: r for r in b.requirements}
+    dupes([a.id for a in b.accepted], "accepted risk id")
+    for i, a in enumerate(b.accepted):
+        w = f"accepted[{i}] ({a.id})"
+        src(f"{w}.source", a.source)
+        r = reqs.get(a.requirement)
+        if r is None or r.kind != "clearance":
+            add(f"{w}.requirement", f"{a.requirement!r} is not a clearance requirement",
+                f"name the clearance requirement the finding belongs to: one of {sorted(k for k, v in reqs.items() if v.kind == 'clearance')}")
+        if not a.parts:
+            add(f"{w}.parts", "no parts", "list the parts of the finding (brief part ids or robot occurrence ids)")
+        for pid in a.parts:
+            if ":" not in pid:
+                part(f"{w}.parts", pid)
+        bad = sorted(set(a.numbers) - set(ACCEPT_NUMBERS))
+        if not a.numbers or bad:
+            add(f"{w}.numbers", f"unknown or no numbers {bad}" if bad else "no numbers recorded",
+                f"record the finding's numbers at acceptance, from {list(ACCEPT_NUMBERS)}")
+        try:
+            _dt.date.fromisoformat(a.accepted_on)
+        except ValueError:
+            add(f"{w}.accepted_on", f"{a.accepted_on!r} is not a date", "give YYYY-MM-DD")
 
     from jig.pipeline import physics_map  # light: no kernel
 

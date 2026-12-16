@@ -75,6 +75,9 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
                     parts = sorted({s.part for s in r.screws if s.part} | {p.id for p in placed})
                 geom = [p.id for p in placed]
                 deps["placed"] = all_placed()
+            acc = [_dump(a) for a in brief.accepted if a.requirement == r.id]
+            if acc:
+                deps["accepted"] = acc
             names = list(getattr(r, "motions", []))
             if names:
                 deps["motions"] = {n: _dump(brief.motion(n)) for n in names}
@@ -104,7 +107,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
     return plans
 
 
-CHECKS_VERSION = 3  # bump when a check's code changes what it reports, so cached results are redone
+CHECKS_VERSION = 4  # bump when a check's code changes what it reports, so cached results are redone
 
 
 def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snapshot_id: str | None = None) -> str:
