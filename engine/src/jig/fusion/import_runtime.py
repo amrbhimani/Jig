@@ -454,6 +454,10 @@ class Scanner(object):
             if state.get(c['id']) == tag and all(os.path.isfile(f) for f in files):
                 done += 1
                 continue
+            mesh_files = part_files(parts, c, True)
+            if not as_mesh and state.get(c['id']) == 'mesh:' + c['fingerprint'] and all(os.path.isfile(f) for f in mesh_files):
+                done += 1  # an earlier run fell back to a mesh (its STEP came out empty)
+                continue
             # Unchanged since the previous import: same document version, or the same numbers
             # (fingerprint) when the document was saved again for another part's sake.
             p = prev.get(c['key'])

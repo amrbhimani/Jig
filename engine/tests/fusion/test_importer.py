@@ -302,3 +302,8 @@ def test_component_key_includes_the_document():
     text = RUNTIME.read_text(encoding="utf-8")
     assert "def component_key(comp)" in text and "comp_key = component_key" in text
     assert "out[component_key(c)] = c" in text and "out[c.id] = c" not in text
+
+
+def test_mesh_fallback_counts_as_done():
+    text = script_text(import_plan("/x", "Robot"))
+    assert "an earlier run fell back to a mesh" in text
