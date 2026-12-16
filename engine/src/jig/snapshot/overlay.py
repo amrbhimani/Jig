@@ -77,26 +77,36 @@ class Overlay(Snapshot):
         seen: set[str] = set()
         for p in parts:
             if p.id in seen:
-                raise JigError("duplicate_new_part", f"new part id {p.id!r} is used twice", part=p.id)
+                raise JigError("duplicate_new_part", f"new part id {p.id!r} is used twice", part=p.id,
+                               fix="give each new part its own id")
             seen.add(p.id)
             cid = f"new-{p.id}"
             if cid in comp_ids:
-                raise JigError("duplicate_new_part", f"component id {cid!r} already exists in the snapshot", part=p.id)
+                raise JigError("duplicate_new_part", f"component id {cid!r} already exists in the snapshot", part=p.id,
+                               fix="give the new part an id that is not already a component of the snapshot")
             if p.attach_to is not None and p.attach_to not in base.occurrences:
                 raise JigError("unknown_occurrence", f"new part {p.id!r} is attached to {p.attach_to!r}, which is not in the snapshot",
-                               occurrence=p.attach_to, part=p.id)
+                               occurrence=p.attach_to, part=p.id,
+                               fix="attach it to an occurrence id from the snapshot (`jig snapshot info` lists them), or leave attach_to out to fix it to the robot frame")
             m = np.asarray(p.placement, dtype=float).reshape(4, 4)
             if not tf.is_rigid(m):
-                raise JigError("bad_placement", f"placement of new part {p.id!r} is not a rigid transform", part=p.id)
+                raise JigError("bad_placement", f"placement of new part {p.id!r} is not a rigid transform", part=p.id,
+                               fix="make the placement a rotation and a translation only (no scale or shear), row-major 4x4, mm")
             shape = _as_shape(p.shape)
             verts, tris = self._tessellate(shape, p.mesh_tolerance_mm, p.mesh_angular_tolerance_deg)
             if not len(tris):
-                raise JigError("no_geometry", f"new part {p.id!r} has no solid to place", part=p.id)
+                raise JigError("no_geometry", f"new part {p.id!r} has no solid to place", part=p.id,
+                               fix="build the part first and pass its solid (`jig build` reports its volume)")
             lo, hi = verts.min(axis=0), verts.max(axis=0)
             mesh_ref = MeshRef(vertex_start=0, vertex_count=len(verts), triangle_start=0, triangle_count=len(tris),
                                bbox_min_mm=tuple(map(float, lo)), bbox_max_mm=tuple(map(float, hi)))
+            from jig.snapshot import geometry as geo
+            from jig.snapshot.models import BOX_MARGIN_MM
+
+            blo, bhi = geo.bbox(shape.wrapped)
             body = Body(name="Body1", material=p.material, density_g_per_cm3=p.density_g_per_cm3)
-            comps.append(Component(id=cid, name=p.name, bodies=[body], geometry=Geometry(mesh=mesh_ref),
+            geom = Geometry(mesh=mesh_ref, box_min_mm=tuple(x - BOX_MARGIN_MM for x in blo), box_max_mm=tuple(x + BOX_MARGIN_MM for x in bhi))
+            comps.append(Component(id=cid, name=p.name, bodies=[body], geometry=geom,
                                    description="new part added by the pipeline overlay"))
             n = 1
             oid = f"{p.name}:{n}"
@@ -125,8 +135,8 @@ class Overlay(Snapshot):
         self.graph = KinematicGraph(occs, self.motion.joints, self.motion.rigid_groups)
         new_idx = [i for i, o in enumerate(occs) if o.component in self._new]
         self._geom_idx = np.concatenate([base._geom_idx, np.array(new_idx, dtype=np.int64)])
-        nlo = np.array([self.components[occs[i].component].geometry.mesh.bbox_min_mm for i in new_idx], dtype=float).reshape(-1, 3)
-        nhi = np.array([self.components[occs[i].component].geometry.mesh.bbox_max_mm for i in new_idx], dtype=float).reshape(-1, 3)
+        nlo = np.array([self.components[occs[i].component].geometry.box_min_mm for i in new_idx], dtype=float).reshape(-1, 3)
+        nhi = np.array([self.components[occs[i].component].geometry.box_max_mm for i in new_idx], dtype=float).reshape(-1, 3)
         self._local_lo = np.concatenate([base._local_lo, nlo])
         self._local_hi = np.concatenate([base._local_hi, nhi])
         self._placement_cache = {}

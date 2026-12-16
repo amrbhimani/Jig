@@ -742,12 +742,8 @@ def _semantic_problems(b: Brief) -> list[dict]:
         if r.kind == "bed_fit":
             if r.bed_mm is None and b.team.printer is None:
                 add(w, "no bed size: neither bed_mm nor team.printer is given", "give team.printer.bed_mm (the team's printer) or bed_mm")
-            if q is not None and q.print_orientation is None:
-                add(w, f"part {q.id!r} has no print_orientation", f"give parts[{q.id}].print_orientation.bed_normal")
             if q is not None and not r.allow_rotation and q.print_orientation is not None and q.print_orientation.bed_x is None:
                 add(w, "allow_rotation is false but the part's print_orientation has no bed_x", "give print_orientation.bed_x, or allow rotation on the bed")
-        if r.kind == "print_orientation" and q is not None and q.print_orientation is None:
-            add(w, f"part {q.id!r} has no print_orientation", f"give parts[{q.id}].print_orientation")
         if r.kind == "mass_limit" and q is not None and q.density()[0] is None:
             add(w, f"part {q.id!r} has no density_g_cm3 and the material data has none for {q.material!r} ({q.density()[1]}), so its mass cannot be computed",
                 f"give parts[{q.id}].density_g_cm3 from the filament's datasheet, or a material name from `jig physics describe`")

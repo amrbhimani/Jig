@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from jig.snapshot.models import Claim, Joint, RigidGroup, SourceDocument
+from jig.snapshot.models import Claim, Joint, NamedPose, RigidGroup, SourceDocument
 from jig.testrobot.recipes import Recipe
 
 
@@ -70,6 +70,7 @@ class RobotDef(_M):
     joints: list[Joint] = []
     rigid_groups: list[RigidGroup] = []
     notes: list[NoteDef] = []
+    poses: list[NamedPose] = []  # written to the snapshot's team.json (format 1.1)
 
     def material(self, name: str) -> MaterialDef:
         for m in self.materials:

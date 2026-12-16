@@ -78,11 +78,17 @@ def run(
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
             times[name] = time.perf_counter() - t
-        if poses:
+        # the caller's poses, then the snapshot's named poses (starting, deployed) the CAD can reach
+        all_poses = [dict(p) for p in (poses or [])]
+        if enabled & {"interference", "motion", "clearance"}:
+            for p in ctx.named_poses()[0]:
+                if p["values"] and p["values"] not in all_poses:
+                    all_poses.append(dict(p["values"]))
+        if all_poses:
             from jig.audit.checks import poses as extra
 
             t = time.perf_counter()
-            extra.run(ctx, report, enabled, poses)
+            extra.run(ctx, report, enabled, all_poses)
             times["poses"] = time.perf_counter() - t
         rank(report.findings)
         number_unknowns(report.unknowns)

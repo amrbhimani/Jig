@@ -30,7 +30,15 @@ import math
 import numpy as np
 
 from jig.snapshot import transforms as tf
-from jig.snapshot.models import Claim, Joint, RigidGroup, RotateDof, SlideDof, SourceDocument
+from jig.snapshot.models import (
+    Claim,
+    Joint,
+    NamedPose,
+    RigidGroup,
+    RotateDof,
+    SlideDof,
+    SourceDocument,
+)
 from jig.testrobot.definition import (
     BodyDef,
     ContactRule,
@@ -122,6 +130,7 @@ REX_HEX_AF = 7.0  # goBILDA 8 mm REX: a 7 mm hex with its corners turned to an 8
 REVISION = 2  # 1: the robot built in the sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B)
 PULLEY_R = 12.0
 PULLEY_X = 61.0
+PULLEY_X_R2 = 62.0  # revision 2: 6 mm from the side plate (a REX-bored pulley is swept; at 5.0 mm it sat exactly on the preferred clearance)
 PULLEY_HALF_W = 6.0
 BELT_T = 3.8
 BELT_HALF_W = 4.5
@@ -466,51 +475,42 @@ def _polygon_area(p: np.ndarray) -> float:
     return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
 
 
-def _clip_convex(subject: np.ndarray, clip: np.ndarray) -> np.ndarray:
-    """Sutherland-Hodgman: the part of convex polygon `subject` inside convex polygon `clip`
-    (both counter-clockwise)."""
-    out = subject
-    for i in range(len(clip)):
-        a, b = clip[i], clip[(i + 1) % len(clip)]
-        if not len(out):
-            break
-        e = b - a
-        side = e[0] * (out[:, 1] - a[1]) - e[1] * (out[:, 0] - a[0])  # >= 0: inside (left of a->b)
-        nxt = np.roll(out, -1, axis=0)
-        sn = np.roll(side, -1)
-        pts = []
-        for p, q, sp, sq in zip(out, nxt, side, sn):
-            if sp >= 0:
-                pts.append(p)
-            if (sp >= 0) != (sq >= 0):
-                pts.append(p + (q - p) * (sp / (sp - sq)))
-        out = np.array(pts)
-    return out
+def _ray_to_rex(p: np.ndarray, u: np.ndarray, rex: bool) -> np.ndarray:
+    """Distance from point p (inside) along unit directions u (n, 2) to the boundary of the 8 mm
+    round (rex=False) or of the REX section (rex=True), both centred on the origin."""
+    pu = u @ p
+    t = -pu + np.sqrt(pu * pu - p @ p + SHAFT_R**2)
+    if rex:
+        flats = np.radians(60.0 * np.arange(6))
+        n = np.stack([np.cos(flats), np.sin(flats)], axis=1)  # (6, 2)
+        nu = u @ n.T  # (len(u), 6)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            tf_ = np.where(nu > 1e-12, (REX_HEX_AF / 2 - n @ p)[None, :] / nu, np.inf)
+        t = np.minimum(t, tf_.min(axis=1))
+    return t
 
 
 def rex_polygon(n: int = 6000, centre=(0.0, 0.0)) -> np.ndarray:
     """The REX section (rex_section) as a fine counter-clockwise polygon, independent of the kernel."""
-    t = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
-    u = np.stack([np.cos(t), np.sin(t)], axis=1)
-    # distance to the boundary along each direction: the circle, or the nearest flat
-    flats = np.radians(60.0 * np.arange(6))
-    cosines = u @ np.stack([np.cos(flats), np.sin(flats)])  # (n, 6)
-    with np.errstate(divide="ignore"):
-        to_flat = np.where(cosines > 1e-12, (REX_HEX_AF / 2) / cosines, np.inf).min(axis=1)
-    r = np.minimum(SHAFT_R, to_flat)
+    th = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+    u = np.stack([np.cos(th), np.sin(th)], axis=1)
+    r = _ray_to_rex(np.zeros(2), u, True)
     return u * r[:, None] + np.asarray(centre, dtype=float)
 
 
-def rex_outside_area(offset_mm: float, bore: str) -> float:
+def rex_outside_area(offset_mm: float, bore: str, n: int = 400_000) -> float:
     """Area of a REX shaft section lying outside a bore whose centre is offset_mm away along the
-    shaft's corner direction (+y): bore "round" (8 mm) or "rex" (the same REX profile)."""
-    shaft = rex_polygon(centre=(0.0, offset_mm))
-    if bore == "round":
-        t = np.linspace(0.0, 2 * math.pi, 6000, endpoint=False)
-        hole = np.stack([np.cos(t), np.sin(t)], axis=1) * SHAFT_R
-    else:
-        hole = rex_polygon()
-    return _polygon_area(shaft) - _polygon_area(_clip_convex(shaft, hole))
+    shaft's corner direction (+y): bore "round" (8 mm) or "rex" (the same REX profile).
+
+    Both sections are convex and contain the shaft's centre, so their common part is star-shaped
+    about it: area = 1/2 integral of min(r_shaft, r_bore)^2 over the angle (midpoint rule,
+    400,000 angles; agrees with an OpenCascade boolean to 5e-7 relative)."""
+    th = (np.arange(n) + 0.5) * (2 * math.pi / n)
+    u = np.stack([np.cos(th), np.sin(th)], axis=1)
+    r_shaft = _ray_to_rex(np.zeros(2), u, True)
+    r_bore = _ray_to_rex(np.array([0.0, -offset_mm]), u, bore == "rex")  # the bore seen from the shaft's centre
+    d = 2 * math.pi / n
+    return 0.5 * d * float(np.sum(r_shaft**2) - np.sum(np.minimum(r_shaft, r_bore) ** 2))
 
 
 # ---------------------------------------------------------------- the robot
@@ -661,7 +661,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
                                                                   rex_section(-HUB_HALF - 1, HUB_HALF + 1) if rev2 else cyl_z(-HUB_HALF - 1, HUB_HALF + 1, 0, 0, SHAFT_R)))],
     )
     if rev2:
-        hub = hub.model_copy(update={"id": "whip-hub-rex", "name": "Whip Hub (REX bore)"})
+        hub = hub.model_copy(update={"id": "whip-hub-rex"})
     whip_long = PartDef(
         id="whip-long",
         name=f"Surgical Tubing Whip ({WHIP_LONG:g}mm)",
@@ -678,6 +678,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         bodies=[BodyDef(name="Body1", material="Latex Rubber", solid=cyl_z(0, WHIP_TRIMMED, 0, 0, WHIP_R))],
     )
     pulley = pulley_part(rex_bore=rev2)
+    pulley_x = PULLEY_X_R2 if rev2 else PULLEY_X
     up_y = _rot((1, 0, 0), (0, 0, -1), (0, 1, 0))  # part z -> +y
     down_y = _rot((1, 0, 0), (0, 0, 1), (0, -1, 0))  # part z -> -y
     slots = {"A": (-30.0, 6.0), "B": (-18.0, 18.0), "C": (-6.0, 30.0)}
@@ -703,10 +704,10 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         members.append(a.add(wpart, _place(down_y, x2, y - HUB_R, z), transfer))
         h[f"whips_{s}"] = ",".join(members[-2:])
         if s in "AB":
-            members.append(a.add(pulley, _place(R_X, PULLEY_X, y, z), transfer))
+            members.append(a.add(pulley, _place(R_X, pulley_x, y, z), transfer))
             h[f"pulley_{s}"] = members[-1]
         rotor_groups[s] = members
-    h["belt"] = a.add(belt_part(), tf.translation(PULLEY_X, (SHAFT_A[0] + SHAFT_B[0]) / 2, SHAFT_A[1]), transfer)
+    h["belt"] = a.add(belt_part(), tf.translation(pulley_x, (SHAFT_A[0] + SHAFT_B[0]) / 2, SHAFT_A[1]), transfer)
     belt_top = SHAFT_A[1] + PULLEY_R + BELT_T
     brace_gap = BRACE_GAP_FAULT if "belt_near_channel" in F else BRACE_GAP_CLEAN
     brace_rot = _rot((0, 1, 0), (-1, 0, 0), (0, 0, 1))
@@ -837,8 +838,18 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         SourceDocument(key="root", name="jig-test-robot", version=42, saved_at="2026-12-01T10:00:00Z", fusion_id=None, is_root=True),
         SourceDocument(key="turret", name="Turret", version=7, saved_at="2026-11-20T18:30:00Z", fusion_id=None, is_root=False),
     ]
+    # named poses the team gives (team.json): the starting configuration is the saved pose (lift
+    # down, intake up); the intake's deployed angle only where the CAD lets the intake move
+    poses = []
+    if rev2:
+        poses.append(NamedPose(name="Starting", kind="starting", values={"Lift": 0.0, "Intake Pivot": 0.0},
+                               description="lift down, intake up: the 18 in starting cube", source="team"))
+        poses.append(NamedPose(name="Lift up", kind="deployed", values={"Lift": LIFT_LIMIT_MM}, source="team"))
+        if "pose_not_modelled" not in F:
+            poses.append(NamedPose(name="Intake deployed", kind="deployed", values={"Intake Pivot": INTAKE_LIMIT_DEG}, source="team"))
     robot = RobotDef(
         name=ROBOT_NAME,
+        poses=poses,
         documents=docs,
         default_material="Steel",
         materials=MATERIALS,

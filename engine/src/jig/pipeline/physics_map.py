@@ -266,13 +266,14 @@ def _compact(res: dict) -> dict:
     return {k: res[k] for k in keep if k in res}
 
 
-def run_load(r, part, brief, shape) -> dict:
-    """One load requirement on the built part (part frame). Returns the check result dict."""
+def run_load(r, part, brief, shape, orientation=None) -> dict:
+    """One load requirement on the built part (part frame). Returns the check result dict.
+    `orientation`: the print orientation to use when the brief part gives none (the part file's)."""
     from jig.core import JigError
     from jig.physics import catalog
 
     settings = brief.team.print_settings
-    orient = part.print_orientation
+    orient = part.print_orientation if part.print_orientation is not None else orientation
     measured: dict[str, Any] = {}
     notes: list[str] = []
     base: dict[str, Any] = {"safety_factor": r.safety_factor}

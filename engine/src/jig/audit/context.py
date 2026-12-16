@@ -138,6 +138,35 @@ class Ctx:
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
         self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
 
+    # ------------------------------------------------------------ named poses (team.json)
+
+    def named_poses(self) -> tuple[list[dict], list[dict]]:
+        """The snapshot's named poses: (those the CAD can reach, those it cannot), each
+        {name, kind, values} plus, for the second list, the error that stops it."""
+        if getattr(self, "_named", None) is None:
+            from jig.core import JigError
+
+            ok, bad = [], []
+            team = getattr(self.snap, "team", None)
+            for p in (team.poses if team is not None else []):
+                row = {"name": p.name, "kind": p.kind, "values": dict(p.values)}
+                try:
+                    self.snap.placements(p.values)
+                    ok.append(row)
+                except JigError as e:
+                    bad.append({**row, "error": e.code, "message": e.message,
+                                **{k: v for k, v in e.data.items() if k in ("joint", "dof", "joints") or k.startswith(("value_", "min_", "max_"))}})
+            self._named = (ok, bad)
+        return self._named
+
+    def pose_label(self, pose: dict) -> str:
+        """'Intake deployed (Intake Pivot 135)' for a named pose, else the values."""
+        vals = ", ".join(f"{k} {v:g}" if not isinstance(v, dict) else f"{k} " + " ".join(f"{a} {b:g}" for a, b in v.items()) for k, v in (pose or {}).items())
+        for p in self.named_poses()[0]:
+            if p["values"] == pose:
+                return f"the {p['name']!r} pose ({vals})" if vals else f"the {p['name']!r} pose"
+        return f"the pose {vals}" if vals else "the saved pose"
+
     # ------------------------------------------------------------ names and helpers
 
     def name(self, occ_id: str) -> str:
@@ -243,9 +272,9 @@ class Ctx:
     def _boxes(self, pose) -> tuple[list[str], np.ndarray, np.ndarray]:
         ids, lo, hi = self.snap.world_boxes(pose)
         keep = [i for i, o in enumerate(ids) if o in self.geom_set]
-        # mesh boxes come from mesh vertices, which lie on the surface; a curved face bulges up
-        # to the mesh tolerance beyond its chords, so grow every box by that much
-        return [ids[i] for i in keep], lo[keep] - self.mesh_pad, hi[keep] + self.mesh_pad
+        # the snapshot's boxes contain each whole part (exact boxes, or mesh boxes it grew by the
+        # mesh tolerance itself), so no padding here
+        return [ids[i] for i in keep], lo[keep], hi[keep]
 
     def mesh_world(self, occ_id: str, placement: np.ndarray) -> np.ndarray:
         v, _ = self.snap.local_mesh(self.occ[occ_id].component)

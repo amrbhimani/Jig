@@ -74,6 +74,12 @@ class BuildResult:
         b = list(self.state.bodies.values())
         return b[0] if len(b) == 1 else Compound(b)
 
+    @property
+    def print_orientation(self) -> dict | None:
+        """The part file's print orientation ({bed_normal, bed_x, reason}), or None."""
+        po = self.part.print_orientation
+        return None if po is None else po.model_dump(mode="json")
+
     def summary(self) -> dict:
         last = self.features[-1].metrics if self.features else {}
         return {
@@ -82,6 +88,7 @@ class BuildResult:
             **last,
             "features": len(self.features),
             "cached_features": sum(1 for f in self.features if f.cached),
+            "print_orientation": self.print_orientation,
             "time_s": self.time_s,
         }
 

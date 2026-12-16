@@ -62,10 +62,31 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                         reason="minimum and maximum are equal",
                     )
                 )
+    marked = dict(getattr(ctx.snap, "differs", {}) or {})  # team.json (format 1.1): with the team's reason
     for o in ctx.robot_ids:
-        tags = set(ctx.occ[o].tags)
-        if tags & set(DIFFERS_TAGS):
-            report.unknowns.append(unknown("unknowns", "differs_from_robot", f"{ctx.label(o)} is marked as different from the real robot: findings about it may not hold.", parts=[o], names=[ctx.name(o)], reason="tag " + ",".join(sorted(tags & set(DIFFERS_TAGS)))))
+        tags = set(ctx.occ[o].tags) & set(DIFFERS_TAGS)  # older snapshots: tags only
+        d = marked.get(o)
+        if d is not None:
+            who = f" ({d.noted_by}{', ' + d.noted_at if d.noted_at else ''})" if d.noted_by else ""
+            report.unknowns.append(unknown("unknowns", "differs_from_robot",
+                                           f"{ctx.label(o)} is not as built on the real robot{who}: \"{d.reason}\". Findings about it may not hold.",
+                                           parts=[o], names=[ctx.name(o)], reason=d.reason))
+        elif tags:
+            report.unknowns.append(unknown("unknowns", "differs_from_robot", f"{ctx.label(o)} is marked as different from the real robot: findings about it may not hold.", parts=[o], names=[ctx.name(o)], reason="tag " + ",".join(sorted(tags))))
+    for occ in sorted(set(marked) - set(ctx.occ)):
+        report.unknowns.append(unknown("unknowns", "differs_unknown_occurrence",
+                                       f"team.json marks {occ!r} as different from the real robot, but the snapshot has no such part (renamed or removed since).",
+                                       reason="occurrence not in the snapshot"))
+    for p in ctx.named_poses()[1]:
+        joints = [p["joint"]] if p.get("joint") else []
+        moving = sorted({m for j in joints for m in ctx.moved_by(j)}) if joints else []
+        report.unknowns.append(unknown(
+            "unknowns", "named_pose_not_modelled",
+            f"The team's {p['kind']} pose {p['name']!r} cannot be set in the CAD ({p['message']}): clashes, clearances and sizes in that pose are unknown.",
+            parts=moving[:20], joints=joints,
+            numbers={k: v for k, v in p.items() if k.startswith(("value_", "min_", "max_")) and v is not None},
+            reason=p["error"]))
+    checked["named_poses"] = {"checked": [p["name"] for p in ctx.named_poses()[0]], "not_modelled": [p["name"] for p in ctx.named_poses()[1]]}
     for iss in ctx.snap.manifest.issues:
         parts = [p for p in (iss.occurrence,) if p]
         report.unknowns.append(unknown("unknowns", "import_issue", f"The import could not read everything: {iss.message}", parts=parts, joints=[iss.joint] if iss.joint else [], reason=iss.code))

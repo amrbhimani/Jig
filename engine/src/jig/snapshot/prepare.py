@@ -11,7 +11,7 @@ from jig.core import JigError
 from jig.snapshot import geometry as geo
 from jig.snapshot import store
 from jig.snapshot.kinematics import KinematicGraph
-from jig.snapshot.models import ImportIssue, Link, MeshRef
+from jig.snapshot.models import BOX_MARGIN_MM, FORMAT_VERSION, ImportIssue, Link, MeshRef
 
 DEFAULT_EXACT_SUFFIX = ".brep"  # see docs/decisions/004-snapshot-geometry.md
 DEFAULT_MESH_TOLERANCE_MM = 0.5
@@ -83,6 +83,9 @@ def prepare(
         else:
             lo = hi = np.zeros(3)
             issues.append(ImportIssue(code="mesh_empty", message="coarse mesh has no triangles", component=comp.id))
+        box_lo, box_hi = geo.bbox(shape)  # exact box, so the loader's boxes contain every point
+        g.box_min_mm = tuple(float(x) - BOX_MARGIN_MM for x in box_lo)
+        g.box_max_mm = tuple(float(x) + BOX_MARGIN_MM for x in box_hi)
         g.mesh = MeshRef(
             vertex_start=v_off,
             vertex_count=len(v),
@@ -121,6 +124,7 @@ def prepare(
 
     manifest.issues = issues
     manifest.stage = "ready"
+    manifest.format_version = FORMAT_VERSION
     manifest.mesh_tolerance_mm = mesh_tolerance_mm
     manifest.mesh_angular_tolerance_deg = mesh_angular_tolerance_deg
     store.write_json(root / store.STRUCTURE, structure)

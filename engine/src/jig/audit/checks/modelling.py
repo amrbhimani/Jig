@@ -188,9 +188,9 @@ def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
             d = geom.distance(ctx.shape(m), ctx.shape(o))
             if best is None or d.distance_mm < best[0].distance_mm:
                 best = (d, m, o)
-        # every part whose (mesh) box is within `radius` of the group's box was examined; mesh boxes
-        # can fall short of a curved part by the mesh tolerance, so a nearer one cannot lie outside
-        if best is not None and best[0].distance_mm <= radius - ctx.mesh_pad:
+        # every part whose box is within `radius` of the group's box was examined; the snapshot's
+        # boxes contain their parts, so a nearer one cannot lie outside
+        if best is not None and best[0].distance_mm <= radius:
             break
         radius *= 4
     if best is None:

@@ -269,8 +269,7 @@ def swept_boxes(ctx: Ctx, d: DofRange, occ_ids: list[str], lo: float, hi: float,
     for x in xs:
         pl = ctx.placements_for(occ_ids, motion_matrix(ctx, d, x, base_pose))
         for o in occ_ids:
-            ref = ctx.comp_of[o].geometry.mesh
-            lo_l, hi_l = np.asarray(ref.bbox_min_mm), np.asarray(ref.bbox_max_mm)
+            lo_l, hi_l = ctx.snap.local_box(ctx.comp_of[o].id)  # contains the whole part
             c = np.array([[p, q, r] for p in (lo_l[0], hi_l[0]) for q in (lo_l[1], hi_l[1]) for r in (lo_l[2], hi_l[2])])
             w = c @ pl[o][:3, :3].T + pl[o][:3, 3]
             out[o][0] = np.minimum(out[o][0], w.min(axis=0))
@@ -281,6 +280,6 @@ def swept_boxes(ctx: Ctx, d: DofRange, occ_ids: list[str], lo: float, hi: float,
     across = np.sqrt(np.clip(1.0 - d.axis**2, 0.0, 1.0)) if d.kind == "rotate" else np.zeros(3)
     for o, (a, b) in out.items():
         v = ctx.speed_bound(d, [o], a, b)
-        pad = across * (v * step / 2) + ctx.mesh_pad
+        pad = across * (v * step / 2)
         res[o] = (a - pad, b + pad)
     return res

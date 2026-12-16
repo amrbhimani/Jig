@@ -49,6 +49,24 @@ def build_part(part, parts_dir: Path, cache=None):
     return None
 
 
+def effective_orientation(part, build_result=None):
+    """(orientation, where from): the brief part's print_orientation, else the part file's
+    (`print_orientation` at the top of the .yaml), else (None, None). Both have bed_normal and
+    bed_x. The brief's wins: it is the approved contract."""
+    if part.print_orientation is not None:
+        return part.print_orientation, "brief"
+    po = getattr(getattr(build_result, "part", None), "print_orientation", None)
+    if po is not None:
+        return po, "part file"
+    return None, None
+
+
+def _no_orientation(r, part, limit):
+    return _res(r, part, "unknown", {"orientation_from": None}, limit,
+                f"{r.id} {part.name}: no print orientation in the brief or the part file, so how it sits on the bed is not known.",
+                fix=f"give parts[{part.id}].print_orientation in the brief, or print_orientation: {{bed_normal: [0, 0, -1]}} in the part file")
+
+
 def axis_offset(point, center, axis) -> float:
     w = _sub(point, center)
     t = _dot(w, axis)
@@ -245,7 +263,15 @@ def _part_points(shape):
 def check_bed_fit(r, part, shape, ctx):
 
     bed = r.bed_mm or ctx.brief.team.printer.bed_mm
-    R = orient_matrix(part.print_orientation)
+    limit0 = {"bed_mm": list(bed), "margin_mm": r.margin_mm, "allow_rotation": r.allow_rotation}
+    orient, orient_from = ctx.orientation
+    if orient is None:
+        return _no_orientation(r, part, limit0)
+    if not r.allow_rotation and orient.bed_x is None:
+        return _res(r, part, "unknown", {"orientation_from": orient_from}, limit0,
+                    f"{r.id} {part.name}: the layout on the bed is fixed (allow_rotation false) but the print orientation has no bed_x, so which way the part lies is not known.",
+                    fix="give print_orientation.bed_x, or allow rotation on the bed")
+    R = orient_matrix(orient)
     pts = _part_points(shape) @ R.T
     height = float(pts[:, 2].max() - pts[:, 2].min())
     avail = [bed[0] - 2 * r.margin_mm, bed[1] - 2 * r.margin_mm, bed[2]]
@@ -262,8 +288,8 @@ def check_bed_fit(r, part, shape, ctx):
             best = (over, a, w, h)
     over_xy, ang, w, h = best
     over_z = height - avail[2]
-    measured = {"footprint_mm": [w, h], "height_mm": height, "rotation_on_bed_deg": ang}
-    limit = {"bed_mm": list(bed), "margin_mm": r.margin_mm, "allow_rotation": r.allow_rotation}
+    measured = {"footprint_mm": [w, h], "height_mm": height, "rotation_on_bed_deg": ang, "orientation_from": orient_from}
+    limit = limit0
     if over_xy <= 1e-6 and over_z <= 1e-6:
         return _res(r, part, "pass", measured, limit)
     parts_ = []
@@ -340,7 +366,10 @@ def check_material(r, part, shape, ctx):
 def check_print_orientation(r, part, shape, ctx):
     from jig.part.selectors import face_normal, face_type
 
-    n = part.print_orientation.bed_normal
+    orient, orient_from = ctx.orientation
+    if orient is None:
+        return _no_orientation(r, part, {"min_contact_area_mm2": r.min_contact_area_mm2})
+    n = tuple(orient.bed_normal)
     pts = _part_points(shape)
     extreme = float((pts @ __import__("numpy").asarray(n)).max())
     area = 0.0
@@ -356,7 +385,8 @@ def check_print_orientation(r, part, shape, ctx):
     ok = area >= r.min_contact_area_mm2
     msg = None if ok else (f"{r.id} {part.name}: only {area:.0f} mm² of flat face sits on the bed facing {list(n)}; "
                            f"the brief needs at least {r.min_contact_area_mm2:g} mm².")
-    return _res(r, part, "pass" if ok else "fail", {"bed_contact_area_mm2": area}, {"min_contact_area_mm2": r.min_contact_area_mm2}, msg)
+    return _res(r, part, "pass" if ok else "fail", {"bed_contact_area_mm2": area, "orientation_from": orient_from},
+                {"min_contact_area_mm2": r.min_contact_area_mm2}, msg)
 
 
 def check_min_wall(r, part, shape, ctx):
@@ -392,6 +422,11 @@ class PartContext:
         self.brief, self.part, self.part_path = brief, part, part_path
         self.build_result, self.shape, self.cache = build_result, shape, cache
         self._holes = None
+
+    @property
+    def orientation(self):
+        """(print orientation, "brief" | "part file" | None): see effective_orientation."""
+        return effective_orientation(self.part, self.build_result)
 
     def holes(self):
         if self._holes is None:

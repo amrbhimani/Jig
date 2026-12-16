@@ -60,7 +60,7 @@ def write_robot(robot: RobotDef, root: Path, *, imported_at: str, shapes: dict |
 
     root = Path(root)
     if root.exists():
-        known = {store.MANIFEST, store.STRUCTURE, store.MOTION, store.NOTES, store.NOTES_DIR, store.PARTS_DIR, store.CACHE_DIR, store.MESH_DIR}
+        known = {store.MANIFEST, store.STRUCTURE, store.MOTION, store.NOTES, store.TEAM, store.NOTES_DIR, store.PARTS_DIR, store.CACHE_DIR, store.MESH_DIR}
         if any(p.name not in known for p in root.iterdir()):
             raise JigError("output_not_empty", "output folder holds files that are not part of a snapshot; refusing to delete them", path=str(root))
         shutil.rmtree(root)
@@ -136,6 +136,10 @@ def write_robot(robot: RobotDef, root: Path, *, imported_at: str, shapes: dict |
     store.write_json(root / store.STRUCTURE, structure)
     store.write_json(root / store.MOTION, motion)
     store.write_json(root / store.NOTES, notes)
+    if robot.poses:
+        from jig.snapshot.models import Team
+
+        store.write_json(root / store.TEAM, Team(poses=robot.poses))
     return prepare(root, shapes=shapes)
 
 

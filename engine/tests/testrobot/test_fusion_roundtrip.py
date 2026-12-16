@@ -5,6 +5,10 @@ the robot built from this definition, and the placements Fusion reported with jo
 the scan is joined with the native STEP files (Fusion's own exports matched them to 1e-13 relative
 volume) and run through `prepare`, `verify` and the round-trip comparison, so the conversion and
 comparison logic run without Fusion. The `fusion` test repeats the comparison on a fresh import.
+
+The recording was made from revision 1 of the test robot (round transfer shafts, 37.5 mm whips on
+shafts A and B), so these tests build that revision (`fusion_built_dir`). The sandbox robot must be
+rebuilt in Fusion from revision 2 before a fresh import can match the current robot.
 """
 
 from __future__ import annotations
@@ -36,12 +40,12 @@ def local_config(tmp_path):
 
 
 @pytest.fixture(scope="session")
-def imported_dir(tmp_path_factory, faulty_dir) -> Path:
+def imported_dir(tmp_path_factory, fusion_built_dir) -> Path:
     """The recorded scan with the native STEP files, prepared."""
     from jig.snapshot import store
     from jig.snapshot.prepare import prepare
 
-    native = faulty_dir / "snapshot"
+    native = fusion_built_dir / "snapshot"
     root = tmp_path_factory.getbasetemp() / "fusion-import"
     if (root / store.MANIFEST).is_file():
         return root
@@ -72,8 +76,8 @@ def test_prepare_and_verify_the_recorded_import(imported_dir):
     assert r["ok"] and r["checked"] == 68 and r["mismatch_count"] == 0
 
 
-def test_roundtrip_matches_the_native_snapshot(faulty_dir, imported_dir):
-    r = compare(faulty_dir / "snapshot", imported_dir)
+def test_roundtrip_matches_the_native_snapshot(fusion_built_dir, imported_dir):
+    r = compare(fusion_built_dir / "snapshot", imported_dir)
     bad = [x for x in r["rows"] if not x["ok"]]
     assert r["ok"], (bad, r["mismatches"][:5])
     rows = {x["what"]: x for x in r["rows"]}
@@ -84,7 +88,7 @@ def test_roundtrip_matches_the_native_snapshot(faulty_dir, imported_dir):
     assert "| placements (saved pose) | 100 | 0 |" in markdown(r["rows"], ["what", "compared", "mismatched"])
 
 
-def test_roundtrip_finds_a_difference(faulty_dir, imported_dir, tmp_path):
+def test_roundtrip_finds_a_difference(fusion_built_dir, imported_dir, tmp_path):
     from jig.snapshot import store
 
     copy = tmp_path / "changed"
@@ -98,16 +102,16 @@ def test_roundtrip_finds_a_difference(faulty_dir, imported_dir, tmp_path):
     j = next(j for j in mo.joints if j.name == "Lift")
     j.dofs[0].max_mm = 299.0
     store.write_json(copy / store.MOTION, mo)
-    r = compare(faulty_dir / "snapshot", copy)
+    r = compare(fusion_built_dir / "snapshot", copy)
     assert not r["ok"]
     whats = {m["what"] for m in r["mismatches"]}
     assert {"placements (saved pose)", "hidden flags", "joint axes, origins, values and limits"} <= whats
 
 
-def test_motion_matches_fusion(faulty_dir, imported_dir):
+def test_motion_matches_fusion(fusion_built_dir, imported_dir):
     poses = read_motion(RECORDED / "motion-v2.json")
     assert [p["name"] for p in poses] == [p["name"] for p in MOTION_POSES]
-    r = compare_motion(faulty_dir / "snapshot", imported_dir, poses)
+    r = compare_motion(fusion_built_dir / "snapshot", imported_dir, poses)
     assert r["ok"], r["rows"]
     rows = {x["pose"]: x for x in r["rows"]}
     assert rows["lift up"]["moved"] == 1 and rows["everything at once"]["moved"] == 14
@@ -118,8 +122,8 @@ def test_motion_matches_fusion(faulty_dir, imported_dir):
 # ---------------------------------------------------------------- the Fusion builder scripts
 
 
-def test_builder_scripts(faulty_dir, tmp_path, local_config):
-    r = write_scripts(faulty_dir / "robot-definition.json", tmp_path / "scripts", local_config=local_config)
+def test_builder_scripts(fusion_built_dir, tmp_path, local_config):
+    r = write_scripts(fusion_built_dir / "robot-definition.json", tmp_path / "scripts", local_config=local_config)
     names = [Path(s["script"]).name for s in r["scripts"]]
     assert names == ["01-linked-document-turret.py", "02-root-document-geometry.py", "03-root-document-links-joints-groups.py"]
     assert [s["joints"] for s in r["scripts"]] == [2, 0, 20]
@@ -132,8 +136,8 @@ def test_builder_scripts(faulty_dir, tmp_path, local_config):
         assert "def aimed(" in text and "rotationAxisVector" in text
 
 
-def test_motion_script(faulty_dir, tmp_path, local_config):
-    plan = motion_plan(faulty_dir / "robot-definition.json", "jig-test-robot", tmp_path / "m.json", local_config=local_config)
+def test_motion_script(fusion_built_dir, tmp_path, local_config):
+    plan = motion_plan(fusion_built_dir / "robot-definition.json", "jig-test-robot", tmp_path / "m.json", local_config=local_config)
     assert plan["stage"] == "motion" and set(plan["axes"]) == {n for p in MOTION_POSES for n in p["pose"]}
     assert np.allclose(plan["axes"]["Lift"], (0, 1, 0))  # robot +z is Fusion +y in a Y-up document
     text = script_text(plan)
@@ -142,14 +146,14 @@ def test_motion_script(faulty_dir, tmp_path, local_config):
 
 
 @pytest.mark.fusion
-def test_fresh_import_matches(faulty_dir):
+def test_fresh_import_matches(fusion_built_dir):
     """Run after a real import: JIG_FUSION_IMPORT is the prepared import folder of the sandbox
     robot, JIG_FUSION_MOTION (optional) the motion script's output."""
     imported = os.environ.get("JIG_FUSION_IMPORT")
     if not imported:
         pytest.skip("set JIG_FUSION_IMPORT to a prepared import of the sandbox test robot")
-    r = compare(faulty_dir / "snapshot", imported)
+    r = compare(fusion_built_dir / "snapshot", imported)
     assert r["ok"], r["mismatches"][:10]
     motion = os.environ.get("JIG_FUSION_MOTION")
     if motion:
-        assert compare_motion(faulty_dir / "snapshot", imported, read_motion(motion))["ok"]
+        assert compare_motion(fusion_built_dir / "snapshot", imported, read_motion(motion))["ok"]

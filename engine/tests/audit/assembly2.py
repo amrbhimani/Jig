@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from jig.snapshot import transforms as tf
-from jig.snapshot.models import Joint, RotateDof, SourceDocument
+from jig.snapshot.models import Joint, NamedPose, RotateDof, SourceDocument
 from jig.testrobot.definition import (
     BodyDef,
     FaultTruth,
@@ -109,6 +109,7 @@ def make_assembly() -> tuple[RobotDef, GroundTruth]:
         parts=parts,
         occurrences=occs,
         joints=joints,
+        poses=[NamedPose(name="Start", kind="starting", values={"Swing": 0.0}, source="team")],
     )
     lo, hi = arm_clash_range_deg()
     faults = [

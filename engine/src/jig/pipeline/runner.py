@@ -391,7 +391,7 @@ class Runner:
         elif stage == "fit":
             out.update(self._fit_stage(brief, plans, shapes))
         else:
-            out.update(self._physics_stage(brief, plans, shapes))
+            out.update(self._physics_stage(brief, plans, shapes, build_results))
         return out
 
     def _part_stage(self, brief, plans, shapes, build_results) -> dict:
@@ -460,13 +460,16 @@ class Runner:
             out[c.id]["time_s"] = time.perf_counter() - tc
         return out
 
-    def _physics_stage(self, brief, plans, shapes) -> dict:
+    def _physics_stage(self, brief, plans, shapes, build_results=None) -> dict:
+        from jig.pipeline.partcheck import effective_orientation
         from jig.pipeline.physics_map import run_load
 
         def one(c):
             r = brief.requirement(c.id)
+            part = brief.part(r.part)
+            orient, _ = effective_orientation(part, (build_results or {}).get(r.part))
             try:
-                return c.id, run_load(r, brief.part(r.part), brief, shapes[r.part])
+                return c.id, run_load(r, part, brief, shapes[r.part], orientation=orient)
             except JigError as e:
                 return c.id, {"id": c.id, "kind": c.kind, "stage": "physics", "parts": c.parts, "status": "unknown", "measured": {},
                               "message": f"{c.id}: could not compute: {e.message}", "to_reviewer": True}

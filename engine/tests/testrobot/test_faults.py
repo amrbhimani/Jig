@@ -53,6 +53,7 @@ def test_ground_truth_lists_every_fault_with_numbers(truth, faulty, clean_truth)
     assert clean_truth["variant"] == "clean" and clean_truth["faults"] == []
 
 
+@pytest.mark.slow
 def test_saved_pose_overlaps_are_exactly_the_planted_ones(faulty, clean, truth):
     e = truth["shaft_off_bearing"]["expected"]
     got = static_overlaps(faulty)

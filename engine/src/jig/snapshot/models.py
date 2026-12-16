@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from jig.snapshot.partnumbers import PartNumber
 
 FORMAT_NAME = "jig-robot-snapshot"
-FORMAT_VERSION = "1.0"
+FORMAT_VERSION = "1.1"  # 1.1: exact (conservative) part boxes, team.json (differs, named poses)
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 
@@ -122,6 +122,14 @@ class Geometry(_Model):
     step: str | None = None  # relative path, STEP as it arrived
     brep: str | None = None  # relative path, OpenCascade BREP cache
     mesh: MeshRef | None = None
+    # 1.1: the exact geometry's box in the part frame, enlarged by BOX_MARGIN_MM so it contains
+    # every point (a mesh box falls short of curved faces by up to the mesh tolerance). None in
+    # snapshots prepared before 1.1: the loader then grows the mesh box by the mesh tolerance.
+    box_min_mm: Vec3 | None = None
+    box_max_mm: Vec3 | None = None
+
+
+BOX_MARGIN_MM = 1e-6
 
 
 class Component(_Model):
@@ -372,3 +380,55 @@ class Note(_Model):
 
 class Notes(_Model):
     notes: list[Note] = []
+
+
+# ---------------------------------------------------------------- team.json (1.1)
+
+
+class Differs(_Model):
+    """The team says this occurrence is not as built on the real robot (a part bent, swapped,
+    trimmed or not yet made). Findings about it may not hold; the audit lists it as an unknown."""
+
+    occurrence: str
+    reason: str  # free text, the team's own words
+    noted_by: str | None = None
+    noted_at: str | None = None  # ISO 8601 date, passed in (no clock reads)
+
+
+PoseKind = Literal["starting", "deployed", "other"]
+PoseValue = float | dict[str, float]
+
+
+class NamedPose(_Model):
+    """A pose the team names: the starting configuration, a deployed position, a scoring position.
+    Joints left out stay at their saved value. The audit measures the starting size in the pose of
+    kind "starting" and checks every named pose for clashes and clearance."""
+
+    name: str
+    kind: PoseKind = "other"
+    values: dict[str, PoseValue] = {}  # joint name -> value (deg or mm), or {dof: value}
+    description: str | None = None
+    source: str | None = None  # where the values come from ("Fusion position snapshot", "team", ...)
+
+
+class Team(_Model):
+    """What the team says about the robot that the CAD does not hold. Kept in team.json beside the
+    snapshot's own files so a re-import can carry it over."""
+
+    differs: list[Differs] = []
+    poses: list[NamedPose] = []
+
+    @model_validator(mode="after")
+    def _unique(self) -> Team:
+        names = [p.name for p in self.poses]
+        dup = sorted({n for n in names if names.count(n) > 1})
+        if dup:
+            raise ValueError(f"pose names must be unique: {dup}")
+        starting = [p.name for p in self.poses if p.kind == "starting"]
+        if len(starting) > 1:
+            raise ValueError(f"only one pose may be the starting pose, found {starting}")
+        occs = [d.occurrence for d in self.differs]
+        dup = sorted({o for o in occs if occs.count(o) > 1})
+        if dup:
+            raise ValueError(f"an occurrence is marked as differing more than once: {dup}")
+        return self

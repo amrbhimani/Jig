@@ -63,7 +63,7 @@ def test_check_errors(capsys, example, tmp_path, snapshot_dir):
     e = _err(capsys, "check", b, "--parts", parts, "--stage", "fit", "--snapshot", tmp_path / "no-robot")
     assert e["code"] == "snapshot_not_found"
     (tmp_path / "empty").mkdir()
-    assert _err(capsys, "check", b, "--parts", parts, "--stage", "fit", "--snapshot", tmp_path / "empty")["code"] == "snapshot_file_missing"
+    assert _err(capsys, "check", b, "--parts", parts, "--stage", "fit", "--snapshot", tmp_path / "empty")["code"] == "not_a_snapshot"
     # a new part attached to an occurrence the robot does not have
     raw = json.loads(b.read_text())
     raw["parts"][0]["placement"]["attach_to"] = "Chassis:1+Nothing:1"
@@ -81,7 +81,7 @@ def test_check_errors(capsys, example, tmp_path, snapshot_dir):
 def test_audit_errors(capsys, tmp_path, snapshot_dir):
     assert _err(capsys, "audit", tmp_path / "nope")["code"] == "snapshot_not_found"
     (tmp_path / "empty").mkdir()
-    assert _err(capsys, "audit", tmp_path / "empty")["code"] == "snapshot_file_missing"
+    assert _err(capsys, "audit", tmp_path / "empty")["code"] == "not_a_snapshot"
     assert _err(capsys, "audit", snapshot_dir, "extra")["code"] == "bad_arguments"
     assert _err(capsys, "audit", snapshot_dir, "--checks", "bogus")["code"] == "unknown_check"
     assert _err(capsys, "audit", snapshot_dir, "--checks", "interference", "--floor-mm", "-1")["code"] == "bad_option"

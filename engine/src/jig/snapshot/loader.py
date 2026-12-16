@@ -19,8 +19,21 @@ from jig.core import JigError
 from jig.snapshot import store
 from jig.snapshot import transforms as tf
 from jig.snapshot.bvh import BVH
-from jig.snapshot.kinematics import KinematicGraph, PoseValues
-from jig.snapshot.models import Component, Joint, Manifest, Motion, Notes, Occurrence, Structure
+from jig.snapshot.kinematics import KinematicGraph, PoseValues, TreeEdge
+from jig.snapshot.models import (
+    Component,
+    Differs,
+    Joint,
+    Manifest,
+    Motion,
+    NamedPose,
+    Notes,
+    Occurrence,
+    Structure,
+    Team,
+)
+
+DEFAULT_MESH_PAD_MM = 0.5  # for snapshots that record no mesh tolerance
 
 DEFAULT_CACHE_SHAPES = 256
 DEFAULT_CACHE_BYTES = 512 * 1024 * 1024  # counted as bytes of the geometry files read
@@ -116,10 +129,12 @@ class Snapshot:
         self.root = Path(root)
         self.manifest: Manifest = store.read_manifest(self.root)
         if self.manifest.stage != "ready":
-            raise JigError("snapshot_not_prepared", "snapshot is raw; run `jig snapshot prepare` first", path=str(self.root))
+            raise JigError("snapshot_not_prepared", "snapshot is raw; run `jig snapshot prepare` first", path=str(self.root),
+                           fix=f"run `jig snapshot prepare {self.root}` first")
         self.structure: Structure = store.read_structure(self.root)
         self.motion: Motion = store.read_motion(self.root)
         self.notes: Notes = store.read_notes(self.root)
+        self.team: Team = store.read_team(self.root)
         self.components: dict[str, Component] = {c.id: c for c in self.structure.components}
         self.occurrences: dict[str, Occurrence] = {o.id: o for o in self.structure.occurrences}
         self.joints: dict[str, Joint] = {j.name: j for j in self.motion.joints}
@@ -129,20 +144,25 @@ class Snapshot:
         vpath = self.root / store.MESH_VERTICES
         tpath = self.root / store.MESH_TRIANGLES
         if not vpath.is_file() or not tpath.is_file():
-            raise JigError("snapshot_file_missing", "coarse meshes are missing", path=str(vpath.parent))
+            raise JigError("snapshot_file_missing", "coarse meshes are missing", path=str(vpath.parent),
+                           fix=f"run `jig snapshot prepare {self.root}` to write them")
         self._vertices = np.load(vpath, mmap_mode="r")
         self._triangles = np.load(tpath, mmap_mode="r")
         self.graph = KinematicGraph(self.structure.occurrences, self.motion.joints, self.motion.rigid_groups)
         self.cache = ShapeCache(cache_shapes, cache_bytes)
         if exact_source not in ("brep", "step"):
-            raise JigError("bad_option", "exact_source must be 'brep' or 'step'", exact_source=exact_source)
+            raise JigError("bad_option", "exact_source must be 'brep' or 'step'", exact_source=exact_source,
+                           fix="pass exact_source='brep' (the cache, fast) or 'step' (the files as imported)")
         self.exact_source = exact_source
         self._geom_idx = np.array(
             [i for i, o in enumerate(self.structure.occurrences) if self._mesh_ref(o.component) is not None], dtype=np.int64
         )
-        lo = np.array([self._mesh_ref(self._comp_of(i).id).bbox_min_mm for i in self._geom_idx], dtype=np.float64).reshape(-1, 3)
-        hi = np.array([self._mesh_ref(self._comp_of(i).id).bbox_max_mm for i in self._geom_idx], dtype=np.float64).reshape(-1, 3)
-        self._local_lo, self._local_hi = lo, hi
+        mt = self.manifest.mesh_tolerance_mm
+        self.mesh_pad_mm = float(mt) if mt else DEFAULT_MESH_PAD_MM
+        boxes = [self._local_box(self._comp_of(i)) for i in self._geom_idx]
+        self._local_lo = np.array([b[0] for b in boxes], dtype=np.float64).reshape(-1, 3)
+        self._local_hi = np.array([b[1] for b in boxes], dtype=np.float64).reshape(-1, 3)
+        self.box_sources = {"exact": sum(1 for b in boxes if b[2]), "mesh_grown": sum(1 for b in boxes if not b[2])}
         self._placement_cache: dict[tuple, list[np.ndarray]] = {}
         self._bvh_cache: dict[tuple, BVH] = {}
 
@@ -150,6 +170,26 @@ class Snapshot:
 
     def _comp_of(self, i: int) -> Component:
         return self.components[self.structure.occurrences[i].component]
+
+    def _local_box(self, comp: Component) -> tuple[tuple, tuple, bool]:
+        """Part-frame box that contains the whole part: the exact box from prepare (1.1), or for an
+        older snapshot the mesh box grown by the mesh tolerance (mesh vertices lie on the surface,
+        so a curved face bulges up to that much beyond its chords)."""
+        g = comp.geometry
+        if g.box_min_mm is not None and g.box_max_mm is not None:
+            return tuple(g.box_min_mm), tuple(g.box_max_mm), True
+        m = g.mesh
+        p = self.mesh_pad_mm
+        return tuple(x - p for x in m.bbox_min_mm), tuple(x + p for x in m.bbox_max_mm), False
+
+    def local_box(self, component_id: str) -> tuple[np.ndarray, np.ndarray]:
+        """Part-frame box that contains the whole component (see world_boxes)."""
+        comp = self.components.get(component_id)
+        if comp is None or comp.geometry is None or comp.geometry.mesh is None:
+            raise JigError("no_geometry", f"component {component_id!r} has no geometry", component=component_id,
+                           fix="this component is a sub-assembly or was imported without geometry; use one of its children, or re-import it")
+        lo, hi, _ = self._local_box(comp)
+        return np.asarray(lo, dtype=np.float64), np.asarray(hi, dtype=np.float64)
 
     def _mesh_ref(self, component_id: str):
         g = self.components[component_id].geometry
@@ -159,7 +199,8 @@ class Snapshot:
         try:
             return self._index[occurrence_id]
         except KeyError:
-            raise JigError("unknown_occurrence", f"no occurrence {occurrence_id!r}", occurrence=occurrence_id) from None
+            raise JigError("unknown_occurrence", f"no occurrence {occurrence_id!r}", occurrence=occurrence_id,
+                           fix="use an occurrence id from the snapshot (`jig snapshot info` lists them; `snap.find(text)` searches); ids look like 'Parent:1+Child:1'") from None
 
     def find(self, text: str) -> list[str]:
         """Occurrence ids whose id or name contains text (case-insensitive)."""
@@ -224,7 +265,8 @@ class Snapshot:
         """Coarse mesh of a component in its part frame: (N, 3) float32 view, (M, 3) local indices."""
         ref = self._mesh_ref(component_id)
         if ref is None:
-            raise JigError("no_geometry", f"component {component_id!r} has no mesh", component=component_id)
+            raise JigError("no_geometry", f"component {component_id!r} has no mesh", component=component_id,
+                           fix="this component is a sub-assembly or was imported without geometry; use one of its children, or re-import it")
         v = self._vertices[ref.vertex_start : ref.vertex_start + ref.vertex_count]
         t = self._triangles[ref.triangle_start : ref.triangle_start + ref.triangle_count]
         return v, t
@@ -246,13 +288,15 @@ class Snapshot:
 
         comp = self.components.get(component_id)
         if comp is None:
-            raise JigError("unknown_component", f"no component {component_id!r}", component=component_id)
+            raise JigError("unknown_component", f"no component {component_id!r}", component=component_id,
+                           fix="use a component id from structure.json (snap.components)")
         g = comp.geometry
         rel = None
         if g is not None:
             rel = g.brep if self.exact_source == "brep" and g.brep else g.step
         if rel is None:
-            raise JigError("no_geometry", f"component {component_id!r} has no exact geometry", component=component_id)
+            raise JigError("no_geometry", f"component {component_id!r} has no exact geometry", component=component_id,
+                           fix="this component is a sub-assembly or was imported without geometry; use one of its children, or re-import it")
         path = self.root / rel
         shape = geo.read_shape(path)
         self.cache.put(component_id, shape, path.stat().st_size)
@@ -274,7 +318,8 @@ class Snapshot:
     # ------------------------------------------------------------ spatial search
 
     def world_boxes(self, pose: PoseValues | None = None) -> tuple[list[str], np.ndarray, np.ndarray]:
-        """Ids and robot-frame boxes (conservative, from mesh bounds) of occurrences with geometry."""
+        """Ids and robot-frame boxes of occurrences with geometry. Conservative: each contains the
+        whole part (exact part boxes from format 1.1, or mesh boxes grown by the mesh tolerance)."""
         pl = self.placements(pose)
         if not len(self._geom_idx):
             return [], np.zeros((0, 3)), np.zeros((0, 3))
@@ -311,13 +356,52 @@ class Snapshot:
         ids, tree = self.bvh(pose)
         k = ids.index(occurrence_id) if occurrence_id in ids else None
         if k is None:
-            raise JigError("no_geometry", f"occurrence {occurrence_id!r} has no geometry", occurrence=occurrence_id)
+            raise JigError("no_geometry", f"occurrence {occurrence_id!r} has no geometry", occurrence=occurrence_id,
+                           fix="this occurrence is a sub-assembly or has no bodies; use one of its children")
         return [ids[i] for i in tree.query_box(tree.lo[k], tree.hi[k], distance_mm) if i != k]
 
     def candidate_pairs(self, distance_mm: float = 0.0, pose: PoseValues | None = None) -> list[tuple[str, str]]:
         """Pairs of occurrences whose boxes are within distance_mm (broad phase for clash checks)."""
         ids, tree = self.bvh(pose)
         return [(ids[a], ids[b]) for a, b in tree.pairs(distance_mm)]
+
+    # ------------------------------------------------------------ kinematic tree (public)
+
+    def kinematic_roots(self) -> list[dict]:
+        """Links forward kinematics starts from, as {link, occurrences, grounded}."""
+        g = self.graph
+        return [{"link": k, "occurrences": list(g.link_members[k]), "grounded": bool(g.link_grounded[k])} for k in g.roots]
+
+    def joint_tree(self) -> list[TreeEdge]:
+        """The joints forward kinematics walks, breadth-first from the roots: (parent link,
+        child link, joint name, inverse). A link's occurrences are snap.graph.link_members[k];
+        snap.graph.link_of[i] is the link of the i-th occurrence. Composing
+        T[child] = T[parent] @ delta (or its inverse) in this order gives snap.placements(pose)."""
+        return self.graph.tree()
+
+    # ------------------------------------------------------------ what the team says (team.json)
+
+    @property
+    def differs(self) -> dict[str, Differs]:
+        """Occurrences the team marked as differing from the real robot, by occurrence id."""
+        return {d.occurrence: d for d in self.team.differs}
+
+    @property
+    def poses(self) -> dict[str, NamedPose]:
+        """Named poses stored with the snapshot (starting, deployed, ...), by name."""
+        return {p.name: p for p in self.team.poses}
+
+    def starting_pose(self) -> NamedPose | None:
+        return next((p for p in self.team.poses if p.kind == "starting"), None)
+
+    def named_pose(self, name: str) -> dict:
+        """The joint values of a named pose (checked against the joints' limits)."""
+        p = self.poses.get(name)
+        if p is None:
+            raise JigError("unknown_pose", f"no pose named {name!r}", pose=name, poses=sorted(self.poses),
+                           fix="use a name from poses, or add the pose with `jig snapshot poses <dir> set NAME J=v ...`")
+        self.placements(p.values)  # raises joint_value_out_of_limits / unknown_joint with a fix
+        return dict(p.values)
 
     # ------------------------------------------------------------ memory
 
