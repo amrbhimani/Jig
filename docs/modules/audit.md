@@ -130,4 +130,4 @@ faces), `sweep.py` (one moving part against one obstacle through a range), `para
 Tests: `engine/tests/audit/` (closed-form geometry, the bench-arm assembly in `assembly2.py`
 check by check, the test robot scored; the test-robot tests are marked slow).
 
-Decision record: docs/decisions/005-audit-sampling-and-contacts.md.
+Decision record: docs/decisions/006-audit-sampling-and-contacts.md.
