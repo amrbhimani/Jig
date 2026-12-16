@@ -229,7 +229,8 @@ def test_cli_import_script_defaults_to_the_ignored_robots_folder(tmp_path, local
     r = main(["fusion-import-script", "-o", str(out), "--doc-name", "Team Robot v2", "--local-config", str(local_config)])
     assert r == 0
     text = out.read_text()
-    assert str(tmp_path / "robots" / "Team-Robot-v2") in text
+    # The path sits inside a JSON string inside Python source, so Windows backslashes are escaped there.
+    assert str(tmp_path / "robots" / "Team-Robot-v2").replace("\\", "") in text.replace("\\", "")
 
 
 def test_cli_import_changes(tmp_path, capsys):
