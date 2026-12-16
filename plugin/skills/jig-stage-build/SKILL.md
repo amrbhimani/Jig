@@ -1,6 +1,6 @@
 ---
 name: jig-stage-build
-description: "Checklist for the Jig builder agent (pipeline stage 1): build every part a frozen brief names as a Jig part file, in the brief's part frame and with its fixed params, run the brief's part tests with the engine, fix and rebuild, and stop when a requirement cannot be met. Loaded by the jig:builder agent; not for the planner."
+description: "Builder agent checklist (Jig pipeline stage 1). Preloaded by jig:builder; not for the planner."
 user-invocable: false
 ---
 

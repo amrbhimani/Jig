@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 description: Start a Jig design conversation for a new or changed robot part (diagnose, measure, argue with physics, wait for your go, then brief, build and check)
 argument-hint: "[the problem or the part, in your own words]"
 ---

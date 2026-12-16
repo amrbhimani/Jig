@@ -1,4 +1,5 @@
 ---
+disable-model-invocation: true
 description: Send checked Jig parts back to Fusion as new documents with a real timeline and user parameters, in the team's work folder, and compare them with the native build
 argument-hint: "[brief folder or job name; empty = the most recent passed brief]"
 ---

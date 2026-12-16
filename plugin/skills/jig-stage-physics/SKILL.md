@@ -1,6 +1,6 @@
 ---
 name: jig-stage-physics
-description: "Checklist for the Jig physics checker agent (pipeline stage 3): run the computed physics checks the frozen brief asks for (hex bores, beams, bolt bearing, insert pull-out, belt pretension against motor pull, fin bending), compare every margin with the brief's safety factor, list the assumptions, and flag failures, borderline margins and unknowns for the reviewer. Loaded by the jig:physics-checker agent."
+description: "Physics checker agent checklist (Jig pipeline stage 3). Preloaded by jig:physics-checker; not for the planner."
 user-invocable: false
 ---
 

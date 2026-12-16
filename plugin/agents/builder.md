@@ -1,7 +1,7 @@
 ---
 name: builder
 description: "Jig pipeline stage 1. Builds every part a FROZEN Jig brief names as Jig part files, runs the brief's part tests with the engine, fixes and rebuilds, and stops when a requirement cannot be met. Start it only from the jig-pipeline procedure, with the brief path, parts folder, run folder, team config and at most one failure to fix. It never changes the brief."
-tools: Read, Write, Edit, Glob, Grep, mcp__plugin_jig_jig__build, mcp__plugin_jig_jig__measure, mcp__plugin_jig_jig__check, mcp__plugin_jig_jig__render
+tools: Read, Write, Edit, Glob, Grep, mcp__plugin_jig_jig__build, mcp__plugin_jig_jig__measure, mcp__plugin_jig_jig__check
 model: opus
 effort: medium
 maxTurns: 40

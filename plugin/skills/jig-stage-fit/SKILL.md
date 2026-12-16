@@ -1,6 +1,6 @@
 ---
 name: jig-stage-fit
-description: "Checklist for the Jig fit checker agent (pipeline stage 2): in a fresh context, place the built parts in the robot snapshot and run the fit and style stage (interference and clearance through every named motion and the joints that reach the area, interfaces to existing holes, tool access, the robot's style profile), read the pictures, and report pass or the one failure with its numbers. Loaded by the jig:fit-checker agent."
+description: "Fit checker agent checklist (Jig pipeline stage 2). Preloaded by jig:fit-checker; not for the planner."
 user-invocable: false
 ---
 

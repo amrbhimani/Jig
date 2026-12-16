@@ -1,6 +1,6 @@
 ---
 name: jig-brief
-description: "How to write, validate, freeze and edit a Jig brief: brief.md (the design in words, for the user) and brief.json (the contract the build-and-check pipeline tests, every requirement a numeric test with a tolerance and a source). Covers the top-level fields, parts and placements, motions, shared interfaces, all requirement kinds and the stage that checks each, the validator's messages, approval (freeze), and edits (diff). Use it whenever the planner turns an approved plan into a brief, changes one after an edit, or reads one, even if the user only says 'go' or 'build it'."
+description: "How to write, validate, freeze and edit a Jig brief (brief.md for the user, brief.json the tested contract). Loaded by jig-planner when the user says go, and for every brief edit."
 ---
 
 # Writing the brief
