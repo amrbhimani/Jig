@@ -1,0 +1,44 @@
+jig_part: 0
+name: Servo horn adapter
+params:
+  - {name: disc_d, value: 40, unit: mm, comment: Disc diameter}
+  - {name: disc_t, value: 5, unit: mm, comment: Disc thickness}
+  - {name: hub_d, value: 14, unit: mm, comment: Hub diameter}
+  - {name: hub_h, value: 4, unit: mm, comment: Hub height}
+  - {name: bore_d, value: 6, unit: mm, comment: Centre hole}
+  - {name: bolt_d, value: 3.2, unit: mm, comment: Bolt hole}
+  - {name: bcd, value: 30, unit: mm, comment: Bolt circle diameter}
+  - {name: n, value: 6, unit: '', comment: Bolt count}
+features:
+  - sketch: Disc profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: disc_d}
+  - extrude: Disc
+    sketch: Disc profile
+    distance: disc_t
+  - sketch: Hub profile
+    on: Disc.top
+    entities:
+      - circle: {center: [0, 0], d: hub_d}
+  - extrude: Hub
+    sketch: Hub profile
+    distance: hub_h
+  - sketch: Bore profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: bore_d}
+  - cut: Bore
+    sketch: Bore profile
+    through_all: true
+  - sketch: Bolt profile
+    plane: XY
+    entities:
+      - circle: {center: [bcd / 2, 0], d: bolt_d}
+  - cut: Bolt hole
+    sketch: Bolt profile
+    through_all: true
+  - circular_pattern: Bolt circle
+    features: [Bolt hole]
+    axis: Z
+    count: n

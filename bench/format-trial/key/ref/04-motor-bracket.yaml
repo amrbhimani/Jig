@@ -1,0 +1,65 @@
+jig_part: 0
+name: Motor bracket
+description: >
+  Flat plate that bolts to an 8 mm hole grid, with two motor adjustment slots and a
+  stiffening tab on each end. Plate frame: centred on the origin, bed face on Z = 0.
+material: PETG
+params:
+  - {name: plate_w, value: 56, unit: mm, comment: Plate length along X}
+  - {name: plate_h, value: 40, unit: mm, comment: Plate width along Y}
+  - {name: plate_t, value: 4, unit: mm, comment: Plate thickness}
+  - {name: grid, value: 8, unit: mm, comment: Hole grid pitch (goBILDA 8 mm pattern)}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance hole}
+  - {name: slot_len, value: 24, unit: mm, comment: Slot length centre to centre}
+  - {name: slot_w, value: 4.4, unit: mm, comment: Slot width (M4 clearance)}
+  - {name: slot_y, value: 15, unit: mm, comment: Slot centre line distance from the X axis}
+  - {name: tab_t, value: 4, unit: mm, comment: Tab thickness}
+  - {name: tab_w, value: 12, unit: mm, comment: Tab width along Y}
+  - {name: tab_h, value: 20, unit: mm, comment: Tab height above the plate}
+  - {name: corner_r, value: 4, unit: mm, comment: Plate corner fillet radius}
+features:
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_h]}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+  - sketch: Grid hole point
+    on: Plate.top
+    entities:
+      - point: [-2 * grid, -grid]
+  - hole: Grid hole
+    sketch: Grid hole point
+    d: hole_d
+    through_all: true
+  - pattern: Hole grid
+    features: [Grid hole]
+    direction: X
+    count: 5
+    spacing: grid
+    direction2: Y
+    count2: 3
+    spacing2: grid
+  - sketch: Slot profile
+    on: Plate.top
+    entities:
+      - slot: {from: [-slot_len / 2, slot_y], to: [slot_len / 2, slot_y], width: slot_w}
+      - slot: {from: [-slot_len / 2, -slot_y], to: [slot_len / 2, -slot_y], width: slot_w}
+  - cut: Slots
+    sketch: Slot profile
+    through_all: true
+  - sketch: Tab profile
+    on: Plate.top
+    entities:
+      - rect: {corner: [plate_w / 2 - tab_t, -tab_w / 2], size: [tab_t, tab_w]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: tab_h
+  - mirror: Tab mirror
+    features: [Tab]
+    plane: YZ
+  - fillet: Corner fillets
+    edges: edges(parallel=Z, within=Plate.sides)
+    count: 4
+    radius: corner_r

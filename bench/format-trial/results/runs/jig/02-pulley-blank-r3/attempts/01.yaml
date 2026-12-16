@@ -1,0 +1,36 @@
+jig_part: 0
+name: Pulley blank
+params:
+  - {name: track_d, value: 24, unit: mm, comment: Belt track diameter}
+  - {name: flange_d, value: 29, unit: mm, comment: Flange diameter}
+  - {name: flange_t, value: 1.5, unit: mm, comment: Flange thickness}
+  - {name: cone_h, value: 2.5, unit: mm, comment: Cone height}
+  - {name: len, value: 20, unit: mm, comment: Overall length}
+  - {name: hex_af, value: 7.2, unit: mm, comment: Hex bore across flats}
+  - {name: bore_ch, value: 0.4, unit: mm, comment: Bore chamfer}
+features:
+  - sketch: Profile
+    plane: XZ
+    entities:
+      - line: {from: [0, 0], to: [flange_d / 2, 0]}
+      - line: {from: [flange_d / 2, 0], to: [flange_d / 2, flange_t]}
+      - line: {from: [flange_d / 2, flange_t], to: [track_d / 2, flange_t + cone_h]}
+      - line: {from: [track_d / 2, flange_t + cone_h], to: [track_d / 2, len - flange_t - cone_h]}
+      - line: {from: [track_d / 2, len - flange_t - cone_h], to: [flange_d / 2, len - flange_t]}
+      - line: {from: [flange_d / 2, len - flange_t], to: [flange_d / 2, len]}
+      - line: {from: [flange_d / 2, len], to: [0, len]}
+      - line: {from: [0, len], to: [0, 0]}
+  - revolve: Body
+    sketch: Profile
+    axis: Z
+  - sketch: Hex sketch
+    plane: XY
+    entities:
+      - polygon: {center: [0, 0], sides: 6, across_flats: hex_af}
+  - cut: Hex bore
+    sketch: Hex sketch
+    through_all: true
+  - chamfer: Bore chamfer
+    edges: edges(line, perpendicular=Z, of=Hex bore.sides)
+    count: 12
+    distance: bore_ch

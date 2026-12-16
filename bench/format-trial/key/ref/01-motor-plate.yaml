@@ -1,0 +1,65 @@
+jig_part: 0
+name: Motor plate
+description: >
+  Printed plate for the face of a goBILDA Yellow Jacket motor: four M4 screws on the 16 mm
+  square with head pockets, a shaft clearance hole, and four corner holes on the 8 mm grid.
+  Centred on the motor shaft, bed face on Z = 0.
+material: PETG
+params:
+  - {name: plate_w, value: 48, unit: mm, comment: Plate side length}
+  - {name: plate_t, value: 6, unit: mm, comment: Plate thickness}
+  - {name: shaft_hole_d, value: 14, unit: mm, comment: Clearance for the motor boss and shaft}
+  - {name: motor_sq, value: 16, unit: mm, comment: Motor face screw square (centre to centre)}
+  - {name: m4_d, value: 4.4, unit: mm, comment: M4 clearance hole (printed)}
+  - {name: head_d, value: 7.5, unit: mm, comment: M4 socket head pocket}
+  - {name: head_depth, value: 3, unit: mm, comment: Head pocket depth}
+  - {name: grid, value: 8, unit: mm, comment: goBILDA hole grid pitch}
+  - {name: corner_c, value: 3, unit: mm, comment: Corner chamfer}
+features:
+  - sketch: Plate profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_w]}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+  - sketch: Shaft hole profile
+    on: Plate.top
+    entities:
+      - circle: {center: [0, 0], d: shaft_hole_d}
+  - cut: Shaft hole
+    sketch: Shaft hole profile
+    through_all: true
+  - sketch: Motor screw point
+    on: Plate.top
+    entities:
+      - point: [motor_sq / 2, motor_sq / 2]
+  - hole: Motor screw
+    sketch: Motor screw point
+    d: m4_d
+    through_all: true
+    counterbore: {d: head_d, depth: head_depth}
+  - circular_pattern: Motor screws
+    features: [Motor screw]
+    axis: Z
+    count: 4
+  - sketch: Corner hole point
+    on: Plate.top
+    entities:
+      - point: [-2 * grid, -2 * grid]
+  - hole: Corner hole
+    sketch: Corner hole point
+    d: m4_d
+    through_all: true
+  - pattern: Corner holes
+    features: [Corner hole]
+    direction: X
+    count: 2
+    spacing: 4 * grid
+    direction2: Y
+    count2: 2
+    spacing2: 4 * grid
+  - chamfer: Corner chamfers
+    edges: edges(parallel=Z, within=Plate.sides)
+    count: 4
+    distance: corner_c

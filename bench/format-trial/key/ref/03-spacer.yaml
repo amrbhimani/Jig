@@ -1,0 +1,38 @@
+jig_part: 0
+name: Flanged spacer
+description: >
+  Round spacer for a 5 mm shaft with a thin flange at the bottom, made as two bodies and
+  combined. Axis along +Z, bottom face on Z = 0.
+material: PETG
+params:
+  - {name: od, value: 10, unit: mm, comment: Spacer outside diameter}
+  - {name: bore_d, value: 5.2, unit: mm, comment: Bore for a 5 mm shaft (printed)}
+  - {name: length, value: 8, unit: mm, comment: Spacer length}
+  - {name: flange_d, value: 16, unit: mm, comment: Flange diameter}
+  - {name: flange_t, value: 2, unit: mm, comment: Flange thickness}
+  - {name: top_c, value: 0.5, unit: mm, comment: Chamfer on the top outside edge}
+features:
+  - sketch: Spacer profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: od}
+      - circle: {center: [0, 0], d: bore_d}
+  - extrude: Spacer
+    sketch: Spacer profile
+    distance: length
+  - sketch: Flange profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: flange_d}
+      - circle: {center: [0, 0], d: bore_d}
+  - extrude: Flange
+    sketch: Flange profile
+    distance: flange_t
+    op: new
+  - combine: Join flange
+    target: Spacer
+    tools: [Flange]
+  - chamfer: Top chamfer
+    edges: edges(circle, d=od, max=Z)
+    count: 1
+    distance: top_c

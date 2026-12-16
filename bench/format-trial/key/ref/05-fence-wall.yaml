@@ -1,0 +1,43 @@
+jig_part: 0
+name: Fence wall
+features:
+  - sketch: Wall plan
+    plane: XY
+    entities:
+      - line: {from: [0, 0], to: [120, 0]}
+      - line: {from: [120, 0], to: [120, 3.5]}
+      - line: {from: [120, 3.5], to: [0, 3.5]}
+      - arc: {from: [0, 3.5], to: [0, 0], center: [0, 1.75]}
+  - extrude: Wall
+    sketch: Wall plan
+    distance: 60
+  - sketch: Plate plan
+    plane: XY
+    entities:
+      - rect: {corner: [120, 0], size: [4, 20]}
+  - extrude: End plate
+    sketch: Plate plan
+    distance: 60
+  - sketch: Plate holes
+    on: End plate.right
+    entities:
+      - point: [12, 10]
+      - point: [12, 25]
+      - point: [12, 40]
+      - point: [12, 55]
+  - hole: Plate hole
+    sketch: Plate holes
+    d: 4.4
+    through_all: true
+  - sketch: Relief profile
+    plane: XZ
+    entities:
+      - line: {from: [60, 61], to: [60, 60]}
+      - line: {from: [60, 60], to: [90, 40]}
+      - line: {from: [90, 40], to: [120, 40]}
+      - line: {from: [120, 40], to: [120, 61]}
+      - line: {from: [120, 61], to: [60, 61]}
+  - cut: Relief
+    sketch: Relief profile
+    through_all: true
+    direction: symmetric

@@ -1,0 +1,29 @@
+jig_part: 0
+name: Electronics cup
+features:
+  - sketch: Box profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [50, 34]}
+  - extrude: Box
+    sketch: Box profile
+    distance: 22
+  - fillet: Corners
+    edges: edges(parallel=Z)
+    count: 4
+    radius: 5
+  - shell: Hollow
+    faces: Box.top
+    count: 1
+    thickness: 2
+  - sketch: Floor points
+    on: Box.bottom
+    entities:
+      - point: [-17, -10]
+      - point: [-17, 10]
+      - point: [17, -10]
+      - point: [17, 10]
+  - hole: Floor holes
+    sketch: Floor points
+    d: 3.4
+    depth: 2

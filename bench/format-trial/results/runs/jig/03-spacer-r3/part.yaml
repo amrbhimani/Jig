@@ -1,0 +1,30 @@
+jig_part: 0
+name: Flanged spacer
+params:
+  - {name: body_d, value: 10, unit: mm, comment: Body outside diameter}
+  - {name: body_h, value: 8, unit: mm, comment: Overall height}
+  - {name: bore_d, value: 5.2, unit: mm, comment: Bore}
+  - {name: flange_d, value: 16, unit: mm, comment: Flange diameter}
+  - {name: flange_t, value: 2, unit: mm, comment: Flange thickness}
+  - {name: chamfer_s, value: 0.5, unit: mm, comment: Top outer chamfer}
+features:
+  - sketch: Body profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: body_d}
+      - circle: {center: [0, 0], d: bore_d}
+  - extrude: Body
+    sketch: Body profile
+    distance: body_h
+  - sketch: Flange profile
+    plane: XY
+    entities:
+      - circle: {center: [0, 0], d: flange_d}
+      - circle: {center: [0, 0], d: bore_d}
+  - extrude: Flange
+    sketch: Flange profile
+    distance: flange_t
+  - chamfer: Top chamfer
+    edges: edges(circle, d=body_d, max=Z)
+    count: 1
+    distance: chamfer_s

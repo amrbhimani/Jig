@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: engine (${{ matrix.os }}, Python 3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is Apple silicon (arm64); ubuntu-latest and windows-latest are x86-64.
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: engine
+    env:
+      # Compile bytecode at install, so the first import of the kernel is not slowed by it.
+      UV_COMPILE_BYTECODE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-uv has no floating major tag since v8: pin the release.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          working-directory: engine
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Command line starts
+        run: uv run jig --help
+
+      # Tests marked `fusion` are skipped by the default addopts in pyproject.toml.
+      - name: Test
+        run: uv run pytest -q --durations=15

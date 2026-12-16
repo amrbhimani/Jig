@@ -1,0 +1,37 @@
+jig_part: 0
+name: Electronics cup
+params:
+  - {name: w, value: 50, unit: mm, comment: Outside X}
+  - {name: d, value: 34, unit: mm, comment: Outside Y}
+  - {name: h, value: 22, unit: mm, comment: Height}
+  - {name: corner_r, value: 5, unit: mm, comment: Corner radius}
+  - {name: wall, value: 2, unit: mm, comment: Wall and floor}
+  - {name: hole_d, value: 3.4, unit: mm, comment: M3 clearance}
+  - {name: hx, value: 17, unit: mm, comment: Hole X}
+  - {name: hy, value: 10, unit: mm, comment: Hole Y}
+features:
+  - sketch: Box profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [w, d]}
+  - extrude: Box
+    sketch: Box profile
+    distance: h
+  - fillet: Corner fillets
+    edges: edges(parallel=Z, within=Box.sides)
+    count: 4
+    radius: corner_r
+  - shell: Hollow
+    faces: Box.top
+    count: 1
+    thickness: wall
+  - sketch: Floor holes
+    plane: XY
+    entities:
+      - circle: {center: [hx, hy], d: hole_d}
+      - circle: {center: [-hx, hy], d: hole_d}
+      - circle: {center: [hx, -hy], d: hole_d}
+      - circle: {center: [-hx, -hy], d: hole_d}
+  - cut: Floor holes cut
+    sketch: Floor holes
+    distance: wall

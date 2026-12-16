@@ -1,0 +1,31 @@
+jig_part: 0
+name: Belt guard
+features:
+  - sketch: U profile
+    plane: XZ
+    entities:
+      - line: {from: [-40, 0], to: [-40, 30]}
+      - line: {from: [-40, 30], to: [40, 30]}
+      - line: {from: [40, 30], to: [40, 0]}
+      - line: {from: [40, 0], to: [37, 0]}
+      - line: {from: [37, 0], to: [37, 27]}
+      - line: {from: [37, 27], to: [-37, 27]}
+      - line: {from: [-37, 27], to: [-37, 0]}
+      - line: {from: [-37, 0], to: [-40, 0]}
+  - extrude: Guard
+    sketch: U profile
+    distance: 25
+    direction: symmetric
+  - chamfer: Top chamfers
+    edges: edges(line, parallel=Y, max=Z)
+    count: 2
+    distance: 4
+  - sketch: Mount points
+    on: Guard.top
+    entities:
+      - point: [-25, 0]
+      - point: [25, 0]
+  - hole: Mount holes
+    sketch: Mount points
+    d: 4.4
+    through_all: true

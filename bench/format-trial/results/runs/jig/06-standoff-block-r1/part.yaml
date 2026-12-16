@@ -1,0 +1,41 @@
+jig_part: 0
+name: Counterbored standoff block
+params:
+  - {name: bw, value: 20, unit: mm, comment: Block width X and Y}
+  - {name: bh, value: 30, unit: mm, comment: Block height}
+  - {name: thru_d, value: 3.4, unit: mm, comment: M3 clearance}
+  - {name: cb_d, value: 6.5, unit: mm, comment: Counterbore diameter}
+  - {name: cb_depth, value: 3.5, unit: mm, comment: Counterbore depth}
+  - {name: tap_d, value: 2.5, unit: mm, comment: Tap hole diameter}
+  - {name: tap_depth, value: 8, unit: mm, comment: Tap hole depth}
+  - {name: ch, value: 1, unit: mm, comment: Top chamfer}
+features:
+  - sketch: Block profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [bw, bw]}
+  - extrude: Block
+    sketch: Block profile
+    distance: bh
+  - sketch: Centre point
+    on: Block.top
+    entities:
+      - point: [0, 0]
+  - hole: Centre hole
+    sketch: Centre point
+    d: thru_d
+    through_all: true
+    counterbore: {d: cb_d, depth: cb_depth}
+  - sketch: Tap points
+    on: Block.right
+    entities:
+      - point: [0, 10]
+      - point: [0, 20]
+  - hole: Tap holes
+    sketch: Tap points
+    d: tap_d
+    depth: tap_depth
+  - chamfer: Top chamfer
+    edges: edges(line, of=Block.top)
+    count: 4
+    distance: ch

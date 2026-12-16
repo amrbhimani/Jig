@@ -1,0 +1,32 @@
+jig_part: 0
+name: Standoff block
+features:
+  - sketch: Block profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [20, 20]}
+  - extrude: Block
+    sketch: Block profile
+    distance: 30
+  - chamfer: Top chamfer
+    edges: edges(line, of=Block.top)
+    count: 4
+    distance: 1
+  - sketch: Centre point
+    on: Block.top
+    entities:
+      - point: [0, 0]
+  - hole: Centre hole
+    sketch: Centre point
+    d: 3.4
+    through_all: true
+    counterbore: {d: 6.5, depth: 3.5}
+  - sketch: Side points
+    on: Block.right
+    entities:
+      - point: [0, 10]
+      - point: [0, 20]
+  - hole: Side holes
+    sketch: Side points
+    d: 2.5
+    depth: 8
