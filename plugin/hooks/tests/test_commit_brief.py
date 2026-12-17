@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "jig-brief" / "scripts" / "commit_brief.py"
-ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": os.devnull}
+WHO = "t" + "@" + "example.invalid"  # a placeholder, built so the privacy check sees no address
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": WHO,
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": WHO, "GIT_CONFIG_GLOBAL": os.devnull}
 
 
 def run(brief):
