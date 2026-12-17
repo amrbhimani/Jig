@@ -110,13 +110,20 @@ def _old(since: str | Path) -> tuple[dict, Path]:
     return rep, p
 
 
+def _whole_robot(f: dict) -> bool:
+    """A finding about the whole robot that a focused rerun recomputes in full (parts left at the
+    default material: its numbers are shares of the robot's mass)."""
+    nums = f.get("numbers") or {}
+    return f["check"] == "modelling" and ("bodies_at_default" in nums or "components_at_default" in nums)
+
+
 def _key(d: dict) -> str:
     return json.dumps([d.get("check"), d.get("kind"), d.get("severity"), sorted(d.get("parts") or []),
                        sorted(d.get("joints") or []), d.get("summary")], sort_keys=True)
 
 
 def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rules=None, workers=None,
-                exclude_tags=("reference", "removed"), pictures_dir=None):
+                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0):
     """Audit `snap` (loaded) incrementally from an earlier audit. Returns the merged Report."""
     from jig.audit import CHECKS, run
     from jig.audit.report import Report, number_unknowns, rank
@@ -124,7 +131,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
 
     t0 = time.perf_counter()
     wanted = list(CHECKS) if checks is None else [c.strip() for c in checks]
-    opts = {"floor_mm": floor_mm, "preferred_mm": preferred_mm, "rules": rules, "workers": workers, "exclude_tags": exclude_tags}
+    opts = {"floor_mm": floor_mm, "preferred_mm": preferred_mm, "rules": rules, "workers": workers, "exclude_tags": exclude_tags,
+            "exact_cap_s": exact_cap_s}
     new_sig = signatures(snap)
     new_set = settings(wanted, floor_mm, preferred_mm, rules, exclude_tags)
     old_rep, old_path = _old(since)
@@ -220,6 +228,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     for f in old_pair_f:
         if set(f["parts"]) & affected or not set(f["parts"]) <= set(snap.occurrences):
             continue
+        if "modelling" in pair_checks and focus and _whole_robot(f):
+            continue  # the rerun gave the whole robot's version
         if fresh[_key(f)] > 0:
             fresh[_key(f)] -= 1
             continue

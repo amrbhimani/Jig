@@ -31,12 +31,15 @@ def run(
     rules=None,
     workers: int | None = None,
     exclude_tags=("reference", "removed"),
+    exact_cap_s: float | None = 20.0,
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
     poses: extra pose dicts to check for static interference and clearance, on top of the audit's
     own sampling (each is checked like the saved pose).
-    workers: processes for the exact-geometry work (default: from the machine; 1 = this process)."""
+    workers: processes for the exact-geometry work (default: from the machine; 1 = this process).
+    exact_cap_s: longest exact check of one part pair in the saved pose; a pair that runs past it
+    is reported as an unknown (needs workers > 1; None: no limit)."""
     import importlib
 
     from jig.audit import parallel
@@ -67,6 +70,7 @@ def run(
         exclude_tags=tuple(exclude_tags),
         workers=parallel.default_workers() if workers is None else max(1, int(workers)),
         rules=rules if isinstance(rules, dict) or rules is None else str(rules),
+        exact_cap_s=None if exact_cap_s is None or exact_cap_s <= 0 else float(exact_cap_s),
     )
     ctx = Ctx(snap, opt, focus)
     report = Report()

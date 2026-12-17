@@ -1,7 +1,8 @@
 """Static interference: parts that overlap in the saved pose.
 
-Coarse: box tree pairs within the contact tolerance. Exact: OpenCascade distance, then the shared
-solid for pairs at distance zero. Intended overlaps (press fits, threads) and contacts are counted
+Coarse: box tree pairs within the contact tolerance. Exact: jig.audit.contact (mesh proximity, then
+OpenCascade distance on the faces that come near), then the shared solid for pairs at distance
+zero. A pair whose exact check runs past its time limit is an unknown, never a pass. Intended overlaps (press fits, threads) and contacts are counted
 and listed in `checked`; overlaps that are modelling errors (a shaft off its bore's axis, a part
 placed twice) go to the modelling check when it runs, and are reported here when it does not."""
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from jig.audit.context import INTENDED_OVERLAP, Ctx
-from jig.audit.report import finding
+from jig.audit.report import finding, unknown
 
 MODELLING_KINDS = {"misaligned_fit", "duplicate"}
 
@@ -23,7 +24,12 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     excluded = []
     deferred = []
     clashes = 0
+    unmeasured: dict[tuple, list] = {}
     for (a, b), info in sorted(pairs.items()):
+        if info.unmeasured:
+            if ctx.in_focus([a, b]):
+                unmeasured.setdefault((info.unmeasured, ctx.occ[a].component, ctx.occ[b].component), []).append(info)
+            continue
         if not info.overlapping:
             contacts[info.kind] = contacts.get(info.kind, 0) + 1
             continue
@@ -72,8 +78,23 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 },
             )
         )
+    for (what, _ca, _cb), infos in sorted(unmeasured.items()):
+        a, b = infos[0].a, infos[0].b
+        more = f" (and {len(infos) - 1} more pairs like them)" if len(infos) > 1 else ""
+        secs = max(i.detail.get("seconds", 0.0) for i in infos)
+        if what == "overlap":
+            summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
+                       f"the shared-volume check ran past its {secs:.0f} s limit. A clash there is possible.")
+        else:
+            summary = (f"Whether {ctx.label(a)} and {ctx.label(b)}{more} touch or overlap in the saved pose was not checked: "
+                       f"the exact check ran past its {secs:.0f} s limit. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
+        parts = sorted({p for i in infos for p in (i.a, i.b)})
+        report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
+                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its time limit"))
     report.checked["interference"] = {
         "pairs_tested": ctx.checked_pair_candidates,
+        "pair_stage": getattr(ctx, "pair_stats", None),
+        "not_measured": sum(len(v) for v in unmeasured.values()),
         "touching_pairs": sum(contacts.values()),
         "contacts_by_kind": dict(sorted(contacts.items())),
         "contacts": contact_list(ctx),
@@ -103,5 +124,5 @@ def contact_list(ctx: Ctx) -> list[dict]:
     return [
         {"parts": [a, b], "kind": i.kind, "gap_mm": round(float(i.distance_mm), 4)}
         for (a, b), i in sorted(ctx.pairs().items())
-        if not i.overlapping
+        if not i.overlapping and not i.unmeasured
     ]

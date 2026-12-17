@@ -29,6 +29,7 @@ class Options:
     exclude_tags: tuple[str, ...] = ("reference", "removed")  # removed: taken off in an overlay
     workers: int = 1
     rules: dict | None = None
+    exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
 
 
 @dataclass
@@ -82,6 +83,8 @@ class PairInfo:
     overlap: object = None  # the shared solid (overlapping pairs only)
     kind: str = "separate"  # see classify()
     detail: dict = field(default_factory=dict)
+    unmeasured: str | None = None  # "contact" or "overlap": the exact check ran past its time cap
+    overlap_points: object = None  # points of the shared solid, from the worker that measured it
 
     @property
     def touching(self) -> bool:
@@ -389,10 +392,16 @@ class Ctx:
 
     def pairs(self) -> dict[tuple[str, str], PairInfo]:
         """Every pair of parts (robot and field) within the contact tolerance in the saved pose,
-        with exact distance, overlap volume and a classification. Computed once."""
+        with exact distance, overlap volume and a classification. Computed once.
+
+        Pairs whose boxes come near are checked by jig.audit.contact (mesh proximity first, then
+        exact distance on the faces that come near, then the shared volume of parts at zero
+        distance). Pairs of the same two components in the same relative placement (the same screw
+        in the same kind of hole) are checked once. A pair whose exact check runs past
+        Options.exact_cap_s is kept as a possible contact with `unmeasured` set, never as clear."""
         if self._pairs is None:
             t0 = time.perf_counter()
-            from jig.audit import parallel
+            from jig.audit import contact, parallel
 
             cands = []
             ids, lo, hi = self.boxes()
@@ -407,17 +416,85 @@ class Ctx:
                 cands.append((a, b))
             cands.sort()
             self.checked_pair_candidates = len(cands)
-            results = parallel.map_pairs(self, cands)
+            groups: dict[tuple, list] = {}
+            for a, b in cands:
+                Pa, Pb = self.placement(a), self.placement(b)
+                rel = np.linalg.inv(Pa) @ Pb
+                key = (self.occ[a].component, self.occ[b].component, tuple(np.round(rel[:3, :3], 6).ravel()), tuple(np.round(rel[:3, 3], 4)))
+                groups.setdefault(key, []).append((a, b))
+            reps = [g[0] for g in groups.values()]
+            cap = self.opt.exact_cap_s
+            found = dict(zip(reps, parallel.run_capped(self, "jig.audit.contact.contact_task", reps, cap, progress=_log_progress("contacts"))))
+            zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and "inside" not in found[p]]
+            over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
+            stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
+                     "overlap_booleans": len(zero), "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
+                     "contact_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in found.values() if isinstance(r, dict)), 1),
+                     "overlap_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in over.values() if isinstance(r, dict)), 1)}
             self._pairs = {}
-            for (a, b), r in zip(cands, results):
-                info = PairInfo(a, b, r["distance_mm"], np.asarray(r["point_a"]), np.asarray(r["point_b"]), r["overlap_mm3"])
-                if info.overlapping:
-                    info.overlap = r.get("overlap")
-                if info.touching or info.overlapping:
-                    classify(self, info)
+            for g in groups.values():
+                rep = g[0]
+                r = found[rep]
+                if isinstance(r, dict):
+                    stats["exact_face_pairs"] += r.get("exact_face_pairs", 0)
+                for a, b in g:
+                    info = self._pair_info(a, b, rep, r, over.get(rep), stats)
+                    if info is None:
+                        continue
+                    if info.unmeasured is None:
+                        classify(self, info)
+                    else:
+                        info.kind = "unmeasured"
                     self._pairs[(a, b)] = info
+            self.pair_stats = stats
             self.timed("pairs_s", t0)
         return self._pairs
+
+    def _pair_info(self, a: str, b: str, rep: tuple, r, ov, stats: dict) -> PairInfo | None:
+        """PairInfo of (a, b) from the result for its group's first pair `rep` (moved into place)."""
+        from jig.audit import contact, parallel
+
+        if isinstance(r, parallel.TimedOut):
+            if (a, b) == rep:
+                stats["timed_out_contact"] += 1
+            pa = (self.boxes_of(a)[0] + self.boxes_of(a)[1]) / 2
+            return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"seconds": round(r.seconds, 1)})
+        if r.get("apart"):
+            stats["apart"] += (a, b) == rep
+            return None
+        move = self.placement(a) @ np.linalg.inv(self.placement(rep[0]))
+
+        def moved(p):
+            return (move[:3, :3] @ np.asarray(p, dtype=np.float64)) + move[:3, 3]
+
+        info = PairInfo(a, b, r["distance_mm"], moved(r["point_a"]), moved(r["point_b"]), 0.0)
+        if (a, b) == rep:
+            stats["touching"] += 1
+        if "inside" in r:
+            inner = a if r["inside"] == rep[0] else b
+            info.overlap_mm3 = self.part_volume(inner)
+            info.overlap = self.shape(inner)
+            info.detail = {"inside": inner}
+        elif r["distance_mm"] <= contact.TOUCH_MM:
+            if isinstance(ov, parallel.TimedOut):
+                if (a, b) == rep:
+                    stats["timed_out_overlap"] += 1
+                info.unmeasured = "overlap"
+                info.detail = {"seconds": round(ov.seconds, 1)}
+            elif ov is not None:
+                info.overlap_mm3 = ov["overlap_mm3"]
+                if ov.get("overlap_points") is not None:
+                    info.overlap_points = np.asarray(ov["overlap_points"], dtype=np.float64) @ move[:3, :3].T + move[:3, 3]
+        if not (info.touching or info.overlapping or info.unmeasured):
+            return None
+        return info
+
+    def boxes_of(self, occ_id: str) -> tuple[np.ndarray, np.ndarray]:
+        ids, lo, hi = self.boxes()
+        if getattr(self, "_box_index", None) is None:
+            self._box_index = {o: i for i, o in enumerate(ids)}
+        i = self._box_index[occ_id]
+        return lo[i], hi[i]
 
     def contacts_of(self, occ_id: str) -> list[str]:
         out = []
@@ -435,8 +512,25 @@ class Ctx:
         if info.overlap is None:
             from jig.audit import geom
 
-            _, info.overlap = geom.common(self.shape(info.a), self.shape(info.b))
+            _, info.overlap = geom.common_local(self.shape(info.a), self.shape(info.b))
         return info.overlap
+
+
+def _log_progress(what: str):
+    """A progress callback that logs (logger jig.audit) about every 5 % of the tasks."""
+    import logging
+
+    log = logging.getLogger("jig.audit")
+    t0 = time.perf_counter()
+    last = [-1]
+
+    def cb(done: int, total: int) -> None:
+        step = max(1, total // 20)
+        if done // step != last[0] or done == total:
+            last[0] = done // step
+            log.info("%s: %d of %d in %.0f s", what, done, total, time.perf_counter() - t0)
+
+    return cb
 
 
 def _full_turn(ad) -> bool:
@@ -488,10 +582,12 @@ def _overlap_in_fit(ctx: Ctx, info: PairInfo, fit: dict) -> bool:
     """Does the overlap lie in the ring between the shaft and the bore?"""
     from jig.audit import geom
 
-    shp = ctx.overlap_shape(info)
-    if shp is None:
-        return False
-    pts = geom.mesh_points(shp, 0.05)
+    pts = info.overlap_points
+    if pts is None:
+        shp = ctx.overlap_shape(info)
+        if shp is None:
+            return False
+        pts = geom.mesh_points(shp, 0.05)
     if not len(pts):
         return False
     s = fit["shaft_round"]

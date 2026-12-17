@@ -116,7 +116,7 @@ Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules
 ```text
 usage: jig audit [-h] [--checks CHECKS] [--focus OCCURRENCE_ID] [--floor-mm FLOOR_MM]
                  [--preferred-mm PREFERRED_MM] [--pictures DIR] [--out OUT] [--rules RULES]
-                 [--workers WORKERS] [--include-reference] [--since OLD]
+                 [--workers WORKERS] [--exact-cap-s SECONDS] [--include-reference] [--since OLD]
                  target [target ...]
 
 jig audit <snapshot-dir> [options] | jig audit score <report.json> <ground-truth.json>
@@ -137,6 +137,9 @@ options:
   --out OUT             full report path (default: audit-report.json beside the snapshot folder)
   --rules RULES         rules JSON file (default: FTC 2026-2027)
   --workers WORKERS     processes for exact geometry (default: from the machine)
+  --exact-cap-s SECONDS
+                        longest exact check of one part pair; a pair past it is an unknown, never
+                        a pass (default 20; 0: no limit)
   --include-reference   audit parts tagged 'reference' too
   --since OLD           rerun only what changed since an earlier audit: the old snapshot folder
                         (its audit-report.json beside it) or the old report; the rest is carried

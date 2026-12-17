@@ -22,6 +22,7 @@ report = audit.run(
     rules=None,               # rules dict or JSON path; default rules/ftc-2026-2027.json
     workers=None,             # processes for exact geometry; default from CPUs and memory; 1 = in-process
     exclude_tags=("reference", "removed"),   # scale filler, and parts a brief removes or replaces
+    exact_cap_s=20.0,         # CPU seconds for the exact check of one part pair (needs workers > 1)
 )
 report.findings   # ranked: severity, then size; ids "<check>-NNNN"
 report.unknowns   # ids "unknown-<kind>-NNNN"; never mixed into findings
@@ -39,6 +40,7 @@ CLI:
 ```
 jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--preferred-mm 5]
           [--pictures DIR] [--out report.json] [--rules FILE] [--workers N] [--include-reference]
+          [--exact-cap-s 20]
 jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
@@ -68,7 +70,9 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
   after (box distance 0.5 mm), every occurrence of the same part, and every part of an old pair
   finding or unknown that involves one of them;
 - interference, modelling, motion, clearance, combined and drivetrain rerun with that set as
-  their focus; rules, mass and unknowns rerun in full (about a second);
+  their focus; rules, mass and unknowns rerun in full (about a second); the default-material
+  finding is about the whole robot's mass, so the modelling rerun gives it for the whole robot
+  and the old one is not carried over;
 - every other old finding and unknown of a pair check is carried over with
   `carried_over: true`, and ranking uses the sizes kept in `checked.finding_sizes`, so ids and
   order are those a full audit gives.
@@ -100,12 +104,12 @@ Each is a module in `jig/audit/checks/` with `run(ctx, report, enabled)` and can
 
 | Check | Method | Finds |
 |---|---|---|
-| interference | box tree pairs within 0.05 mm (boxes grown by the mesh tolerance), then exact distance; shared solid for pairs at 0 | overlaps in the saved pose. Every touching pair is listed in `checked.interference.contacts` with its kind; intended overlaps (press fit, thread) are counted and listed |
-| modelling | shaft/bore round faces; contact graph; volume and placement equality; materials | a shaft off its bores' axis (offset, overlap, gap to the mounts); parts or groups that touch nothing (gap to the nearest part); duplicate bodies or occurrences; bodies at the design's default material |
+| interference | box tree pairs within 0.05 mm, then the contact stages below; shared solid for pairs at 0 | overlaps in the saved pose. Every touching pair is listed in `checked.interference.contacts` with its kind; intended overlaps (press fit, thread) are counted and listed |
+| modelling | shaft/bore round faces; contact graph; volume and placement equality; materials | a shaft off its bores' axis (offset, overlap, gap to the mounts); parts or groups that touch nothing (gap to the nearest part); duplicate bodies or occurrences; parts at the design's default material (one finding for them all, heaviest first, with the mass they carry) |
 | motion | each degree of freedom through its range, every moving part against everything its swept box reaches, by conservative advancement | clash range (start and end to 0.001 mm of travel), deepest point, overlap depth and volume, step used |
 | clearance | the motion sweeps' closest approaches; belts split into runs | moving parts below the floor (warning) or the preferred clearance (note); each belt run's clearance |
 | combined | two joints at once, branch and bound on swept boxes | clashes and clearances under the floor that neither joint makes alone: worst pose, clash range of each joint, or the closest pose |
-| drivetrain | pitch radii from round faces, tooth counts from names and part numbers | belt length against centre distance; gear mesh distance; two driven shafts on one belt |
+| drivetrain | pitch radii from round faces, tooth counts from names and part numbers | belt length against centre distance; gear mesh distance; two driven shafts on one belt; parts that wrap round two or more parallel axes like a belt but are not named as one (unknown `possible_belt`) |
 | rules | exact extremes in the saved pose; every joint through its range | starting size, expansion size and height, motor and servo counts, motors not on the legal list (unknown when the part number is missing) |
 | mass | body masses from the snapshot | total, centre of mass, by top-level subsystem (in `checked`); parts with no mass are an unknown |
 | unknowns | the motion model, the manifest, the notes | joints with no limits, joints locked at one value, suppressed joints, parts tagged as differing from the robot, import issues, notes that contradict the CAD (note value, CAD value, difference) or that the audit cannot check |
@@ -137,6 +141,33 @@ From the exact distance, the shared volume and the round faces of the two parts:
   `step_while_touching_*`, combined clashes `resolution_mm`. A clash narrower than the
   conservative-advancement bound cannot be missed (the bound is a guarantee for the moving part's
   swept box radius), but the deepest point is found by search, not proven.
+- Saved-pose contacts (`jig.audit.contact`, used by `Ctx.pairs()`), built for dense robots
+  where box-near pairs number in the thousands and a whole-part exact distance on threads, tyres
+  or plates full of holes takes minutes:
+  1. Mesh: the snapshot's coarse meshes, in chunks of 128 nearby triangles, go through
+     OpenCascade's triangle proximity search with the window contact tolerance + 1.5 x (both mesh
+     tolerances). No chunk within the window: the parts do not touch. The window allows each
+     mesh 1.5 times its tolerance from its surface.
+  2. Faces: the faces whose boxes meet a near chunk are meshed finely (0.03 mm, once per face)
+     and their triangles measured in numpy (`trimesh.py`: box trees walked together, then exact
+     triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation
+     is a lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle
+     distance until that bound passes the best distance found or the contact tolerance, and the
+     search stops at the first zero. A face that will not mesh is measured against every face
+     near it. A part imported as a mesh (mesh-only) is its own triangles: between two such parts
+     the triangle distance is the answer.
+  3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
+     other (point-in-solid test when one part's box lies inside the other's).
+  4. Overlap: the shared solid of parts at zero distance, each part first cut to the box both
+     share.
+  Pairs of the same two components in the same relative placement are checked once. Each pair's
+  distance check and its overlap boolean run in worker processes under a CPU-time limit
+  (`exact_cap_s`, default 20 s, with 10 times that in wall time as a backstop); a pair past it is
+  kept as a possible contact (`kind: "unmeasured"`, so no part is called floating for want of
+  it) and reported as an unknown `contact_not_measured` or `overlap_not_measured`, grouped by the
+  two components, never as clear. A worker past its share of 3.5 GB (all workers and the main
+  process together) after a task drops its geometry caches. `checked.interference.pair_stage`
+  has the counts and the CPU seconds of each stage.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.

@@ -288,6 +288,11 @@ def _boxes_touch(b1, b2) -> bool:
 
 
 def _default_material(ctx: Ctx, report, checked: dict) -> None:
+    """Bodies left at the design's default material. One component: one finding. More: one finding
+    for them all, heaviest first, with the mass they carry (a real robot can have hundreds). Always
+    over the whole robot, focus or not: the finding is about the robot's mass (an incremental
+    audit replaces it rather than carrying it over; a caller with a focus keeps it when it names a
+    focus part)."""
     dm = ctx.snap.manifest.default_material
     checked["default_material"] = dm
     if not dm:
@@ -305,10 +310,13 @@ def _default_material(ctx: Ctx, report, checked: dict) -> None:
         if not bodies:
             continue
         occs = sorted(x for x in ctx.robot_ids if ctx.occ[x].component == cid)
-        rows.append({"component": cid, "bodies": [b.name for b in bodies]})
-        if not ctx.in_focus(occs):
-            continue
         mass = sum(b.mass_g or 0.0 for b in bodies)
+        rows.append({"component": cid, "name": comp.name, "bodies": [b.name for b in bodies], "occurrences": len(occs),
+                     "mass_g": mass, "mass_all_g": mass * len(occs), "_occs": occs, "_bodies": len(bodies)})
+    shown = rows
+    if len(shown) == 1:
+        r = shown[0]
+        occs = r["_occs"]
         report.findings.append(
             finding(
                 "modelling",
@@ -316,12 +324,42 @@ def _default_material(ctx: Ctx, report, checked: dict) -> None:
                 "inferred",
                 occs,
                 [ctx.name(x) for x in occs],
-                f"{comp.name} is still at the design's default material ({dm}); if that is not what it is made of, "
-                f"its {mass:.0f} g mass and the robot's centre of mass are wrong.",
-                numbers={"mass_g": mass, "bodies_at_default": float(len(bodies))},
+                f"{r['name']} is still at the design's default material ({dm}); if that is not what it is made of, "
+                f"its {r['mass_g']:.0f} g mass and the robot's centre of mass are wrong.",
+                numbers={"mass_g": r["mass_g"], "bodies_at_default": float(r["_bodies"])},
                 hidden_involved=any(ctx.hidden(x) for x in occs),
-                size=mass / 1000.0,
+                size=r["mass_g"] / 1000.0,
                 draw={"focus": occs, "label": f"material: {dm}", "kind": "part"},
             )
         )
+    elif shown:
+        shown.sort(key=lambda r: (-r["mass_all_g"], r["name"]))
+        at = sum(r["mass_all_g"] for r in shown)
+        total = sum(sum(b.mass_g or 0.0 for b in ctx.comp_of[o].bodies) for o in ctx.robot_ids)
+        occs = sorted({o for r in shown for o in r["_occs"]})
+        def label(r):
+            times = f" x{r['occurrences']}" if r["occurrences"] > 1 else ""
+            return f"{r['name']}{times} {r['mass_all_g'] / 1000:.2f} kg"
+
+        top = ", ".join(label(r) for r in shown[:5])
+        more = f" and {len(shown) - 5} more" if len(shown) > 5 else ""
+        share = f" of the robot's {total / 1000:.1f} kg" if total > 0 else ""
+        report.findings.append(
+            finding(
+                "modelling",
+                "warning",
+                "inferred",
+                occs,
+                [ctx.name(x) for x in occs],
+                f"{len(shown)} parts are still at the design's default material ({dm}), {at / 1000:.1f} kg{share}: "
+                f"{top}{more}. If that is not what they are made of, the robot's mass and centre of mass are wrong.",
+                numbers={"components_at_default": float(len(shown)), "mass_at_default_g": at, "robot_mass_g": total,
+                         "share_at_default": at / total if total > 0 else 0.0},
+                hidden_involved=any(ctx.hidden(x) for x in occs),
+                size=at / 1000.0,
+                draw={"focus": shown[0]["_occs"], "label": f"material: {dm}", "kind": "part"},
+            )
+        )
+    for r in rows:
+        del r["_occs"], r["_bodies"]
     checked["at_default_material"] = rows

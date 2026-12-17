@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import os
+import time
+import traceback
+from collections import deque
+from multiprocessing.connection import wait
 
 _WORKER_CTX = None
 
@@ -56,6 +60,172 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
     return list(pool.imap(_call, [(fn_path, t) for t in tasks], chunksize=chunk))
 
 
+class TimedOut:
+    """The result of a task that ran past its time cap (its worker was stopped)."""
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds = seconds
+
+    def __repr__(self) -> str:
+        return f"TimedOut({self.seconds:.0f} s)"
+
+
+WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time
+MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec: under 4 GB)
+WORKER_FLOOR_MB = 400.0  # a worker never drops its caches below this
+POLL_S = 0.5
+
+
+def _cpu_s(proc) -> float:
+    t = proc.cpu_times()
+    return t.user + t.system
+
+
+def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None) -> list:
+    """Like run(), but a task that has used cap_s seconds of CPU is stopped: its worker process is
+    killed and replaced, and its result is TimedOut. A worker past its share of MEMORY_BUDGET_MB
+    after a task drops its caches. CPU time, not wall time, so that a busy or
+    swapping machine does not stop tasks that would finish (a task is stopped after
+    WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
+    so the cap needs worker processes: in this process (workers=1, an overlay snapshot, or fewer
+    than min_tasks tasks) every task runs to its end. progress(done, total) is called as tasks end."""
+    if not tasks:
+        return []
+    if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
+        return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
+    import dataclasses
+
+    import psutil
+
+    _close_pools()  # their workers would hold memory alongside these
+    opt = dataclasses.asdict(ctx.opt)
+    root = str(ctx.snap.root)
+    n = min(ctx.opt.workers, len(tasks))
+    own_mb = psutil.Process().memory_info().rss / 2**20
+    limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
+    mpc = mp.get_context("spawn")
+    results: list = [None] * len(tasks)
+    todo = deque(range(len(tasks)))
+    workers: list[dict] = []
+
+    def start():
+        here, there = mpc.Pipe()
+        p = mpc.Process(target=_serve, args=(there, root, opt, limit_mb), daemon=True)
+        p.start()
+        there.close()
+        w = {"proc": p, "ps": psutil.Process(p.pid), "conn": here, "task": None, "since": 0.0, "cpu0": 0.0, "ready": False}
+        workers.append(w)
+        return w
+
+    import signal
+    import threading
+
+    old_term = None
+    if threading.current_thread() is threading.main_thread():
+        def on_term(signum, frame):
+            raise SystemExit(128 + signum)  # so that the workers below are stopped too
+
+        old_term = signal.signal(signal.SIGTERM, on_term)
+    for _ in range(n):
+        start()
+    left = len(tasks)
+    finished = False
+    try:
+        while left:
+            for w in workers:
+                if w["ready"] and w["task"] is None and todo:
+                    i = todo.popleft()
+                    w["task"], w["since"], w["cpu0"] = i, time.perf_counter(), _cpu_s(w["ps"])
+                    w["conn"].send((fn_path, tasks[i]))
+            busy = any(w["task"] is not None for w in workers)
+            ready = wait([w["conn"] for w in workers], timeout=POLL_S if busy else None)
+            for conn in ready:
+                w = next(x for x in workers if x["conn"] is conn)
+                try:
+                    kind, value = conn.recv()
+                except EOFError:
+                    raise RuntimeError(f"an audit worker stopped unexpectedly (exit code {w['proc'].exitcode})") from None
+                if kind == "ready":
+                    w["ready"] = True
+                elif kind == "error":
+                    raise RuntimeError(f"audit worker task failed:\n{value}")
+                else:
+                    results[w["task"]] = value
+                    w["task"] = None
+                    left -= 1
+                    if progress:
+                        progress(len(tasks) - left, len(tasks))
+            now = time.perf_counter()
+            for w in list(workers):
+                if w["task"] is None:
+                    continue
+                try:
+                    used = _cpu_s(w["ps"]) - w["cpu0"]
+                except psutil.Error:
+                    used = cap_s
+                if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
+                    results[w["task"]] = TimedOut(used)
+                    left -= 1
+                    w["proc"].kill()
+                    w["proc"].join()
+                    w["conn"].close()
+                    workers.remove(w)
+                    if todo:
+                        start()
+        finished = True
+    finally:
+        if old_term is not None:
+            signal.signal(signal.SIGTERM, old_term)
+        for w in workers:
+            if not finished:
+                w["proc"].kill()
+                continue
+            try:
+                w["conn"].send(None)
+            except (BrokenPipeError, OSError):
+                pass
+        for w in workers:
+            w["proc"].join(timeout=5)
+            if w["proc"].is_alive():
+                w["proc"].kill()
+    return results
+
+
+def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> None:
+    _init(root, opt_dict)
+    conn.send(("ready", None))
+    me = None
+    if limit_mb:
+        import psutil
+
+        me = psutil.Process()
+    while True:
+        job = conn.recv()
+        if job is None:
+            return
+        try:
+            conn.send(("done", _call(job)))
+        except Exception:  # noqa: BLE001 - reported to the parent, which raises it
+            conn.send(("error", traceback.format_exc()))
+        if me is not None and me.memory_info().rss / 2**20 > limit_mb:
+            drop_caches(_WORKER_CTX)
+
+
+def drop_caches(ctx) -> None:
+    """Free the geometry a worker keeps between tasks (shapes, meshes in chunks, faces, fine
+    meshes); later tasks load what they need again."""
+    import gc
+
+    from jig.audit import contact
+
+    ctx._local.clear()
+    contact.clear_caches()
+    cache = getattr(ctx.snap, "cache", None)
+    if cache is not None and hasattr(cache, "clear"):
+        cache.clear()
+    gc.collect()
+
+
 _POOLS: dict = {}
 
 
@@ -69,6 +239,12 @@ def _pool(root: str, opt: dict, n: int):
         p = mp.get_context("spawn").Pool(n, initializer=_init, initargs=(root, opt))
         _POOLS[key] = p
     return p
+
+
+def _close_pools() -> None:
+    for p in _POOLS.values():
+        p.terminate()
+    _POOLS.clear()
 
 
 def shutdown() -> None:
@@ -103,6 +279,14 @@ def pair_task(ctx, task) -> dict:
     if d.distance_mm <= 1e-7:
         vol, _ = geom.common(sa, sb)
     return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "overlap_mm3": vol}
+
+
+def spin_task(ctx, seconds) -> float:
+    """Keep a CPU busy for this long and return the seconds (for tests of run_capped)."""
+    end = time.process_time() + seconds
+    while time.process_time() < end:
+        pass
+    return seconds
 
 
 def map_pairs(ctx, pairs: list) -> list:
