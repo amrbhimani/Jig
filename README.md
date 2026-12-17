@@ -65,8 +65,10 @@ conversation is in section 5 of [the spec](docs/SPEC.md).
 
 - **No part designed with Jig has been printed and mounted on a real robot.**
 - **One real robot has been imported**, by the people building Jig: about 2,000 part
-  occurrences, imported from Fusion, prepared, verified, audited and drawn. No other team's robot
-  has been.
+  occurrences, imported from Fusion, prepared, verified and drawn. Its quick audit checks (rules,
+  mass, drivetrain, unknowns) ran in 40 s; **the full audit did not finish** on it (still running
+  after 80 minutes), so the audit's speed target is badly missed on a robot that size. No other
+  team's robot has been imported.
 - **No outside team has installed Jig.** The guide's steps were run on one Mac; Windows and Linux
   are covered by CI only.
 - **Memory and speed have been measured on one 16 GB Mac only.** An audit of the test robot

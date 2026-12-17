@@ -14,8 +14,8 @@ Nothing yet after 0.1.0.
 The first release: every part of Jig works end to end on the test robot, from the command line
 and through the MCP server (import from Fusion, prepare and verify, audit, pictures and viewer,
 part builder, briefs and checks, physics, print plates and export, scripts that send parts to
-Fusion), and the import, prepare, audit and pictures have run on one team's real robot. The
-spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
+Fusion), and the import, prepare, verify and pictures have run on one team's real robot (the
+full audit did not finish on it). The spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
