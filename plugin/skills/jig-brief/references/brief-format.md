@@ -107,11 +107,49 @@ Every requirement has `id` (R1, R12), `kind`, `source`, and optional `text` in p
 | `load_beam` | physics | `part, root_point_mm, beam_axis, load_direction, length_mm, load_N, safety_factor, max_deflection_mm?` | cantilever bending, shear, deflection (root section measured) |
 | `load_bolt_bearing` | physics | `part, hole_point_mm, bolt_diameter_mm, load_N, safety_factor` | bolt bearing on the printed hole (thickness measured) |
 | `load_insert_pullout` | physics | `part, size, method, load_N, safety_factor` | insert or thread pull-out |
-| `load_calc` | physics | `part, calc, inputs, safety_factor` | any `jig physics` calculation; `inputs` must give every required input except material, direction, print settings and the safety factor |
+| `load_calc` | physics | `part, calc, inputs, safety_factor, measure?, sizes_from_brief_ok?` | any `jig physics` calculation; `inputs` and `measure` together give every required input except material, direction, print settings and the safety factor |
 
 All load kinds also take `sustained_load` (false) and `temperature_C`. Physics results come back
 with the margin, every assumption, and `to_reviewer` set for failures, borderline margins
 (within 20% above the required factor) and unknowns.
+
+### Sizes in a `load_calc`: measured, not typed
+
+A size typed into a `load_calc`'s `inputs` is a number the part file may no longer have: an edit
+that thins a fin or counterbores a bore would leave the brief's number, and the calculation,
+unchanged. So the physics stage takes the part's own sizes from the built part:
+
+- **`measure`** maps an input name to where to measure it. A nested input is named by its path,
+  e.g. `section.height_mm` for a `beam`'s section. Kinds:
+
+  | `what` | fields | measures |
+  |---|---|---|
+  | `feature_size` | `feature`, `direction`, `free` (true) | how far the material a named feature of the part file made reaches along `direction` (part frame); with `free`, only the part no other feature's material covers, so a fin's length runs from the hub face to the tip |
+  | `hex_engagement` | `point_mm`, `axis`, `across_flats_mm` | grip length of the hex bore on that axis |
+  | `hole_depth`, `hole_diameter` | `point_mm` | the round hole whose axis passes within 0.5 mm of the point |
+
+  A size measured this way follows every edit. An input that is both typed and measured is
+  refused.
+- **Typed sizes found on the part.** For a calculation whose sizes are a piece of material's
+  extents (`fin_bending`: length, thickness and width; `beam`: length and section; `section_rectangle`),
+  the typed sizes count as measured when every one of them is the free size of one feature of the
+  built part, each along its own part axis, within 0.05 mm. The result names the feature and axis
+  of each. A size that only shares a value with something on the part (a bore's grip typed as the
+  hub length) is never taken this way.
+- **Anything else stays `unknown`** when the calculation would pass, with `unmeasured_sizes`, the
+  calculation's own status in `calc_status`, the nearest feature sizes, and a fix naming what to
+  add to `measure`. A failing calculation still fails.
+- **`sizes_from_brief_ok: true`** says the typed sizes are not this part's (a belt's pulley, a
+  bought shaft): the calculation then runs on them as typed. Loads, deflections and standard
+  profiles (`deflection_mm`, `pitch_mm`, `module_mm` and the like) are never treated as sizes.
+
+```js
+{"id": "R11", "kind": "load_calc", "part": "fin", "calc": "beam", "safety_factor": 2, "source": "S3",
+ "inputs": {"support": "cantilever", "load_type": "point", "load_N": 4, "direction": "along", "section": {"shape": "rectangle"}},
+ "measure": {"length_mm": {"what": "feature_size", "feature": "Fin", "direction": [0, 0, 1]},
+             "section.width_mm": {"what": "feature_size", "feature": "Fin", "direction": [1, 0, 0]},
+             "section.height_mm": {"what": "feature_size", "feature": "Fin", "direction": [0, 1, 0]}}}
+```
 
 The style comparison (fit stage) needs no requirement: every part is compared with the robot's
 style profile, and a difference fails unless `style.accepted` lists it with a reason.
@@ -122,7 +160,7 @@ The user's transfer jams; the audit shows the whips dragging through the deck. T
 approved: keep the shafts, replace the whips on run A-B with a printed TPU belt carrying fins,
 on printed 16-tooth HTD 5M pulleys, and give the D-F run a printed gauge to trim its whips to
 3 mm clearance. Four parts. The numbers below are in the Jig test robot's frame, so the brief
-validates against the real schema.
+validates against the real schema (`engine/tests/pipeline/test_docs.py` checks it).
 
 ### brief.md (abridged)
 
