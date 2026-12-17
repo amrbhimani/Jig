@@ -200,3 +200,40 @@ def test_independent_parts_build_in_parallel(make_case, monkeypatch):
     assert s["status"] == "pass" and len(s["rebuilt"]) == 3
     assert len(seen) >= 2
     assert time.perf_counter() - t < 20
+
+
+@pytest.mark.slow
+def test_summary_keeps_every_stage_run_on_the_frozen_brief(make_case):
+    """One `check` call per stage: summary.json holds all three while their inputs are unchanged,
+    and drops a stage whose inputs changed since it ran. With nothing within the audit's search,
+    the clearance check names the nearest moving part and its pose, and the close-up shows it."""
+    case = make_case("rail-sensor-mount")
+    case.run(stages=["part"])
+    s = case.run(stages=["fit"])
+    assert set(s["stages"]) == {"part", "fit"} and s["stages"]["part"]["from_loop"] == 1
+    assert "from_loop" not in s["stages"]["fit"]
+    s = case.run(stages=["physics"])
+    assert {k: v["status"] for k, v in s["stages"].items()} == dict.fromkeys(ORDER, "pass")
+    assert s["status"] == "pass" and s["stages"]["fit"]["from_loop"] == 2
+    assert json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8"))["stages"] == s["stages"]
+
+    clr = next(c for c in case.stage("fit")["checks"] if c["kind"] == "clearance")
+    m = clr["measured"]
+    assert m["closest"] is None and m["clearance_at_least_mm"] == 5.0
+    near = m["nearest"]
+    assert near is not None and 5.0 <= near["clearance_mm"] <= m["nearest_reach_mm"]
+    assert near["names"][1] in clr["note"] and f"{near['clearance_mm']:.2f} mm" in clr["note"]
+    assert "Sensor" in near["names"][0] or "cover" in near["names"][0].lower()
+
+    from jig.pipeline.present import present
+
+    doc = present(case.run_dir, case.brief, snapshot=case.snap)
+    assert doc["tightest_clearance"]["clearance_mm"] == pytest.approx(near["clearance_mm"])
+    assert doc["tightest_clearance"]["beyond_search_mm"] == 5.0
+    assert "closeup_clearance" in {p["kind"] for p in doc["pictures"]}
+
+    # a part file change: the part and fit stages are out of date until they run again
+    f = case.parts / "sensor-plate.yaml"
+    f.write_text(f.read_text(encoding="utf-8").replace("{name: plate_t, value: 3,", "{name: plate_t, value: 4,"), encoding="utf-8")
+    s = case.run(stages=["physics"], stop_on_fail=False)
+    assert "part" not in s["stages"] and "fit" not in s["stages"]

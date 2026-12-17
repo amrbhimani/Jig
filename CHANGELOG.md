@@ -26,6 +26,18 @@ below give the measured numbers. When the owner tags it, "not yet tagged" become
   `name (2)` save is placed under its real name. `--doc` still wins; each placed part says where
   its document name came from.
 
+### Fixed: what a run shows after the two-part rehearsal (2026-12-17)
+- The phone sheet has every new part's drawing, not only the first one's, then the parts in
+  place and the close-up (three tiles a row, two rows of two for four). Parts with no placement
+  are on the same sheet as the placed ones.
+- When nothing comes within the clearance search distance (5 mm), the clearance check says which
+  moving part is nearest, how far and at which pose (exact distance at every pose checked, out to
+  50 mm), or plainly that nothing is within 50 mm. Parts fixed to the new part (the same link)
+  do not count. The close-up shows that nearest clearance.
+- `run/summary.json` holds every stage run on the frozen brief, not only the last `check` call's.
+  A stage this call did not run keeps its last result (marked `from_loop`) while its checks'
+  inputs are unchanged, and is dropped when they changed.
+
 ### Fixed: a snapshot with no geometry is never called ready (2026-12-17)
 - `jig snapshot prepare` on an import whose parts were never exported fails with `no_geometry`
   and marks the snapshot `incomplete` (a new stage), with a fix line; `jig snapshot info` shows
