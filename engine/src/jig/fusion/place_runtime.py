@@ -16,13 +16,13 @@ Places exported Jig parts in a robot copy (spec 6.6), in this order:
    place relative to the mount and landed where the snapshot says; puts every joint back and
    checks that too; runs Fusion's interference analysis between the new parts and the neighbours
    the plan lists;
-4. saves a new version of the copy only when every check passed. A failed check raises, and Fusion
-   rolls the script's changes back.
+4. saves a new version of the copy only when every check passed, then closes it. A failed check
+   raises and the copy is closed without saving.
 
-Mode 'check' does steps 1 and 3 on an already placed copy (no inserting, ends in JIG_ROLLBACK so
+Mode 'check' does steps 1 and 3 on an already placed copy (no inserting, ends in JIG_ROLLBACK, closing the copy unsaved, so
 the joint moves are undone; nothing is saved).
 
-Do not catch exceptions here: the error text is the diagnosis.
+Never swallow an exception (run closes the copy and re-raises): the error text is the diagnosis.
 """
 import adsk.core, adsk.fusion, json, math, re, time
 
@@ -108,7 +108,9 @@ class Placer(object):
             parts_path = new_doc_folder(t, self.plan['parts_folder'])
         except TargetError as e:
             raise refuse(e)
-        doc, df = active_doc(self.app, proj, folder, name, t)
+        no_modified_open(self.app)
+        doc, df, _ = open_doc(self.app, proj, folder, name, t)
+        self.doc = doc
         parts = folder_at(proj, parts_path)
         self.proj, self.doc, self.df, self.parts_folder, self.target = proj, doc, df, parts, t
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
@@ -270,6 +272,20 @@ class Placer(object):
 
     # ---------- main ----------
     def run(self):
+        """Opens the copy (unless it is already the active document), places and checks, saves, and
+        closes it. Any failure, and the check mode's JIG_ROLLBACK, closes it without saving, so no
+        modified document is left open (guard_runtime.py)."""
+        self.doc = None
+        try:
+            self.steps()
+        except BaseException:
+            close_doc(self.doc)
+            raise
+        close_doc(self.doc, saved=True)
+        self.out['closed'] = True
+        print('JIG_PLACE ' + json.dumps(self.out, separators=(',', ':')))
+
+    def steps(self):
         t0 = time.time()
         self.guard()
         if self.plan['mode'] == 'place':
@@ -289,11 +305,12 @@ class Placer(object):
             print(tag)
             raise Exception('JIG_ROLLBACK: the check is done; this error undoes its joint moves. ' + tag)
         saved = self.doc.save(self.plan['save_description'])
-        self.out['saved'] = bool(saved)
+        if not saved:
+            raise Exception('JIG_PLACE_FAILED: save failed. ' + tag)
+        self.out['saved'] = True
         self.out['version'] = self.df.latestVersionNumber
         self.out['time_s'] = {'place': t_place - t0, 'check': t_check - t_place, 'save': time.time() - t_check,
                               'total': time.time() - t0}
-        print('JIG_PLACE ' + json.dumps(self.out, separators=(',', ':')))
 
 
 def copy_robot(plan):

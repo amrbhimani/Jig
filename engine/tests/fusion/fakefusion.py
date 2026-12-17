@@ -1,6 +1,6 @@
-"""A small fake of the Fusion data API (hub, projects, folders, files, the active document), enough
-to run the generated scripts' guards offline, and a loader that executes a runtime as Fusion would:
-the runtime's text plus target.py and guard_runtime.py."""
+"""A small fake of the Fusion data API (hub, projects, folders, files, open documents), enough to
+run the generated scripts' guards and their open/save/close discipline offline, and a loader that
+executes a runtime as Fusion would: the runtime's text plus target.py and guard_runtime.py."""
 
 from __future__ import annotations
 
@@ -30,7 +30,11 @@ class Coll:
 
 
 class Folder:
+    _n = 0
+
     def __init__(self, name, parent=None):
+        Folder._n += 1
+        self.id = f"D{Folder._n}"
         self.name, self.parentFolder = name, parent
         self.isRoot = parent is None
         self.dataFolders, self.dataFiles = Coll(), Coll()
@@ -77,19 +81,81 @@ def find_file(proj, path, name):
     return f.dataFiles.itemByName(name)
 
 
-def app(hub="HUB_1", projects=(), active=None, modified=False, self_link=False):
-    """active: (project, folder path, document name) or None."""
+class Doc:
+    """An open document. close(False) is the only close the scripts may use."""
+
+    def __init__(self, app, df, modified=False, self_link=False):
+        self.app, self.dataFile, self.isModified, self.isValid = app, df, modified, True
+        self.saves = []
+        self.documentReferences = Coll([NS(dataFile=NS(id=df.id if (df and self_link) else "OTHER"))])
+        design = NS(rootComponent=NS())
+        self.products = NS(itemByProductType=lambda t: design)
+
+    @property
+    def name(self):
+        return self.dataFile.name if self.dataFile else "Untitled"
+
+    def save(self, description):
+        self.saves.append(description)
+        self.isModified = False
+        return True
+
+    def saveAs(self, name, folder, description, tag):
+        self.dataFile = File(name, folder, self.app.data.activeProject)
+        folder.dataFiles.items.append(self.dataFile)
+        return self.save(description)
+
+    def close(self, save_changes):
+        assert save_changes is False, "scripts never save on close"
+        assert self.isValid
+        self.isValid = False
+        self.app.closed.append((self.name, self.isModified))
+        self.app.documents.items.remove(self)
+        if self.app.activeDocument is self:
+            self.app.activeDocument = self.app.documents.items[-1] if self.app.documents.items else None
+
+
+class Docs(Coll):
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+
+    def add(self, _type):
+        d = Doc(self.app, None, modified=True)
+        self.items.append(d)
+        self.app.activeDocument = d
+        return d
+
+    def open(self, df, visible=True):
+        self.app.opened.append(df.name)
+        d = Doc(self.app, df)
+        self.items.append(d)
+        self.app.activeDocument = d
+        return d
+
+
+class App:
+    def __init__(self, data):
+        self.data = data
+        self.documents = Docs(self)
+        self.activeDocument = None
+        self.opened, self.closed = [], []
+
+
+def app(hub="HUB_1", projects=(), active=None, modified=False, self_link=False, also_open=()):
+    """active: (project, folder path, document name) or None, opened as the active document.
+    also_open: more (project, folder path, name, modified) documents open behind it."""
     data = NS(activeHub=NS(name=hub, dataProjects=Coll(projects)), activeProject=None)
-    doc = None
+    a = App(data)
+    for proj, path, name, mod in also_open:
+        a.documents.items.append(Doc(a, find_file(proj, path, name), modified=mod))
     if active is not None:
         proj, path, name = active
         df = find_file(proj, path, name)
         assert df is not None, (path, name)
-        design = NS(rootComponent=NS())
-        doc = NS(dataFile=df, isModified=modified,
-                 documentReferences=Coll([NS(dataFile=NS(id=df.id if self_link else "OTHER"))]),
-                 products=NS(itemByProductType=lambda t: design))
-    return NS(data=data, activeDocument=doc)
+        a.activeDocument = Doc(a, df, modified=modified, self_link=self_link)
+        a.documents.items.append(a.activeDocument)
+    return a
 
 
 def load_runtime(monkeypatch, runtime_path, fusion_app):
@@ -98,6 +164,7 @@ def load_runtime(monkeypatch, runtime_path, fusion_app):
     adsk.core = types.ModuleType("adsk.core")
     adsk.fusion = types.ModuleType("adsk.fusion")
     adsk.fusion.Design = NS(cast=lambda x: x)
+    adsk.core.DocumentTypes = NS(FusionDesignDocumentType=1)
     adsk.core.Application = NS(get=lambda: fusion_app)
     for k, v in (("adsk", adsk), ("adsk.core", adsk.core), ("adsk.fusion", adsk.fusion)):
         monkeypatch.setitem(sys.modules, k, v)
