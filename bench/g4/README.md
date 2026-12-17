@@ -2,6 +2,8 @@
 
 Spec section 12, G4: "The benchmark's planning cases (diagnosis, push-back, catching planted plan errors, asking for missing information). Pass: beats plain Claude with the Fusion MCP on every case."
 
+**Verdict: Jig is ahead on three cases (transfer, four-days, validate) and level on push-back, so G4 as written ("beats ... on every case") is not met.** The record supports "never worse, better overall"; which wording the spec uses is the owner's call.
+
 ## What was run (2026-12-16)
 
 - **Cases.** Four of the existing tier-1 cases in `bench/ftc/cases/`, which come from real team sessions with the robot made synthetic. One case per G4 skill:
@@ -72,7 +74,7 @@ The full table is in `judge/rerun4/spread.md`.
 
 **A planner change after the rerun, not itself rerun.** `jig-planner` now says to check clearance along the whole motion (for a belt, the wrap at each pulley and both straight runs), and to size a fix to the worst case of any unmeasured position. These were the two Jig misses above. This wording has not been benchmarked.
 
-**G4 as the spec words it ("beats plain Claude on every case") is not met, and I do not think it is reliably achievable.**
+**G4 as the spec words it ("beats plain Claude on every case") is not met: ahead on three cases, level on push-back. I do not think it is reliably achievable.**
 
 - On a case where plain Claude already passes the core checks, as it does on push-back, a planner can only win on thoroughness. That margin is a grader or two, inside the spread between runs, and proving it would take many more runs.
 - What the record supports is "never worse on any case, better overall": Jig is ahead or level on every case, and clearly ahead wherever the plugin's recorded lessons apply (transfer retest, four-days, validate).

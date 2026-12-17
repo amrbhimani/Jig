@@ -32,8 +32,11 @@ Start `jig:builder` with only:
 Brief: <abs>/brief.json (frozen; read brief.md for the frame and intent)
 Parts folder: <abs>/parts     Run folder: <abs>/run
 Team config: <abs>/jig-team.json
+Format pages: <abs>/jig-part-format/references/
 Loop: 1. Failure to fix: none
 ```
+
+"Format pages" is the `references` folder of the `jig-part-format` skill, next to this skill's folder: the builder has no search tool, so give it the absolute path.
 
 Not the snapshot (the builder works in the part frame), not your conversation, not your plan notes. When it returns, read `run/summary.json` and `run/stage-part.json` yourself (`check` itself prints only a short reply; `--full` or `summary.json` has the rest; a non-pass status is a normal result, not a tool error):
 

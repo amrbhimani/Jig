@@ -1,6 +1,6 @@
 ---
 name: jig-part-format
-description: "Reference for writing and debugging Jig part files (.yaml feature lists that `jig build` builds headlessly). Use it whenever you write or fix a part file."
+description: "Reference for writing and debugging Jig part files (.yaml feature lists that `jig build` builds headlessly). Use it whenever you write or fix a part file; its references/ pages hold the less common features, the face and edge rules and the error table."
 ---
 
 # The Jig part format
@@ -104,178 +104,28 @@ Sketch rules (each matches what Fusion makes of the same sketch):
 - The default direction is into the part (`reverse`) for a sketch `on:` a face, and `normal` for a sketch on a base or plane feature.
 - A base-plane sketch at the bottom of the part with `through_all: true` and no direction cuts upwards through everything above it; use `direction: symmetric` to cut both ways.
 
-### revolve
+### Other features (open `references/features.md` before you write one)
 
-```yaml
-- sketch: Cross section
-  plane: XZ                    # [a, b] = (X, Z); keep the profile on one side of the axis
-  entities:
-    - rect: {corner: [0, 0], size: [10, 6]}
-- revolve: Hub
-  sketch: Cross section
-  axis: Z                      # X, Y or Z, through the origin
-  angle: 360                   # default 360
-```
-
-### hole: round holes at sketch points, drilled into the face
-
-```yaml
-- sketch: Screw points
-  on: Plate.top
-  entities:
-    - point: [-12, 0]
-    - point: [12, 0]
-- hole: Screw holes
-  sketch: Screw points
-  d: 3.4
-  through_all: true                       # or depth: 4 (flat bottom)
-  counterbore: {d: 6.5, depth: 3.4}       # optional; or
-  # countersink: {d: 6.4, angle: 90}      # optional (angle defaults to 90)
-```
-
-### fillet and chamfer: round or bevel edges
-
-```yaml
-- fillet: Corner fillets
-  edges: edges(parallel=Z, within=Plate.sides)
-  count: 4                     # required: how many edges the rule must pick
-  radius: 3
-- chamfer: Top chamfer
-  edges: edges(circle, d=10, max=Z)
-  count: 1
-  distance: 0.5
-```
-
-### shell: hollow a body, removing the picked faces
-
-```yaml
-- shell: Hollow
-  faces: Box.top               # the open face(s)
-  count: 1
-  thickness: 2                 # wall left inside the original outside
-```
-
-### pattern and circular_pattern: copy features (or bodies)
-
-```yaml
-- pattern: Hole grid
-  features: [Grid hole]        # or bodies: [Pin]
-  direction: X                 # X, Y, Z with optional + or -
-  count: 5                     # including the original
-  spacing: 8
-  direction2: Y                # optional second direction: all three or none
-  count2: 3
-  spacing2: 8
-- circular_pattern: Bolt circle
-  features: [Bolt hole]
-  axis: Z                      # through the origin
-  count: 6                     # including the original
-  angle: 360                   # default 360 = full circle, evenly spaced
-```
-
-- `features:` copies what those features did (a hole copy is a hole, an extrude copy joins). Patternable kinds: extrude, cut, revolve, hole, pattern, circular_pattern, mirror.
-- `bodies:` makes new bodies named `<feature> 1`, `<feature> 2`, ...
-- With `angle` below 360, the copies are spread from 0 to `angle` inclusive.
-
-### mirror
-
-```yaml
-- mirror: Tab mirror
-  features: [Tab]              # or bodies: [Clip] (adds a body named after the mirror; join: true merges it)
-  plane: YZ                    # XY, XZ or YZ, through the origin
-```
-
-### combine: boolean between bodies
-
-```yaml
-- combine: Join flange
-  target: Spacer
-  tools: [Flange]
-  op: join                     # join | cut | intersect
-  keep_tools: false            # default: tool bodies disappear
-```
-
-### loft (native only)
-
-`- loft: Neck` / `sketches: [Low, High]`: one outline each, no holes. It builds natively, but the Fusion export turns everything from it on into a plain STEP body. Avoid it unless asked.
-
-## Picking faces and edges (selectors)
-
-Never refer to a face or edge by number. A rule picks by what the geometry is, and every fillet, chamfer and shell states `count`: a rule that matches nothing (`selector_no_match`) or a different number (`selector_count`) is an error that lists what was found.
-
-**Face groups of a feature**, written `Feature.group`:
-
-| Group | Faces |
-|---|---|
-| `top` `bottom` `right` `left` `back` `front` | flat faces the feature made facing +Z, -Z, +X, -X, +Y, -Y (still found after later features trim or merge them) |
-| `start` `end` `sides` | extrude and cut only: the face at the sketch plane, the far face, and the side walls |
-| `walls` | hole only: the round (and cone) walls |
-| `faces` | every face the feature made (fillet, chamfer, shell, pattern: the new faces) |
-
-`Plate.top` is every upward flat face lying on a plane of one of Plate's faces. After a hole through it, it is still one face (with holes). After a tab extruded on it, the part of it still showing.
-
-**Trap: a feature joined on top of another also owns the plane it stands on.** A hub extruded from `Disc.top` has its own bottom face at the disc's top, so `Hub.top` matches the hub's top *and* the disc's top around it (2 faces). For the far face of an extrude use `Hub.end`; for the face it started from, `Hub.start`.
-
-**Filter rules**, `faces(...)` and `edges(...)`, filters separated by commas, all must hold:
-
-| Filter | Meaning |
-|---|---|
-| `planar`, `cylindrical`, `conical` | face type |
-| `line`, `circle`, `arc`, `circular` | edge type (`circle` = full circle, `circular` = circle or arc) |
-| `parallel=Z` | edges running along Z; flat faces whose normal is along Z; round faces with their axis along Z; circles lying in a plane square to Z |
-| `perpendicular=Z` | edges square to Z (horizontal edges); faces whose normal is square to Z |
-| `normal=+Z` | flat faces facing +Z (sign required) |
-| `r=2.2`, `d=hole_d` | radius or diameter of a circle, arc or round face (expressions allowed) |
-| `of=Plate.sides` | edges touching at least one face of that group (faces: belonging to it) |
-| `within=Plate.sides` | edges whose faces all belong to that group |
-| `max=Z`, `min=Z` | keep only the items with the highest or lowest centre along that axis (applied last) |
-
-A YAML list of rules is their union: `edges: [edges(circle, d=10, max=Z), edges(circle, d=10, min=Z)]`.
-
-Patterns that work:
-
-```yaml
-edges(parallel=Z, within=Plate.sides)        # the 4 vertical corner edges of a rectangular plate
-edges(parallel=Z)                            # every vertical edge (on a plain box: 4)
-edges(of=Plate.top)                          # every edge around the top face (box: 4, plus hole rims)
-edges(line, of=Plate.top)                    # only the straight top edges (box: 4)
-edges(circle, d=hole_d, max=Z)               # the top rim of every hole of that size
-edges(line, perpendicular=Z, of=Hex bore.sides)   # both end outlines of a hex bore (12)
-faces(normal=+Z, max=Z)                      # the highest flat upward face(s)
-```
-
-Count carefully before you write `count`: a slot or a hole cut through a plate adds edges and faces; a fillet adds faces. If unsure, build without the fillet first, then add it and read the error, which says how many the rule matched.
-
-## Bodies
-
-Most parts are one body and never mention bodies. Several bodies appear with `op: new`, `bodies:` patterns and mirrors. When there are several, every feature that changes one (`extrude` joins, `cut`, `fillet`, `chamfer`, `shell`) needs `body: Name`. A `hole` works on the body its sketch face is on. `combine` merges them.
-
-## Errors and fixes
-
-Every error is JSON: `{"ok": false, "error": {"code", "message", ...}}`. The message names the feature and field.
-
-| Code | Meaning | Fix |
+| Kind | Does | Required |
 |---|---|---|
-| `bad_yaml` | not valid YAML | check indentation; quote text that has `:` or `#` |
-| `bad_feature` | a feature does not start with `kind: Name` | `- extrude: Plate`, kind first |
-| `bad_field` | unknown, missing or wrong-valued field; or a pair rule (`distance` or `through_all`; `plane` or `on`; `features` or `bodies`) | use the field names above exactly |
-| `bad_entity` | a sketch entity is malformed | one entity kind per list item; `circle` needs `d` or `r`; `rect` needs `center` or `corner` |
-| `unknown_param` | a name that is not a parameter (or used before it is defined) | define it in `params`, above where it is used |
-| `bad_units` | expression has the wrong unit (area, angle + length, length in a count) | fix the arithmetic; counts use `''` parameters |
-| `bad_param_name`, `duplicate_param`, `duplicate_feature`, `bad_feature_name` | naming | rename |
-| `unknown_feature`, `wrong_feature_kind` | a reference to a feature that is not above, or is the wrong kind | order features; `sketch:` must name a sketch |
-| `sketch_not_closed` | an open end at the given point | make ends meet with identical coordinates |
-| `outlines_touch` | two outlines touch or cross | separate them, or draw one combined outline with lines and arcs |
-| `no_profile` | the sketch has no closed outline | add one; points alone only work for holes |
-| `face_not_square` | `on:` face does not face along X, Y or Z | sketch on a base plane or a `plane` feature |
-| `hole_needs_face`, `no_points`, `hole_sketch_curves` | hole sketch problems | hole sketches are `on:` a face and hold only points |
-| `selector_no_match`, `selector_count` | a rule picked nothing, or not `count` items; `matched` says how many | fix the rule or the count |
-| `bad_selector` | rule syntax, unknown group or filter | groups and filters are listed above |
-| `split_body` | the result is in separate pieces | make the pieces touch, or use `op: new` for a separate body |
-| `empty_result` | a cut removed everything | check direction and position |
-| `which_body`, `unknown_body`, `no_body` | several bodies and no `body:`; wrong name; nothing to work on yet | add `body: Name` |
-| `kernel_failed` | the geometry kernel could not make a fillet, chamfer or shell | smaller size, fewer edges, or fillet before cutting nearby features |
-| `bad_value`, `bad_count` | a size of 0 or less, an angle out of range, a count that is not a whole number | fix the value |
+| `revolve` | turns a profile round X, Y or Z | `sketch`, `axis`; `angle` (default 360) |
+| `hole` | round holes at the `point`s of a hole sketch `on:` a face | `sketch`, `d`, `through_all` or `depth`; optional `counterbore` / `countersink` |
+| `fillet`, `chamfer` | round or bevel edges | `edges` (a rule), `count`, `radius` / `distance` |
+| `shell` | hollow a body, opening the picked faces | `faces`, `count`, `thickness` |
+| `pattern`, `circular_pattern` | copy features or bodies in a line or round an axis | `features` or `bodies`, `count` (with the original), `direction` + `spacing` / `axis` |
+| `mirror` | mirror features or bodies in XY, XZ or YZ | `features` or `bodies`, `plane` |
+| `combine` | join, cut or intersect bodies | `target`, `tools`, `op` |
+| `loft` | avoid unless asked: the Fusion export flattens it | |
+
+Several bodies (from `op: new`, `bodies:` patterns, mirrors) change the rules: every feature that changes one needs `body: Name` (`references/features.md`, "Bodies"). Most parts are one body and never mention bodies.
+
+## Picking faces and edges
+
+Never refer to a face or edge by number. `Feature.group` picks a feature's faces: `top` `bottom` `right` `left` `back` `front` (flat faces facing +Z, -Z, +X, -X, +Y, -Y), `start` `end` `sides` (extrude and cut), `walls` (hole), `faces` (all). Rules like `edges(parallel=Z, within=Plate.sides)` filter by type and direction. Every fillet, chamfer and shell states `count`, and a rule that picks a different number is an error that says how many it found. **Before you write any `edges(...)` / `faces(...)` rule or a `count`, open `references/selectors.md`**: it has the filters, the traps (a feature joined on another also owns the plane it stands on: use `Hub.end`, not `Hub.top`) and patterns that work.
+
+## Errors
+
+Every error is JSON: `{"ok": false, "error": {"code", "message", ...}}`; the message names the feature and field. Fix from the message; if the fix is not plain, the table of codes and fixes is `references/errors.md`.
 
 ## Checking the result
 
