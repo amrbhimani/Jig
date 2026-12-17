@@ -10,6 +10,6 @@ Which brief: $ARGUMENTS (empty = the brief folder under the team's `jig.briefs_d
 
 1. Read `run/summary.json`. If the run has not passed every stage, say which stage stopped and why, with the numbers; do not present it as done.
 2. If `run/pictures/` is missing or older than the last run, draw them: `check` with `--stage all --pictures` (all checks are reused; only pictures are drawn).
-3. Present the summary, look at each picture, send them, and list what changed since the plan and the risks the user accepted.
+3. Present the summary, look at each picture, send them (with the session's file-sending tool when it has one, as paths when not: `jig-show`, "Sending them"), and list what changed since the plan and the risks the user accepted.
 
 Read-only: no brief change, no rebuild of parts, no Fusion.

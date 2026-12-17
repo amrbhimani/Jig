@@ -32,7 +32,15 @@ If the close-up is missing because the brief checks moving parts with `keep_out`
 
 Newer engines (written against their help, **not yet rehearsed**), when `jig --help` lists them: `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
 
-Send them as files the user can open (absolute paths as links; if the session has a tool to send files to the user, use it so they reach a phone). Look at each picture before you send it and say in one line what it shows. If a picture is missing, say so; do not describe a picture you did not look at.
+### Sending them (spec 6.5: they reach the user's phone when they follow remotely)
+
+Look at each picture before you send it, and say in one line what it shows. If a picture is missing, say so; never describe a picture you did not look at.
+
+- **If the session has a tool that sends files to the user** (in the Claude desktop app it is `SendUserFile`; in general, any tool whose description says it sends or delivers files to the user), send the pictures with it: one call with all the files of this result, a short caption naming the part and the check run, and the tool's "render" display where it offers one. Send the viewer page and the plate file with the same call when you made them. Then give the same files as absolute paths in your message as well, so the record in the conversation is complete.
+- **If it has none**, give each file as an absolute path, one per line, and say once: "These pictures are files on this computer; this session has no way to send them to your phone." Carry on as normal: this is not an error, and nothing is retried.
+- **Never** route pictures anywhere else to reach a phone (an upload site, email, a chat app, a public link). The file-sending tool is the only channel, and only to this user.
+
+Send the before and after pictures of an edit the same way.
 
 ## Edits
 

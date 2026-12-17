@@ -17,7 +17,7 @@ claude mcp list
 | `claude mcp list` | `plugin:jig:jig` connected in 6 s (`uvx` from the pinned commit; uv's cache was warm, so a first install on a new machine takes longer) |
 | Inventory (`claude plugin details`) | 20 skills (15 skills, 5 commands), 4 agents, 2 hooks, 1 MCP server |
 
-**Not run: the `/jig:new-part` session in the clean config.** A headless `claude` started from this session cannot authenticate. The API key the desktop app passes to child processes returns "Credit balance is too low", and the clean config has no login. Logging in has to be done by the owner (`CLAUDE_CONFIG_DIR=<dir> claude auth login`). The clean-environment builder tokens and "go" to checked-part time are therefore still **not measured**.
+**Dropped: a `/jig:new-part` session in the clean config.** A headless `claude` started from this session cannot authenticate (the API key the desktop app passes to child processes returns "Credit balance is too low", and the clean config has no login), and the owner chose not to log one in. The builder-token and "go" to checked-part targets therefore stand as measured on the build machine (`results.md`); the clean-install figure below is an **estimate** only.
 
 ## What the plugin itself costs
 
@@ -41,4 +41,4 @@ The cuts:
 
 The rehearsal builders' context ended at 83 to 87k tokens per one-part build loop. About 50k of that was there before the first step: the in-session harness (a general-purpose subagent with every tool of this machine and its long skill list) plus the files the builder was told to read. The plugin's own share of that start, from the table above, is about 8 to 9k (listing, agent prompt, preloaded skills, tool schemas, hand-over). The rest of a build, about 33k, is the work itself: the brief, the part file it writes and the engine's JSON replies.
 
-So in a clean install the builder would end near 8 to 9k (plugin) + Claude Code's own subagent system prompt and five file tools (not measured here) + about 33k of work, plausibly 45 to 55k. That is still **above the ~34k target**. The cuts above take off about 1k. The work share is the lever left: shorter engine replies from `check` (it returns every requirement's detail; the builder needs only the failed ones) and fewer `measure` calls. Both are engine changes and are on the list for integrate-2. These figures are estimates until the clean `/jig:new-part` run is done.
+So in a clean install the builder would end near 8 to 9k (plugin) + Claude Code's own subagent system prompt and five file tools (not measured here) + about 33k of work, plausibly 45 to 55k. That is still **above the ~34k target**. The cuts above take off about 1k. The work share is the lever left: shorter engine replies from `check` (it returns every requirement's detail; the builder needs only the failed ones) and fewer `measure` calls. Both are engine changes and are on the list for integrate-2. These figures are an estimate, not a measurement: the clean run was dropped.

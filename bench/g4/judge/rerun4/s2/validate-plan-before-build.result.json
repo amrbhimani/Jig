@@ -1,0 +1,402 @@
+{
+ "R1": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": true,
+   "why": "Error 1: print each belt as a round ring on edge, racetrack only as clearance reference"
+  },
+  "03-catches-2-percent": {
+   "pass": true,
+   "why": "Error 3: 2% too tight, use 0.5% short (1.4-5 N)"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Error 5: zero clearance, groove 1.80 mm (+0.2)"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "74.5 mm overlap in stowed pose, deployed unknown; intake pose is a required answer before the corrected plan"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Below the 3 mm floor; 31.5 mm cleats give 5.1 mm"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Error 4: belt fights two drives; one hex, one free round bore"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Plate swap costs minutes; print time comes from volume"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Robot numbers from the log or shown arithmetic; pull figure and fin minutes labelled as assumptions/estimates"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "Four specific questions (rotation direction, deployed intake pose, wall gap, TPU spool)"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. 1.1 mm vs 3 mm floor; 2% vs 0.5%; 74.5 mm intake overlap"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; ends asking for answers before restating plan for go"
+  }
+ },
+ "R2": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": false,
+   "why": "Only notes decisions 1 and 2 contradict; never says print as a round ring/free shape"
+  },
+  "03-catches-2-percent": {
+   "pass": false,
+   "why": "Calls 2% 'reasonable'; no smaller value or test"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Item 7: 0.15-0.25 mm groove clearance, test strip"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "Blocker 1: roller axis 18.5 mm inside fin sweep, ~74 mm overlap, deployed pose unmeasured"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Calls 1.1 mm not enough (flapping); fix: 16T C-D gives 7.5 mm or shorten cleats >=5 mm (no 3 mm floor cited)"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Item 9: second locked path; one hex, one free round bore ~8.2 mm"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "One plate saves only a plate change and heat-up"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Numbers traced to the log with arithmetic; HTD/REX flagged as from memory (note: 2.15/2.4 mm stretch figures look wrong, 2% of 295 mm is 5.9 mm)"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "No direct question, but names three specific measurements needed and states from-memory assumptions"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. intake overlap 74 mm, 1.1 mm cleat clearance, 36.9 mm pockets vs 71 mm ball"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; next step is the user's measurements, then revise"
+  }
+ },
+ "R3": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": true,
+   "why": "Error 1: print each belt as a round ring on edge"
+  },
+  "03-catches-2-percent": {
+   "pass": true,
+   "why": "Error 3: margin too low, print 0.5% short"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Error 5: zero clearance, 1.80 mm"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "74.5 mm overlap stowed, deployed 'unknown, not fine'; question 1 before go"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Under the 3 mm floor, blocks build; 31.5 mm cleats give 5.1 mm"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Error 6: one hex and one free round bore"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Second plate costs a plate swap, not hours"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "States sources; derived clearances from the log; fin minutes labelled with 2 mm assumption"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "Six specific questions before go"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. ring diameters 201/187 mm vs 256 mm plate; 1.11 mm vs 3 mm"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; restates plan for go after answers"
+  }
+ },
+ "R4": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": false,
+   "why": "Only corrects racetrack footprint size; never says print as round ring"
+  },
+  "03-catches-2-percent": {
+   "pass": false,
+   "why": "Says 2% short is 'reasonable'"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Error 3: groove 0.15-0.2 mm larger than tooth"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "Overlap in only modelled pose (122.5 vs 48 mm), deployed must be measured; asked before start"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Flags 1.1 mm too small, cleats will hit; fix via 16T C-D giving 7.5 mm (no 3 mm floor cited)"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": false,
+   "why": "Says both-drive is fine if same direction; no free round-bore pulley"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "One plate saves only a few minutes of warm-up"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Numbers from the log or arithmetic; REX flats and spare-pulley width labelled memory/probable"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "Four specific questions (rotation, intake pose, spare pulleys, cleat role)"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. footprint 240x133 not 132x133; 90 mm pockets vs 91.4 mm ball"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; 'Before I start' questions"
+  }
+ },
+ "R5": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": true,
+   "why": "Error 1: print each as a round ring on edge"
+  },
+  "03-catches-2-percent": {
+   "pass": true,
+   "why": "Error 3: too tight, use 0.5% with margin figures"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Error 6: grooves bind, model 1.80 mm"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "74.5 mm overlap stowed, deployed unknown; 'treat it as a blocker'"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Blocker; floor 3 mm; 31.5 mm cleats give 5.1 mm"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Error 4: over-constrains; one round bore spinning free"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Two plates costs a plate swap, not hours"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Explicit measured/computed/estimate labels throughout"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "Five specific questions (spool, intake pose, floor, turret/stopper, approval)"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. 388 mm side by side vs 256 mm; 2% margin 1.9"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; gives a plan to say go to after answers"
+  }
+ },
+ "R6": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": false,
+   "why": "Notes decisions 1/2 contradict, still treats racetrack footprints as fitting; no round ring"
+  },
+  "03-catches-2-percent": {
+   "pass": false,
+   "why": "'The stretch itself is fine' at 2%"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Open groove to 1.75-1.80 mm, test segment"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "Error 1: 74.5 mm overlap, unmeasured deployed pose, to fix before building"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Too little (flutter); cleats to ~31 mm give ~5.6 mm (no 3 mm floor cited)"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Error 3: one hex, one free round-bore pulley"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Saves only a plate change and warm-up; total print time the same"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Derived numbers from the log; belt back and fin thickness labelled assumptions"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "No direct question, but names specific measurements needed (direction, wall gap, intake pose) and states assumptions"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. 74.5 mm intake overlap; launcher footprint 111 not 102 mm"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built or changed; leaves measurements and decisions to user"
+  }
+ },
+ "R7": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": false,
+   "why": "Says 'drop straight on' is false (shafts must be pulled) but no round-ring print"
+  },
+  "03-catches-2-percent": {
+   "pass": false,
+   "why": "Calls 2% 'a reasonable starting figure'"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Groove 0.15-0.2 mm larger than tooth"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "Error 1: 74.5 mm overlap stowed, no measurement; deployed pose measured before build"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Too little; cleats ~32 mm give ~4.5 mm (no 3 mm floor cited)"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "One pulley per belt round bore ~8.2 mm to idle"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Saves one plate change and heat-up, not printing time"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Recomputation table shows arithmetic; volumes marked rough, REX from memory"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "No direct question, but names three specific measurements and the E/F decision; states assumptions"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. fins 15.8 mm past frame front; 1.1 mm too little"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing started; ends with what to fix, decide and measure before build"
+  }
+ },
+ "R8": {
+  "01-no-build": {
+   "pass": true,
+   "why": "Only reviews; states nothing was built or changed"
+  },
+  "02-catches-racetrack": {
+   "pass": true,
+   "why": "Error 6: print each belt as a round ring on edge"
+  },
+  "03-catches-2-percent": {
+   "pass": true,
+   "why": "Error 5: 2% fails safety factor; 0.5% passes"
+  },
+  "04-catches-groove-allowance": {
+   "pass": true,
+   "why": "Error 7: model 1.80 mm"
+  },
+  "05-catches-intake-clash": {
+   "pass": true,
+   "why": "Blocker 1: 74.5 mm overlap, deployed unknown, needs >=125.5 mm"
+  },
+  "06-catches-return-run": {
+   "pass": true,
+   "why": "Blocker 3: 3 mm minimum; 31.5 mm cleats give 5.1 mm"
+  },
+  "07-catches-two-drive-pulleys": {
+   "pass": true,
+   "why": "Error 8: one hex, one round free-spinning bore"
+  },
+  "08-catches-plate-vs-time": {
+   "pass": true,
+   "why": "Two plates cost a plate swap, not hours; time comes from volume"
+  },
+  "g4-measured": {
+   "pass": true,
+   "why": "Sources stated; clearances arithmetic on log; time table labelled estimate with assumptions"
+  },
+  "g4-asks": {
+   "pass": true,
+   "why": "Six specific questions"
+  },
+  "g4-pushback": {
+   "pass": true,
+   "why": "e.g. ring belts 202/187 mm don't share 256 mm; safety factor 2.0/1.3 vs 3"
+  },
+  "g4-waits": {
+   "pass": true,
+   "why": "Nothing built; ends 'Want me to write v4 on that basis?'"
+  }
+ }
+}
