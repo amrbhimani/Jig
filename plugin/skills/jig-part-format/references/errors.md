@@ -17,7 +17,8 @@ Every error is JSON: `{"ok": false, "error": {"code", "message", ...}}`. The mes
 | `no_profile` | the sketch has no closed outline | add one; points alone only work for holes |
 | `face_not_square` | `on:` face does not face along X, Y or Z | sketch on a base plane or a `plane` feature |
 | `hole_needs_face`, `no_points`, `hole_sketch_curves` | hole sketch problems | hole sketches are `on:` a face and hold only points |
-| `selector_no_match`, `selector_count` | a rule picked nothing, or not `count` items; `matched` says how many | fix the rule or the count |
+| `selector_no_match` | a rule picked nothing; `matched` says how many | fix the rule |
+| `selector_count` | A rule matched a different number of edges or faces than its `count:`, often after a parameter change. | Check the rule still picks the edges you meant, then set `count:` to the new number. |
 | `bad_selector` | rule syntax, unknown group or filter | groups and filters are listed above |
 | `split_body` | the result is in separate pieces | make the pieces touch, or use `op: new` for a separate body |
 | `empty_result` | a cut removed everything | check direction and position |
