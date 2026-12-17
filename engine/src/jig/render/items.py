@@ -21,7 +21,9 @@ CONTEXT_GREY = "#b9bec6"
 class Item:
     """One thing to draw.
 
-    geom: a build123d shape, a path to .brep/.step/.stl, or a `Mesh` (coarse robot geometry).
+    geom: a build123d shape, a path to .brep/.step/.stl, a `Mesh`, or a snapshot part (an object
+        with `full()` -> Mesh, `level_for(cell_mm)`, `picture(level)` -> Mesh and `closed`, as
+        `jig.render.robot.SnapshotPart`), whose lighter picture meshes `mesh(cell_mm=)` can use.
     placement: optional 4x4 row-major matrix, part frame to robot frame (mm).
     """
 
@@ -35,11 +37,17 @@ class Item:
     ref: str = ""  # caller's id for it (a snapshot occurrence id)
     _shape: Any = None
     _mesh: Mesh | None = None
+    _lods: dict | None = None
+
+    @property
+    def closed(self) -> bool:
+        """The part's mesh is closed and outward-facing: its back faces need not be drawn."""
+        return bool(getattr(self.geom, "closed", False))
 
     @property
     def shape(self):
         """The exact shape, placed; None for raw meshes."""
-        if self._shape is None and not isinstance(self.geom, Mesh):
+        if self._shape is None and not isinstance(self.geom, Mesh) and not hasattr(self.geom, "full"):
             g = self.geom
             if isinstance(g, (str, Path)):
                 if Path(g).suffix.lower() == ".stl":
@@ -50,9 +58,38 @@ class Item:
             self._shape = g
         return self._shape
 
-    def mesh(self, tolerance_mm: float | None = None) -> Mesh:
+    def fit_points(self) -> np.ndarray:
+        """Points whose extremes in every direction are the drawn mesh's own (for framing): a
+        snapshot part's convex-hull points when it has them, else the mesh's vertices."""
+        g = self.geom
+        hull = g.hull() if hasattr(g, "hull") else None
+        if hull is None:
+            return self.mesh().vertices
+        if self.placement is None:
+            return hull
+        p = np.asarray(self.placement, float)
+        return hull @ p[:3, :3].T + p[:3, 3]
+
+    def mesh(self, tolerance_mm: float | None = None, *, cell_mm: float | None = None) -> Mesh:
+        """The mesh to draw, placed. cell_mm: the largest detail that may be dropped (from the
+        picture's scale); a snapshot part then gives its lighter picture mesh where one is fine
+        enough, else the full coarse mesh."""
+        g = self.geom
+        if cell_mm is not None and hasattr(g, "picture"):
+            k = g.level_for(cell_mm)
+            if k is not None:
+                self._lods = self._lods if self._lods is not None else {}
+                m = self._lods.get(k)
+                if m is None:
+                    base = g.picture(k)
+                    if base is not None:
+                        m = base.transformed(self.placement) if self.placement is not None else base
+                        self._lods[k] = m
+                if m is not None:
+                    return m
         if self._mesh is None:
-            g = self.geom
+            if hasattr(g, "full"):
+                g = g.full()
             if isinstance(g, Mesh):
                 m = g
             elif isinstance(g, (str, Path)) and Path(g).suffix.lower() == ".stl":
