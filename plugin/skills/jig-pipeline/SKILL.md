@@ -35,7 +35,7 @@ Team config: <abs>/jig-team.json
 Loop: 1. Failure to fix: none
 ```
 
-Not the snapshot (the builder works in the part frame), not your conversation, not your plan notes. When it returns, read `run/summary.json` and `run/stage-part.json` yourself:
+Not the snapshot (the builder works in the part frame), not your conversation, not your plan notes. When it returns, read `run/summary.json` and `run/stage-part.json` yourself (`check` itself prints only a short reply; `--full` or `summary.json` has the rest; a non-pass status is a normal result, not a tool error):
 
 - `stages.part.status == "pass"` and every part-stage check present: go on.
 - `status == "stopped"`, or the builder reports a requirement it cannot meet: stop. Take it to the user with the requirement, the measured number and the limit (`back_to_planner`, `next_failure`). Offer the brief change that would fix it, with its consequence in numbers. Never loosen a test to make it pass.
@@ -51,6 +51,7 @@ When the part stage passes, start both checkers in the same message so they run 
 Each gets a fresh context: never paste the builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
 
 - Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder that one failure (loop n+1), then rerun the stage that failed.
+- A check with status `accepted` (an accepted risk in the brief that is no worse than its record): the stage passes and it is not a failed loop. Report it as "accepted, still present" with the record's id, who and when, and the reason (`summary.json` `accepted`), every time, never as a pass.
 - Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
 
 ## Stage 3b: the reviewer, only when needed
