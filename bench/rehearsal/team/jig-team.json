@@ -30,8 +30,8 @@
     "rex8_round_free": 8.3
   },
   "agents": {
-    "builder": {"model": "opus", "effort": "medium"},
-    "fit_checker": {"model": "opus"},
+    "builder": {"model": "sonnet", "effort": "medium"},
+    "fit_checker": {"model": "sonnet"},
     "physics_checker": {"model": "haiku"},
     "reviewer": {"model": "fable"},
     "token_budget_per_run": 400000

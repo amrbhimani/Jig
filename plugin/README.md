@@ -28,8 +28,8 @@ Set `JIG_ENGINE_SOURCE` to a local `engine/` folder to run a development checkou
 | Role | Where | Default model | Sees |
 |---|---|---|---|
 | Planner | your main conversation (`jig-planner` skill) | the model you chose; the strongest is best | everything |
-| Builder | `agents/builder.md` | opus, medium effort, 40 turns | the frozen brief, the part format, the parts library, the team config |
-| Fit checker | `agents/fit-checker.md` | opus, 25 turns, fresh context | brief, parts, snapshot, engine output; never the builder's reasoning |
+| Builder (one per part, in parallel) | `agents/builder.md` | sonnet, medium effort, 40 turns | its own part's view of the frozen brief, `brief.md`, the part format, the team config's fits |
+| Fit checker | `agents/fit-checker.md` | sonnet, 25 turns, fresh context | each part's fit view of the brief, parts, snapshot, engine output; never a builder's reasoning |
 | Physics checker | `agents/physics-checker.md` | haiku, 15 turns, fresh context | brief, parts, engine output |
 | Reviewer | `agents/reviewer.md` | fable, 15 turns, only for failures and borderline margins | brief, engine output, pictures |
 
@@ -45,15 +45,20 @@ Enforced by code:
 | A Fusion write that saves without the work-folder guard, or names a `never_edit` / `robot_originals` path and saves, is refused | hook `fusion-pre` |
 | Fusion hub file deletes, moves, renames and `executeTextCommand` are refused; other Fusion features (purchase, images) are refused | hook `fusion-pre` |
 | Every Fusion write, save, save-and-close, undo and redo asks you first | hook `fusion-pre` (permission "ask") |
+| Every Fusion read asks you first, once per document per session, naming the document (taken from the engine's script or `expect_doc`); a read whose document the hook cannot name (a screenshot, an unnamed script) asks every time; API documentation reads do not ask | hooks `fusion-pre` / `fusion-post` |
 | One Fusion script at a time (lock, 90 s expiry) | hooks `fusion-pre` / `fusion-post` |
 | Subagents never call Fusion | hook `fusion-pre` |
 | A brief is frozen only when your last message approves (go, yes, approve, build it) | hook `freeze` |
 | Approval records (`*.lock.json`, `versions/`) are never edited; subagents never edit a brief; checkers write only their reports | hook `files` |
+| No Jig agent has a web, browser or shell tool (a hook test reads every agent's `tools` line) | agent definitions, `plugin/hooks/tests` |
+| While the project holds a snapshot of a real robot (any `robots/*` or `jig.snapshot` import that is not the synthetic test robot), every web fetch, web search and browser action from your conversation asks first, saying team data must not go into the request | hook `web` |
+| Each builder writes only the one part it owns (its first write claims it) and its own report; a part another running builder owns is refused | hooks `files` / `agent-stop` |
 | The pipeline refuses an unapproved brief, or one changed since approval | engine (`jig check`) |
+| Each frozen brief version is committed on its own (only the brief, its lock and `versions/`; message `Jig brief <name>: version <n>`), skipped with a line outside a git repository; never pushed | `skills/jig-brief/scripts/commit_brief.py`, run by the planner after each freeze |
 | A check failing in two loops stops the pipeline and goes back to you | engine (`jig check`) |
 | Each agent's tools and turn limit | agent definitions (`tools`, `maxTurns`) |
 | The engine's Fusion scripts assert the hub, project and active document, create only new documents and save only into allowed folders | engine (`jig fusion-script` runtime) |
 
-Only by instruction (skills and agent prompts): measure before stating; ask before building; disagree once then follow; fewest parts and the deadline rule; nothing built before your go (the freeze hook checks wording, not meaning); never change an approved decision silently; a known clash is a blocker; ask before a Fusion *read*; never save a Fusion document you did not approve beyond the "ask" prompt; checkers never read the builder's report; the token budget across agents (the planner adds the agents' reported tokens); team data stays private.
+Only by instruction (skills and agent prompts): measure before stating; ask before building; disagree once then follow; fewest parts and the deadline rule; nothing built before your go (the freeze hook checks wording, not meaning); never change an approved decision silently; a known clash is a blocker; never save a Fusion document you did not approve beyond the "ask" prompt; checkers never read the builder's report; the token budget across agents (the planner adds the agents' reported tokens); what actually goes into a web request you approve (the `web` hook asks, it cannot read meaning).
 
 The hooks' textual checks prove a guard call is present, not that it runs first or checks the right document; the engine's runtime guards and Fusion itself are the second line.

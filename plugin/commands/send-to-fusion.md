@@ -21,13 +21,13 @@ Steps:
 1. Read `jig-team.json` and the brief's `run/summary.json`. `status: pass` (or the failures, or the `review` items, the user accepted by name) is required. List the parts, the folder, and that each becomes a new document named by the engine (`Jig - <part name> - <id>`); ask for approval.
 2. For each part, one at a time:
    - Make the folder `run/fusion/` first (the engine refuses `-o` into a missing folder: `output_folder_missing`).
-   - `fusion_script <part.yaml> -o run/fusion/<part>.py` (add `--folder <work subfolder>` if not the first one). Leave `--doc-name` out: the placement script expects the engine's own document name. The part file already holds the brief's params.
+   - `fusion_script <part.yaml> -o run/fusion/<part>.py` (add `--folder <work subfolder>` if not the first one). Leave `--doc-name` out and keep the `document` the reply names: placement needs it. The part file already holds the brief's params.
    - From the reply, say which file decided the target (`config.decided_by`, `why`) and the document and folder. Read the script's guard lines to confirm it asserts the active hub, project and document and saves only into the work folder.
    - Run it through the Fusion MCP (the hook asks you to approve each write). Save its printed output as `run/fusion/<part>.txt`.
 3. `fusion_compare <part.yaml> run/fusion/<part>.txt`: volume, bounding box and face count after every feature. `first_divergence` names the first feature where Fusion and the native build differ; report it, and do not place a part that mismatches.
 4. **Placement in the robot copy**, only if the user asked, and ask again (it writes into the copy, never into an original or a linked component):
    - It needs a snapshot of the copy itself (`fusion.robot_copy`), so the occurrence ids match: import the copy read-only as `/jig:import-robot` does, into its own folder. The team makes the copy; Jig makes one only in a sandbox.
-   - `fusion_place_script <brief.json> --snapshot <copy snapshot> -o run/fusion/place.py` writes the script and `place.expect.json`. Its reply lists the parts, what each attaches to, the motion tests and the clashes its audit found at the placement: report those before running.
+   - `fusion_place_script <brief.json> --snapshot <copy snapshot> -o run/fusion/place.py --doc <part id>=<document from step 2's reply>` (one `--doc` per part: its own default name can differ from the one the export used) writes the script and `place.expect.json`. Its reply lists the parts, what each attaches to, the motion tests and the clashes its audit found at the placement: report those before running.
    - Run it (write, approved), save the output as `run/fusion/place.txt`, then `fusion_place_compare run/fusion/place.expect.json run/fusion/place.txt`.
    - After the next read-only import of the copy, `fusion_place_verify --snapshot <new copy snapshot> run/fusion/place.expect.json` confirms each part sits where the brief says.
 5. Report: documents created (name, folder), parameters and their comments, compare results, anything that came across as a STEP body and the feature that stopped it, and the placement results.

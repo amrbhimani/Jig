@@ -82,7 +82,8 @@ def _import_script(args) -> dict:
     return write_import_script(_out(args), out, args.doc_name, project=args.project, folder=args.folder,
                                previous=args.previous,
                                budget_s=args.budget_s, read_properties=args.read_properties, hidden_pass=args.hidden_pass,
-                               hidden_parts=args.hidden_parts, mesh_deviation_mm=args.mesh_deviation_mm)
+                               hidden_parts=args.hidden_parts, mesh_deviation_mm=args.mesh_deviation_mm,
+                               team_config=args.team_config, local_config=args.local_config)
 
 
 def _import_changes(args) -> dict:
@@ -223,7 +224,8 @@ def register(sub) -> None:
                    help="hidden parts, which Fusion's STEP export leaves out: as triangle meshes (default, read-only) or left out")
     p.add_argument("--mesh-deviation-mm", type=float, default=0.02, help="how far a hidden part's mesh may lie from its surface")
     p.add_argument("--hidden-pass", action="store_true",
-                   help="SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly, by temporary copies; "
+                   help="only a document in the Jig work folder (the sandbox or the robot copy), never a team's own document "
+                        "(refused in Fusion otherwise): hidden parts exactly, by temporary copies; "
                         "not read-only, ends in a deliberate rollback error, never saves, and closes the document without saving")
     p.add_argument("--team-config", help="path to jig-team.json; on a team machine the default import folder is "
                    "robots/ beside it (default: found in a parent folder)")

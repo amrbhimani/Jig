@@ -65,7 +65,10 @@ version get that engine version.
 Then:
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty
-   `## [Unreleased]` above it.
+   `## [Unreleased]` above it. (For 0.1.0 the section is already there, headed
+   `## [0.1.0] - not yet tagged`: replace "not yet tagged" with the date. The version is already
+   0.1.0 everywhere, but run `python scripts/version.py --set 0.1.0` anyway: it is what pins the
+   plugin's `.mcp.json` to the tag `v0.1.0`; until then it starts the engine from a fixed commit.)
 2. Check and commit:
 
    ```bash

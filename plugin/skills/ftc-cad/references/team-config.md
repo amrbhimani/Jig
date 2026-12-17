@@ -45,7 +45,7 @@ in one message, with the defaults shown, and say why each one matters:
 12. **Snapshot and brief folders** on this computer (defaults `robots/<robot>/snapshot` and
     `jig/briefs`). If the team's repository is public, the snapshot folder must be git-ignored:
     it holds their robot.
-13. **Agents**: the default model tiers (builder `opus` at medium effort, fit checker `opus`,
+13. **Agents**: the default model tiers (builder `sonnet` at medium effort, fit checker `sonnet`,
     physics checker `haiku`, reviewer `fable`) and the token budget per run (default 400,000
     tokens for all agents of one build). Change them only if the user asks; say what it costs.
 

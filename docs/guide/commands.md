@@ -313,9 +313,10 @@ options:
                         (default, read-only) or left out
   --mesh-deviation-mm MESH_DEVIATION_MM
                         how far a hidden part's mesh may lie from its surface
-  --hidden-pass         SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly,
-                        by temporary copies; not read-only, ends in a deliberate rollback error,
-                        never saves, and closes the document without saving
+  --hidden-pass         only a document in the Jig work folder (the sandbox or the robot copy),
+                        never a team's own document (refused in Fusion otherwise): hidden parts
+                        exactly, by temporary copies; not read-only, ends in a deliberate rollback
+                        error, never saves, and closes the document without saving
   --team-config TEAM_CONFIG
                         path to jig-team.json; on a team machine the default import folder is
                         robots/ beside it (default: found in a parent folder)
@@ -730,7 +731,8 @@ options:
   --part PART           the part's id in the brief
   --stage {part,fit,physics,all}
                         requirements of this stage only (default part: what the part check
-                        verifies); the others are counted
+                        verifies; fit adds placement, motions, robot-frame holes, removed
+                        occurrences and accepted risks); the others are counted
 ```
 
 ### `jig brief freeze`

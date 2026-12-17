@@ -1,0 +1,20 @@
+jig_part: 0
+name: Sensor plate
+material: bambu_petg_basic
+params:
+  - {name: plate_t, value: 3.0, unit: mm, comment: Plate thickness along X (on the -x side of x = 0)}
+  - {name: plate_w, value: 28.0, unit: mm, comment: Plate width along Y}
+  - {name: plate_h, value: 20.0, unit: mm, comment: Plate height along Z}
+  - {name: grid, value: 8.0, unit: mm, comment: Rail grid pitch; IF1 holes at y = +-grid}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance hole (S3)}
+features:
+  - sketch: Plate profile
+    plane: YZ
+    entities:
+      - rect: {center: [0, 0], size: [plate_w, plate_h]}
+      - circle: {center: [0 - grid, 0], d: m3_d}
+      - circle: {center: [grid, 0], d: m3_d}
+  - extrude: Plate
+    sketch: Plate profile
+    distance: plate_t
+    direction: reverse

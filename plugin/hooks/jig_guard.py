@@ -2,11 +2,18 @@
 
 Run by Claude Code with the hook's JSON on stdin:
 
-    jig_guard.py fusion-pre    PreToolUse on any Fusion MCP execute/update call
-    jig_guard.py fusion-post   PostToolUse on the same calls (releases the one-script lock)
+    jig_guard.py fusion-pre    PreToolUse on any Fusion MCP execute/update/read call: every write
+                               asks; a read asks once per document per session (spec 7)
+    jig_guard.py fusion-post   PostToolUse on the same calls (releases the one-script lock and
+                               remembers which documents the user let Jig read)
     jig_guard.py freeze        PreToolUse on brief_freeze (MCP) and Bash: approval needs a user "go"
     jig_guard.py files         PreToolUse on Write/Edit: approval records are never hand-edited,
-                               and subagents never edit a brief
+                               subagents never edit a brief, and each builder writes only the
+                               one part it owns (spec 6.4)
+    jig_guard.py agent-stop    SubagentStop: a finished builder gives up the part it owned
+    jig_guard.py web           PreToolUse on web tools (fetch, search, browser): while the project
+                               holds a snapshot of a real robot, ask first (spec 7, team data
+                               stays private)
 
 Standard library only. A refusal prints a PreToolUse JSON decision ("deny" or "ask") with the
 reason; no output means "no opinion" and Claude Code's normal permission rules apply.
@@ -15,6 +22,8 @@ Set JIG_HOOK_LOG to a file path to append every hook input (for rehearsals and d
 
 from __future__ import annotations
 
+import ast
+import fcntl
 import json
 import os
 import re
@@ -24,6 +33,7 @@ import time
 from pathlib import Path
 
 LOCK_TTL_S = 90  # one Fusion MCP call times out after about 60 s
+CLAIM_TTL_S = 2 * 3600  # a builder's claim on its part, if its SubagentStop never came
 
 # A Fusion script "asserts the active document" when it calls one of these. The heuristic is
 # textual: it proves the call is present, not that it runs first or checks the right name.
@@ -116,11 +126,84 @@ def take_lock(h: dict) -> str | None:
     return None
 
 
+ACTIVE = "the active Fusion document (Jig cannot tell which from this call, so it asks every time)"
+
+
+def read_target(h: dict) -> tuple[str | None, str] | None:
+    """What a Fusion read reads: (key to remember the user's yes by, or None to ask every time;
+    words for the question). None: the call reads no team data (API documentation)."""
+    name = h.get("tool_name", "")
+    ti = h.get("tool_input") or {}
+    if name.endswith("electronics_read"):
+        return None, "the active Fusion electronics document (asked every time)"
+    if name.endswith("fusion_mcp_read"):
+        q = ti.get("queryType")
+        if q == "apiDocumentation":
+            return None
+        if q in ("projects", "document"):
+            return "hub-lists", "the hub's project and document lists (names only)"
+        if q == "licensing":
+            return "licence", "your Fusion licence and account status"
+        return None, ACTIVE
+    script = ((ti.get("object") or {}).get("script")) or ""
+    if re.search(r"\bJIG_CANDIDATES\b", script):
+        return "hub-lists", "the team project's document list (names, versions, dates; no document is opened)"
+    m = re.search(r"^PLAN = json\.loads\(('.*')\)\s*$", script, re.M)
+    if m:
+        try:
+            plan = json.loads(ast.literal_eval(m.group(1)))
+        except (ValueError, SyntaxError):
+            plan = {}
+        doc = plan.get("doc_name") or plan.get("copy_name")
+        if doc:
+            return f"doc:{doc}", f'the document "{doc}"'
+    m = re.search(r"\bexpect_doc\s*\(\s*(?:name\s*=\s*)?['\"]([^'\"]+)['\"]", script)
+    if m:
+        return f"doc:{m.group(1)}", f'the document "{m.group(1)}"'
+    return None, ACTIVE
+
+
+def reads_file() -> Path:
+    return data_dir() / "fusion-reads.json"
+
+
+def read_approved(session: str | None, key: str) -> bool:
+    try:
+        return key in json.loads(reads_file().read_text(encoding="utf-8")).get(session or "", [])
+    except (OSError, ValueError):
+        return False
+
+
+def remember_read(session: str | None, key: str) -> None:
+    try:
+        d = json.loads(reads_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    keys = d.setdefault(session or "", [])
+    if key not in keys:
+        keys.append(key)
+    reads_file().write_text(json.dumps(d), encoding="utf-8")
+
+
+def ask_read(h: dict) -> None:
+    """Spec 7: ask before any Fusion read, once per document per session."""
+    t = read_target(h)
+    if t is None:
+        return None
+    key, words = t
+    if key and read_approved(h.get("session_id"), key):
+        return None
+    once = " Your yes covers this document for the rest of the session." if key else ""
+    return out("ask", f"a Fusion READ of {words}. Jig reads your team's CAD only with your OK.{once}")
+
+
 def fusion_pre(h: dict) -> None:
     name = h.get("tool_name", "")
     ti = h.get("tool_input") or {}
     if in_subagent(h):
         return out("deny", "Fusion is driven only by the main conversation (the planner), one script at a time; subagents never call it.")
+    if name.endswith("_read"):
+        return ask_read(h)
     if name.endswith("fusion_mcp_update"):
         return out("ask", f"undo/redo ({ti.get('featureType')}) changes the ACTIVE Fusion document. Check which document is active first; never undo in the team's own files.")
     ft = ti.get("featureType")
@@ -157,10 +240,20 @@ def fusion_pre(h: dict) -> None:
         return out("deny", held)
     if not read_only:
         return out("ask", f"a Fusion WRITE script ({'saves a document' if saves else 'does not save'}; asserts the active document). {describe(script)[:160]} Approve only if the user agreed to this write.")
-    return None  # read-only script with an assertion: normal permission rules
+    return ask_read(h)  # read-only script with an assertion: ask once per document
+
+
+def is_read(h: dict) -> bool:
+    ti = h.get("tool_input") or {}
+    return h.get("tool_name", "").endswith("_read") or (
+        ti.get("featureType") == "script" and bool((ti.get("object") or {}).get("readOnly")))
 
 
 def fusion_post(h: dict) -> None:
+    if is_read(h):
+        t = read_target(h)
+        if t and t[0]:
+            remember_read(h.get("session_id"), t[0])  # it ran, so the user said yes (or rules allowed it)
     lp = lock_path()
     try:
         held = json.loads(lp.read_text())
@@ -212,6 +305,76 @@ def freeze(h: dict) -> None:
 
 # ---------------------------------------------------------------- files
 
+def brief_part_ids(brief_dir: Path) -> dict[str, str]:
+    """{file name: part id} for the parts of the brief in brief_dir ({} when there is none)."""
+    try:
+        b = json.loads((brief_dir / "brief.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {(pt.get("file") or f"{pt.get('id')}.yaml"): pt.get("id") for pt in b.get("parts") or [] if pt.get("id")}
+
+
+def builder_target(p: Path) -> tuple[Path, str] | str:
+    """(brief folder, part id) a builder's write belongs to, or the reason it belongs to none."""
+    if p.parent.name == "parts" and (p.parent.parent / "brief.json").is_file():
+        ids = brief_part_ids(p.parent.parent)
+        return (p.parent.parent, ids[p.name]) if p.name in ids else \
+            f"{p.name} is not a part file of this brief (its parts: {', '.join(sorted(ids.values()))}); a builder never adds a part"
+    if p.parent.name == "reports" and p.parent.parent.name == "run" and (p.parent.parent.parent / "brief.json").is_file():
+        ids = set(brief_part_ids(p.parent.parent.parent).values())
+        m = re.fullmatch(r"builder-(.+)\.md", p.name)
+        if m and m.group(1) in ids:
+            return (p.parent.parent.parent, m.group(1))
+        return f"a builder's report is run/reports/builder-<its part id>.md, not {p.name}"
+    return "a builder writes only its own part file (<brief>/parts/<part id>.yaml) and its report (run/reports/builder-<part id>.md)"
+
+
+def claims_file() -> Path:
+    return data_dir() / "builder-claims.json"
+
+
+def with_claims(fn):
+    """Runs fn(claims) under an exclusive lock and saves what it leaves; returns fn's result."""
+    with open(data_dir() / "builder-claims.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            claims = json.loads(claims_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            claims = {}
+        now = time.time()
+        claims = {k: v for k, v in claims.items() if now - float(v.get("t", 0)) < CLAIM_TTL_S}
+        result = fn(claims)
+        claims_file().write_text(json.dumps(claims), encoding="utf-8")
+        return result
+
+
+def builder_write(h: dict, p: Path) -> None:
+    """Spec 6.4: each builder owns one part. Its first write to a part file or a builder report claims
+    that part; a second part, or a part another running builder owns, is refused."""
+    t = builder_target(p)
+    if isinstance(t, str):
+        return out("deny", t + ".")
+    brief_dir, part = t
+    key = f"{brief_dir.resolve()}#{part}"
+    me = f"{h.get('session_id')}/{h.get('agent_id')}"
+
+    def decide(claims: dict) -> str | None:
+        mine = claims.get(me)
+        if mine and mine["part"] != key:
+            return f"each builder owns one part, and yours is {mine['part'].rsplit('#', 1)[1]}: {part} belongs to its own builder. Report what you needed instead."
+        if any(k != me and v["part"] == key for k, v in claims.items()):
+            return f"{part} is being built by another builder; you may write only your own part."
+        claims[me] = {"part": key, "t": time.time()}
+        return None
+    why = with_claims(decide)
+    return out("deny", why) if why else None
+
+
+def agent_stop(h: dict) -> None:
+    me = f"{h.get('session_id')}/{h.get('agent_id')}"
+    with_claims(lambda claims: claims.pop(me, None))
+
+
 def files(h: dict) -> None:
     ti = h.get("tool_input") or {}
     path = ti.get("file_path") or ti.get("notebook_path") or ""
@@ -223,7 +386,59 @@ def files(h: dict) -> None:
         return out("deny", f"the {role} only reports (run/reports/{role.split('-')[0]}.md); it never edits parts, the brief or engine output.")
     if in_subagent(h) and (p.name == "brief.json" or p.name == "brief.md" or re.fullmatch(r"brief.*\.json", p.name)):
         return out("deny", "the brief is the contract: builders and checkers never change it. A requirement that cannot be met stops the build and goes back to the planner.")
+    if role == "builder":
+        return builder_write(h, p)
     return None
+
+
+# ---------------------------------------------------------------- web (team data stays private)
+
+TEST_ROBOT_SOURCES = {"jig.testrobot"}
+TEST_ROBOT_NAMES = {"jig-test-robot"}
+
+
+def project_roots(cwd: str) -> list[Path]:
+    """Folders holding jig-team.json or jig-local.json, from cwd upward."""
+    d = Path(cwd or ".").resolve()
+    return [p for p in [d, *d.parents] if (p / "jig-team.json").is_file() or (p / "jig-local.json").is_file()]
+
+
+def real_robot_snapshots(cwd: str) -> list[str]:
+    """Snapshots in the project that are not the synthetic Jig test robot: jig.snapshot from the
+    team config and every robots/<name>/ (or robots/<name>/snapshot/) with a snapshot manifest."""
+    found = []
+    for root in project_roots(cwd):
+        candidates = list(root.glob("robots/*/manifest.json")) + list(root.glob("robots/*/*/manifest.json"))
+        try:
+            snap = (json.loads((root / "jig-team.json").read_text(encoding="utf-8")).get("jig") or {}).get("snapshot")
+        except (OSError, ValueError):
+            snap = None
+        if snap:
+            candidates.append(root / snap / "manifest.json")
+        for m in candidates:
+            try:
+                man = json.loads(m.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if man.get("format") != "jig-robot-snapshot":
+                continue
+            if man.get("source_application") in TEST_ROBOT_SOURCES or man.get("robot_name") in TEST_ROBOT_NAMES:
+                continue
+            rel = os.path.relpath(m.parent, root)
+            if rel not in found:
+                found.append(rel)
+    return found
+
+
+def web(h: dict) -> None:
+    if in_subagent(h):
+        return None  # Jig's own agents have no web tools; others follow normal permissions
+    real = real_robot_snapshots(h.get("cwd", ""))
+    if not real:
+        return None
+    return out("ask", f"this project holds a Jig snapshot of a real robot ({', '.join(real[:3])}). Team data stays private: "
+                      "no part or document names, sizes, file contents or pictures of the robot may go into a web "
+                      "request (URL, search words, form, page script). Approve only if this request carries none.")
 
 
 def main() -> int:
@@ -235,7 +450,8 @@ def main() -> int:
             f.write(json.dumps({"mode": mode, "t": time.time(), "input": raw}) + "\n")
     try:
         h = json.loads(raw or "{}")
-        {"fusion-pre": fusion_pre, "fusion-post": fusion_post, "freeze": freeze, "files": files}.get(mode, lambda _h: None)(h)
+        {"fusion-pre": fusion_pre, "fusion-post": fusion_post, "freeze": freeze, "files": files,
+         "agent-stop": agent_stop, "web": web}.get(mode, lambda _h: None)(h)
     except Exception as e:  # fail closed for Fusion, open (normal permissions) for the rest
         if mode == "fusion-pre":
             out("deny", f"the safety hook could not check this call ({type(e).__name__}: {e}).")

@@ -66,8 +66,9 @@ def test_import_script_is_valid_python_and_names_only_the_document(tmp_path):
     assert plan["out_dir"] == str((tmp_path / "robot").resolve())
 
 
-def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
-    r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True)
+def test_hidden_pass_script_says_it_is_not_read_only(tmp_path, local_config):
+    r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True,
+                            local_config=local_config)
     assert r["read_only"] is False and r["mode"] == "hidden"
     assert "JIG_ROLLBACK" in r["run"]
     text = (tmp_path / "hidden.py").read_text(encoding="utf-8")
@@ -78,15 +79,88 @@ def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
     assert text.count(".close(") == text.count(".close(False)") == 1
 
 
-def _hidden_run(monkeypatch, tmp_path, fake_app, steps):
+def _sandbox(tmp_path):
+    """A jig-local.json whose sandbox is the fake hub and project, with a "robots" folder."""
+    p = tmp_path / "jig-local.json"
+    p.write_text(json.dumps({"fusion": {"sandbox_hub": "HUB_1", "sandbox_project": "PROJECT_2",
+                                        "sandbox_folders": ["robots", "test-robot"],
+                                        "team_hub_read_only": "TEAM_4", "team_project_read_only": "TEAM_5"}}), encoding="utf-8")
+    return {"team_config": None, "local_config": str(p)}
+
+
+def _team(tmp_path):
+    """A jig-team.json: work folder "jig" with the robot copy in it; "competition" is never edited."""
+    p = tmp_path / "jig-team.json"
+    p.write_text(json.dumps({"jig_team_version": 2, "fusion": {
+        "project": "PROJECT_2", "work_folder": "jig", "robot_copy": "jig/Robot copy",
+        "robot_originals": ["competition/Robot"], "never_edit": ["competition"]}}), encoding="utf-8")
+    return {"team_config": str(p), "local_config": None}
+
+
+def _hidden_run(monkeypatch, tmp_path, fake_app, steps, doc="Robot", configs=None):
     """The hidden pass's run() against the fake Fusion, its work replaced by `steps`."""
     from fusion import fakefusion as ff
     from jig.fusion import importer
 
     g = ff.load_runtime(monkeypatch, importer.RUNTIME, fake_app)
-    plan = import_plan(tmp_path / "robot", "Robot", hidden_pass=True)
+    plan = import_plan(tmp_path / "robot", doc, hidden_pass=True, config_paths=configs or _sandbox(tmp_path))
     monkeypatch.setattr(g["Scanner"], "steps", steps)
     return g["Scanner"](plan)
+
+
+@pytest.mark.parametrize(("folder", "doc", "configs"), [
+    ("competition", "Robot", _team),   # the team's own robot: never
+    ("elsewhere", "Robot", _team),     # outside the work folder
+    ("elsewhere", "Robot", _sandbox),  # outside the sandbox folders
+    ("jig", "Robot copy", lambda p: {"team_config": None, "local_config": None}),  # no config at all
+])
+def test_hidden_pass_refuses_a_document_outside_the_work_folder_and_leaves_it_open(monkeypatch, tmp_path, folder, doc, configs):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={folder: [doc]})
+    app = ff.app(projects=[proj], active=(proj, folder, doc))
+    changed = []
+
+    def steps(self):
+        self.guard()
+        changed.append(1)  # never reached: the guard refuses first
+
+    with pytest.raises(Exception, match="Refusing to run the hidden pass") as e:
+        _hidden_run(monkeypatch, tmp_path, app, steps, doc=doc, configs=configs(tmp_path)).run()
+    assert "read pass" in str(e.value)
+    assert not changed and not app.closed and [d.name for d in app.documents.items] == [doc]
+
+
+def test_hidden_pass_runs_on_the_robot_copy_in_the_work_folder(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"jig": ["Robot copy"]})
+    app = ff.app(projects=[proj], active=(proj, "jig", "Robot copy"))
+    ran = []
+
+    def steps(self):
+        self.guard()
+        ran.append(1)
+
+    _hidden_run(monkeypatch, tmp_path, app, steps, doc="Robot copy", configs=_team(tmp_path)).run()
+    assert ran
+
+
+def test_hidden_pass_script_needs_a_config_and_checks_the_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # no jig-team.json or jig-local.json above it
+    with pytest.raises(JigError) as e:
+        write_import_script(tmp_path / "s.py", tmp_path / "robot", "Robot", hidden_pass=True)
+    assert e.value.code == "no_team_config"
+    team = _team(tmp_path)["team_config"]
+    with pytest.raises(JigError) as e:
+        write_import_script(tmp_path / "s.py", tmp_path / "robot", "Robot", folder="competition", hidden_pass=True,
+                            team_config=team)
+    assert e.value.code == "outside_work_folder"
+    r = write_import_script(tmp_path / "s.py", tmp_path / "robot", "Robot copy", folder="jig", hidden_pass=True,
+                            team_config=team)
+    assert r["mode"] == "hidden" and "work folder" in r["run"]
+    # the read pass needs no config: it is read-only and may run on the team's own document
+    assert write_import_script(tmp_path / "r.py", tmp_path / "robot", "Robot", folder="competition")["read_only"]
 
 
 def test_hidden_pass_closes_the_document_without_saving(monkeypatch, tmp_path):

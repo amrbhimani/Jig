@@ -141,7 +141,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sh.add_argument("brief", help="the brief.json")
     sh.add_argument("--part", required=True, help="the part's id in the brief")
     sh.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="part",
-                    help="requirements of this stage only (default part: what the part check verifies); the others are counted")
+                    help="requirements of this stage only (default part: what the part check verifies; fit adds placement, "
+                         "motions, robot-frame holes, removed occurrences and accepted risks); the others are counted")
     sh.set_defaults(func=_show)
     f = sub.add_parser("freeze", help="record the user's approval: hash, keep a version, append to <brief>.lock.json")
     f.add_argument("brief", help="the brief.json to approve (a frozen copy is kept beside it)")

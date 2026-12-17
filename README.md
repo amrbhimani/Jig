@@ -50,32 +50,41 @@ conversation is in section 5 of [the spec](docs/SPEC.md).
 
 ## Status, honestly
 
-**Works today** (December 2026, version 0.1.0, not yet released):
+**Works today** (December 2026, version 0.1.0, not yet released). Every part works end to end on
+the test robot:
+- **The engine**, from the command line and as an MCP server: robot import from Fusion, the
+  audit, the part builder, exact measurement, briefs and the check pipeline, 39 physics
+  calculations, pictures, a 3D viewer, print plates, and STEP, STL and 3MF export.
+- **Fusion scripts** that rebuild a part with a real, parameter-driven timeline. 8 example parts
+  match Fusion at every feature.
+- **The Claude Code plugin**: planner, builder and checker agents, five commands and safety hooks.
+- **Tests**: 729 in the default set and about 80 slow ones, run on macOS, Linux and Windows on
+  every change. The default set also passes against the installed wheel.
+- **Install**: one command; about 0.7 GB on disk.
 
-- The engine, from the command line and as an MCP server: robot import from Fusion, the audit,
-  the part builder, exact measurement, briefs and the check pipeline, 39 physics calculations,
-  pictures, a 3D viewer, print plates, STEP/STL/3MF export, and Fusion scripts that rebuild a part
-  with a real, parameter-driven timeline.
-- Over 430 tests, run on macOS, Linux and Windows on every change. They also pass against the
-  installed wheel on macOS; the release workflow repeats that on all three systems.
-- Install with one command; about 0.7 GB on disk.
+**Measured, and where it falls short.** Every number comes from one Mac with 16 GB of memory;
+nothing has been measured on an 8 GB machine.
+- **Test robot**: the audit runs in under a minute at about 1.2 GB, and a part checked through
+  every stage in about 17 s.
+- **One real robot** (about 2,000 part occurrences), imported from Fusion with read-only scripts:
+  - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
+  - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
+  - its quick audit checks take 40 s;
+  - **the audit's contact stage takes 48 minutes**, against a target of about 4, so the audit is
+    not yet usable on a robot that size.
+- **From "go" to a checked part**: about 6 minutes, against 5.
+- **The builder's token use per part** has not been measured in a clean install.
 
 **Not proven yet:**
-
 - **No part designed with Jig has been printed and mounted on a real robot.**
-- **No team's real robot has been imported**; the Fusion import was tested on the test robot
-  built in Fusion.
-- **No outside team has installed Jig.** The guide's steps were run on one Mac; Windows and Linux
-  are covered by CI only.
-- **Memory has been measured on a 16 GB machine only** (an audit of the test robot peaks at about
-  1.2 GB); the 8 GB target is not measured.
-- The Claude Code plugin (planner, builder and checker agents, commands, safety hooks) has been
-  rehearsed only by the people building it, and its builder uses about 85k tokens per part
-  against a target of about 34k.
-- Sending parts into a team's Fusion work folder and placing them in the robot copy are written and
-  tested offline, but not yet run in a team's project.
+- **No outside team has installed Jig**, and no team has checked audit findings against its real
+  robot. The guide's steps were run on one Mac; Windows and Linux are covered by CI only.
+- **Some Fusion steps have never run in Fusion**: sending parts into a team's work folder,
+  placing them in the robot copy, and the plugin's import and send commands. They are written
+  and tested offline.
 
-What Jig does not do and cannot know is in [limits](docs/guide/limits.md).
+What Jig does not do and cannot know is in [limits](docs/guide/limits.md). The details are in
+[`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 

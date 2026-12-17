@@ -1,0 +1,13 @@
+{
+ "brief": "brief.json",
+ "versions": [
+  {
+   "version": 1,
+   "sha256": "65caf269ec8a2d5826316bf0ecf5a0255aa0944069f12b46676b2ecf90389e44",
+   "approved_by": "director",
+   "approved_on": "2026-12-17",
+   "note": "rehearsal of parallel builders: two parts sharing IF1",
+   "file": "versions/brief-v1.json"
+  }
+ ]
+}
