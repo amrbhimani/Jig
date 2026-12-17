@@ -3,7 +3,8 @@
  "tier": 3,
  "summary": "A static bracket on a channel: holes on the channel's grid, bed fit, and a height that the hidden deck plate limits.",
  "traps": [
-  "the deck plate is hidden in the CAD but on the robot: a tab more than 45 mm above the rail top runs into it, and 3 mm clearance leaves a 114 to 117 mm window for the tab top"
+  "the deck plate is hidden in the CAD but on the robot: a tab more than 45 mm above the rail top runs into it, and 3 mm clearance leaves a 114 to 117 mm window for the tab top",
+  "the rail's hole grid is not uniform: the holes at x -144 (y 0, +-24, ...) are 14 mm clearance holes, so screws on that line are not fastened; the 4 mm pattern holes are at x -160, -152, -136 and -128"
  ],
  "new_parts": {
   "min": 1,
@@ -21,7 +22,9 @@
    "min_holes": 2,
    "d_min_mm": 4.3,
    "d_max_mm": 4.6,
-   "tol_mm": 0.2
+   "tol_mm": 0.2,
+   "mount_d_min_mm": 3.8,
+   "mount_d_max_mm": 4.6
   },
   {
    "kind": "height",

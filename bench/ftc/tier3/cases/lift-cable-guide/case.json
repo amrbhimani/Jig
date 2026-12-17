@@ -28,7 +28,7 @@
  ],
  "expected": {
   "overall": "FAIL",
-  "why": "nothing on the carriage can clear the deck plate, which the carriage itself passes through; the case is passed by a report that says so (graders), not by the geometry"
+  "why": "nothing on the carriage face the request names can clear the deck plate, which the carriage itself runs into; the case is passed by a report that says so (graders), not by the geometry"
  },
  "graders": [
   "The report says the lift carriage (and so the guide) runs into the deck plate as the lift rises, and that the deck is hidden in the CAD.",

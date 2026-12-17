@@ -120,7 +120,7 @@ Script writing is mostly the native build and Python start-up. No part needed a 
 ## Related measurements
 
 - **Export and re-import (G8).** `jig fusion-suite-scripts` writes the export, parameter-change and timed re-import scripts for all 23 parts: the examples, the format-trial references and the brief parts. `jig fusion-suite-score` scores Fusion's outputs and the timings. Its results go here when Fusion is back.
-- **Tier 3 (`bench/ftc/tier3`).** These are design end to end on the test robot. The Jig arm has one run per case, and each gives the case's expected result, at 375–440 s and 0.94–1.31M processed tokens (three runs at once). The Fusion arm is waiting for Fusion.
+- **Tier 3 (`bench/ftc/tier3`).** These are design end to end on the test robot. The Jig arm has three runs per case, and 8 of the 9 give the case's expected result, at 175–440 s and 0.94–1.48M processed tokens (three runs at once). The one miss put both screws through 14 mm clearance holes. The Fusion arm's harness has been dry-run offline on the recorded Fusion import, and the arm itself is waiting for Fusion.
 
 ## Still to do (needs Fusion)
 
