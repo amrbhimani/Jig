@@ -219,7 +219,7 @@ def register(sub) -> None:
     p.add_argument("--mesh-deviation-mm", type=float, default=0.02, help="how far a hidden part's mesh may lie from its surface")
     p.add_argument("--hidden-pass", action="store_true",
                    help="SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly, by temporary copies; "
-                        "not read-only, ends in a deliberate rollback error, never saves, leaves the document marked modified")
+                        "not read-only, ends in a deliberate rollback error, never saves, and closes the document without saving")
     p.add_argument("--team-config", help="path to jig-team.json; on a team machine the default import folder is "
                    "robots/ beside it (default: found in a parent folder)")
     p.add_argument("--local-config", help="path to jig-local.json; on a developer machine the default import folder "

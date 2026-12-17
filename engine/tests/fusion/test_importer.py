@@ -72,9 +72,82 @@ def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
     assert "JIG_ROLLBACK" in r["run"]
     text = (tmp_path / "hidden.py").read_text(encoding="utf-8")
     assert '"mode":"hidden"' in text
-    # the runtime ends a hidden pass in a deliberate error and never saves
+    # the runtime ends a hidden pass in a deliberate error, never saves, and closes only without saving
     assert "raise Exception('JIG_ROLLBACK" in text
-    assert ".save(" not in text and "saveAs" not in text and ".close(" not in text
+    assert ".save(" not in text and "saveAs" not in text
+    assert text.count(".close(") == text.count(".close(False)") == 1
+
+
+def _hidden_run(monkeypatch, tmp_path, fake_app, steps):
+    """The hidden pass's run() against the fake Fusion, its work replaced by `steps`."""
+    from fusion import fakefusion as ff
+    from jig.fusion import importer
+
+    g = ff.load_runtime(monkeypatch, importer.RUNTIME, fake_app)
+    plan = import_plan(tmp_path / "robot", "Robot", hidden_pass=True)
+    monkeypatch.setattr(g["Scanner"], "steps", steps)
+    return g["Scanner"](plan)
+
+
+def test_hidden_pass_closes_the_document_without_saving(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+
+    def steps(self):
+        self.guard()
+        self.doc.isModified = True  # the temporary components Fusion rolls back still mark it modified
+        raise Exception("JIG_ROLLBACK: the hidden pass is done; this error undoes its 3 changes. JIG_IMPORT {}")  # noqa: TRY002 (as the runtime raises it)
+
+    with pytest.raises(Exception, match="JIG_ROLLBACK"):
+        _hidden_run(monkeypatch, tmp_path, app, steps).run()
+    assert app.closed == [("Robot", True)]  # closed, its changes not saved
+    assert not app.documents.items and not any(d.saves for d in app.documents.items)
+
+
+def test_hidden_pass_closes_the_document_on_any_error(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+
+    def steps(self):
+        self.guard()
+        raise RuntimeError("export failed")
+
+    with pytest.raises(RuntimeError, match="export failed"):
+        _hidden_run(monkeypatch, tmp_path, app, steps).run()
+    assert app.closed == [("Robot", False)]
+
+
+def test_hidden_pass_refuses_while_a_document_has_unsaved_changes(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot", "Scratch"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"), also_open=[(proj, "robots", "Scratch", True)])
+    ran = []
+    with pytest.raises(Exception, match="unsaved changes"):
+        _hidden_run(monkeypatch, tmp_path, app, lambda self: ran.append(1)).run()
+    assert not ran and not app.closed  # nothing done, nothing closed
+
+
+def test_read_pass_never_closes_the_document(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+    from jig.fusion import importer
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+    g = ff.load_runtime(monkeypatch, importer.RUNTIME, app)
+
+    def steps(self):
+        self.guard()
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(g["Scanner"], "steps", steps)
+    with pytest.raises(RuntimeError):
+        g["Scanner"](import_plan(tmp_path / "robot", "Robot")).run()
+    assert not app.closed
 
 
 def test_previous_must_be_an_import(tmp_path):
@@ -290,7 +363,7 @@ def test_runtime_files_are_utf8():
 
     from jig.fusion.importer import RUNTIME
 
-    opens = re.findall(r"open\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
+    opens = re.findall(r"\bopen\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
     assert opens and all("encoding='utf-8'" in o for o in opens if "'rb'" not in o)
 
 

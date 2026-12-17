@@ -74,8 +74,8 @@ jig snapshot verify robots/<name> --source both
 - Fusion's STEP export leaves hidden geometry out, so the read pass writes hidden parts as STL,
   one file per body, within 0.02 mm (`--mesh-deviation-mm`); `prepare` makes them into solids
   (their coarse mesh and box come straight from the triangles) and marks the parts `mesh_only` (`--hidden-parts skip` leaves them out instead). Nothing changes in
-  the document. `--hidden-pass` (exact, by temporary copies, ends in JIG_ROLLBACK and leaves the
-  document marked modified) is for the sandbox or copies only, never a team's own document.
+  the document. `--hidden-pass` (exact, by temporary copies, ends in JIG_ROLLBACK and closes the
+  document without saving) is for the sandbox or copies only, never a team's own document.
 - Keep the robot's hub active during the import: switching hubs closes its documents.
 - Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
   document version or fingerprint is unchanged are copied, not exported; `jig

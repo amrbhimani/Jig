@@ -36,6 +36,10 @@ below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/re
 - `jig snapshot prepare` reads parts in worker processes capped by memory, and takes an STL part's
   mesh straight from its triangles. On the same robot it went from 7 to 10 min at 4 to 6 GB to
   about 4 min at 2.3 GB.
+- `jig fusion-import-script --hidden-pass` (sandbox or copies only) closes the document without
+  saving when it ends, and refuses to start while any open document has unsaved changes. Before,
+  it left the document marked modified, and Fusion's autosave recovery dialog then blocked every
+  MCP call.
 
 ### Changed (2026-12-16)
 - `jig check` prints a short reply by default (statuses, counts, failures, the tightest margin);
