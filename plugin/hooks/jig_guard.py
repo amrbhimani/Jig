@@ -11,6 +11,9 @@ Run by Claude Code with the hook's JSON on stdin:
                                subagents never edit a brief, and each builder writes only the
                                one part it owns (spec 6.4)
     jig_guard.py agent-stop    SubagentStop: a finished builder gives up the part it owned
+    jig_guard.py web           PreToolUse on web tools (fetch, search, browser): while the project
+                               holds a snapshot of a real robot, ask first (spec 7, team data
+                               stays private)
 
 Standard library only. A refusal prints a PreToolUse JSON decision ("deny" or "ask") with the
 reason; no output means "no opinion" and Claude Code's normal permission rules apply.
@@ -388,6 +391,56 @@ def files(h: dict) -> None:
     return None
 
 
+# ---------------------------------------------------------------- web (team data stays private)
+
+TEST_ROBOT_SOURCES = {"jig.testrobot"}
+TEST_ROBOT_NAMES = {"jig-test-robot"}
+
+
+def project_roots(cwd: str) -> list[Path]:
+    """Folders holding jig-team.json or jig-local.json, from cwd upward."""
+    d = Path(cwd or ".").resolve()
+    return [p for p in [d, *d.parents] if (p / "jig-team.json").is_file() or (p / "jig-local.json").is_file()]
+
+
+def real_robot_snapshots(cwd: str) -> list[str]:
+    """Snapshots in the project that are not the synthetic Jig test robot: jig.snapshot from the
+    team config and every robots/<name>/ (or robots/<name>/snapshot/) with a snapshot manifest."""
+    found = []
+    for root in project_roots(cwd):
+        candidates = list(root.glob("robots/*/manifest.json")) + list(root.glob("robots/*/*/manifest.json"))
+        try:
+            snap = (json.loads((root / "jig-team.json").read_text(encoding="utf-8")).get("jig") or {}).get("snapshot")
+        except (OSError, ValueError):
+            snap = None
+        if snap:
+            candidates.append(root / snap / "manifest.json")
+        for m in candidates:
+            try:
+                man = json.loads(m.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if man.get("format") != "jig-robot-snapshot":
+                continue
+            if man.get("source_application") in TEST_ROBOT_SOURCES or man.get("robot_name") in TEST_ROBOT_NAMES:
+                continue
+            rel = os.path.relpath(m.parent, root)
+            if rel not in found:
+                found.append(rel)
+    return found
+
+
+def web(h: dict) -> None:
+    if in_subagent(h):
+        return None  # Jig's own agents have no web tools; others follow normal permissions
+    real = real_robot_snapshots(h.get("cwd", ""))
+    if not real:
+        return None
+    return out("ask", f"this project holds a Jig snapshot of a real robot ({', '.join(real[:3])}). Team data stays private: "
+                      "no part or document names, sizes, file contents or pictures of the robot may go into a web "
+                      "request (URL, search words, form, page script). Approve only if this request carries none.")
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     raw = sys.stdin.read()
@@ -398,7 +451,7 @@ def main() -> int:
     try:
         h = json.loads(raw or "{}")
         {"fusion-pre": fusion_pre, "fusion-post": fusion_post, "freeze": freeze, "files": files,
-         "agent-stop": agent_stop}.get(mode, lambda _h: None)(h)
+         "agent-stop": agent_stop, "web": web}.get(mode, lambda _h: None)(h)
     except Exception as e:  # fail closed for Fusion, open (normal permissions) for the rest
         if mode == "fusion-pre":
             out("deny", f"the safety hook could not check this call ({type(e).__name__}: {e}).")
