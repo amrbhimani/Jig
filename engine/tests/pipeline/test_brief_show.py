@@ -67,3 +67,28 @@ def test_is_an_mcp_tool():
 
     t = next(t for t in discover_tools() if t.name == "brief_show")
     assert t.path == ("brief", "show") and {a.dest for a in t.args} >= {"brief", "part", "stage"}
+
+
+def test_fit_stage_gives_what_the_fit_checker_places_and_moves():
+    v = part_view(load(FIN), "fin", "fit")
+    assert v["part"]["placement"]["attach_to"] and len(v["part"]["placement"]["matrix"]) == 16
+    assert [r["kind"] for r in v["requirements"]] == ["clearance"]
+    assert [m["name"] for m in v["motions"]] == ["Shaft A turn"] and "source" not in v["motions"][0]
+    rail = part_view(load(RAIL), "sensor-bracket", "fit")
+    on_robot = next(r for r in rail["requirements"] if r["kind"] == "interface")
+    assert all("robot_point_mm" in h and "part_point_mm" in h for h in on_robot["holes"])
+    shared = next(i for i in rail["interfaces"] if i["interface"] == "IF1")
+    assert all("robot_point_mm" in p and "point_mm" in p for p in shared["points"])
+
+
+def test_fit_stage_includes_removed_occurrences_and_accepted_risks():
+    raw = json.loads(FIN.read_text(encoding="utf-8"))
+    raw["remove"] = [{"occurrence": "Old fin:1", "reason": "replaced by the new fin", "source": "S1"}]
+    raw["accepted"] = [{"id": "A1", "requirement": "R2", "parts": ["fin", "Deck:1"], "numbers": {"clearance_mm": 2.5},
+                        "accepted_by": "user", "accepted_on": "2026-12-17", "reason": "deck is foam", "source": "S1"}]
+    from jig.pipeline.brief import validate_data
+
+    v = part_view(validate_data(raw), "fin", "fit")
+    assert v["removed"] == [{"occurrence": "Old fin:1", "reason": "replaced by the new fin"}]
+    assert [a["id"] for a in v["accepted_risks"]] == ["A1"]
+    assert "removed" not in part_view(validate_data(raw), "fin")  # not at the part stage

@@ -7,14 +7,27 @@ change how things work).
 
 ## [Unreleased]
 
-Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
-below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
+Nothing yet after 0.1.0.
+
+## [0.1.0] - not yet tagged
+
+The first release: every part of Jig works end to end on the test robot, from the command line
+and through the MCP server (import from Fusion, prepare and verify, audit, pictures and viewer,
+part builder, briefs and checks, physics, print plates and export, scripts that send parts to
+Fusion), and the import, prepare, verify and pictures have run on one team's real robot (the
+full audit did not finish on it). The spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
+below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
+(docs/guide/releasing.md).
 
 ### Added: the builder's view of one part (2026-12-17)
 - `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's
   material (the engine's name and family), fixed parameters, print orientation, the requirements of
   the stage that name it, the holes it shares (in its own frame) and the printer, in about a fifth
-  of the brief's size.
+  of the brief's size. `--stage fit` adds what the fit checker places and moves: placement and
+  attach_to, what the part replaces, robot-frame hole positions, the motions its requirements sweep
+  through, the occurrences the brief removes and the accepted risks that name it.
+- A part whose selection rule matches a different number of edges or faces than its `count:` (for
+  example after a parameter change) stops with `selector_count`, naming the rule and both numbers.
 
 ### Added: checks, the real-robot import fixes and team machines (2026-12-16)
 - `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP
@@ -42,7 +55,10 @@ below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/re
 - `jig snapshot prepare` reads parts in worker processes capped by memory, and takes an STL part's
   mesh straight from its triangles. On the same robot it went from 7 to 10 min at 4 to 6 GB to
   about 4 min at 2.3 GB.
-- `jig fusion-import-script --hidden-pass` (sandbox or copies only) closes the document without
+- `jig fusion-import-script --hidden-pass` runs only on a document in the Jig work folder (the
+  sandbox, or the robot copy): it needs jig-team.json or jig-local.json, and in Fusion it refuses
+  any other document, a team's own robot included, before changing anything (spec 7).
+- `jig fusion-import-script --hidden-pass` closes the document without
   saving when it ends, and refuses to start while any open document has unsaved changes. Before,
   it left the document marked modified, and Fusion's autosave recovery dialog then blocked every
   MCP call.

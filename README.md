@@ -56,19 +56,25 @@ conversation is in section 5 of [the spec](docs/SPEC.md).
   the part builder, exact measurement, briefs and the check pipeline, 39 physics calculations,
   pictures, a 3D viewer, print plates, STEP/STL/3MF export, and Fusion scripts that rebuild a part
   with a real, parameter-driven timeline.
-- Over 430 tests, run on macOS, Linux and Windows on every change. They also pass against the
-  installed wheel on macOS; the release workflow repeats that on all three systems.
+- About 800 tests (700 in the default set), run on macOS, Linux and Windows on every change. The
+  default set also passes against the installed wheel on macOS; the release workflow repeats that
+  on all three systems.
 - Install with one command; about 0.7 GB on disk.
 
 **Not proven yet:**
 
 - **No part designed with Jig has been printed and mounted on a real robot.**
-- **No team's real robot has been imported**; the Fusion import was tested on the test robot
-  built in Fusion.
+- **One real robot has been imported**, by the people building Jig: about 2,000 part
+  occurrences, imported from Fusion, prepared, verified and drawn. Its quick audit checks (rules,
+  mass, drivetrain, unknowns) ran in 40 s; **the full audit did not finish** on it (still running
+  after 80 minutes), so the audit's speed target is badly missed on a robot that size. No other
+  team's robot has been imported.
 - **No outside team has installed Jig.** The guide's steps were run on one Mac; Windows and Linux
   are covered by CI only.
-- **Memory has been measured on a 16 GB machine only** (an audit of the test robot peaks at about
-  1.2 GB); the 8 GB target is not measured.
+- **Memory and speed have been measured on one 16 GB Mac only.** An audit of the test robot
+  peaks at about 1.2 GB. On the real robot, preparing it takes about 4 minutes at 2.3 GB and its
+  three standard pictures about 3.5 s at 3.5 GB, slower than the spec's 2 s; the 8 GB target is
+  not measured on an 8 GB machine.
 - The Claude Code plugin (planner, builder and checker agents, commands, safety hooks) has been
   rehearsed only by the people building it, and its builder uses about 85k tokens per part
   against a target of about 34k.

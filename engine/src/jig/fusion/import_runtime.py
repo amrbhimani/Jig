@@ -108,19 +108,41 @@ class Scanner(object):
             raise Exception('Refusing to run: the active document has never been saved')
         if self.plan.get('project') and df.parentProject.name != self.plan['project']:
             raise Exception('Refusing to run: the active document is not in project %r' % self.plan['project'])
-        if self.plan.get('folder'):
-            parts, f = [], df.parentFolder
-            while f is not None and not f.isRoot:
-                parts.append(f.name)
-                f = f.parentFolder
-            path = '/'.join(reversed(parts))
-            if path != self.plan['folder']:
-                raise Exception('Refusing to run: the active document is in folder %r, not %r' % (path, self.plan['folder']))
+        parts, f = [], df.parentFolder
+        while f is not None and not f.isRoot:
+            parts.append(f.name)
+            f = f.parentFolder
+        path = '/'.join(reversed(parts))
+        if self.plan.get('folder') and path != self.plan['folder']:
+            raise Exception('Refusing to run: the active document is in folder %r, not %r' % (path, self.plan['folder']))
+        if self.plan.get('mode') == 'hidden':
+            self.hidden_pass_allowed(df, list(reversed(parts)))
         design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         if design is None:
             raise Exception('Refusing to run: the active document has no design')
         self.doc, self.df, self.design = doc, df, design
         return doc
+
+    def hidden_pass_allowed(self, df, folder):
+        """The hidden pass changes the document (unhides, then rolls back): only a document in the
+        Jig work folder (the sandbox, or the robot copy and work folder on a team machine), never a
+        team's own document. Refuses before anything changes, leaving the document open as it was."""
+        why = ('the hidden pass changes the document, so it runs only on a document in the Jig work folder '
+               '(the sandbox, or the robot copy); for a team\'s own document use the read pass, which writes hidden '
+               'parts as meshes')
+        try:
+            t = load_target(self.plan)
+        except Exception as e:
+            raise Exception('Refusing to run the hidden pass: %s (%s)' % (e, why))
+        hub = self.app.data.activeHub
+        if t['hub'] is not None and (hub is None or hub.name != t['hub']):
+            raise Exception('Refusing to run the hidden pass: the active hub is not the sandbox hub (%s)' % why)
+        if df.parentProject.name != t['project'] or df.parentProject.name == t.get('read_only_project'):
+            raise Exception('Refusing to run the hidden pass: the document is not in the Jig project (%s)' % why)
+        try:
+            check_document(t, folder, self.plan['doc_name'])
+        except TargetError as e:
+            raise Exception('Refusing to run the hidden pass: %s (%s)' % (e, why))
 
     # ---------- scan ----------
     def body_info(self, b):

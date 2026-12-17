@@ -75,7 +75,10 @@ jig snapshot verify robots/<name> --source both
   one file per body, within 0.02 mm (`--mesh-deviation-mm`); `prepare` makes them into solids
   (their coarse mesh and box come straight from the triangles) and marks the parts `mesh_only` (`--hidden-parts skip` leaves them out instead). Nothing changes in
   the document. `--hidden-pass` (exact, by temporary copies, ends in JIG_ROLLBACK and closes the
-  document without saving) is for the sandbox or copies only, never a team's own document.
+  document without saving) runs only on a document in the Jig work folder: the sandbox
+  (jig-local.json) or the robot copy and work folder (jig-team.json). The script needs one of
+  those files, reads it again in Fusion, and refuses any other document before changing it,
+  leaving it open as it was; on a team's own document only the read pass is allowed.
 - Keep the robot's hub active during the import: switching hubs closes its documents.
 - Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
   document version or fingerprint is unchanged are copied, not exported; `jig

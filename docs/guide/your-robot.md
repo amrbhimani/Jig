@@ -147,7 +147,8 @@ good as the CAD; see [limits](limits.md).
 writes each hidden part as a triangle mesh instead, within 0.02 mm of its surface. Clearances
 against a hidden part are good to that 0.02 mm, but it has no exact holes or faces, and
 `jig snapshot verify` lists it as approximate. (An older exact pass, `--hidden-pass`, changes the
-document and is for Jig's own sandbox only, never a team's document.)
+document, so it runs only on a document inside the Jig work folder, such as the robot copy, and
+refuses your team's own documents in Fusion before it changes anything.)
 
 ## Importing the robot from Fusion
 
