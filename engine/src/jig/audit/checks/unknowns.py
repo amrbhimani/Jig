@@ -17,6 +17,7 @@ DIFFERS_TAGS = ("differs", "not_as_built", "not-as-built", "differs_from_robot")
 IMPORT_NOTES = {"linked_out_of_date", "occurrence_name_repeated", "joint_name_repeated", "joint_no_limits", "joint_locked",
                 "joint_moves_nothing", "closed_loop", "occurrence_suppressed", "rigid_group_suppressed"}
 IMPORT_RESOLVED = {"child_geometry_removed"}
+JOINT_CHECK_COVERS = {"joint_no_limits", "closed_loop"}  # reported above, per joint, already
 
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
@@ -73,7 +74,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if tags & set(DIFFERS_TAGS):
             report.unknowns.append(unknown("unknowns", "differs_from_robot", f"{ctx.label(o)} is marked as different from the real robot: findings about it may not hold.", parts=[o], names=[ctx.name(o)], reason="tag " + ",".join(sorted(tags & set(DIFFERS_TAGS)))))
     for iss in ctx.snap.manifest.issues:
-        if iss.code in IMPORT_RESOLVED:
+        if iss.code in IMPORT_RESOLVED or (iss.code in JOINT_CHECK_COVERS and iss.joint):
             continue
         parts = [p for p in (iss.occurrence,) if p]
         lead = "From the import" if iss.code in IMPORT_NOTES else "The import could not read everything"

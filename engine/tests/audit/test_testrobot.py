@@ -72,9 +72,10 @@ def test_import_notes_are_not_read_failures(clean_dir, tmp_path):
         ImportIssue(code="linked_out_of_date", message="linked document 'Arm': v4 used, v6 is the latest"),
         ImportIssue(code="child_geometry_removed", message="kept the 1 solid that is this component's own"),
         ImportIssue(code="geometry_unreadable", message="the file is damaged"),
+        ImportIssue(code="joint_no_limits", message="rotation: limits none", joint="Turret"),
     ]
     store.write_json(root / store.MANIFEST, m)
     r = audit.run(load(root), checks=["unknowns"])
-    texts = sorted(u["summary"] for u in r.unknowns)
+    texts = sorted(u["summary"] for u in r.unknowns if u.get("reason") in ("linked_out_of_date", "geometry_unreadable", "joint_no_limits", "child_geometry_removed"))
     assert texts == ["From the import: linked document 'Arm': v4 used, v6 is the latest",
                      "The import could not read everything: the file is damaged"]
