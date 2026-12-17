@@ -10,7 +10,12 @@ that come close but do not overlap are searched locally, so a clash smaller than
 missed for want of a sample at its centre. The worst pose maximises the shared volume; the clash
 range of each joint is found by bisection through the worst pose (0.001 mm of travel).
 
-Clashes a single joint already shows on its own are left to the motion check."""
+The same search measures clearance: a cell is kept while the parts could come within the clearance
+floor in it, and the closest approach found (refined by local descent from the nearest leaves) is
+reported when it is under the floor. Pairs joined in the saved pose (a shaft in its bore) are
+searched for clashes only, and so is a pair that one joint alone already brings under the floor.
+
+Clashes and clearances a single joint already shows on its own are left to the motion check."""
 
 from __future__ import annotations
 
@@ -73,7 +78,7 @@ class Pair2:
 
 
 def search_task(ctx: Ctx, task) -> dict:
-    l1, l2, a, b, v1, v2 = task
+    l1, l2, a, b, v1, v2, floor = task
     d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
     P = Pair2(ctx, d1, d2, a, b)
     res = ctx.opt.combined_resolution_mm
@@ -96,8 +101,8 @@ def search_task(ctx: Ctx, task) -> dict:
         bound = v1 * h1 + v2 * h2
         if d < closest[0]:
             closest = (d, (c1, c2))
-        if d - bound > 0:
-            continue
+        if d - bound > floor:
+            continue  # cannot come within the floor (nor clash) anywhere in this cell
         if d <= ctol:
             vol = P.vol(c1, c2) if d <= 1e-7 else 0.0
             if vol > vt:
@@ -117,7 +122,7 @@ def search_task(ctx: Ctx, task) -> dict:
     exhausted = bool(heap)
     # near leaves: local descent on distance; reaching zero means a clash inside the cell
     for d0, c1, c2, h1, h2 in sorted(near_leaves)[:20]:
-        if d0 > v1 * h1 + v2 * h2:
+        if d0 > v1 * h1 + v2 * h2 + floor:
             continue
         x, y, dbest = c1, c2, d0
         s1, s2 = h1, h2
@@ -139,8 +144,15 @@ def search_task(ctx: Ctx, task) -> dict:
             if vol > vt:
                 clash_cells.append((vol, x, y, h1, h2))
     out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
-           "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None}}
+           "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None}}
     if not clash_cells:
+        if closest[1] is not None and ctol < closest[0] < floor:
+            from jig.audit import geom
+
+            sa, sb = P.shapes(*closest[1])
+            dd = geom.distance(sa, sb)
+            out["closest"].update(distance_mm=float(dd.distance_mm), point_a=dd.point_a.tolist(), point_b=dd.point_b.tolist(),
+                                  at=[_in_frame(closest[1][0], P.r1), _in_frame(closest[1][1], P.r2)])
         return out
     vol, x, y, h1, h2 = worst_cell(clash_cells, P.r1, P.full1, P.r2, P.full2)
     # refine the worst pose by coordinate golden search on volume
@@ -225,18 +237,23 @@ def _in_frame(x: float, r) -> float:
 def plan(ctx: Ctx) -> tuple[list, dict]:
     motion.plan(ctx)
     dofs = [d for d in ctx.dofs() if d.sweep_range() is not None and not ctx.moved_error(d.joint) and ctx.moved_by(d.joint)]
-    margin = ctx.opt.contact_tol_mm
+    floor = ctx.opt.floor_mm
+    margin = max(ctx.opt.contact_tol_mm, floor)
     single_clash = set()
+    single_under = set()  # pairs one joint alone already brings under the floor (the motion check reports them)
     for key, r in ctx.sweeps.items():
         if isinstance(key, tuple) and r["clashes"]:
             single_clash.add(tuple(sorted((key[1], key[2]))))
+        if isinstance(key, tuple) and r.get("closest") and r["closest"]["distance_mm"] < floor:
+            single_under.add(tuple(sorted((key[1], key[2]))))
     saved = ctx.pairs()
     boxes = {}
     for d in dofs:
         lo, hi = d.sweep_range()
         boxes[d.label] = swept_boxes(ctx, d, ctx.moved_by(d.joint), lo, hi, n=25)
     tasks = []
-    info = {"joint_pairs_considered": 0, "joint_pairs_that_can_interact": [], "part_pairs": 0, "skipped_single_joint_clash": 0, "skipped_saved_overlap": 0}
+    info = {"joint_pairs_considered": 0, "joint_pairs_that_can_interact": [], "part_pairs": 0, "skipped_single_joint_clash": 0, "skipped_saved_overlap": 0,
+            "floor_mm": floor, "clash_only_pairs": 0}
     ids, glo, ghi = ctx.boxes()
     static_box = {o: (glo[i], ghi[i]) for i, o in enumerate(ids)}
     for i, d1 in enumerate(dofs):
@@ -275,12 +292,28 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
                         continue
                     v1 = ctx.speed_bound(d1, [mover1], *_box(boxes, static_box, d1, d2, mover1, m1, m2))
                     v2 = ctx.speed_bound(d2, [mover2], *_box(boxes, static_box, d1, d2, mover2, m1, m2))
-                    cands.append((d1.label, d2.label, a, b, v1, v2))
+                    joined = p is not None and p.touching
+                    clash_only = joined or key in single_under
+                    if clash_only:
+                        info["clash_only_pairs"] += 1
+                        if box_distance(ba[0], ba[1], bb[0], bb[1]) > ctx.opt.contact_tol_mm:
+                            continue  # clash only, and the boxes never meet
+                    cands.append((d1.label, d2.label, a, b, v1, v2, 0.0 if clash_only else floor))
             if cands:
                 info["joint_pairs_that_can_interact"].append([d1.label, d2.label, len(cands)])
             tasks.extend(cands)
     info["part_pairs"] = len(tasks)
     return tasks, info
+
+
+def _pose(ctx: Ctx, l1: str, l2: str, at) -> dict:
+    pose: dict = {}
+    for d, v in ((dof_by_label(ctx, l1), at[0]), (dof_by_label(ctx, l2), at[1])):
+        if d.multi:
+            pose.setdefault(d.joint, {})[d.dof] = v
+        else:
+            pose[d.joint] = v
+    return pose
 
 
 def _box(boxes, static_box, d1, d2, o, m1, m2):
@@ -362,6 +395,47 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "pose": pose, "overlap": True},
             )
         )
+    # clearance under the floor that only two joints moving together bring
+    near: dict[tuple, list] = {}
+    for t, r in zip(tasks, results):
+        c = r["closest"]
+        if r["clash"] is None and c.get("point_a") is not None:
+            pose = _pose(ctx, t[0], t[1], c["at"])
+            ctx.note_closest(t[2], t[3], c["distance_mm"], pose, c["point_a"], c["point_b"])
+            if c["distance_mm"] < t[6]:
+                gk = (t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component)
+                if gk not in groups:
+                    near.setdefault(gk, []).append((t, r, pose))
+    for (l1, l2, _ca, _cb), items in sorted(near.items()):
+        t, r, pose = min(items, key=lambda it: it[1]["closest"]["distance_mm"])
+        c = r["closest"]
+        a, b = t[2], t[3]
+        parts = sorted({p for it in items for p in (it[0][2], it[0][3])})
+        if not ctx.in_focus(parts):
+            continue
+        d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
+        floor = t[6]
+        summary = (f"With {l1} at {c['at'][0]:.1f} {d1.unit} and {l2} at {c['at'][1]:.1f} {d2.unit}, {ctx.label(a)} comes "
+                   f"{c['distance_mm']:.2f} mm from {ctx.label(b)}, under the {floor:g} mm floor; each joint alone keeps it clear.")
+        report.findings.append(
+            finding(
+                "combined",
+                "warning",
+                "sampled",
+                parts,
+                [ctx.name(p) for p in parts],
+                summary,
+                pose=pose,
+                numbers={"clearance_mm": c["distance_mm"], f"{_slug(l1)}_at_{d1.unit}": c["at"][0], f"{_slug(l2)}_at_{d2.unit}": c["at"][1],
+                         "resolution_mm": ctx.opt.combined_resolution_mm},
+                limit={"clearance_mm": floor},
+                hidden_involved=any(ctx.hidden(p) for p in parts),
+                size=floor - c["distance_mm"],
+                draw={"segment": [c["point_a"], c["point_b"]], "centre": ((np.asarray(c["point_a"]) + np.asarray(c["point_b"])) / 2).tolist(),
+                      "label": f"{c['distance_mm']:.2f} mm", "focus": [a, b], "pose": pose},
+            )
+        )
+    info["clearance_findings"] = len(near)
     info["closest_without_clash"] = sorted(
         ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"]} for r in results if r["clash"] is None),
         key=lambda x: x["distance_mm"],

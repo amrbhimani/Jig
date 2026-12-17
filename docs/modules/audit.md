@@ -104,7 +104,7 @@ Each is a module in `jig/audit/checks/` with `run(ctx, report, enabled)` and can
 | modelling | shaft/bore round faces; contact graph; volume and placement equality; materials | a shaft off its bores' axis (offset, overlap, gap to the mounts); parts or groups that touch nothing (gap to the nearest part); duplicate bodies or occurrences; bodies at the design's default material |
 | motion | each degree of freedom through its range, every moving part against everything its swept box reaches, by conservative advancement | clash range (start and end to 0.001 mm of travel), deepest point, overlap depth and volume, step used |
 | clearance | the motion sweeps' closest approaches; belts split into runs | moving parts below the floor (warning) or the preferred clearance (note); each belt run's clearance |
-| combined | two joints at once, branch and bound on swept boxes | clashes that neither joint makes alone: worst pose, clash range of each joint |
+| combined | two joints at once, branch and bound on swept boxes | clashes and clearances under the floor that neither joint makes alone: worst pose, clash range of each joint, or the closest pose |
 | drivetrain | pitch radii from round faces, tooth counts from names and part numbers | belt length against centre distance; gear mesh distance; two driven shafts on one belt |
 | rules | exact extremes in the saved pose; every joint through its range | starting size, expansion size and height, motor and servo counts, motors not on the legal list (unknown when the part number is missing) |
 | mass | body masses from the snapshot | total, centre of mass, by top-level subsystem (in `checked`); parts with no mass are an unknown |
@@ -148,8 +148,12 @@ From the exact distance, the shared volume and the round faces of the two parts:
   field for this yet, so only tags are read.
 - Flexible parts that overlap are warnings, not blockers: the CAD cannot show whether deforming
   is intended.
-- The combined check reports clashes only: it does not report closest approaches below the floor
-  for two joints at once (single joints do).
+- The combined check reports clashes and clearance under the floor that only two joints moving
+  together bring (a warning with `clearance_mm` and the pose), and adds those closest approaches
+  to `checked["closest"]`. Pairs joined in the saved pose, and pairs one joint alone already
+  brings under the floor (the motion check reports those), are searched for clashes only. The
+  floor search costs about 70% more exact distance calls than clashes alone (test robot: 2,044 to
+  3,448 clean, 5,668 to 9,732 faulty; 3 to 5 s more per whole-robot audit).
 
 ## For the pipeline (fit stage)
 
