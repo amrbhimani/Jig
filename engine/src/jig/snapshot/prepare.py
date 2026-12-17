@@ -54,6 +54,7 @@ def prepare(
                 issues.append(ImportIssue(code="geometry_missing", message="component has bodies but no geometry file", component=comp.id))
             continue
         shape = shapes.get(comp.id)
+        from_stl = shape is None and g.step is None
         if shape is None:
             files = [g.step] if g.step is not None else list(g.stl)
             missing = [f for f in files if not (root / f).is_file()]
@@ -87,13 +88,19 @@ def prepare(
         rel = f"{store.CACHE_DIR}/{comp.id}{exact_suffix}"
         geo.write_brep(shape, root / rel)
         g.brep = rel
-        v, t = geo.mesh(shape, mesh_tolerance_mm, mesh_angular_tolerance_deg)
+        if from_stl:  # polyhedral solids: the mesh and the exact box come from the triangles
+            v, t = geo.stl_mesh([root / f for f in g.stl])
+        else:
+            v, t = geo.mesh(shape, mesh_tolerance_mm, mesh_angular_tolerance_deg)
         if len(v):
             lo, hi = v.min(axis=0).astype(float), v.max(axis=0).astype(float)
         else:
             lo = hi = np.zeros(3)
             issues.append(ImportIssue(code="mesh_empty", message="coarse mesh has no triangles", component=comp.id))
-        box_lo, box_hi = geo.bbox(shape)  # exact box, so the loader's boxes contain every point
+        if from_stl and len(v):
+            box_lo, box_hi = v.min(axis=0).astype(float), v.max(axis=0).astype(float)
+        else:
+            box_lo, box_hi = geo.bbox(shape)  # exact box, so the loader's boxes contain every point
         g.box_min_mm = tuple(float(x) - BOX_MARGIN_MM for x in box_lo)
         g.box_max_mm = tuple(float(x) + BOX_MARGIN_MM for x in box_hi)
         g.mesh = MeshRef(
