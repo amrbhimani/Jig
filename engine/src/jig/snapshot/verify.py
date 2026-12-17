@@ -15,6 +15,7 @@ from jig.core import JigError
 from jig.snapshot import store
 
 VOLUME_REL_TOL = 1e-4  # 0.01 %, as in spec 12 G8
+MESH_BBOX_MM = 0.002  # chord deviation of the mesh a failing bounding box is checked on
 ADAPTIVE_EPS = 1e-6  # relative accuracy of the second, adaptive volume measurement
 VOLUME_ABS_TOL_MM3 = 1e-3
 BBOX_TOL_MM = 0.01
@@ -83,6 +84,15 @@ def verify(
                 # adaptively before calling it a mismatch (only here, as it is several times slower).
                 m = geo.measure(shape, densities, eps=ADAPTIVE_EPS)
                 bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm, mesh_dev)
+            if mesh_dev is None and any(b["what"].startswith("bbox") for b in bad):
+                # The exact box can be loose on trimmed freeform faces: check it on a fine mesh, whose
+                # box is at most MESH_BBOX_MM smaller than the shape's.
+                lo, hi = geo.mesh_bbox(shape, MESH_BBOX_MM)
+                m = {**m, "bbox_min_mm": lo, "bbox_max_mm": hi}
+                bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm + MESH_BBOX_MM, com_tol_mm, mesh_dev)
+            if bad and not geo.is_valid(shape):
+                bad.append({"what": "valid", "measured": False,
+                            "note": "the stored solid fails OCC's validity check: the translation broke it"})
             if mesh_dev is None and m["face_count"] > comp.source.face_count and kind == kinds[0]:
                 # More faces than the source with the shape otherwise matching: the file format split
                 # faces (closed and periodic surfaces are cut at a seam). Noted, not a mismatch;

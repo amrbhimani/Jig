@@ -274,6 +274,23 @@ def bbox(shape: TopoDS_Shape) -> tuple[tuple[float, float, float], tuple[float, 
     return (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
 
 
+def mesh_bbox(shape: TopoDS_Shape, deflection_mm: float = 0.002) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Bounding box of a fine triangulation. Its vertices lie on the faces, so it is never larger
+    than the shape and at most deflection_mm smaller. bbox() can be loose on trimmed freeform faces
+    (seen: 6.5 mm on a real part); this is the check for that."""
+    v, _ = mesh(shape, deflection_mm, 5)
+    if not len(v):
+        raise JigError("empty_shape", "shape has no faces to mesh")
+    v = v.astype(float)
+    return tuple(float(x) for x in v.min(axis=0)), tuple(float(x) for x in v.max(axis=0))
+
+
+def is_valid(shape: TopoDS_Shape) -> bool:
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    return bool(BRepCheck_Analyzer(unwrap(shape)).IsValid())
+
+
 def volume_and_centroid(shape: TopoDS_Shape, eps: float | None = None) -> tuple[float, tuple[float, float, float]]:
     """Volume and centroid. OCC's default integration has a fixed order and can be 0.5 % off on
     freeform faces (threads, tyres); pass eps (relative, e.g. 1e-6) for adaptive integration,

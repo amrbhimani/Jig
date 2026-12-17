@@ -203,6 +203,12 @@ def convert(root: str | Path) -> dict:
         bodies = [Body(name=b["name"], material=b["material"], density_g_per_cm3=b["density_g_per_cm3"], mass_g=b["mass_g"],
                        volume_mm3=b["volume_mm3"], com_mm=tuple(b["com_mm"]) if b.get("com_mm") else None, hidden=b["hidden"])
                   for b in c["bodies"]]
+        failed = [b["name"] for b in c["bodies"] if b.get("physical_properties_failed")]
+        if failed:
+            issues.append(ImportIssue(code="source_mass_missing", component=c["id"], message=(
+                f"Fusion's physical properties give volume and mass 0 for {', '.join(failed)}, so Fusion's own mass "
+                "totals leave it out; volume and mass here are from the body's geometry and material, and its "
+                "centre of mass is taken as its box centre")))
         geometry = source = None
         if c["bodies"]:
             step = f"{store.PARTS_DIR}/{c['id']}.step"

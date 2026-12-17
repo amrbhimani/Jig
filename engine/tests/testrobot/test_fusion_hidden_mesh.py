@@ -184,3 +184,25 @@ def test_verify_measures_again_adaptively_before_a_mismatch(mesh_import, monkeyp
     # a part that is really wrong still fails after the second measurement
     monkeypatch.setattr(geo, "measure", lambda s, d=None, eps=None: {**real(s, d, eps), "volume_mm3": 1.0})
     assert not ver.verify(mesh_import, source="step")["ok"]
+
+
+def test_verify_checks_a_failing_box_on_a_fine_mesh(mesh_import, monkeypatch):
+    """OCC's exact box can be loose on trimmed freeform faces (6.5 mm on a real part); verify checks a
+    failing box on a fine mesh, and a part that really is larger still fails."""
+    from jig.snapshot.verify import verify
+
+    real = geo.bbox
+    monkeypatch.setattr(geo, "bbox", lambda s: (real(s)[0], tuple(x + 5.0 for x in real(s)[1])))
+    r = verify(mesh_import, source="step")
+    # mesh-only parts are flat triangles, whose exact box is tight: no second look for them
+    assert sorted(x["component"] for x in r["mismatches"]) == sorted(HIDDEN), r["mismatches"]
+    monkeypatch.setattr(geo, "mesh_bbox", lambda s, d=0.002: (real(s)[0], tuple(x + 5.0 for x in real(s)[1])))
+    assert len(verify(mesh_import, source="step")["mismatches"]) > len(HIDDEN)
+
+
+def test_mesh_bbox_and_validity():
+    from build123d import Box, Cylinder
+
+    lo, hi = geo.mesh_bbox(Cylinder(10, 20).wrapped, 0.002)
+    assert np.allclose(lo, (-10, -10, -10), atol=0.003) and np.allclose(hi, (10, 10, 10), atol=0.003)
+    assert geo.is_valid(Box(1, 1, 1).wrapped)

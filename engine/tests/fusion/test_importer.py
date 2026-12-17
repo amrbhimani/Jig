@@ -307,3 +307,23 @@ def test_component_key_includes_the_document():
 def test_mesh_fallback_counts_as_done():
     text = script_text(import_plan("/x", "Robot"))
     assert "an earlier run fell back to a mesh" in text
+
+
+def test_body_with_failed_physical_properties_is_flagged(tmp_path):
+    """Fusion can report volume and mass 0 for a closed solid (seen in a real robot); the scan
+    falls back to BRepBody.volume and marks the body, and the import says Fusion's mass leaves it out."""
+    from jig.snapshot import store
+
+    root = import_folder(tmp_path)
+    p = root / "fusion" / "scan.json"
+    scan = json.loads(p.read_text())
+    c = next(c for c in scan["components"] if c["bodies"])
+    c["bodies"][0].update({"physical_properties_failed": True, "com_mm": None})
+    p.write_text(json.dumps(scan))
+    convert(root)
+    issues = [i for i in store.read_manifest(root).issues if i.code == "source_mass_missing"]
+    assert [i.component for i in issues] == [c["id"]] and "mass totals leave it out" in issues[0].message
+    body = next(x for x in store.read_structure(root).components if x.id == c["id"]).bodies[0]
+    assert body.com_mm is None
+    text = script_text(import_plan("/x", "Robot"))
+    assert "if pp.volume <= 0 and b.volume > 0:" in text and "'physical_properties_failed': True" in text

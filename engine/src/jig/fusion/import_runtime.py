@@ -124,7 +124,7 @@ class Scanner(object):
         # 0.3 mm off on screws); very high matches an exact recomputation.
         pp = b.getPhysicalProperties(adsk.fusion.CalculationAccuracy.VeryHighCalculationAccuracy)
         mat = b.material
-        return {
+        info = {
             'name': b.name,
             'material': mat.name if mat else None,
             'density_g_per_cm3': pp.density * 1000.0,
@@ -135,6 +135,13 @@ class Scanner(object):
             'faces': b.faces.count,
             'hidden': not b.isLightBulbOn,
         }
+        if pp.volume <= 0 and b.volume > 0:
+            # Seen in Fusion 2707: physical properties of a closed solid give volume, mass and area 0
+            # at every accuracy while BRepBody.volume is right. Use that, and mark the body: Fusion's
+            # own mass totals leave it out, and its centre of mass is unknown.
+            info.update({'volume_mm3': b.volume * 1000.0, 'mass_g': pp.density * b.volume * 1000.0,
+                         'area_mm2': b.area * 100.0, 'com_mm': None, 'physical_properties_failed': True})
+        return info
 
     def comp_numbers(self, comp, solids):
         mm = self.app.measureManager
@@ -157,8 +164,9 @@ class Scanner(object):
             area += info['area_mm2']
             faces += info['faces']
             w = info['mass_g'] if info['mass_g'] > 0 else info['volume_mm3']
+            bc = info['com_mm'] if info['com_mm'] is not None else c  # unknown: its box centre
             for k in range(3):
-                com[k] += info['com_mm'][k] * w
+                com[k] += bc[k] * w
         wsum = mass if mass > 0 else vol
         com = [c / wsum for c in com] if wsum > 0 else [0.0, 0.0, 0.0]
         src = {'volume_mm3': vol, 'bbox_min_mm': lo, 'bbox_max_mm': hi, 'face_count': faces, 'com_mm': com,
