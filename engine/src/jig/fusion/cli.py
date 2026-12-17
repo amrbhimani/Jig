@@ -281,8 +281,8 @@ def register(sub) -> None:
     p.add_argument("--part", action="append", help="only these parts (id or file stem)")
     p.add_argument("--tag", help="ends every document name (default today's date), so runs do not collide")
     p.add_argument("--folder", help="subfolder for the documents (default the target's default)")
-    p.add_argument("--team-config")
-    p.add_argument("--local-config")
+    p.add_argument("--team-config", help="path to jig-team.json (default: found in a parent folder)")
+    p.add_argument("--local-config", help="path to jig-local.json, which pins writes to the sandbox (default: found in a parent folder)")
     p.set_defaults(func=_suite_scripts)
 
     p = sub.add_parser("fusion-suite-score", help="score an export suite's Fusion results against the native builds")

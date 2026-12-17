@@ -479,7 +479,10 @@ options:
   --tag TAG             ends every document name (default today's date), so runs do not collide
   --folder FOLDER       subfolder for the documents (default the target's default)
   --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
 ```
 
 ## `jig fusion-suite-score`
