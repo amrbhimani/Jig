@@ -47,6 +47,8 @@ says which checks and stages an edit reaches, and `jig check` reruns only those.
 | `interfaces` | shared interfaces between new parts, see below |
 | `style.accepted` | style differences the user accepted: `{item, part?, reason}`; `item` is `hole_grid`, `fasteners`, `wall`, `material`, `fillets` or `chamfers` |
 | `requirements` | the tests, see below |
+| `remove` | robot occurrences taken off with the new parts: `[{occurrence, reason, source}]`; with a part's `replaces: [occurrence ids]`, they are left out of the fit checks |
+| `accepted` | clashes or clearances the user decided to build with (spec section 7): see below |
 
 **Part**: `{id (lowercase slug), name, file? (default <id>.yaml), material (a jig.physics
 material such as bambu_petg_basic), density_g_cm3? (needed for mass), params: {name: value},
@@ -54,6 +56,25 @@ print_orientation?: {bed_normal, bed_x?, source}, placement?: {matrix (16 number
 part frame to robot frame), attach_to? (existing occurrence id; the part moves with that
 occurrence's joints), source}, note?}`. `bed_normal` is the part-frame direction that points
 down into the bed. `bed_x` (at right angles to it) fixes the layout on the plate.
+
+**Accepted risk** (spec section 7, "build anyway with the clash named"; principle 7, "record the
+risk"): `{id, requirement (a clearance requirement), parts (the finding's parts: brief part ids
+or robot occurrence ids), numbers (at acceptance: overlap_depth_mm, overlap_volume_mm3 and/or
+clearance_mm, as the fit stage reported them), accepted_by, accepted_on (YYYY-MM-DD), reason,
+source}`. When every failing finding of that requirement involves the parts of an accepted risk
+and is no worse than its numbers (0.05 mm on depth and clearance; 2% or 1 mm³ on volume), the
+check's status is `accepted`: the stage still passes, it is not a failed loop, and
+`summary.accepted` and the stage file's `not_passed` list it with the message "accepted, still
+present (A1, by user on ...: reason)". A finding that is not accepted fails as usual. One that got
+worse fails with both numbers ("worse than the accepted risk A1: 7.00 mm deep against 6.00 mm
+accepted"); a clearance accepted that now overlaps is worse. Adding, changing or removing a record
+reruns that requirement's check.
+
+```jsonc
+"accepted": [{"id": "A1", "requirement": "R2", "parts": ["bumper", "Lift:1+Lift Carriage:1"],
+              "numbers": {"overlap_depth_mm": 6.0}, "accepted_by": "user", "accepted_on": "2026-12-16",
+              "reason": "the bumper is foam on the real robot", "source": "S9"}]
+```
 
 **Shared interface** (spec 6.4, parallel parts): named mounting points owned by neither part.
 `{id, name, parts: [a, b], points: [{name, position_mm, axis (head to tip), hole_diameter_mm:

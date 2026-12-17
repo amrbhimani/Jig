@@ -78,9 +78,9 @@ def test_quarter_turn_when_it_fits(bracket):
 def test_part_file_on_plate(tmp_path):
     from jig.export.plate import _entries
 
-    src = (EXAMPLES / "spacer.yaml").read_text()
+    src = (EXAMPLES / "spacer.yaml").read_text(encoding="utf-8")
     f = tmp_path / "spacer.yaml"
-    f.write_text(src + "\nprint_orientation: {bed_normal: [0, 0, 1]}\n")
+    f.write_text(src + "\nprint_orientation: {bed_normal: [0, 0, 1]}\n", encoding="utf-8")
     e = _entries([str(f)])
     assert list(e[0]["bed_normal"]) == [0, 0, 1]
     r = export_plate([str(f)], tmp_path / "p.3mf", (100, 100, 100))
@@ -123,3 +123,22 @@ def test_plate_command_reports_the_estimate(tmp_path, capsys):
     pt = d["print_time_estimate"]
     assert pt["low_hours"] < pt["hours"] < pt["high_hours"]
     assert "slicer" in pt["method"]
+
+
+def test_plate_reads_the_part_files_print_orientation(tmp_path):
+    """With no orientation given, the plate uses PartFile.print_orientation (validated by the part
+    loader), from a .yaml path or from a build result; one given on the entry wins."""
+    from jig.export.plate import _entries
+    from jig.part import build
+
+    src = (EXAMPLES / "spacer.yaml").read_text(encoding="utf-8")
+    f = tmp_path / "spacer.yaml"
+    f.write_text(src + "\nprint_orientation: {bed_normal: [1, 0, 0], bed_x: [0, 1, 0], reason: layer lines}\n",
+                 encoding="utf-8")
+    for entry in (str(f), build(f)):
+        e = _entries([entry])[0]
+        assert list(e["bed_normal"]) == [1, 0, 0] and list(e["bed_x"]) == [0, 1, 0] and e["fixed_x"]
+    e = _entries([{"path": str(f), "print_orientation": {"bed_normal": (0, 0, 1)}}])[0]
+    assert list(e["bed_normal"]) == [0, 0, 1] and e["bed_x"] is None
+    plain = _entries([str(EXAMPLES / "spacer.yaml")])[0]
+    assert list(plain["bed_normal"]) == [0, 0, -1]

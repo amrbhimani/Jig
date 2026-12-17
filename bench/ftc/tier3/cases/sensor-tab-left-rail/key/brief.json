@@ -1,0 +1,21 @@
+{
+ "jig_brief": 0,
+ "name": "Sensor tab on the left drive rail",
+ "purpose": "Reference answer for the tier 3 case sensor-tab-left-rail.",
+ "frame": "Robot frame of the Jig test robot snapshot: mm, z up, origin on the tile top under the robot centre.",
+ "snapshot": "jig testrobot make <dir>, snapshot folder",
+ "team": {"printer": {"name": "Bambu X1C", "bed_mm": [256, 256, 256], "source": "S2"}},
+ "sources": [
+  {"id": "S1", "kind": "snapshot", "ref": "left drive rail top at z 72, grid holes at x -160 to -128 step 8 (at y 8: -160, -152, -136, -128; at y 0 the middle one is a 14 mm hole); deck plate (hidden) underside at z 120"},
+  {"id": "S2", "kind": "user", "ref": "the case brief"}
+ ],
+ "parts": [
+  {"id": "sensor-tab", "name": "Sensor tab", "material": "bambu_petg_basic", "density_g_cm3": 1.27,
+   "print_orientation": {"bed_normal": [0, 0, -1], "source": "S2"},
+   "placement": {"matrix": [1,0,0,-144, 0,1,0,8, 0,0,1,72, 0,0,0,1], "attach_to": "Chassis:1+1120-0015-0384 U-Channel (15 Hole, 384mm):2", "source": "S1"}}
+ ],
+ "requirements": [
+  {"id": "R1", "kind": "clearance", "parts": [], "min_mm": 3, "motions": [], "source": "S2"},
+  {"id": "R2", "kind": "bed_fit", "part": "sensor-tab", "source": "S2"}
+ ]
+}

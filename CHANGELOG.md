@@ -10,6 +10,49 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Added: checks, the real-robot import fixes and team machines (2026-12-16)
+- `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP
+  server, team config and snapshot) and says what to fix. The same checks as
+  `scripts/jig_doctor.py`, which still runs before Jig is installed.
+- `jig audit --since OLD`: reruns only what changed since an earlier audit and carries the rest
+  over, giving the report a full audit would; it runs in full, and says why, when that is not safe.
+- Accepted risks in the brief (`accepted`): a clash the user decided to build with reports
+  `accepted`, not `fail`, while it is no worse than the numbers they accepted.
+- `jig parts` as MCP tools (`parts_lookup`, `parts_check`).
+- `jig snapshot verify` reports a translated part whose volume is 0.01 % to 0.1 % off the source
+  CAD's as a kernel difference, not a mismatch (decision 012).
+- A team machine with only `jig-team.json` can import the robot and list its documents; imports
+  go into `robots/` beside it. Fusion script replies name the config file that decided where they
+  write.
+- A re-import keeps `team.json` (named poses, parts that differ from the real robot).
+
+### Changed: picture speed and prepare memory (2026-12-16)
+- Whole-robot pictures draw lighter picture meshes that `jig snapshot prepare` writes beside the
+  coarse meshes, chosen by on-screen size (decision 013).
+  - On a 365-part robot the three views went from 20 to 27 s at 5.4 GB to about 5 s at under 3 GB.
+  - Framing, labels and captions are unchanged. Close-ups keep full detail.
+  - Re-run `jig snapshot prepare` on an existing robot to get the speed-up; until then it draws as
+    before.
+- `jig snapshot prepare` reads parts in worker processes capped by memory, and takes an STL part's
+  mesh straight from its triangles. On the same robot it went from 7 to 10 min at 4 to 6 GB to
+  about 4 min at 2.3 GB.
+- `jig fusion-import-script --hidden-pass` (sandbox or copies only) closes the document without
+  saving when it ends, and refuses to start while any open document has unsaved changes. Before,
+  it left the document marked modified, and Fusion's autosave recovery dialog then blocked every
+  MCP call.
+
+### Changed (2026-12-16)
+- `jig check` prints a short reply by default (statuses, counts, failures, the tightest margin);
+  `--full` prints the whole summary, which is always in `run/summary.json`. It exits with status 1
+  when the result is not `pass`.
+- Hidden parts are imported as triangle meshes in the read-only pass, so the whole import is
+  read-only. The old exact hidden pass is behind `--hidden-pass`, for Jig's sandbox only.
+- A Fusion script command given `-o` in a folder that does not exist answers with
+  `output_folder_missing` instead of a traceback.
+- Pictures write mm³ and mm² with raised digits; robot pictures leave out parts a brief removes;
+  the plate uses a part file's `print_orientation` when none is given; the viewer uses the
+  snapshot's own joint tree.
+
 ### Added: the parts library (2026-12-16)
 - `jig.parts`: published dimensions of 129 goBILDA and REV part numbers, each with its vendor
   source; `jig parts lookup` and `jig parts check SNAPSHOT`, which compares each bought part's size

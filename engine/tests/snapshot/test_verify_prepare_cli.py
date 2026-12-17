@@ -94,3 +94,24 @@ def test_cli_errors_are_json(faulty_dir, capsys):
     assert code != 0 and r["error"]["code"] == "joint_value_out_of_limits"
     code, r = _run(capsys, "snapshot", "pose", str(faulty_dir / "snapshot"), "--joint", "Lift")
     assert r["error"]["code"] == "bad_joint_value"
+
+
+def test_prepare_in_worker_processes_matches_one_process(clean_dir, tmp_path, monkeypatch):
+    import numpy as np
+
+    from jig.snapshot import prepare as prep
+    from jig.snapshot.prepare import prepare_workers
+
+    monkeypatch.setattr(prep, "PARTS_PER_WORKER", 2)  # workers are replaced many times (this hung once)
+
+    assert prepare_workers(3) == 1  # a few parts: no processes started
+    out = {}
+    for n in (1, 3):
+        root = _copy(clean_dir, tmp_path / f"w{n}")
+        shutil.rmtree(root / store.CACHE_DIR)
+        shutil.rmtree(root / store.MESH_DIR)
+        prepare(root, workers=n)
+        out[n] = (np.load(root / store.MESH_VERTICES), np.load(root / store.MESH_TRIANGLES),
+                  store.read_structure(root).model_dump(), [i.model_dump() for i in store.read_manifest(root).issues])
+    assert np.array_equal(out[1][0], out[3][0]) and np.array_equal(out[1][1], out[3][1])
+    assert out[1][2] == out[3][2] and out[1][3] == out[3][3]

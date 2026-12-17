@@ -15,7 +15,9 @@ from jig.core import JigError
 from jig.render import annotate as an
 from jig.render.items import CONTEXT_GREY, PALETTE, Item, as_items
 from jig.render.mesh import Mesh
-from jig.render.raster import VIEWS, Camera, Frame, Layer, fit_frame, render, unit
+from jig.render.raster import VIEWS, Camera, Frame, Layer, fit_frame, merge_layers, render, unit
+
+CELL_PX = 2.0  # detail under this many final pixels may be dropped (jig.render.lod)
 
 STANDARD = ("iso", "front", "top", "right")
 GHOST_OPACITY = 0.22
@@ -34,12 +36,16 @@ def camera_for(view) -> Camera:
     return Camera(np.asarray(view, dtype=np.float64))
 
 
+VIEW_BYTES_PER_TRIANGLE = 500  # working memory of one view being drawn (measured: 0.75 GB at 1.5 M)
+DRAW_MEMORY_BYTES = 2.4e9  # for the views drawn at once; a whole robot's peak stays under 4 GB
+
+
 def workers(n_jobs: int, triangles: int) -> int:
     """Threads for drawing several views at once. numpy releases the GIL in the heavy
-    steps, so views draw in parallel; big scenes use fewer threads to cap memory."""
+    steps, so views draw in parallel, as many as fit in DRAW_MEMORY_BYTES."""
     cpus = os.cpu_count() or 1
-    cap = 4 if triangles < 100_000 else 2
-    return max(1, min(n_jobs, cpus, cap))
+    cap = int(DRAW_MEMORY_BYTES // max(triangles * VIEW_BYTES_PER_TRIANGLE, 1))
+    return max(1, min(n_jobs, cpus, cap, 4))
 
 
 def _map(fn, jobs: list, triangles: int) -> list:
@@ -56,9 +62,26 @@ def _meshes(items: list[Item]) -> tuple[list[Mesh], float]:
     return meshes, time.perf_counter() - t
 
 
-def _corners(meshes: list[Mesh]) -> np.ndarray:
-    lo = np.min([m.bbox[0] for m in meshes], axis=0)
-    hi = np.max([m.bbox[1] for m in meshes], axis=0)
+def _picture_meshes(items: list[Item], frames_for) -> tuple[list[Mesh], dict, float]:
+    """Meshes and frames for items drawn whole. frames_for(point arrays) -> {key: Frame} is given
+    each item's outline points (`Item.fit_points`: the full mesh's own extremes), so frames are
+    the same whichever mesh is drawn. Snapshot parts then use their lighter picture mesh where
+    its cell is under CELL_PX pixels in the closest frame."""
+    t = time.perf_counter()
+    frames = frames_for([it.fit_points() for it in items])
+    cell = CELL_PX / max(f.scale for f in frames.values())
+    meshes = [it.mesh(cell_mm=cell) for it in items]
+    return meshes, frames, time.perf_counter() - t
+
+
+def _pts(m) -> np.ndarray:
+    return m.vertices if isinstance(m, Mesh) else np.asarray(m)
+
+
+def _corners(meshes: list) -> np.ndarray:
+    """Box corners around meshes or point arrays."""
+    lo = np.min([_pts(m).min(axis=0) for m in meshes if len(_pts(m))], axis=0)
+    hi = np.max([_pts(m).max(axis=0) for m in meshes if len(_pts(m))], axis=0)
     return np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])
                      for z in (lo[2], hi[2])])
 
@@ -68,14 +91,15 @@ def _size_mm(meshes: list[Mesh]) -> np.ndarray:
     return c.max(axis=0) - c.min(axis=0)
 
 
-def _fit(meshes: list[Mesh], cam: Camera, w: int, h: int, margin: float) -> Frame:
-    pts = np.concatenate([cam.project(m.vertices) for m in meshes])
+def _fit(meshes: list, cam: Camera, w: int, h: int, margin: float) -> Frame:
+    """Frame around meshes or point arrays."""
+    pts = np.concatenate([cam.project(_pts(m)) for m in meshes])
     return fit_frame(pts, w, h, margin)
 
 
 def _layers(items, meshes, default_colors=PALETTE) -> list[Layer]:
     return [Layer(m, it.rgb(default_colors[i % len(default_colors)]), it.opacity,
-                  hatch=it.hidden)
+                  hatch=it.hidden, cull_back=it.closed)
             for i, (it, m) in enumerate(zip(items, meshes))]
 
 
@@ -115,24 +139,30 @@ def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet
     Hidden items are hatched and listed in the legend."""
     t0 = time.perf_counter()
     items = as_items(items)
-    meshes, t_mesh = _meshes(items)
-    layers = _layers(items, meshes)
-    size = _size_mm(meshes)
-    out = Path(out_dir)
-    frames = {v: _fit(meshes, camera_for(v), size_px, size_px, 48) for v in views}
     ortho = [v for v in views if v in ("front", "top", "right", "back", "left", "bottom")]
-    if len(ortho) > 1:  # one scale for the flat views so sizes compare by eye
-        s = min(frames[v].scale for v in ortho)
-        for v in ortho:
-            f = frames[v]
-            frames[v] = Frame(f.cx, f.cy, s, f.width, f.height)
+
+    def frames_for(meshes):
+        frames = {v: _fit(meshes, camera_for(v), size_px, size_px, 48) for v in views}
+        if len(ortho) > 1:  # one scale for the flat views so sizes compare by eye
+            s = min(frames[v].scale for v in ortho)
+            for v in ortho:
+                f = frames[v]
+                frames[v] = Frame(f.cx, f.cy, s, f.width, f.height)
+        return frames
+
+    meshes, frames, t_mesh = _picture_meshes(items, frames_for)
+    layers = _layers(items, meshes)
+    size = _size_mm([it.fit_points() for it in items])
+    out = Path(out_dir)
     pictures, tiles = [], []
+    merged = merge_layers(layers)
 
     def one(v):
         tv = time.perf_counter()
-        return render(layers, camera_for(v), frames[v], ssaa=ssaa), time.perf_counter() - tv
+        return render(layers, camera_for(v), frames[v], ssaa=ssaa, merged=merged), time.perf_counter() - tv
 
-    rasters = _map(one, list(views), sum(len(m.triangles) for m in meshes))
+    n_tri = sum(len(m.triangles) for m in meshes)
+    rasters = _map(one, list(views), n_tri)
     for v, (r, t_render) in zip(views, rasters):
         tv = time.perf_counter()
         vt = v.capitalize() if isinstance(v, str) else None
@@ -148,7 +178,7 @@ def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet
             an.text(dd, (size_px - 14, 40), note, 14, an.MUTED, anchor="ra")
         path = _save(img, out / f"{name}_{v}.png")
         tiles.append(img)
-        pictures.append({"kind": "view", "view": v, "path": path,
+        pictures.append({"kind": "view", "view": v, "path": path, "triangles": n_tri,
                          "render_s": t_render, "time_s": t_render + time.perf_counter() - tv})
     if sheet and len(tiles) > 1:
         tv = time.perf_counter()
@@ -177,30 +207,35 @@ def scene_view(focus, context, out_path, *, view="iso", context_style: str = "gh
     focus, context = as_items(focus), as_items(context)
     if not focus:
         raise JigError("nothing_to_draw", "scene_view needs at least one focus item")
-    fmesh, t1 = _meshes(focus)
-    cmesh, t2 = _meshes(context)
     cam = camera_for(view)
+    nf = len(focus)
+
+    def frames_for(meshes):
+        fm, cm = meshes[:nf], meshes[nf:]
+        if zoom == "all":
+            return {"v": _fit(fm + cm, cam, size_px, size_px, 40)}
+        corners = cam.project(_corners(fm))
+        c = (corners.min(axis=0) + corners.max(axis=0)) / 2
+        half = (corners.max(axis=0) - corners.min(axis=0)) / 2
+        span = max(half[0], half[1], 1e-3) * 2.4
+        return {"v": fit_frame(np.array([[c[0] - span, c[1] - span], [c[0] + span, c[1] + span]]),
+                               size_px, size_px, 0)}
+
+    meshes, frames, t1 = _picture_meshes(focus + context, frames_for)
+    fmesh, cmesh, frame = meshes[:nf], meshes[nf:], frames["v"]
+    t2 = 0.0
     layers = []
     for i, (it, m) in enumerate(zip(focus, fmesh)):
         col = it.rgb(PALETTE[i % len(PALETTE)])
         if np.ptp(col) < 0.25 or col.max() < 0.3:  # grey or near-black: would not stand out
             col = an_rgb(PALETTE[i % len(PALETTE)])
-        layers.append(Layer(m, col, 1.0, hatch=it.hidden))
+        layers.append(Layer(m, col, 1.0, hatch=it.hidden, cull_back=it.closed))
     grey = an_rgb(CONTEXT_GREY)
-    for m in cmesh:
+    for it, m in zip(context, cmesh):
         if context_style == "ghost":
             layers.append(Layer(m, grey, GHOST_OPACITY, (0.35, 0.37, 0.40), 0.9))
         else:
-            layers.append(Layer(m, grey, 1.0, (0.45, 0.47, 0.50), 0.8))
-    if zoom == "all":
-        frame = _fit(fmesh + cmesh, cam, size_px, size_px, 40)
-    else:
-        corners = cam.project(_corners(fmesh))
-        c = (corners.min(axis=0) + corners.max(axis=0)) / 2
-        half = (corners.max(axis=0) - corners.min(axis=0)) / 2
-        span = max(half[0], half[1], 1e-3) * 2.4
-        frame = fit_frame(np.array([[c[0] - span, c[1] - span], [c[0] + span, c[1] + span]]),
-                          size_px, size_px, 0)
+            layers.append(Layer(m, grey, 1.0, (0.45, 0.47, 0.50), 0.8, cull_back=it.closed))
     r = render(layers, cam, frame, ssaa=ssaa)
     img = an.to_image(r.color)
     title = title or ("In place: " + ", ".join(it.short_name for it in focus))
@@ -340,16 +375,20 @@ def _inset_image(inset, inset_pose, near_names, center, radius_mm, px: int, cam_
     if not items:
         return None
     cam = camera_for("iso")
-    meshes = [it.mesh() for it in items]
-    pts = np.concatenate([cam.project(m.vertices) for m in meshes] + [
-        cam.project(np.asarray(center)[None])])
-    frame = fit_frame(pts, px, px, 14)
+
+    def frames_for(meshes):
+        pts = np.concatenate([cam.project(_pts(m)) for m in meshes] + [
+            cam.project(np.asarray(center)[None])])
+        return {"v": fit_frame(pts, px, px, 14)}
+
+    meshes, frames, _t = _picture_meshes(items, frames_for)
+    frame = frames["v"]
     hl = {n.lower() for n in near_names}
     layers = []
     for it, m in zip(items, meshes):
         on = it.name.lower() in hl or it.short_name.lower() in hl
         layers.append(Layer(m, an_rgb(PALETTE[0] if on else "#c3c8cf"), 1.0,
-                            (0.45, 0.47, 0.5) if not on else (0.2, 0.2, 0.2), 0.6))
+                            (0.45, 0.47, 0.5) if not on else (0.2, 0.2, 0.2), 0.6, cull_back=it.closed))
     r = render(layers, cam, frame, ssaa=1, edge_width_px=1.0)
     img = an.to_image(r.color)
     d = ImageDraw.Draw(img)

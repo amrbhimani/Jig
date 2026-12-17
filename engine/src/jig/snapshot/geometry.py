@@ -200,6 +200,22 @@ def read_stl_solid(path: Path, tolerance_mm: float = 1e-4) -> TopoDS_Shape:
     return solid
 
 
+def stl_mesh(paths: list[Path]) -> tuple[np.ndarray, np.ndarray]:
+    """The coarse mesh of the solids read_stl_solids makes, straight from the files: one planar
+    face per triangle, so the same triangles meshing that solid gives (outward, each with its
+    own three vertices), without meshing or bounding hundreds of thousands of faces in the kernel."""
+    parts = []
+    for p in paths:
+        tri = stl_triangles(Path(p))
+        _closed, vol = stl_closed(tri)
+        if vol < 0:
+            tri = tri[:, [0, 2, 1]]
+        area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        parts.append(tri[area > 0])  # the reader drops degenerate triangles too
+    corners = np.concatenate(parts).astype(np.float32) if parts else np.zeros((0, 3, 3), np.float32)
+    return corners.reshape(-1, 3), np.arange(len(corners) * 3, dtype=np.uint32).reshape(-1, 3)
+
+
 def read_stl_solids(paths: list[Path]) -> TopoDS_Shape:
     """One solid per STL file (one per body), as a compound when there are several."""
     shapes = [read_stl_solid(Path(p)) for p in paths]

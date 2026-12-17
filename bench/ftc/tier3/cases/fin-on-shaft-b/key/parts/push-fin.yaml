@@ -1,0 +1,18 @@
+jig_part: 0
+name: Push fin
+description: >
+  Reference answer. Stiff PETG fin on shaft B's whip hub. Part frame: root on the hub surface at
+  the origin, fin along +Z, width along X (the shaft), thickness along Y (the direction it moves).
+material: PETG
+params:
+  - {name: fin_len, value: 38, unit: mm, comment: Fin length from the hub surface}
+  - {name: fin_w, value: 4, unit: mm, comment: Fin width along the shaft}
+  - {name: fin_t, value: 3, unit: mm, comment: Fin thickness in the direction it moves}
+features:
+  - sketch: Fin profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [fin_w, fin_t]}
+  - extrude: Fin
+    sketch: Fin profile
+    distance: fin_len

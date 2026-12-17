@@ -24,8 +24,8 @@ team. Rehearsal environment:
   references/ and scripts/). Load a skill by reading it. Start with jig-planner.
 - Engine tools: the MCP tool `<tool>` is the CLI command `{JIG} <tool with _ as a space>`, same
   arguments (e.g. `audit` = `{JIG} audit ...`, `brief_validate` = `{JIG} brief validate ...`,
-  `physics_run` = `{JIG} physics run CALC --json '{...}'`). The engine's Python for
-  robot_measure.py is {PY}.
+  `physics_run` = `{JIG} physics run CALC --json '{...}'`, `snapshot_measure` =
+  `{JIG} snapshot measure ...`). Runs 1 to 2e used the plugin's old robot_measure.py with {PY}.
 - Subagents: you cannot call the Agent tool. To start jig:builder, jig:fit-checker,
   jig:physics-checker or jig:reviewer, end your turn with one block per agent:
       === LAUNCH jig:<agent> ===

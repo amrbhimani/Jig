@@ -14,11 +14,20 @@ For other modules:
 - Robots: `render_snapshot(snap, out_dir, views=, pose=, focus=, near=, show_hidden=,
   color_by="subsystem"|"material")` draws from the snapshot's coarse meshes, with a legend;
   `pose_strip(snap, joint, path, values=)` shows one joint at several values side by side;
-  `snapshot_items(snap, pose)` gives the items for any other picture. CLI:
+  `snapshot_items(snap, pose)` gives the items for any other picture; it always leaves out
+  occurrences tagged "removed" (a brief's removed or replaced parts), as the audit does. CLI:
   `jig render --snapshot DIR [--pose J=v ...] [--focus NAME ...] [--near x,y,z,r]
   [--show-hidden] [--color-by subsystem] [--strip JOINT] [--views ...]`.
   Test robot (85 parts): 3 views + sheet 1.7 s, peak RSS 1.06 GB. 1,000 occurrences (984
   drawn, 985k triangles): 3 views + sheet 2.7 s, peak RSS 1.5 GB (whole process).
+- Picture meshes (`jig.render.lod`, decision 013): `prepare` writes three lighter levels of each
+  part (`meshes/picture-*`; `lod.write(root)` rewrites them alone). Whole-robot views, the audit's
+  in-place views, the locator and pose strips draw the coarsest level under 2 px a cell, framed
+  from each part's hull points so framing is unchanged; close-ups, sections and the viewer
+  draw full detail. Closed parts skip back faces unless cut. A snapshot without the files draws
+  as before. Real robot (1,513 parts drawn, 8.6 M triangles at full detail): 3 views 4.7 to
+  6.3 s at 2.3 to 3.0 GB on a machine at load 25 to 140, against 20 to 27 s and 5.4 GB before.
+  Slow test: `tests/render/test_render_heavy.py` (9.5 M triangles: 2.2 s against 31 s).
 - Close-ups (jig.audit): `closeup(items, centre, radius, path, focus=, clearance=(p1, p2),
   caption=, inset=snap, inset_pose=pose)`. view="auto" picks the direction from the geometry
   (square to the gap, least blocked); when the centre is buried it cuts away the near side
@@ -47,8 +56,9 @@ a whole plate: each part turned into its print orientation (`print_orientation:
 {bed_normal: [x, y, z], bed_x?: [...]}`, the part-frame direction that faces the bed) and
 laid out by shelf packing with quarter turns, never overlapping and spacing_mm apart.
 `layout_plate` gives the layout without writing; `check_plate(path, bed_mm, spacing_mm)`
-reads a plate back and checks it. A .yaml part file may carry `print_orientation` at the top
-level (read here, until the part schema has it). CLI: `jig plate a.yaml b.step=3
+reads a plate back and checks it. With no orientation on the entry, the plate uses the part
+file's `print_orientation` (`PartFile.print_orientation`, from a .yaml path or a `jig.part` build
+result); one given on the entry wins. CLI: `jig plate a.yaml b.step=3
 --bed-mm 256 256 256 -o plate.3mf`.
 
 Print time: `jig plate` also prints `print_time_estimate` (hours, with a low-high band of -40 %
@@ -64,6 +74,13 @@ wins. Python: `estimate_print_time(layout_plate(...))` or `export_plate(..., est
 writes one self-contained HTML file (no server, no network, read-only): orbit, pan, zoom; a
 section plane along X, Y or Z; hidden parts (striped) and subsystems on or off; colour by
 subsystem or material; click a part, face (F1..) or hole (H1..) to copy its id; joint sliders
-from the snapshot's joint tree; audit findings as clickable markers that set the finding's
+from the snapshot's own joint tree (`snap.kinematic_roots()`, `snap.joint_tree()`); audit findings as clickable markers that set the finding's
 pose and colour its parts. Plain WebGL2, no library (decision 008). Test robot page 1.25 MB,
 1,000 occurrences 8.1 MB, first frame about 0.1 s in both.
+
+## Text in pictures
+
+The bundled font (Pillow's scalable default, the same on every machine) has no superscript
+digits. `annotate.text` and `text_size` draw ¹ ² ³ as small raised digits (0.62 of the size,
+raised 0.40), so captions can say mm³ and mm². Other characters the font lacks still draw as a
+box. The SVG drawings write the characters as they are.

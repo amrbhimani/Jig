@@ -27,6 +27,7 @@ class Mesh:
     face_ids: np.ndarray | None = None
     normals: np.ndarray | None = None
     _edges: np.ndarray | None = field(default=None, repr=False)
+    _edge_idx: np.ndarray | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         self.vertices = np.asarray(self.vertices, dtype=np.float64).reshape(-1, 3)
@@ -46,7 +47,11 @@ class Mesh:
     def feature_edges(self, angle_deg: float = 30.0) -> np.ndarray:
         """Line segments (K, 2, 3) to draw: face borders, open borders and sharp creases."""
         if self._edges is None:
-            self._edges = feature_edges(self, angle_deg)
+            if len(self.triangles) == 0:
+                self._edges = np.zeros((0, 2, 3))
+            else:
+                self._edge_idx = feature_edge_indices(self, angle_deg)
+                self._edges = self.vertices[self._edge_idx]
         return self._edges
 
     def transformed(self, matrix: np.ndarray) -> Mesh:
@@ -91,6 +96,21 @@ def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     return mesh.vertices[feature_edge_indices(mesh, angle_deg)]
 
 
+def unique_rows(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Like np.unique(a, axis=0, return_index=True, return_inverse=True)[1:] for an integer
+    (N, k) array, sorted the same way, but by lexsort on the columns (many times faster)."""
+    a = np.asarray(a)
+    if len(a) == 0:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    order = np.lexsort(a.T[::-1])
+    s = a[order]
+    new = np.ones(len(a), bool)
+    new[1:] = (s[1:] != s[:-1]).any(axis=1)
+    inv = np.empty(len(a), np.int64)
+    inv[order] = np.cumsum(new) - 1
+    return order[new], inv
+
+
 def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     """Edges worth drawing, as (K, 2) vertex index pairs.
 
@@ -105,8 +125,7 @@ def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     verts = mesh.vertices
     scale = float(np.ptp(verts, axis=0).max()) or 1.0
     q = np.round(verts / (scale * 1e-7)).astype(np.int64)
-    _, weld = np.unique(q, axis=0, return_inverse=True)
-    weld = weld.reshape(-1)
+    _, weld = unique_rows(q)
     wt = weld[tris]
     e = np.concatenate([wt[:, [0, 1]], wt[:, [1, 2]], wt[:, [2, 0]]])
     raw = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
@@ -134,6 +153,55 @@ def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     sharp = np.einsum("ij,ij->i", fn[a], fn[b]) < cos_lim
     keep[two] = different_face | sharp
     return raw[starts[keep]]
+
+
+def simplify(mesh: Mesh, cell_mm: float) -> Mesh:
+    """A lighter copy for pictures drawn at a scale where `cell_mm` is under a pixel.
+
+    Vertex clustering: vertices are grouped by a grid of `cell_mm` cubes, and within a cube by
+    the direction of their normal (so a sharp edge inside a cube stays sharp). Every group in a
+    cube takes the cube's mean position, so the surface stays as closed as it was; each group
+    keeps the mean of its normals. Triangles that collapse are dropped. The feature edges are
+    the original mesh's, with their ends moved to the same cube positions and repeats dropped,
+    so the drawn edges are the same lines to within a cell."""
+    v, t = mesh.vertices, mesh.triangles
+    if len(t) == 0 or cell_mm <= 0:
+        return mesh
+    cell_key = np.floor(v / cell_mm).astype(np.int64)
+    first, cell_of = unique_rows(cell_key)
+    ncell = len(first)
+    cnt = np.bincount(cell_of, minlength=ncell).astype(np.float64)
+    pos = np.stack([np.bincount(cell_of, v[:, k], ncell) for k in range(3)], axis=1) / cnt[:, None]
+    bucket = np.rint(mesh.normals * 1.5).astype(np.int64) + 2  # 0..4 per axis, about 40 degrees
+    code = cell_of * 125 + bucket[:, 0] * 25 + bucket[:, 1] * 5 + bucket[:, 2]
+    groups, group_of = np.unique(code, return_inverse=True)
+    group_of = group_of.reshape(-1)
+    ng = len(groups)
+    nsum = np.stack([np.bincount(group_of, mesh.normals[:, k], ng) for k in range(3)], axis=1)
+    nrm = nsum / np.maximum(np.linalg.norm(nsum, axis=1, keepdims=True), 1e-12)
+    gv = pos[groups // 125]
+    gt = group_of[t]
+    gc = (groups // 125)[gt]  # the cube of each corner: two corners in one cube collapse the triangle
+    keep = (gc[:, 0] != gc[:, 1]) & (gc[:, 1] != gc[:, 2]) & (gc[:, 0] != gc[:, 2])
+    gt = gt[keep]
+    used, inv = np.unique(gt.reshape(-1), return_inverse=True)
+    out = Mesh.__new__(Mesh)
+    out.vertices = gv[used]
+    out.triangles = inv.reshape(-1, 3).astype(np.int64)
+    out.face_ids = np.full(len(out.triangles), -1, dtype=np.int64)
+    out.normals = nrm[used]
+    edges = mesh.feature_edges()
+    if len(edges):
+        idx = feature_edge_indices(mesh) if mesh._edge_idx is None else mesh._edge_idx
+        ec = cell_of[idx]
+        ec = ec[ec[:, 0] != ec[:, 1]]
+        ec = np.sort(ec, axis=1)
+        ec = ec[unique_rows(ec)[0]]
+        out._edges = pos[ec]
+    else:
+        out._edges = np.zeros((0, 2, 3))
+    out._edge_idx = None
+    return out
 
 
 def tessellate(shape, tolerance_mm: float | None = None, angle_deg: float = 12.0) -> Mesh:

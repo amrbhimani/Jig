@@ -11,6 +11,7 @@ A printed part that bolts to a goBILDA channel or slides onto a REV hex shaft on
 
 Take every dimension of a bought part from one of these, in order:
 
+0. **The engine's parts library**, where the Jig engine is running: `parts_lookup` (`jig parts lookup <part number>`) returns a goBILDA or REV part's published dimensions, each with its source and the reference row it came from. `part_not_in_library`, or a size the reply does not list, means unknown: go on to the steps below, never fill it from memory. `parts_check <snapshot>` compares the robot CAD's part-numbered components with the library; a `mismatch` is a question for the team (CAD or real part?), an `unknown` is not a pass.
 1. **The reference files below.** Each row names its source. Quote the value as written, tolerance included.
 2. **The vendor's own page, PDF or drawing,** fetched now. Then add the row to the right reference file with its link and the date, so the next design doesn't fetch it again.
 3. **The vendor's STEP model, measured in Fusion.** goBILDA and REV publish STEP files for their parts. Import it into a scratch document (never into the team's robot files) and measure faces and bores with the measuring tools, not bounding boxes. Record the value with "measured from <part no.> STEP, <date>" as its source.

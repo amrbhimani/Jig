@@ -42,3 +42,43 @@ The cuts:
 The rehearsal builders' context ended at 83 to 87k tokens per one-part build loop. About 50k of that was there before the first step: the in-session harness (a general-purpose subagent with every tool of this machine and its long skill list) plus the files the builder was told to read. The plugin's own share of that start, from the table above, is about 8 to 9k (listing, agent prompt, preloaded skills, tool schemas, hand-over). The rest of a build, about 33k, is the work itself: the brief, the part file it writes and the engine's JSON replies.
 
 So in a clean install the builder would end near 8 to 9k (plugin) + Claude Code's own subagent system prompt and five file tools (not measured here) + about 33k of work, plausibly 45 to 55k. That is still **above the ~34k target**. The cuts above take off about 1k. The work share is the lever left: shorter engine replies from `check` (it returns every requirement's detail; the builder needs only the failed ones) and fewer `measure` calls. Both are engine changes and are on the list for integrate-2. These figures are an estimate, not a measurement: the clean run was dropped.
+
+**Re-measured with the short `check` reply (engine 2772633, 2026-12-16).** One builder, same harness as run 2 (in-session general-purpose agent, opus, the run-2e finger rotor brief, loop 1, empty parts folder): it passed all 10 part-stage requirements on its first `check`, in 10 tool calls and 71 s, and ended at **85,116 tokens** (50,372 at its first call; 6,315 written). That is inside the old 83 to 87k: no change. The reply was never the cost. On this part, `check --stage part` prints 558 bytes short against 989 with `--full` when it passes, and 1,174 against 1,387 with three failures: about 100 tokens a call. The builder's tokens are its starting context (about 50k here, mostly the harness) and the remaining 35k of work: its agent file and three skills (26 KB, roughly 7k tokens, `jig-part-format` 16 KB of it), the brief, the engine's help and replies, and its own writing (6.3k). Cutting further means a smaller start or a shorter `jig-part-format`, not shorter engine replies.
+
+## The builder cut (2026-12-16, engine 2772633)
+
+**What changed.** The builder lost `Glob`, `Grep` and the preloaded `ftc-parts` skill: it takes every size from the brief and reports a missing one instead of looking it up. `jig-part-format` is split into an 8.8 KB core (was 15.8 KB) and three pages it opens only when a feature needs them (`references/features.md`, `selectors.md`, `errors.md`); the pipeline passes their folder as "Format pages". The builder now reads 10.4 KB of plugin text (agent file and two skills) instead of 22.8 KB.
+
+**The format trial still passes.** Six of the ten trial parts, one Sonnet run each, chosen to cover every feature that moved to the pages (patterns, chamfer, revolve, combine, fillet, mirror, shell, holes): 6 of 6 correct on the first build, as in the original 30 of 30. 63 to 65k tokens and 18 to 23 s each, as before. The agents opened `features.md` or `selectors.md` when their part used those features.
+
+**Three builds, same harness as before** (in-session general-purpose agent, opus, the run-2e finger rotor brief, loop 1, empty parts folder). Each passed all 10 part-stage requirements on its first `check`:
+
+| Build | Tokens at the end | At the first call | Written | Time |
+|---|---|---|---|---|
+| before the cut | 85,116 | 50,372 | 6,315 | 71 s |
+| 1 | 81,061 | 50,226 | 5,784 | 73 s |
+| 2 | 80,548 | 50,230 | 5,685 | 66 s |
+| 3 | 79,690 | 50,230 | 5,758 | 71 s |
+
+About 4.5k saved, which is what the shorter reading should save. The rest of this harness's number is not the plugin's.
+
+**The floor the plugin cannot remove, measured with empty agents** (prompt "reply OK", no tool used, context at the first call):
+
+| Agent | Tools | Context |
+|---|---|---|
+| general-purpose (the rehearsal harness) | every tool of this machine | 49,657 |
+| a Read and Write agent | Read, Write | 4,033 |
+| a Read, Write, Edit and Bash agent | Read, Write, Edit, Bash | about 8,700 |
+
+The general-purpose agent's 50k is this machine, not Jig: the full tool list, this machine's skill listing (31 KB), its connectors' instructions (12 KB), the agent list (6 KB) and the deferred-tool list (15 KB), part of it arriving after the first call. A `jig:builder` gets only its listed tools and none of those lists, so this floor does not apply to it.
+
+**Builds in a narrow agent.** To see a builder without that floor, the same task ran twice in an agent that has only Read, Write, Edit and Bash (another plugin's agent type, told to ignore its own task; it carries that agent's 11 KB system prompt instead of the builder's 1.6 KB):
+
+| Build | Tokens at the end | At the first call | Written | Time |
+|---|---|---|---|---|
+| narrow A | 30,942 | 9,398 | 3,423 | 44 s |
+| narrow B | 33,627 | 9,392 | 3,692 | 50 s |
+
+Both passed all 10 on the first `check`. **That is under the spec's ~34k per part**, measured on the build machine in a stand-in for the real agent, not in a clean install with the real `jig:builder`. The real builder's start differs by its own prompt (about 2.5k smaller than the stand-in's) and the three engine tools' definitions (about 4.2 KB, roughly 1.1k larger); it reads its skills preloaded rather than with Bash. So the real figure should be about the same, near 30k. The work itself is now about 21 to 24k, of which the brief is the largest single read (brief.json 10.9 KB and brief.md 5.9 KB).
+
+**What would cut further** is an engine change: a part-stage view of the brief (`jig brief show --stage part --part ID`, giving only that part's params and part-stage requirements), so the builder does not read the fit and physics requirements it never uses.

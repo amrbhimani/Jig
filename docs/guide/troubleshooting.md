@@ -1,14 +1,19 @@
 # Troubleshooting
 
-Start with the doctor. From a copy of the repository (or a downloaded `scripts/jig_doctor.py`):
+Start with the doctor:
 
 ```bash
-uv run --python 3.12 scripts/jig_doctor.py
+jig doctor
 ```
 
 It checks Python, uv, the engine, the geometry kernel and how long it takes to load, memory,
 disk, whether the MCP server starts, and your team config and snapshot, and prints a `fix:` line
-under anything wrong. It changes nothing. (It will become `jig doctor`.)
+under anything wrong. It changes nothing. If `jig` itself will not install or start, run the same
+checks from a copy of the repository (or a downloaded `scripts/jig_doctor.py`):
+
+```bash
+uv run --python 3.12 scripts/jig_doctor.py
+```
 
 Every `jig` command answers with one line of JSON. When something is wrong you get
 `"ok":false` and an `error` with a `code`. Many errors also carry a `fix`: do what it says first.
@@ -140,16 +145,33 @@ $ jig fusion-script motor-bracket.yaml -o x.py
 Run from your team's folder, or set up `jig-team.json`
 ([your robot](your-robot.md#where-jig-writes-in-fusion)).
 
-### `no_local_config`
+### `no_config`
 
 ```
-$ jig fusion-candidates-script -o out/cand.py
-{"ok":false,"error":{"code":"no_local_config","message":"jig-local.json not found in this folder or any parent;
- it names the Fusion sandbox hub and project and is required for any Fusion script"}}
+$ jig fusion-candidates-script -o cand.py
+{"ok":false,"error":{"code":"no_config","message":"neither jig-local.json nor jig-team.json was found in this
+ folder or any parent","fix":"run from the team's repository (it holds jig-team.json), or pass --out"}}
 ```
 
-The robot import scripts still need `jig-local.json`; see
-[your robot](your-robot.md#where-jig-writes-in-fusion).
+The import commands need one of the two files to know where `robots/` is. A team machine needs
+only `jig-team.json`; see [your robot](your-robot.md#where-jig-writes-in-fusion). Every Fusion
+script command says which file decided where it writes, in `config.decided_by`.
+
+### `output_folder_missing`
+
+```
+$ jig fusion-script spacer.yaml -o scripts/spacer.py
+{"ok":false,"error":{"code":"output_folder_missing","message":"the folder for 'scripts/spacer.py' does not exist",
+ ...,"fix":"create the folder or write the script elsewhere"}}
+```
+
+Make the folder first, or give `-o` a path in a folder that exists.
+
+### `part_not_in_library`
+
+`jig parts lookup` knows the goBILDA and REV parts the plugin's `ftc-parts` skill documents. A
+part number it does not know is an error for `lookup` and an unknown in `jig parts check`, never
+a pass. Check the number on the vendor's page; if it is right, the library does not have it yet.
 
 ### `plate_too_small`, `part_too_tall`
 
@@ -174,10 +196,13 @@ The physics data is per brand and grade, because strengths differ. Pick the clos
 `options` (map your names once in `jig-team.json`, `materials.engine_names`), or give your own
 measured `allowable_MPa`.
 
-### A check "fails" but the command did not stop
+### A check "fails"
 
-`jig check` exits normally and reports `"status":"fail"` with `failures` and `next_failure`.
-Read the failure's message: it gives the number and the limit.
+`jig check` prints its short reply with `"status":"fail"`, `failures` and `next_failure`, and
+exits with status 1 (0 only when the status is `pass`), so a script can test it. The JSON is
+printed either way. Read the failure's message: it gives the number and the limit. Through the
+MCP server the reply comes back as a normal result, not a tool error.
+`jig parts check` likewise reports `"status":"fail"` when a part does not match the library.
 
 ## Memory
 
@@ -188,5 +213,5 @@ and audit one area with `--focus` if a whole-robot audit runs out of memory.
 ## Still stuck
 
 [Open an install issue](https://github.com/amrbhimani/Jig/issues/new?template=install-problem.yml)
-with the doctor's output (`--json`). Do not paste anything from your team's robot files or your
+with the doctor's output (`scripts/jig_doctor.py --json` gives it as one JSON document). Do not paste anything from your team's robot files or your
 Fusion hub names: the repository is public.

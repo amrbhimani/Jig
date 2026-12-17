@@ -348,11 +348,11 @@ downloads the engine like step 2 did.
 
 ## Check your setup
 
-From a copy of the repository, the doctor checks Python, the kernel, memory, the MCP server and
-your team config, and prints what to fix:
+The doctor checks Python, the kernel, memory, the MCP server and your team config, and prints
+what to fix:
 
 ```bash
-uv run --python 3.12 Jig/scripts/jig_doctor.py
+jig doctor
 ```
 
 ```

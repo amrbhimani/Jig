@@ -36,6 +36,42 @@ def component_mesh(snap, component_id: str) -> Mesh:
     return m
 
 
+class SnapshotPart:
+    """A snapshot component as an Item's geometry: its full coarse mesh on demand, and its
+    lighter picture meshes (jig.render.lod) for pictures where detail under a pixel is lost."""
+
+    __slots__ = ("cid", "snap")
+
+    def __init__(self, snap, cid: str):
+        self.snap, self.cid = snap, cid
+
+    def full(self) -> Mesh:
+        return component_mesh(self.snap, self.cid)
+
+    def _pm(self):
+        from jig.render import lod
+
+        return lod.for_snapshot(self.snap) if getattr(self.snap, "root", None) is not None else None
+
+    @property
+    def closed(self) -> bool:
+        pm = self._pm()
+        return pm.closed(self.cid) if pm is not None else False
+
+    def level_for(self, cell_mm: float):
+        pm = self._pm()
+        return pm.level_for(cell_mm) if pm is not None else None
+
+    def hull(self):
+        """Convex-hull points of the full coarse mesh (part frame), or None."""
+        pm = self._pm()
+        return pm.hull(self.cid) if pm is not None else None
+
+    def picture(self, level: int) -> Mesh | None:
+        pm = self._pm()
+        return pm.mesh(self.cid, level) if pm is not None else None
+
+
 def subsystem_of(snap, occ_id: str) -> str:
     """The top-level assembly an occurrence belongs to (its outermost parent), by name."""
     o = snap.occurrences[occ_id]
@@ -75,6 +111,8 @@ def snapshot_items(snap, pose=None, *, only=None, show_hidden: bool = True,
                    color_by: str | None = None, exclude_tags=("field", "reference"),
                    color=None) -> tuple[list[Item], dict]:
     """Items for every occurrence with geometry (or only the ids in `only`), placed for `pose`.
+    Occurrences tagged "removed" (a brief's removed or replaced parts) are always left out, as
+    the audit leaves them out.
 
     color_by: None (one neutral colour, or `color`), "subsystem" or "material".
     Returns (items, info) where info has the legend entries, the hidden parts left out and
@@ -84,7 +122,7 @@ def snapshot_items(snap, pose=None, *, only=None, show_hidden: bool = True,
     only_set = set(only) if only is not None else None
     items, hidden_left_out, groups = [], [], {}
     for p in snap.iter_occurrences(pose, geometry_only=True, include_hidden=True,
-                                   exclude_tags=tuple(exclude_tags or ())):
+                                   exclude_tags=(*(exclude_tags or ()), "removed")):
         if only_set is not None and p.id not in only_set:
             continue
         if p.hidden and not show_hidden:
@@ -100,7 +138,7 @@ def snapshot_items(snap, pose=None, *, only=None, show_hidden: bool = True,
             col = groups[group]
         else:
             col = color or NEUTRAL
-        items.append(Item(component_mesh(snap, p.component.id), _base(p.name), col, 1.0,
+        items.append(Item(SnapshotPart(snap, p.component.id), _base(p.name), col, 1.0,
                           p.placement, bool(p.hidden), group, p.id))
     legend = [(g, tuple(parse_color(c) * 255)) for g, c in groups.items()]
     return items, {"legend": legend, "hidden_left_out": hidden_left_out, "drawn": len(items)}
@@ -174,11 +212,20 @@ def pose_strip(snap, joint: str, out_path, *, values=None, count: int = 5, view=
                 it.color = PALETTE[1]
         poses.append(pose)
         all_items.append(items)
-    pts = np.concatenate([cam.project(it.mesh().vertices) for items in all_items for it in items])
-    frame = fit_frame(pts, panel_px, panel_px, 28)
+    from jig.render.views import _picture_meshes
+
+    flat = [it for items in all_items for it in items]
+
+    def frames_for(meshes):
+        return {"v": fit_frame(np.concatenate([cam.project(p) for p in meshes]), panel_px, panel_px, 28)}
+
+    meshes, frames, _t = _picture_meshes(flat, frames_for)
+    frame = frames["v"]
+    by_item = {id(it): m for it, m in zip(flat, meshes, strict=True)}
     tiles, captions = [], []
     for v, items in zip(values, all_items):
-        layers = [Layer(it.mesh(), it.rgb(NEUTRAL), 1.0, hatch=it.hidden) for it in items]
+        layers = [Layer(by_item[id(it)], it.rgb(NEUTRAL), 1.0, hatch=it.hidden, cull_back=it.closed)
+                  for it in items]
         r = render(layers, cam, frame, ssaa=ssaa)
         tiles.append(_decorate(an.to_image(r.color), r, None, None, triad=False, scale=False))
         captions.append(f"{joint} = {v:g} {unit}")
@@ -270,8 +317,10 @@ def render_snapshot(snap, out_dir, *, views=("iso", "front", "top"), pose=None, 
                            note="; ".join(note_parts) or None, sheet=sheet and len(views) > 1,
                            title=snap.manifest.robot_name)
         pictures += r["pictures"]
-    tri = sum(len(it.mesh().triangles) for it in items)
-    return {"pictures": pictures, "parts_drawn": len(items), "triangles": tri,
+    tri = sum(snap.components[it.geom.cid].geometry.mesh.triangle_count if isinstance(it.geom, SnapshotPart)
+              else len(it.mesh().triangles) for it in items)  # the full coarse meshes
+    drawn = sum(p.get("triangles", 0) for p in pictures if p.get("kind") == "view") or None
+    return {"pictures": pictures, "parts_drawn": len(items), "triangles": tri, "triangles_drawn_per_view": drawn,
             "hidden_left_out": len(info.get("hidden_left_out", [])),
             "legend": [n for n, _c in info["legend"]], "load_s": t_load, "items_s": t_items,
             "time_s": time.perf_counter() - t0}

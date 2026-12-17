@@ -8,6 +8,7 @@ The script never embeds hub or project names; it asserts the active document nam
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -54,7 +55,9 @@ def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = Non
 
 
 def script_text(plan: dict) -> str:
-    runtime = RUNTIME.read_text(encoding="utf-8")
+    from jig.fusion.writer import guard_text
+
+    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()  # the hidden pass uses its document rules
     data = json.dumps(plan, separators=(",", ":"))
     return (
         f"{runtime}\n\n# ---- plan written by `jig fusion-import-script` ----\n"
@@ -74,7 +77,8 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     hidden_pass=True writes the old exact pass for hidden parts, for the sandbox or a copy only, never
     a team's own document: run once with readOnly: false; it copies each hidden component's bodies
     into a temporary component, exports it as STEP and ends in a deliberate error (JIG_ROLLBACK) that
-    undoes the changes. It never saves, but Fusion leaves the document marked modified."""
+    undoes the changes, and closes the document without saving (so no modified document is left
+    open for Fusion's autosave). It refuses to start while any open document has unsaved changes."""
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
@@ -84,8 +88,8 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
     if hidden_pass:
         run = ("sandbox or copies only, never a team's own document: readOnly: false, once, after the read pass; it ends "
-               "with a JIG_ROLLBACK error on purpose, which removes its temporary components; then close the document "
-               "without saving and reopen it")
+               "with a JIG_ROLLBACK error on purpose, which removes its temporary components, and closes the "
+               "document without saving; reopen it to carry on")
     else:
         run = "readOnly: true; repeat until the JIG_IMPORT line says remaining 0"
     return {"ok": True, "script": str(out_script), "out_dir": plan["out_dir"], "document": doc_name,
@@ -314,8 +318,31 @@ def convert(root: str | Path) -> dict:
     store.write_json(root / store.MANIFEST, manifest)
     store.write_json(root / store.STRUCTURE, structure)
     store.write_json(root / store.MOTION, motion)
+    team_from = carry_team_file(root)
     return {"components": len(components), "occurrences": len(occurrences), "joints": len(joints),
-            "rigid_groups": len(groups), "issues": len(issues), "source_up_axis": axis}
+            "rigid_groups": len(groups), "issues": len(issues), "source_up_axis": axis,
+            "team_file_from": team_from}
+
+
+def carry_team_file(root: Path) -> str | None:
+    """A re-import keeps what the team said: copy team.json (named poses, parts that differ from the
+    real robot) from the previous import named in fusion/plan.json, unless this folder has one.
+    Returns the folder it came from, or None."""
+    from jig.snapshot import store
+
+    if (root / store.TEAM).is_file():
+        return None
+    plan_path = root / "fusion" / "plan.json"
+    if not plan_path.is_file():
+        return None
+    try:
+        previous = json.loads(plan_path.read_text(encoding="utf-8")).get("previous")
+    except ValueError:
+        return None
+    if not previous or not (Path(previous) / store.TEAM).is_file():
+        return None
+    shutil.copy2(Path(previous) / store.TEAM, root / store.TEAM)
+    return str(previous)
 
 
 def placement_error_mm(a, b) -> float:
@@ -330,16 +357,26 @@ def placement_error_mm(a, b) -> float:
 LIST_RUNTIME = Path(__file__).with_name("list_runtime.py")
 
 
-def write_candidates_script(out_script: str | Path, out_file: str | Path, *, local_config: str | Path,
-                            budget_s: float = DEFAULT_BUDGET_S) -> dict:
-    """Write the read-only script that lists the team project's documents (names from the local
-    config at run time) into out_file, opening nothing, and returns to the sandbox hub."""
-    plan = {"local_config": str(Path(local_config).resolve()), "out": str(Path(out_file).resolve()), "budget_s": float(budget_s)}
-    text = (f"{LIST_RUNTIME.read_text(encoding='utf-8')}\n\n# ---- plan written by `jig fusion-candidates-script` ----\n"
+def write_candidates_script(out_script: str | Path, out_file: str | Path, *, local_config: str | Path | None = None,
+                            team_config: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S) -> dict:
+    """Write the read-only script that lists the team project's documents into out_file, opening
+    nothing. With a local config (developer machine) it reads the team hub and returns to the
+    sandbox hub; with only a team config (team machine) it reads the project jig-team.json names on
+    the active hub. Names are read from the config at run time, never written into the script."""
+    if local_config is None and team_config is None:
+        raise JigError("no_config", "neither jig-local.json nor jig-team.json was found in this folder or any parent",
+                       fix="run from the team's repository, or pass --team-config or --local-config")
+    plan = {"local_config": str(Path(local_config).resolve()) if local_config else None,
+            "team_config": str(Path(team_config).resolve()) if team_config else None,
+            "out": str(Path(out_file).resolve()), "budget_s": float(budget_s)}
+    text = (f"# jig: no-active-document\n{LIST_RUNTIME.read_text(encoding='utf-8')}"
+            "\n\n# ---- plan written by `jig fusion-candidates-script` ----\n"
             f"PLAN = json.loads({json.dumps(plan, separators=(',', ':'))!r})\n\n\n"
             "def run(_context: str):\n    run_listing(PLAN)\n")
     Path(out_script).write_text(text, encoding="utf-8")
+    decided = plan["local_config"] or plan["team_config"]
     return {"ok": True, "script": str(out_script), "out": plan["out"], "read_only": True,
+            "machine": "developer" if local_config else "team", "config": decided,
             "run": "readOnly: true, once; prints JIG_CANDIDATES with counts only"}
 
 

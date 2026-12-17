@@ -1,0 +1,24 @@
+{
+ "jig_brief": 0,
+ "name": "Push fin on transfer shaft B",
+ "purpose": "Reference answer for the tier 3 case fin-on-shaft-b.",
+ "frame": "Robot frame of the Jig test robot snapshot: mm, z up, origin on the tile top under the robot centre.",
+ "snapshot": "jig testrobot make <dir>, snapshot folder",
+ "team": {"printer": {"name": "Bambu X1C", "bed_mm": [256, 256, 256], "source": "S2"}},
+ "sources": [
+  {"id": "S1", "kind": "snapshot", "ref": "Transfer B axis along x through y 40, z 70; whip hub radius 7.5; deck plate (hidden) underside z 120; shaft C whips at x -9.2 to -2.8 and 26.8 to 33.2"},
+  {"id": "S2", "kind": "user", "ref": "the case brief"}
+ ],
+ "parts": [
+  {"id": "push-fin", "name": "Push fin", "material": "bambu_petg_basic", "density_g_cm3": 1.27,
+   "print_orientation": {"bed_normal": [0, -1, 0], "source": "S2"},
+   "placement": {"matrix": [1,0,0,2.5, 0,1,0,40, 0,0,1,77.5, 0,0,0,1], "attach_to": "Transfer:1+Whip Hub:2", "source": "S1"}}
+ ],
+ "motions": [
+  {"name": "Shaft B turn", "joint": "Transfer B", "range": {"start": 0, "stop": 330, "step": 30}, "source": "S1"}
+ ],
+ "requirements": [
+  {"id": "R1", "kind": "clearance", "parts": [], "min_mm": 3, "motions": ["Shaft B turn"], "source": "S2"},
+  {"id": "R2", "kind": "bed_fit", "part": "push-fin", "source": "S2"}
+ ]
+}

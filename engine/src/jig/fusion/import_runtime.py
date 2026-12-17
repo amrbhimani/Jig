@@ -25,7 +25,11 @@ the true surface. `prepare` makes a closed solid of each and marks the part mesh
 The hidden pass (mode 'hidden', readOnly: false) is for the sandbox or copies only, never for a
 team's own document: for each hidden component it adds a temporary component under the root
 holding copies of the bodies, exports that as STEP, and raises JIG_ROLLBACK so Fusion undoes the
-changes. It never saves, but Fusion marks the document modified afterwards.
+changes. It never saves. Fusion would still mark the document modified, and autosave would then
+write a recovery file whose dialog blocks every MCP call (decision 007), so the hidden pass refuses
+to start while any open document has unsaved changes (no_modified_open) and closes the document
+without saving when it ends, on JIG_ROLLBACK or any other error (close_doc; both from
+guard_runtime.py, pasted after this file).
 
 Fusion works in cm and radians; everything written here is mm and degrees except the placements,
 which stay in Fusion's frame (mm): `jig snapshot prepare` turns them into the robot frame.
@@ -593,6 +597,17 @@ class Scanner(object):
 
     # ---------- main ----------
     def run(self):
+        if self.plan.get('mode') != 'hidden':
+            return self.steps()
+        no_modified_open(self.app)
+        self.doc = None
+        try:
+            self.steps()
+        except BaseException:
+            close_doc(self.doc)  # never saved: closing without saving discards the temporary components
+            raise
+
+    def steps(self):
         t0 = time.time()
         self.guard()
         out = self.plan['out_dir']
@@ -639,7 +654,7 @@ class Scanner(object):
             line = json.dumps(out_json, separators=(',', ':'))
             with open(os.path.join(fdir, 'hidden-pass.json'), 'w', encoding='utf-8') as f:
                 f.write(line)
-            self.log('hidden pass: %d changes, rolling back' % len(self.changes))
+            self.log('hidden pass: %d changes, rolling back and closing the document without saving' % len(self.changes))
             print('JIG_IMPORT ' + line)
             # Deliberate: an exception makes Fusion undo every change this script made.
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'

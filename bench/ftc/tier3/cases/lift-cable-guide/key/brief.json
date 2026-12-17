@@ -1,0 +1,24 @@
+{
+ "jig_brief": 0,
+ "name": "Cable guide on the lift carriage",
+ "purpose": "Reference placement for the tier 3 case lift-cable-guide (expected to fail its clearance check).",
+ "frame": "Robot frame of the Jig test robot snapshot: mm, z up, origin on the tile top under the robot centre.",
+ "snapshot": "jig testrobot make <dir>, snapshot folder",
+ "team": {"printer": {"name": "Bambu X1C", "bed_mm": [256, 256, 256], "source": "S2"}},
+ "sources": [
+  {"id": "S1", "kind": "snapshot", "ref": "lift carriage x -112 to 112, y 100 to 120, z 76 to 116; inner face at y 100; travel 0 to 300 mm up"},
+  {"id": "S2", "kind": "user", "ref": "the case brief"}
+ ],
+ "parts": [
+  {"id": "cable-guide", "name": "Cable guide", "material": "bambu_petg_basic", "density_g_cm3": 1.27,
+   "print_orientation": {"bed_normal": [0, 0, -1], "source": "S2"},
+   "placement": {"matrix": [1,0,0,0, 0,1,0,100, 0,0,1,88, 0,0,0,1], "attach_to": "Lift:1+Lift Carriage:1", "source": "S1"}}
+ ],
+ "motions": [
+  {"name": "Lift travel", "joint": "Lift", "range": {"start": 0, "stop": 300, "step": 50}, "source": "S1"}
+ ],
+ "requirements": [
+  {"id": "R1", "kind": "clearance", "parts": [], "min_mm": 3, "motions": ["Lift travel"], "source": "S2"},
+  {"id": "R2", "kind": "bed_fit", "part": "cable-guide", "source": "S2"}
+ ]
+}

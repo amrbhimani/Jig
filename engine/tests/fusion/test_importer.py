@@ -40,7 +40,7 @@ def local_config(tmp_path):
     p.write_text(json.dumps({"fusion": {
         "sandbox_hub": "HUB_SECRET_1", "sandbox_project": "PROJECT_SECRET_2", "sandbox_project_id": "ID_3",
         "sandbox_folders": ["parts", "test-robot", "export-checks"],
-        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}))
+        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}), encoding="utf-8")
     return p
 
 
@@ -57,7 +57,7 @@ def import_folder(tmp_path: Path, scan: str = "scan-v2.json") -> Path:
 def test_import_script_is_valid_python_and_names_only_the_document(tmp_path):
     out = tmp_path / "import.py"
     r = write_import_script(out, tmp_path / "robot", "My Robot")
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     ast.parse(text)
     assert r["read_only"] and r["mode"] == "read"
     assert "PLAN = json.loads(" in text and "Scanner(PLAN).run()" in text
@@ -70,11 +70,84 @@ def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
     r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True)
     assert r["read_only"] is False and r["mode"] == "hidden"
     assert "JIG_ROLLBACK" in r["run"]
-    text = (tmp_path / "hidden.py").read_text()
+    text = (tmp_path / "hidden.py").read_text(encoding="utf-8")
     assert '"mode":"hidden"' in text
-    # the runtime ends a hidden pass in a deliberate error and never saves
+    # the runtime ends a hidden pass in a deliberate error, never saves, and closes only without saving
     assert "raise Exception('JIG_ROLLBACK" in text
-    assert ".save(" not in text and "saveAs" not in text and ".close(" not in text
+    assert ".save(" not in text and "saveAs" not in text
+    assert text.count(".close(") == text.count(".close(False)") == 1
+
+
+def _hidden_run(monkeypatch, tmp_path, fake_app, steps):
+    """The hidden pass's run() against the fake Fusion, its work replaced by `steps`."""
+    from fusion import fakefusion as ff
+    from jig.fusion import importer
+
+    g = ff.load_runtime(monkeypatch, importer.RUNTIME, fake_app)
+    plan = import_plan(tmp_path / "robot", "Robot", hidden_pass=True)
+    monkeypatch.setattr(g["Scanner"], "steps", steps)
+    return g["Scanner"](plan)
+
+
+def test_hidden_pass_closes_the_document_without_saving(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+
+    def steps(self):
+        self.guard()
+        self.doc.isModified = True  # the temporary components Fusion rolls back still mark it modified
+        raise Exception("JIG_ROLLBACK: the hidden pass is done; this error undoes its 3 changes. JIG_IMPORT {}")  # noqa: TRY002 (as the runtime raises it)
+
+    with pytest.raises(Exception, match="JIG_ROLLBACK"):
+        _hidden_run(monkeypatch, tmp_path, app, steps).run()
+    assert app.closed == [("Robot", True)]  # closed, its changes not saved
+    assert not app.documents.items and not any(d.saves for d in app.documents.items)
+
+
+def test_hidden_pass_closes_the_document_on_any_error(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+
+    def steps(self):
+        self.guard()
+        raise RuntimeError("export failed")
+
+    with pytest.raises(RuntimeError, match="export failed"):
+        _hidden_run(monkeypatch, tmp_path, app, steps).run()
+    assert app.closed == [("Robot", False)]
+
+
+def test_hidden_pass_refuses_while_a_document_has_unsaved_changes(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+
+    proj = ff.project(tree={"robots": ["Robot", "Scratch"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"), also_open=[(proj, "robots", "Scratch", True)])
+    ran = []
+    with pytest.raises(Exception, match="unsaved changes"):
+        _hidden_run(monkeypatch, tmp_path, app, lambda self: ran.append(1)).run()
+    assert not ran and not app.closed  # nothing done, nothing closed
+
+
+def test_read_pass_never_closes_the_document(monkeypatch, tmp_path):
+    from fusion import fakefusion as ff
+    from jig.fusion import importer
+
+    proj = ff.project(tree={"robots": ["Robot"]})
+    app = ff.app(projects=[proj], active=(proj, "robots", "Robot"))
+    g = ff.load_runtime(monkeypatch, importer.RUNTIME, app)
+
+    def steps(self):
+        self.guard()
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(g["Scanner"], "steps", steps)
+    with pytest.raises(RuntimeError):
+        g["Scanner"](import_plan(tmp_path / "robot", "Robot")).run()
+    assert not app.closed
 
 
 def test_previous_must_be_an_import(tmp_path):
@@ -101,7 +174,7 @@ def test_parse_output():
 
 def test_candidates_script_reads_names_at_run_time(tmp_path, local_config):
     r = write_candidates_script(tmp_path / "c.py", tmp_path / "robots" / "candidates.json", local_config=local_config)
-    text = (tmp_path / "c.py").read_text()
+    text = (tmp_path / "c.py").read_text(encoding="utf-8")
     ast.parse(text)
     assert r["read_only"]
     for s in SECRETS:
@@ -143,7 +216,7 @@ def test_read_scan_rejects_other_files(tmp_path):
     with pytest.raises(JigError):
         read_scan(tmp_path)
     (tmp_path / "fusion").mkdir()
-    (tmp_path / "fusion" / "scan.json").write_text('{"format": "other"}')
+    (tmp_path / "fusion" / "scan.json").write_text('{"format": "other"}', encoding="utf-8")
     with pytest.raises(JigError):
         read_scan(tmp_path)
     assert is_fusion_import(tmp_path)
@@ -155,7 +228,7 @@ def test_convert_recorded_scan(tmp_path):
     root = import_folder(tmp_path)
     r = convert(root)
     assert r == {"components": 43, "occurrences": 100, "joints": 22, "rigid_groups": 6, "issues": r["issues"],
-                 "source_up_axis": "+y"}
+                 "source_up_axis": "+y", "team_file_from": None}
     m = store.read_manifest(root)
     assert m.stage == "raw" and m.source_application == "Autodesk Fusion" and m.up_axis == "+z"
     assert m.source_up_axis == "+y" and len(m.source_to_robot) == 16
@@ -212,7 +285,7 @@ def test_changes_between_recorded_imports(tmp_path):
 
 
 def test_recorded_scan_numbers_for_the_change():
-    a, b = (json.loads((RECORDED / n).read_text()) for n in ("scan-v2.json", "scan-v3.json"))
+    a, b = (json.loads((RECORDED / n).read_text(encoding="utf-8")) for n in ("scan-v2.json", "scan-v3.json"))
     fa = next(c for c in a["components"] if c["id"] == "flywheel")
     fb = next(c for c in b["components"] if c["id"] == "flywheel")
     assert fa["source"]["volume_mm3"] - fb["source"]["volume_mm3"] == pytest.approx(np.pi * 4**2 * 20, rel=1e-9)
@@ -228,7 +301,7 @@ def test_cli_import_script_defaults_to_the_ignored_robots_folder(tmp_path, local
     out = tmp_path / "s.py"
     r = main(["fusion-import-script", "-o", str(out), "--doc-name", "Team Robot v2", "--local-config", str(local_config)])
     assert r == 0
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     # The path sits inside a JSON string inside Python source, so Windows backslashes are escaped there.
     assert str(tmp_path / "robots" / "Team-Robot-v2").replace("\\", "") in text.replace("\\", "")
 
@@ -276,9 +349,9 @@ def test_component_ids_never_collide():
 
 def test_convert_refuses_colliding_ids(tmp_path):
     root = import_folder(tmp_path)
-    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     scan["components"][1]["id"] = scan["components"][0]["id"]
-    (root / "fusion" / "scan.json").write_text(json.dumps(scan))
+    (root / "fusion" / "scan.json").write_text(json.dumps(scan), encoding="utf-8")
     with pytest.raises(JigError) as e:
         convert(root)
     assert e.value.code == "duplicate_component_ids"
@@ -290,7 +363,7 @@ def test_runtime_files_are_utf8():
 
     from jig.fusion.importer import RUNTIME
 
-    opens = re.findall(r"open\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
+    opens = re.findall(r"\bopen\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
     assert opens and all("encoding='utf-8'" in o for o in opens if "'rb'" not in o)
 
 
@@ -316,10 +389,10 @@ def test_body_with_failed_physical_properties_is_flagged(tmp_path):
 
     root = import_folder(tmp_path)
     p = root / "fusion" / "scan.json"
-    scan = json.loads(p.read_text())
+    scan = json.loads(p.read_text(encoding="utf-8"))
     c = next(c for c in scan["components"] if c["bodies"])
     c["bodies"][0].update({"physical_properties_failed": True, "com_mm": None})
-    p.write_text(json.dumps(scan))
+    p.write_text(json.dumps(scan), encoding="utf-8")
     convert(root)
     issues = [i for i in store.read_manifest(root).issues if i.code == "source_mass_missing"]
     assert [i.component for i in issues] == [c["id"]] and "mass totals leave it out" in issues[0].message
