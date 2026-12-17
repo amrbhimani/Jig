@@ -110,11 +110,21 @@ def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape
     exp = _expected(entry)
     box, box_from = _box(comp)
     if exp and box:
+        worst: dict[str, tuple[float, float, float, int]] = {}  # dim -> (published, modelled, diff, axes)
         for dim, pub, meas in match_envelope(exp, box):
             diff = meas - pub
+            prev = worst.get(dim)
+            axes = 1 + (prev[3] if prev else 0)
+            if prev is None or abs(diff) > abs(prev[2]):
+                worst[dim] = (pub, meas, diff, axes)
+            else:
+                worst[dim] = (*prev[:3], axes)
+        for dim, (pub, meas, diff, axes) in worst.items():
+            # A diameter spans two box axes: one check, the worse of the two.
             out["checks"].append({"what": "size", "dim": dim, "published_mm": pub, "modelled_mm": round(meas, 3),
                                   "diff_mm": round(diff, 3), "tolerance_mm": tol["length_mm"],
-                                  "ok": abs(diff) <= tol["length_mm"], "measured_from": box_from, **src(dim)})
+                                  "ok": abs(diff) <= tol["length_mm"], "measured_from": box_from,
+                                  **({"axes": axes} if axes > 1 else {}), **src(dim)})
     elif exp:
         out["unknown"].append("the component has no bounding box to compare")
     mass_pub = entry.value("mass_g")

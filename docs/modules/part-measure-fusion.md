@@ -50,7 +50,13 @@ m.holes(m.load_shape("part.yaml"))
     `export-checks` in the sandbox).
   - `jig fusion-place-script` places parts in the robot copy; `jig fusion-copy-script` makes the
     copy, sandbox only.
-  - The import commands (`fusion-import-script`, `fusion-candidates-script`, `testrobot
-    fusion-scripts`) still read `jig-local.json` only and stop with `no_local_config` without it.
+  - The import commands (`fusion-import-script`, `fusion-candidates-script`) read
+    `jig-local.json` if there is one, else `jig-team.json`: imports go into `robots/` beside the
+    file found, and on a team machine the candidate listing reads `jig-team.json`'s project on
+    the active hub without switching hubs. With neither file they stop with `no_config`.
+    `testrobot fusion-scripts` builds the test robot in the sandbox and still needs
+    `jig-local.json` (`no_local_config`).
+  - Every script command's reply has `config: {decided_by, why}`; `-o` in a missing folder is
+    `output_folder_missing`.
 - **Results:** 8 example parts exported. Every feature matched native to within 1e-10 relative volume and 1e-7 mm bbox, with identical face counts, and every sketch was fully constrained. The tables are in decision record 001.
 - **Documents left in sandbox `export-checks`:** "Jig - Motor bracket - d3a6af74", "Jig check - Motor bracket - r2", and "Jig check - <part>" with (2)/(3) suffixes. Two of the coverage-block documents (the plain name and "(2)") are from runs that exposed runtime bugs; they are kept as evidence and can be deleted.

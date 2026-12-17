@@ -9,8 +9,9 @@ As of version 0.1.0 (December 2026):
 
 - **No part designed with Jig has been printed and mounted on a real robot.** The spec's
   real-world test, a team printing a Jig part and it fitting without rework, has not happened.
-- **No team's real robot has been imported.** The import from Fusion was tested on a 100-part test
-  robot built in Fusion for that purpose.
+- **One team's real robot has been imported, by Jig's author, read-only.** The import from Fusion
+  was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
+  it themselves.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
   runs the tests on Windows and Linux.
 - **Memory has been measured on a 16 GB Mac only.** Jig is aimed at 8 GB laptops; that has not been
@@ -76,6 +77,13 @@ And some things it cannot know at all:
   the team's robot copy is written and tested offline but has not been run in a team's project.
 - The import cannot see contact sets, motion links between joints, joint drives, surface and mesh
   bodies, bodies in the root component, sketches or parameters.
+- Hidden parts come across as triangle meshes (Fusion's STEP export leaves them out). Clearances
+  against them are good to 0.02 mm; they have no exact holes or faces.
+- Fusion and Jig's kernel measure the same solid a little differently. A part's volume up to 0.1 %
+  off Fusion's is reported as a kernel difference, not an error (decision 012).
+- The parts library knows 129 goBILDA and REV part numbers and compares overall size and mass (and
+  channel bores with `--holes`), not tooth counts or hole patterns. Parts it does not know are
+  unknowns.
 
 ## Install size
 

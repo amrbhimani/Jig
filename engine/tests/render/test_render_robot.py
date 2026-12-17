@@ -200,3 +200,40 @@ def test_drawing_groups_a_hole_grid(tmp_path):
     texts = [g["text"] for g in r["hole_groups"]]
     assert texts == ["H1 to H15: 15 x dia 4.4 on an 8 mm grid (5 x 3)"]
     assert not_blank(r["pictures"][0]["path"], 0.01) if "pictures" in r else True
+
+
+def test_snapshot_items_leave_out_removed_parts(bench):
+    """A brief's removed or replaced parts (tagged "removed" in an overlay) are not drawn, even
+    when the caller passes its own exclude_tags."""
+    from jig.snapshot.overlay import Overlay
+
+    items, _ = snapshot_items(bench)
+    victim = next(it.ref for it in items if it.short_name == "Swing Arm")
+    gone = Overlay(bench, [], removed={victim: "replaced"})
+    for kw in ({}, {"exclude_tags": ()}, {"exclude_tags": ("field",)}):
+        ids = {it.ref for it in snapshot_items(gone, **kw)[0]}
+        assert victim not in ids and ids, kw
+
+
+def test_superscripts_are_drawn_not_boxes():
+    """The bundled font has no ³ or ²: they are drawn as small raised digits, so "mm³" differs
+    from "mm" plus the font's missing-glyph box and is no wider than "mm3"."""
+    from PIL import Image, ImageDraw
+
+    from jig.render import annotate as an
+
+    def ink(s, anchor="la"):
+        im = Image.new("L", (200, 60), 0)
+        an.text(ImageDraw.Draw(im), (100, 30), s, 24, fill=255, anchor=anchor, halo=False)
+        a = np.asarray(im) > 0
+        ys, xs = np.nonzero(a)
+        return a, (xs.min(), ys.min(), xs.max(), ys.max())
+
+    sup, box_sup = ink("12 mm³", "mm")
+    _plain, box_plain = ink("12 mm3", "mm")
+    tofu, _ = ink("12 mm\uffff", "mm")
+    assert not np.array_equal(sup, tofu)
+    assert box_sup[1] <= box_plain[1]  # the raised digit reaches at least as high
+    assert an.text_size("12 mm³", 24)[0] < an.text_size("12 mm3", 24)[0]
+    assert an.text_size("a²", 16)[0] > an.text_size("a", 16)[0]
+    assert an._runs("mm³/s") == [("mm", False), ("3", True), ("/s", False)]

@@ -64,7 +64,7 @@ def test_joint_tree_matches_snapshot_kinematics(bench):
     meta, _raw = snapshot_scene(bench)
     names = [j["name"] for j in meta["joints"]]
     assert "Swing" in names
-    _roots, tree = joint_tree(bench.graph)
+    _roots, tree = joint_tree(bench)
     for value in (-90.0, -20.0, 0.0, 45.0, 120.0):
         pose = {"Swing": value}
         ours = tree_placements(bench, tree, pose)

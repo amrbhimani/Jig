@@ -252,6 +252,8 @@ def test_clean_test_robot(clean_snapshot):
     pulley = res["3417-4008-0016"][0]
     assert pulley["status"] == "mismatch"
     assert {c["published_mm"] for c in pulley["checks"] if not c["ok"]} == {28.0}
+    flange = [c for c in pulley["checks"] if c["dim"] == "flange_od_mm"]
+    assert len(flange) == 1 and flange[0]["axes"] == 2  # a diameter is one check, not one per axis
     assert rep["counts"]["mismatch"] == 1
 
 
