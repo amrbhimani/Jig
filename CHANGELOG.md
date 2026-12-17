@@ -19,6 +19,13 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: one exported part, one document name (2026-12-17)
+- `jig fusion-script` writes an export record (`<script>.export.json`) naming the document it
+  makes; `jig fusion-compare` adds the name Fusion saved it under; `jig fusion-place-script` reads
+  the name from there (`--exports`, default the script's folder), so a `--doc-name` export or a
+  `name (2)` save is placed under its real name. `--doc` still wins; each placed part says where
+  its document name came from.
+
 ### Fixed: a snapshot with no geometry is never called ready (2026-12-17)
 - `jig snapshot prepare` on an import whose parts were never exported fails with `no_geometry`
   and marks the snapshot `incomplete` (a new stage), with a fix line; `jig snapshot info` shows

@@ -533,13 +533,7 @@ class Runner(object):
         t_build = time.time()
         tl = self.design.timeline
         bad = unhealthy(tl)
-        name = self.plan['doc_name']
-        existing = set(folder.dataFiles.item(i).name for i in range(folder.dataFiles.count))
-        k = 2
-        base = name
-        while name in existing:
-            name = '%s (%d)' % (base, k)
-            k += 1
+        name = free_doc_name(folder, self.plan['doc_name'])
         saved = doc.saveAs(name, folder, 'Made by the Jig Fusion script writer (export check)', '')
         out = {
             'ok': True, 'part': self.plan['part'], 'document': name, 'folder': self.plan['folder'], 'saved': bool(saved),
@@ -552,6 +546,17 @@ class Runner(object):
         if not saved:
             raise Exception('save failed')
         return out
+
+
+def free_doc_name(folder, name):
+    """The name the new document is saved under: the plan's, or 'name (2)', 'name (3)'... when the
+    folder already holds one of that name. The self-check reports it as 'document'."""
+    existing = set(folder.dataFiles.item(i).name for i in range(folder.dataFiles.count))
+    k, base = 2, name
+    while name in existing:
+        name = '%s (%d)' % (base, k)
+        k += 1
+    return name
 
 
 def unhealthy(tl):
