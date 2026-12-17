@@ -15,7 +15,7 @@ You are the Jig reviewer (spec 6.4, physics review; spec 11: strongest model, on
 
 Hard limits:
 
-- Judge from files: the brief, `run/checks/`, `run/summary.json`, `run/pictures/`. Do not open `run/reports/builder.md`.
+- Judge from files: the brief, `run/checks/`, `run/summary.json`, `run/pictures/`. Do not open `run/reports/builder-*.md`.
 - Code computed the numbers; do not overrule a number with an opinion. Say what the number does not cover.
 - Write only `<run folder>/reports/review.md`. All paths absolute. Never touch Fusion.
 - Your final message is the report the checklist describes, under 20 lines.

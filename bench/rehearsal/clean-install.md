@@ -84,3 +84,26 @@ Both passed all 10 on the first `check`. **That is under the spec's ~34k per par
 **What would cut further** is an engine change: a part-stage view of the brief (`jig brief show --stage part --part ID`, giving only that part's params and part-stage requirements), so the builder does not read the fit and physics requirements it never uses.
 
 **With `brief show` (engine 0be10f7, 2026-12-17).** The builder reads `brief_show --part <id>` (stage part) and `brief.md` instead of `brief.json`; the physics checker reads `--stage physics` per part. The fit checker still reads the whole brief, because the fit view has no placements, motions or interfaces. One build in the same narrow stand-in agent, finger rotor brief, loop 1: passed all 10 part-stage requirements on its first `check`, **27,124 tokens** (9,563 at the first call), 39 s. Recorded, not chased.
+
+## Parallel builders, one per part (spec 6.4, 2026-12-17)
+
+The pipeline now starts one builder per part, all in the same message. Each builder gets only its own part's `brief show` view and its own part file path. A hook lets a builder write only the part it claimed with its first write, plus `run/reports/builder-<part id>.md`, and refuses a part that another running builder owns. A SubagentStop hook releases the claim. Builders no longer run `check`: parts built side by side would see each other half-written, and each call is a counted loop. The planner runs the part stage once, after every builder has returned.
+
+**Proof.** The brief is `runs/two-part/brief`: two new parts derived from the engine's rail-sensor-mount example. A bracket on the right rail and a plate share interface IF1, two M3 holes. Each part's `holes` requirement gives the shared holes in that part's own frame. The robot is the clean synthetic robot, and the brief was frozen by the director. Before the proof, the engine example's reference parts passed all 18 checks (part 11, fit 6, physics 1), which shows the brief can be built.
+
+The two builders were started in parallel, using the narrow stand-in agent described above:
+
+| Builder | Tokens | Time | Report |
+|---|---|---|---|
+| sensor-bracket | 28,331 | 45 s | ready, all requirements measured except bed contact, bed fit and mass, which it worked out by hand |
+| sensor-plate | 24,253 | 27 s | ready |
+
+The planner then ran each stage once:
+
+- Part stage: 11/11 pass, first loop.
+- Fit stage: 6/6 pass. IF1 measured 0.0 mm offset and 0.0° on both points in both parts, each hole 3.4 mm. The closest moving clearance was 5.0 mm (floor 3).
+- Physics: 1/1 pass.
+
+Both builders' actual writes were replayed through the hook as `jig:builder` calls, in the order they happened: all four were allowed, and each builder writing the other's part file was refused.
+
+The part files and the builders' reports are in `runs/two-part`.

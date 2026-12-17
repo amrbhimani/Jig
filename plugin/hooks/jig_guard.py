@@ -6,7 +6,9 @@ Run by Claude Code with the hook's JSON on stdin:
     jig_guard.py fusion-post   PostToolUse on the same calls (releases the one-script lock)
     jig_guard.py freeze        PreToolUse on brief_freeze (MCP) and Bash: approval needs a user "go"
     jig_guard.py files         PreToolUse on Write/Edit: approval records are never hand-edited,
-                               and subagents never edit a brief
+                               subagents never edit a brief, and each builder writes only the
+                               one part it owns (spec 6.4)
+    jig_guard.py agent-stop    SubagentStop: a finished builder gives up the part it owned
 
 Standard library only. A refusal prints a PreToolUse JSON decision ("deny" or "ask") with the
 reason; no output means "no opinion" and Claude Code's normal permission rules apply.
@@ -15,6 +17,7 @@ Set JIG_HOOK_LOG to a file path to append every hook input (for rehearsals and d
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -24,6 +27,7 @@ import time
 from pathlib import Path
 
 LOCK_TTL_S = 90  # one Fusion MCP call times out after about 60 s
+CLAIM_TTL_S = 2 * 3600  # a builder's claim on its part, if its SubagentStop never came
 
 # A Fusion script "asserts the active document" when it calls one of these. The heuristic is
 # textual: it proves the call is present, not that it runs first or checks the right name.
@@ -212,6 +216,76 @@ def freeze(h: dict) -> None:
 
 # ---------------------------------------------------------------- files
 
+def brief_part_ids(brief_dir: Path) -> dict[str, str]:
+    """{file name: part id} for the parts of the brief in brief_dir ({} when there is none)."""
+    try:
+        b = json.loads((brief_dir / "brief.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {(pt.get("file") or f"{pt.get('id')}.yaml"): pt.get("id") for pt in b.get("parts") or [] if pt.get("id")}
+
+
+def builder_target(p: Path) -> tuple[Path, str] | str:
+    """(brief folder, part id) a builder's write belongs to, or the reason it belongs to none."""
+    if p.parent.name == "parts" and (p.parent.parent / "brief.json").is_file():
+        ids = brief_part_ids(p.parent.parent)
+        return (p.parent.parent, ids[p.name]) if p.name in ids else \
+            f"{p.name} is not a part file of this brief (its parts: {', '.join(sorted(ids.values()))}); a builder never adds a part"
+    if p.parent.name == "reports" and p.parent.parent.name == "run" and (p.parent.parent.parent / "brief.json").is_file():
+        ids = set(brief_part_ids(p.parent.parent.parent).values())
+        m = re.fullmatch(r"builder-(.+)\.md", p.name)
+        if m and m.group(1) in ids:
+            return (p.parent.parent.parent, m.group(1))
+        return f"a builder's report is run/reports/builder-<its part id>.md, not {p.name}"
+    return "a builder writes only its own part file (<brief>/parts/<part id>.yaml) and its report (run/reports/builder-<part id>.md)"
+
+
+def claims_file() -> Path:
+    return data_dir() / "builder-claims.json"
+
+
+def with_claims(fn):
+    """Runs fn(claims) under an exclusive lock and saves what it leaves; returns fn's result."""
+    with open(data_dir() / "builder-claims.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            claims = json.loads(claims_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            claims = {}
+        now = time.time()
+        claims = {k: v for k, v in claims.items() if now - float(v.get("t", 0)) < CLAIM_TTL_S}
+        result = fn(claims)
+        claims_file().write_text(json.dumps(claims), encoding="utf-8")
+        return result
+
+
+def builder_write(h: dict, p: Path) -> None:
+    """Spec 6.4: each builder owns one part. Its first write to a part file or a builder report claims
+    that part; a second part, or a part another running builder owns, is refused."""
+    t = builder_target(p)
+    if isinstance(t, str):
+        return out("deny", t + ".")
+    brief_dir, part = t
+    key = f"{brief_dir.resolve()}#{part}"
+    me = f"{h.get('session_id')}/{h.get('agent_id')}"
+
+    def decide(claims: dict) -> str | None:
+        mine = claims.get(me)
+        if mine and mine["part"] != key:
+            return f"each builder owns one part, and yours is {mine['part'].rsplit('#', 1)[1]}: {part} belongs to its own builder. Report what you needed instead."
+        if any(k != me and v["part"] == key for k, v in claims.items()):
+            return f"{part} is being built by another builder; you may write only your own part."
+        claims[me] = {"part": key, "t": time.time()}
+        return None
+    why = with_claims(decide)
+    return out("deny", why) if why else None
+
+
+def agent_stop(h: dict) -> None:
+    me = f"{h.get('session_id')}/{h.get('agent_id')}"
+    with_claims(lambda claims: claims.pop(me, None))
+
+
 def files(h: dict) -> None:
     ti = h.get("tool_input") or {}
     path = ti.get("file_path") or ti.get("notebook_path") or ""
@@ -223,6 +297,8 @@ def files(h: dict) -> None:
         return out("deny", f"the {role} only reports (run/reports/{role.split('-')[0]}.md); it never edits parts, the brief or engine output.")
     if in_subagent(h) and (p.name == "brief.json" or p.name == "brief.md" or re.fullmatch(r"brief.*\.json", p.name)):
         return out("deny", "the brief is the contract: builders and checkers never change it. A requirement that cannot be met stops the build and goes back to the planner.")
+    if role == "builder":
+        return builder_write(h, p)
     return None
 
 
@@ -235,7 +311,8 @@ def main() -> int:
             f.write(json.dumps({"mode": mode, "t": time.time(), "input": raw}) + "\n")
     try:
         h = json.loads(raw or "{}")
-        {"fusion-pre": fusion_pre, "fusion-post": fusion_post, "freeze": freeze, "files": files}.get(mode, lambda _h: None)(h)
+        {"fusion-pre": fusion_pre, "fusion-post": fusion_post, "freeze": freeze, "files": files,
+         "agent-stop": agent_stop}.get(mode, lambda _h: None)(h)
     except Exception as e:  # fail closed for Fusion, open (normal permissions) for the rest
         if mode == "fusion-pre":
             out("deny", f"the safety hook could not check this call ({type(e).__name__}: {e}).")

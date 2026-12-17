@@ -14,7 +14,7 @@ One folder per brief under the team's `jig.briefs_dir` (default `jig/briefs/`), 
 ```
 brief.md          design in words (from the template)
 brief.json        the contract
-parts/            the builder writes <part id>.yaml here
+parts/            each part's builder writes its <part id>.yaml here
 run/              the pipeline's run folder (engine output; git-ignore it)
 ```
 
@@ -31,6 +31,7 @@ run/              the pipeline's run folder (engine output; git-ignore it)
    - For anything that moves: a `clearance` requirement through named `motions` (min 3 mm unless the user agreed otherwise), and a `keep_out` box for zones it must never enter.
    - For a part that replaces a robot occurrence (a new hub on an existing shaft): give the part `replaces: [occurrence ids]` and add a `remove` record for each (`occurrence`, `reason`, `source`), so the old occurrence is left out of the fit checks. Never switch the general clearance check off to silence the old part. Then list every neighbour the new part could reach with `snapshot_measure near` over its swept envelope at several poses of each nearby joint (`--joint NAME=VALUE`), and make sure the clearance requirement's `motions` cover the sweep of every moving neighbour (whips, rollers and arms on other shafts, through their full turn), not only fixed plates; add a `keep_out` where a zone must never be entered. A rehearsal planner covered the fixed parts only, and an 11.5 mm overlap with the whips on the next shaft went unseen by every checker until the user asked for an edit.
    - For anything that bolts on: an `interface` requirement to the existing holes (`robot_point_mm` measured in the snapshot), plus `tool_access` for each screw.
+   - Two new parts that bolt to each other: a shared interface (`interfaces`, robot frame) **and**, for each of the two parts, a part-stage `holes` requirement with the same holes in that part's own frame (the robot point through the inverse of its placement). Each part has its own builder, running in parallel, who sees only its part's view: the `holes` requirement is how it learns where the shared holes go. The fit stage then checks that they line up.
    - For anything printed: `bed_fit`, `print_orientation`, `min_wall`, `material`.
    - For anything loaded: the load kinds (`load_hex_bore`, `load_beam`, `load_bolt_bearing`, `load_insert_pullout`, `load_calc`) with the safety factor the user accepted (2 by default for printed parts). Prefer the kinds that measure the part (`load_hex_bore`, `load_beam`, `load_bolt_bearing`). In a `load_calc`, a size in mm typed into `inputs` is not checked against the part, and the engine reports a pass with one as `unknown` (to the reviewer). Put a size the engine can measure under `measure` instead: `{"engagement_mm": {"what": "hex_engagement", "point_mm": [...], "axis": [...], "across_flats_mm": 8.15}}` (also `hole_depth`, `hole_diameter` at a point on the hole's axis). A size that belongs to another part (a shaft, a screw) is fine typed in: add `"sizes_from_brief_ok": true`. Fin and beam sizes in `fin_bending` cannot be measured yet: expect `unknown` there and tell the user the reviewer will look at it.
    - `parameter_drives` for the numbers the team will want to change (tooth count, length), so the Fusion timeline is editable.

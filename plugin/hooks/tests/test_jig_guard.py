@@ -175,3 +175,55 @@ def test_comparing_a_file_name_is_not_a_rename(tmp_path):
     src = GOOD_WRITE + "    hits = [d for d in docs if d.dataFile.name == 'Pulley A']\n"
     d = call("fusion-pre", script(src), tmp_path)
     assert d["permissionDecision"] == "ask"
+
+
+def two_part_brief(tmp_path):
+    d = tmp_path / "brief"
+    (d / "parts").mkdir(parents=True)
+    (d / "run" / "reports").mkdir(parents=True)
+    (d / "brief.json").write_text(json.dumps({"parts": [{"id": "plate"}, {"id": "bracket", "file": "bkt.yaml"}]}))
+    return d
+
+
+def builder(path, agent, tmp_path, session="s1"):
+    h = {"tool_name": "Write", "tool_input": {"file_path": str(path)}, "agent_id": agent,
+         "agent_type": "jig:builder", "session_id": session}
+    return call("files", h, tmp_path)
+
+
+def test_each_builder_owns_one_part(tmp_path):
+    d = two_part_brief(tmp_path)
+    assert builder(d / "parts" / "plate.yaml", "A", tmp_path) is None          # A claims plate
+    assert builder(d / "parts" / "bkt.yaml", "B", tmp_path) is None            # B claims bracket
+    assert builder(d / "run" / "reports" / "builder-plate.md", "A", tmp_path) is None
+    r = builder(d / "parts" / "bkt.yaml", "A", tmp_path)                       # A may not touch B's part
+    assert r["permissionDecision"] == "deny" and "yours is plate" in r["permissionDecisionReason"]
+    r = builder(d / "run" / "reports" / "builder-bracket.md", "A", tmp_path)
+    assert r["permissionDecision"] == "deny"
+
+
+def test_a_part_with_a_running_builder_is_refused_to_a_second(tmp_path):
+    d = two_part_brief(tmp_path)
+    assert builder(d / "parts" / "plate.yaml", "A", tmp_path) is None
+    r = builder(d / "parts" / "plate.yaml", "C", tmp_path)
+    assert r["permissionDecision"] == "deny" and "another builder" in r["permissionDecisionReason"]
+    # When A stops (SubagentStop), the next loop's builder may take the part over.
+    call("agent-stop", {"hook_event_name": "SubagentStop", "agent_id": "A", "session_id": "s1"}, tmp_path)
+    assert builder(d / "parts" / "plate.yaml", "C", tmp_path) is None
+
+
+def test_builder_writes_nothing_else(tmp_path):
+    d = two_part_brief(tmp_path)
+    for path, words in [(d / "parts" / "helper.yaml", "never adds a part"),
+                        (d / "run" / "reports" / "builder.md", "builder-<its part id>.md"),
+                        (d / "run" / "summary.json", "writes only its own part file"),
+                        (tmp_path / "elsewhere.yaml", "writes only its own part file")]:
+        r = builder(path, "A", tmp_path)
+        assert r["permissionDecision"] == "deny" and words in r["permissionDecisionReason"], path
+
+
+def test_claims_are_per_session(tmp_path):
+    d = two_part_brief(tmp_path)
+    assert builder(d / "parts" / "plate.yaml", "A", tmp_path, session="s1") is None
+    r = builder(d / "parts" / "plate.yaml", "A", tmp_path, session="s2")       # same agent id, other session
+    assert r["permissionDecision"] == "deny"
