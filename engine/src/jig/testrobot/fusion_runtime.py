@@ -16,12 +16,34 @@ Stages (plan['stage']):
   'update'   the active document must be plan['doc_name']; update its out-of-date links, save
 
 Every script asserts the sandbox hub, project and folder from jig-local.json before writing and
-never touches a document outside that folder. Do not catch exceptions: a failed script rolls back.
+never touches a document outside that folder. It refuses to start while any open document has
+unsaved changes, opens the document it needs, and closes it at the end: saved, or on any error
+without saving (a modified document left open makes Fusion's autosave raise a recovery dialog that
+blocks every MCP call). Do not catch exceptions: a failed script rolls back.
 """
 import adsk.core, adsk.fusion, json, math, re, time
 
 CM = 0.1
 VERSION_SUFFIX = re.compile(r' v\d+$')
+
+
+def no_modified_open(app):
+    """Refuse to start while any open document has unsaved changes: Fusion's autosave would write a
+    recovery file for it, and the recovery dialog that follows blocks every MCP call."""
+    bad = [d.name for d in app.documents if d.isModified]
+    if bad:
+        raise Exception('Refusing to run: open documents with unsaved changes %r; close them first (without saving '
+                        'if they are sandbox documents a failed script left behind)' % bad)
+
+
+def close_doc(doc, saved=False):
+    """Close a document this script made or opened. saved=True: it must have no unsaved changes."""
+    if doc is None or not doc.isValid:
+        return
+    if saved and doc.isModified:
+        doc.close(False)
+        raise Exception('the document still had unsaved changes after the stage; closed without saving them')
+    doc.close(False)
 
 
 def P(xyz):
@@ -96,10 +118,19 @@ class Builder(object):
         return proj, folder
 
     def existing_doc(self):
+        """The plan's document in the test-robot folder: the active one if it is that, else opened
+        here (and closed again at the end, see build)."""
         doc = self.app.activeDocument
         df = doc.dataFile if doc else None
         if df is None or df.parentProject.id != self.proj.id or df.parentFolder.id != self.folder.id or df.name != self.plan['doc_name']:
-            raise Exception('Refusing to run: the active document is not %r in the sandbox test-robot folder' % self.plan['doc_name'])
+            hits = [self.folder.dataFiles.item(i) for i in range(self.folder.dataFiles.count)
+                    if self.folder.dataFiles.item(i).name == self.plan['doc_name']]
+            if len(hits) != 1:
+                raise Exception('Refusing to run: %r: %d found in the sandbox test-robot folder' % (self.plan['doc_name'], len(hits)))
+            doc = self.app.documents.open(hits[0], True)
+            df = doc.dataFile if doc else None
+            if df is None or df.id != hits[0].id:
+                raise Exception('could not open %r' % self.plan['doc_name'])
         self.doc = doc
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         self.root = self.design.rootComponent
@@ -156,6 +187,8 @@ class Builder(object):
             n = math.sqrt(sum(x * x for x in a))
             e = [b[k] + a[k] / n * L for k in range(3)]
             return tb.createCylinderOrCone(P(b), r['radius_mm'] * CM, P(e), r['radius_mm'] * CM)
+        if op == 'prism':
+            return self.rect_prism(r)
         if op == 'union':
             out = self.solid(r['items'][0])
             for it in r['items'][1:]:
@@ -169,6 +202,21 @@ class Builder(object):
                     raise Exception('cut failed')
             return out
         raise Exception('recipe %r is not supported by the Fusion builder' % op)
+
+    def rect_prism(self, r):
+        """A prism whose outline is a rectangle (the only kind the plan allows; checked in Python):
+        an oriented box, since the temporary B-Rep manager cannot extrude a face."""
+        w, d = r['from_mm'], r['to_mm'] - r['from_mm']
+        pl = r['plane']
+        pts = [(u, v, w) if pl == 'xy' else (w, u, v) if pl == 'yz' else (u, w, v) for u, v in r['points_mm']]
+        n = (0, 0, 1) if pl == 'xy' else (1, 0, 0) if pl == 'yz' else (0, 1, 0)
+        a = [pts[1][k] - pts[0][k] for k in range(3)]
+        b = [pts[2][k] - pts[1][k] for k in range(3)]
+        la, lb = math.sqrt(sum(x * x for x in a)), math.sqrt(sum(x * x for x in b))
+        c = [sum(p[k] for p in pts) / 4.0 + n[k] * d / 2.0 for k in range(3)]
+        ob = adsk.core.OrientedBoundingBox3D.create(P(c), V([x / la for x in a]), V([x / lb for x in b]),
+                                                   la * CM, lb * CM, abs(d) * CM)
+        return self.tb.createBox(ob)
 
     def fill_component(self, comp, part):
         comp.name = part['name']
@@ -378,8 +426,22 @@ class Builder(object):
 
     # ---------- stages ----------
     def build(self):
+        """One stage. Never leaves a modified document open (Fusion's autosave would write a recovery
+        file and its dialog then blocks every MCP call): refuses to start while one is open, closes
+        the document it made or opened at the end, and on any error closes it WITHOUT saving
+        before the error goes on (sandbox test-robot documents only)."""
         t0 = time.time()
         self.guard()
+        no_modified_open(self.app)
+        self.doc = None
+        try:
+            self.stage(t0)
+        except BaseException:
+            close_doc(self.doc)
+            raise
+        close_doc(self.doc, saved=True)
+
+    def stage(self, t0):
         stage = self.plan['stage']
         if stage == 'new':
             self.new_doc()
@@ -422,7 +484,7 @@ class Builder(object):
             self.save('Jig test robot: linked documents updated')
         df = self.doc.dataFile
         self.report.update({'ok': True, 'stage': stage, 'document': df.name if df else None,
-                            'version': df.versionNumber if df else None, 'total_s': time.time() - t0})
+                            'version': df.versionNumber if df else None, 'closed': True, 'total_s': time.time() - t0})
         print('JIG_TESTROBOT_BUILD ' + json.dumps(self.report, separators=(',', ':')))
 
     def motion(self, t0):

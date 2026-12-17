@@ -1,0 +1,28 @@
+jig_part: 0
+name: Cable guide
+description: >
+  Reference placement for the case (it is expected to fail the clearance check). A small block
+  with a 6.5 mm wire slot, on the carriage's inner face. Part frame: origin on the carriage face,
+  centred, block toward -Y, Z up.
+material: PETG
+params:
+  - {name: guide_w, value: 20, unit: mm, comment: Width across the robot}
+  - {name: guide_d, value: 10, unit: mm, comment: Depth out from the carriage face}
+  - {name: guide_h, value: 16, unit: mm, comment: Height}
+  - {name: slot_w, value: 6.5, unit: mm, comment: Wire slot width (6 mm bundle)}
+features:
+  - sketch: Guide profile
+    plane: XY
+    entities:
+      - rect: {corner: [-10, -10], size: [guide_w, guide_d]}
+  - extrude: Guide
+    sketch: Guide profile
+    distance: guide_h
+  - sketch: Slot profile
+    plane: XY
+    entities:
+      - rect: {center: [0, -5], size: [slot_w, 6.5]}
+  - extrude: Slot
+    sketch: Slot profile
+    distance: guide_h
+    op: cut

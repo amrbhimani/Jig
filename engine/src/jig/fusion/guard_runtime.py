@@ -4,6 +4,12 @@
 Reads jig-team.json and jig-local.json at run time (their paths are in the plan; their names never
 are, so a script never carries the team's folder names), resolves the target with target.py, and
 asserts hub, project, folder and document before anything is written.
+
+Documents: a write script never leaves a modified document open. Fusion's autosave writes a
+recovery file for one, and the recovery dialog that follows blocks every MCP call. So a script
+refuses to start while any open document has unsaved changes (no_modified_open), opens the
+document it needs itself (open_doc), and closes what it made or opened at the end (close_doc):
+saved, or on any error without saving.
 """
 import json as _json
 
@@ -78,6 +84,51 @@ def new_doc_target(app, plan):
     except TargetError as e:
         raise refuse(e)
     return proj, folder_at(proj, path)
+
+
+def no_modified_open(app):
+    """Refuse to start while any open document has unsaved changes."""
+    bad = [d.name for d in app.documents if d.isModified]
+    if bad:
+        raise refuse('open documents with unsaved changes %r; close them first (without saving, if they are '
+                     'Jig documents a failed script left behind)' % bad)
+
+
+def close_doc(doc, saved=False):
+    """Close a document this script made or opened, never saving it here. saved=True: it must
+    already be saved (no unsaved changes), else it is closed anyway and the script fails."""
+    if doc is None or not doc.isValid:
+        return
+    dirty = doc.isModified
+    doc.close(False)
+    if saved and dirty:
+        raise Exception('the document had unsaved changes at the end; closed without saving them')
+
+
+def open_doc(app, proj, folder_path, name, target):
+    """`name` in `folder_path`, allowed by the target: the active document if it is that one, else
+    opened here. Returns (doc, df, opened_here); then asserted like active_doc."""
+    try:
+        check_document(target, folder_path, name)
+    except TargetError as e:
+        raise refuse(e)
+    folder = folder_at(proj, folder_path)
+    hits = [folder.dataFiles.item(i) for i in range(folder.dataFiles.count) if folder.dataFiles.item(i).name == name]
+    if len(hits) != 1:
+        raise refuse('%r: %d found in %s' % (name, len(hits), show(folder_path)))
+    doc = app.activeDocument
+    df = doc.dataFile if doc is not None else None
+    opened = False
+    if df is None or df.id != hits[0].id:
+        doc = app.documents.open(hits[0], True)
+        opened = True
+    try:
+        doc, df = active_doc(app, proj, folder_path, name, target)
+    except BaseException:
+        if opened:
+            close_doc(doc)
+        raise
+    return doc, df, opened
 
 
 def active_doc(app, proj, folder_path, name, target):

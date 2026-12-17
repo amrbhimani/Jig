@@ -1,6 +1,7 @@
 """`jig fusion-script`, `jig fusion-params`, `jig fusion-compare` (parts) and the robot import:
 `jig fusion-import-script`, `jig fusion-import-changes`, `jig fusion-candidates-script`; placing parts in a
-robot copy: `jig fusion-copy-script`, `jig fusion-place-script`, `jig fusion-place-compare`, `jig fusion-place-verify`."""
+robot copy: `jig fusion-copy-script`, `jig fusion-place-script`, `jig fusion-place-compare`, `jig fusion-place-verify`;
+the export suite: `jig fusion-suite-scripts`, `jig fusion-suite-score`."""
 
 from __future__ import annotations
 
@@ -111,9 +112,16 @@ def _kv(items) -> dict:
 
 
 def _copy_script(args) -> dict:
+    from jig.core import JigError
     from jig.fusion import config
-    from jig.fusion.place import write_copy_script
+    from jig.fusion.place import write_copy_doc_script, write_copy_script
 
+    if args.action != "copy":
+        res = write_copy_doc_script(_out(args), args.action, copy_name=args.copy_name,
+                                    local_config=args.local_config, team_config=args.team_config)
+        return {**res, "config": config.load(args.team_config, args.local_config).source()}
+    if not args.source:
+        raise JigError("bad_option", "--source is required to make a copy")
     res = write_copy_script(_out(args), source_name=args.source, copy_name=args.copy_name,
                             local_config=args.local_config, team_config=args.team_config)
     return {**res, "config": config.load(args.team_config, args.local_config).source()}
@@ -141,6 +149,23 @@ def _place_compare(args) -> dict:
 
     expect = json.loads(Path(args.expect).read_text(encoding="utf-8"))
     return compare(expect, parse_output(Path(args.report).read_text(encoding="utf-8")))
+
+
+def _suite_scripts(args) -> dict:
+    from jig.fusion.suite import write_suite
+
+    return write_suite(args.out, sets=args.set, only=args.part, tag=args.tag, folder=args.folder,
+                       local_config=args.local_config, team_config=args.team_config)
+
+
+def _suite_score(args) -> dict:
+    from jig.fusion.suite import markdown, score
+
+    r = score(args.suite)
+    if args.markdown:
+        Path(args.markdown).write_text(markdown(r) + "\n", encoding="utf-8")
+        r["markdown"] = args.markdown
+    return r
 
 
 def _place_verify(args) -> dict:
@@ -219,8 +244,10 @@ def register(sub) -> None:
     p = sub.add_parser("fusion-copy-script",
                        help="write the Fusion script that copies the robot into a named copy (sandbox only)")
     p.add_argument("-o", "--output", required=True, help="where to write the script (.py); the folder must exist")
-    p.add_argument("--source", required=True, help="the robot document to copy (in the sandbox robot folder)")
+    p.add_argument("--source", help="the robot document to copy (in the sandbox robot folder); required with --action copy")
     p.add_argument("--copy-name", required=True, help="name of the copy; must contain 'Jig copy'")
+    p.add_argument("--action", default="copy", choices=["copy", "open", "close"],
+                   help="copy (default); open or close the copy unchanged, the steps around a read-only re-import")
     p.add_argument("--team-config", help="path to jig-team.json (default: found in a parent folder)")
     p.add_argument("--local-config", help="path to jig-local.json, which pins writes to the sandbox (default: found in a parent folder)")
     p.set_defaults(func=_copy_script)
@@ -255,3 +282,19 @@ def register(sub) -> None:
     p.add_argument("expect", help="the .expect.json written beside the placement script")
     p.add_argument("--snapshot", required=True, help="a fresh import of the robot copy after the placement")
     p.set_defaults(func=_place_verify)
+
+    p = sub.add_parser("fusion-suite-scripts",
+                       help="write the export suite: every example, format-trial and brief part, with native expectations")
+    p.add_argument("out", help="suite folder (scripts/, results/, suite.json)")
+    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs"], help="part sets (default all)")
+    p.add_argument("--part", action="append", help="only these parts (id or file stem)")
+    p.add_argument("--tag", help="ends every document name (default today's date), so runs do not collide")
+    p.add_argument("--folder", help="subfolder for the documents (default the target's default)")
+    p.add_argument("--team-config", help="path to jig-team.json (default: found in a parent folder)")
+    p.add_argument("--local-config", help="path to jig-local.json, which pins writes to the sandbox (default: found in a parent folder)")
+    p.set_defaults(func=_suite_scripts)
+
+    p = sub.add_parser("fusion-suite-score", help="score an export suite's Fusion results against the native builds")
+    p.add_argument("suite", help="the suite folder")
+    p.add_argument("--markdown", help="also write the table here")
+    p.set_defaults(func=_suite_score)

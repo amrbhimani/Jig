@@ -19,9 +19,9 @@ How that team actually works, which the cases follow:
 |---|---|---|---|
 | 1. Plan and judge | Input files only (some need web access) | 12 | LLM judge on the transcript, one statement per grader |
 | 2. Build from a spec in Fusion | Fusion running with the MCP | 2 | Read-only check scripts in `checks/` plus LLM graders |
-| 3. Design end to end on a robot | Fusion plus a fixture robot assembly | not written yet | Check scripts (holes on pattern, bed fit, interference, swept clearance with hidden parts) |
+| 3. Design end to end on a robot | The Jig test robot: a snapshot (Jig arm) or its sandbox copy in Fusion (Fusion arm) | 3 (`tier3/`) | `tier3/check.py` (holes on pattern, bed fit, reach, height, interference and swept clearance with hidden parts) plus report graders |
 
-Tier 1 isolates judgement and knowledge: diagnosis from measurements, gating, sourcing dimensions, print rules, rules lookups, and writing the builder brief. Tier 2 isolates execution in Fusion. Tier 3 is the full loop and needs a public fixture robot (goBILDA parts from their published STEP, with deliberate traps: a misplaced shaft body, hidden deck and turret, a stopper gate, a stale notes file). Building that fixture is the next step for this benchmark.
+Tier 1 isolates judgement and knowledge: diagnosis from measurements, gating, sourcing dimensions, print rules, rules lookups, and writing the builder brief. Tier 2 isolates execution in Fusion. Tier 3 is the full loop on a fixture robot: the Jig test robot (`jig testrobot make`), built from goBILDA-like parts with deliberate traps (a shaft off its bearings, a hidden deck and turret cover, a clash in the robot itself, a stale notes file). See `tier3/README.md`.
 
 ## Layout
 
@@ -48,8 +48,15 @@ Each case runs twice: with the `jig` plugin installed and without it (plain Clau
 
 Score per case is the fraction of graders passed; report the mean and spread per tier for each configuration, plus tokens and wall time. A skill change counts as an improvement only if it raises the with-plugin score without a regression on any case. When a real design fails on the robot, add a case for it.
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
-- 12 tier-1 cases and 2 tier-2 cases written, 70 graders. No runs yet: no baseline exists.
-- `checks/*.py` are untested; Fusion was not connected when they were written.
-- Tier 3 and its fixture robot are not written.
+- 12 tier-1 cases, 2 tier-2 cases and 3 tier-3 cases written. Tier 1 and tier 2 have no runs yet. The first tier-3 runs (Jig arm) are in `tier3/`.
+- Which check scripts have ever run:
+
+  | Script | Run? |
+  |---|---|
+  | `checks/fence_checks.py` | **Never run in Fusion.** It had an error: it expected a head pocket at Z 85.5 that the top relief removes. Corrected on 2026-12-16 by reading the brief. |
+  | `checks/pulley_checks.py` | **Never run.** |
+  | `bench/baseline/cases/{fence,pulleys}/checks.py` | Copies of the two scripts above. **Not yet run in Fusion** either; the Fusion arm's fence and pulley runs are waiting for Fusion. |
+  | `bench/baseline/cases/bracket/checks.py` | Has been run in Fusion: Fusion arm bracket r1 PASS, Jig arm bracket r1 PASS. |
+  | `tier3/check.py` | Runs offline, on all three reference answers and on wrong answers, as `tier3/README.md` says. |

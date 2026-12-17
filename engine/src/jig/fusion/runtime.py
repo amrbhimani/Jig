@@ -485,9 +485,22 @@ class Runner(object):
 
     # ----- main -----
     def run(self):
+        """Make, save and close the new document. On any error it is closed without saving, so no
+        modified document is ever left open (guard_runtime.py)."""
         t0 = time.time()
         proj, folder = self.guard()
+        no_modified_open(self.app)
         doc = self.app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+        try:
+            out = self.build(doc, folder, t0)
+        except BaseException:
+            close_doc(doc)
+            raise
+        close_doc(doc, saved=True)
+        out['closed'] = True
+        print('JIG_SELF_CHECK ' + json.dumps(out, separators=(',', ':')))
+
+    def build(self, doc, folder, t0):
         if self.app.activeDocument != doc or doc.dataFile is not None:
             raise Exception('the new document is not the active, unsaved document')
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
@@ -536,7 +549,9 @@ class Runner(object):
                        'total': time.time() - t0},
             'features': self.report,
         }
-        print('JIG_SELF_CHECK ' + json.dumps(out, separators=(',', ':')))
+        if not saved:
+            raise Exception('save failed')
+        return out
 
 
 def unhealthy(tl):
@@ -858,6 +873,32 @@ def _is_simple(text):
     return all(ch.isalnum() or ch in '_.' for ch in str(text).strip())
 
 
+def open_saved(plan):
+    """Open an already-made Jig document (work folder, off the never-edit list) unmodified, so a
+    read-only import can read it; nothing is changed. close_saved closes it again, in its own step."""
+    t0 = time.time()
+    r = Runner(plan)
+    proj, folder = r.guard()
+    no_modified_open(r.app)
+    doc, df, opened = open_doc(r.app, proj, path_of(folder), plan['doc_name'], load_target(plan))
+    print('JIG_OPEN ' + json.dumps({'ok': True, 'document': df.name, 'version': df.latestVersionNumber,
+                                    'opened': opened, 'time_s': time.time() - t0}, separators=(',', ':')))
+
+
+def close_saved(plan):
+    """Close the plan's document if it is open. It must have no unsaved changes: a read-only step
+    changes nothing, so a modified one means something else touched it; it is closed unsaved anyway."""
+    r = Runner(plan)
+    proj, folder = r.guard()
+    hits = [d for d in r.app.documents if d.dataFile is not None and d.dataFile.name == plan['doc_name']
+            and d.dataFile.parentProject.id == proj.id and d.dataFile.parentFolder.id == folder.id]
+    dirty = [d.isModified for d in hits]
+    for d in hits:
+        close_doc(d)
+    print('JIG_CLOSE ' + json.dumps({'ok': not any(dirty), 'closed': len(hits), 'had_unsaved_changes': any(dirty)},
+                                    separators=(',', ':')))
+
+
 def live_params(plan):
     """Change user parameters in an already-made Jig document (asserted to be in the work folder and
     off the never-edit list), recompute, measure, restore."""
@@ -865,11 +906,20 @@ def live_params(plan):
     r = Runner(plan)
     proj, folder = r.guard()
     app = r.app
-    doc = app.activeDocument
-    if doc is None or doc.dataFile is None:
-        raise Exception('the active document is not a saved document')
+    no_modified_open(app)
     t = load_target(plan)
-    doc, df = active_doc(app, proj, path_of(folder), plan['doc_name'], t)
+    doc, df, _ = open_doc(app, proj, path_of(folder), plan['doc_name'], t)
+    try:
+        out = _live_params(r, plan, doc, df, t0)
+    except BaseException:
+        close_doc(doc)
+        raise
+    close_doc(doc, saved=True)
+    out['closed'] = True
+    print('JIG_LIVE_PARAMS ' + json.dumps(out, separators=(',', ':')))
+
+
+def _live_params(r, plan, doc, df, t0):
     r.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
     ups = r.design.userParameters
     before = {}
@@ -889,4 +939,6 @@ def live_params(plan):
     out = {'ok': True, 'document': df.name, 'set': plan['set'], 'before': before, 'changed': changed,
            'unhealthy_after_change': bad, 'restored': restored, 'saved': bool(saved),
            'time_s': {'change_and_recompute': t_changed, 'total': time.time() - t0}}
-    print('JIG_LIVE_PARAMS ' + json.dumps(out, separators=(',', ':')))
+    if not saved:
+        raise Exception('save failed')
+    return out

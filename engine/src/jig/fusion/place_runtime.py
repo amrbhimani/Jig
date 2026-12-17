@@ -16,13 +16,13 @@ Places exported Jig parts in a robot copy (spec 6.6), in this order:
    place relative to the mount and landed where the snapshot says; puts every joint back and
    checks that too; runs Fusion's interference analysis between the new parts and the neighbours
    the plan lists;
-4. saves a new version of the copy only when every check passed. A failed check raises, and Fusion
-   rolls the script's changes back.
+4. saves a new version of the copy only when every check passed, then closes it. A failed check
+   raises and the copy is closed without saving.
 
-Mode 'check' does steps 1 and 3 on an already placed copy (no inserting, ends in JIG_ROLLBACK so
+Mode 'check' does steps 1 and 3 on an already placed copy (no inserting, ends in JIG_ROLLBACK, closing the copy unsaved, so
 the joint moves are undone; nothing is saved).
 
-Do not catch exceptions here: the error text is the diagnosis.
+Never swallow an exception (run closes the copy and re-raises): the error text is the diagnosis.
 """
 import adsk.core, adsk.fusion, json, math, re, time
 
@@ -108,7 +108,9 @@ class Placer(object):
             parts_path = new_doc_folder(t, self.plan['parts_folder'])
         except TargetError as e:
             raise refuse(e)
-        doc, df = active_doc(self.app, proj, folder, name, t)
+        no_modified_open(self.app)
+        doc, df, _ = open_doc(self.app, proj, folder, name, t)
+        self.doc = doc
         parts = folder_at(proj, parts_path)
         self.proj, self.doc, self.df, self.parts_folder, self.target = proj, doc, df, parts, t
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
@@ -270,6 +272,20 @@ class Placer(object):
 
     # ---------- main ----------
     def run(self):
+        """Opens the copy (unless it is already the active document), places and checks, saves, and
+        closes it. Any failure, and the check mode's JIG_ROLLBACK, closes it without saving, so no
+        modified document is left open (guard_runtime.py)."""
+        self.doc = None
+        try:
+            self.steps()
+        except BaseException:
+            close_doc(self.doc)
+            raise
+        close_doc(self.doc, saved=True)
+        self.out['closed'] = True
+        print('JIG_PLACE ' + json.dumps(self.out, separators=(',', ':')))
+
+    def steps(self):
         t0 = time.time()
         self.guard()
         if self.plan['mode'] == 'place':
@@ -289,11 +305,49 @@ class Placer(object):
             print(tag)
             raise Exception('JIG_ROLLBACK: the check is done; this error undoes its joint moves. ' + tag)
         saved = self.doc.save(self.plan['save_description'])
-        self.out['saved'] = bool(saved)
+        if not saved:
+            raise Exception('JIG_PLACE_FAILED: save failed. ' + tag)
+        self.out['saved'] = True
         self.out['version'] = self.df.latestVersionNumber
         self.out['time_s'] = {'place': t_place - t0, 'check': t_check - t_place, 'save': time.time() - t_check,
                               'total': time.time() - t0}
-        print('JIG_PLACE ' + json.dumps(self.out, separators=(',', ':')))
+
+
+def _copy_folder(app, plan):
+    t = load_target(plan)
+    proj = target_project(app, t)
+    try:
+        folder_path, name = robot_copy(t, plan['copy_name'])
+    except TargetError as e:
+        raise refuse(e)
+    return t, proj, folder_path, name
+
+
+def open_copy(plan):
+    """Open the robot copy unmodified, so a read-only import can read it; nothing is changed.
+    close_copy closes it again, in its own step."""
+    t0 = time.time()
+    app = adsk.core.Application.get()
+    t, proj, folder_path, name = _copy_folder(app, plan)
+    no_modified_open(app)
+    doc, df, opened = open_doc(app, proj, folder_path, name, t)
+    print('JIG_OPEN ' + json.dumps({'ok': True, 'document': df.name, 'version': df.latestVersionNumber,
+                                    'opened': opened, 'time_s': time.time() - t0}, separators=(',', ':')))
+
+
+def close_copy(plan):
+    """Close the robot copy if it is open. A read-only step leaves it unmodified; if it is modified,
+    something else changed it: it is closed unsaved anyway and the report says so."""
+    app = adsk.core.Application.get()
+    t, proj, folder_path, name = _copy_folder(app, plan)
+    folder = folder_at(proj, folder_path)
+    hits = [d for d in app.documents if d.dataFile is not None and d.dataFile.name == name
+            and d.dataFile.parentProject.id == proj.id and d.dataFile.parentFolder.id == folder.id]
+    dirty = [d.isModified for d in hits]
+    for d in hits:
+        close_doc(d)
+    print('JIG_CLOSE ' + json.dumps({'ok': not any(dirty), 'closed': len(hits), 'had_unsaved_changes': any(dirty)},
+                                    separators=(',', ':')))
 
 
 def copy_robot(plan):
@@ -305,11 +359,7 @@ def copy_robot(plan):
     t = load_target(plan)
     if t['mode'] != 'sandbox':
         raise refuse("Jig copies the robot only in the sandbox; in a team's project the team makes the copy")
-    proj = target_project(app, t)
-    try:
-        folder_path, copy_name = robot_copy(t, plan['copy_name'])
-    except TargetError as e:
-        raise refuse(e)
+    t, proj, folder_path, copy_name = _copy_folder(app, plan)
     if t['copy_mark'] in plan['source_name']:
         raise refuse('the source %r already carries the copy mark' % plan['source_name'])
     folder = folder_at(proj, folder_path)

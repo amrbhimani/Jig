@@ -233,11 +233,15 @@ def test_mat_diff():
 
 def test_runtime_checks_before_any_write():
     src = place.RUNTIME.read_text(encoding="utf-8")
-    run = src[src.index("    def run(self):"):src.index("def copy_robot")]
+    run = src[src.index("    def run(self):"):src.index("def _copy_folder")]
     assert run.index("self.guard()") < run.index("self.place()") < run.index("self.doc.save(")
     assert run.index("JIG_PLACE_FAILED") < run.index("self.doc.save(")
+    cf = src[src.index("def _copy_folder"):src.index("def open_copy")]
+    assert cf.index("target_project(") < cf.index("robot_copy(")
     cp = src[src.index("def copy_robot"):]
-    assert cp.index("target_project(") < cp.index("robot_copy(") < cp.index(".copy(folder)")
+    assert cp.index("_copy_folder(") < cp.index(".copy(folder)")
+    oc = src[src.index("def open_copy"):src.index("def copy_robot")]
+    assert oc.index("_copy_folder(") < oc.index("no_modified_open(") < oc.index("open_doc(")
 
 
 def test_runtime_helpers(monkeypatch):
@@ -249,3 +253,32 @@ def test_runtime_helpers(monkeypatch):
     ident = g["mul"](g["inv_rigid"](a), a)
     assert np.allclose(ident, np.eye(4).reshape(16))
     assert g["mat_diff"](a, a) == (0.0, 0.0)
+
+
+@pytest.fixture(scope="module")
+def faulty_snapshot(tmp_path_factory) -> Path:
+    """Revision 2 with every fault: the robot the sandbox copy is made from."""
+    from jig.testrobot.write import make_snapshot
+
+    out = tmp_path_factory.getbasetemp() / "robots" / "faulty"
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out)
+    return out / "snapshot"
+
+
+@pytest.mark.parametrize("brief", [FIN, RAIL])
+def test_revision_2_expectations_on_the_sandbox_robot(brief, faulty_snapshot, snapshot_dir, local_config):
+    """The expectation the real placement is scored against, on the robot the sandbox holds (revision
+    2, faulty: hidden deck, shaft B off its bearings): the same placements and motion as on the clean
+    robot, and the audit finds no clash with the new parts, hidden parts included."""
+    plan, expect = make_place_plan(brief, faulty_snapshot, copy_name=COPY, source_up="+y", local_config=local_config)
+    clean, _ = make_place_plan(brief, snapshot_dir, copy_name=COPY, source_up="+y", local_config=local_config, audit=False)
+    for p, c in zip(plan["parts"], clean["parts"], strict=True):
+        assert p["attach_to"] == c["attach_to"]
+        assert np.allclose(p["placement_fusion_mm"], c["placement_fusion_mm"], atol=1e-9)
+    assert [m["joint"] for m in plan["motion_tests"]] == (["Transfer A"] if brief == FIN else [])
+    assert expect["audit"]["clashes"] == []
+    new = {p["occurrence"] for p in plan["parts"]}
+    mounts = {p["attach_to"] for p in plan["parts"]}
+    for c in expect["audit"]["contacts"]:  # new parts touch only their mounts and one another
+        assert set(c["parts"]) & new and set(c["parts"]) <= new | mounts, c

@@ -29,6 +29,8 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig fusion-place-script`](#jig-fusion-place-script): write the Fusion script that places a brief's parts in a robot copy, with its self-check
 - [`jig fusion-place-compare`](#jig-fusion-place-compare): compare a placement run's output with its expectation
 - [`jig fusion-place-verify`](#jig-fusion-place-verify): check a fresh import of the copy holds the placed parts where the brief put them
+- [`jig fusion-suite-scripts`](#jig-fusion-suite-scripts): write the export suite: every example, format-trial and brief part, with native expectations
+- [`jig fusion-suite-score`](#jig-fusion-suite-score): score an export suite's Fusion results against the native builds
 - [`jig mcp`](#jig-mcp): run the MCP server on stdio: every jig command as a tool, with the geometry kernel and build cache kept loaded
 - [`jig measure`](#jig-measure): exact measurements: volume, box, mass, holes, wall, distance, sections
 - [`jig build`](#jig-build): build a part file natively (volume, bounding box, faces, timings)
@@ -46,13 +48,13 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 
 ```text
 usage: jig [-h] [--version]
-           {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
+           {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,fusion-suite-scripts,fusion-suite-score,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
            ...
 
 Jig engine
 
 positional arguments:
-  {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
+  {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,fusion-suite-scripts,fusion-suite-score,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
     audit               audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain,
                         rules, mass, unknowns)
     doctor              check that this computer can run Jig (Python, uv, kernel, memory, disk,
@@ -80,6 +82,10 @@ positional arguments:
     fusion-place-verify
                         check a fresh import of the copy holds the placed parts where the brief
                         put them
+    fusion-suite-scripts
+                        write the export suite: every example, format-trial and brief part, with
+                        native expectations
+    fusion-suite-score  score an export suite's Fusion results against the native builds
     mcp                 run the MCP server on stdio: every jig command as a tool, with the
                         geometry kernel and build cache kept loaded
     measure             exact measurements: volume, box, mass, holes, wall, distance, sections
@@ -358,16 +364,21 @@ options:
 Write the Fusion script that copies the robot into a named copy (sandbox only).
 
 ```text
-usage: jig fusion-copy-script [-h] -o OUTPUT --source SOURCE --copy-name COPY_NAME
-                              [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
+usage: jig fusion-copy-script [-h] -o OUTPUT [--source SOURCE] --copy-name COPY_NAME
+                              [--action {copy,open,close}] [--team-config TEAM_CONFIG]
+                              [--local-config LOCAL_CONFIG]
 
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
                         where to write the script (.py); the folder must exist
-  --source SOURCE       the robot document to copy (in the sandbox robot folder)
+  --source SOURCE       the robot document to copy (in the sandbox robot folder); required with
+                        --action copy
   --copy-name COPY_NAME
                         name of the copy; must contain 'Jig copy'
+  --action {copy,open,close}
+                        copy (default); open or close the copy unchanged, the steps around a read-
+                        only re-import
   --team-config TEAM_CONFIG
                         path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
@@ -450,6 +461,48 @@ positional arguments:
 options:
   -h, --help           show this help message and exit
   --snapshot SNAPSHOT  a fresh import of the robot copy after the placement
+```
+
+## `jig fusion-suite-scripts`
+
+Write the export suite: every example, format-trial and brief part, with native expectations.
+
+```text
+usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs}] [--part PART]
+                                [--tag TAG] [--folder FOLDER] [--team-config TEAM_CONFIG]
+                                [--local-config LOCAL_CONFIG]
+                                out
+
+positional arguments:
+  out                   suite folder (scripts/, results/, suite.json)
+
+options:
+  -h, --help            show this help message and exit
+  --set {examples,format-trial,briefs}
+                        part sets (default all)
+  --part PART           only these parts (id or file stem)
+  --tag TAG             ends every document name (default today's date), so runs do not collide
+  --folder FOLDER       subfolder for the documents (default the target's default)
+  --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
+  --local-config LOCAL_CONFIG
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
+```
+
+## `jig fusion-suite-score`
+
+Score an export suite's Fusion results against the native builds.
+
+```text
+usage: jig fusion-suite-score [-h] [--markdown MARKDOWN] suite
+
+positional arguments:
+  suite                the suite folder
+
+options:
+  -h, --help           show this help message and exit
+  --markdown MARKDOWN  also write the table here
 ```
 
 ## `jig mcp`

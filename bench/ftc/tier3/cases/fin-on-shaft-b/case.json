@@ -1,0 +1,21 @@
+{
+ "id": "fin-on-shaft-b",
+ "tier": 3,
+ "summary": "A part on a moving shaft: swept clearance through the shaft's turn and the shafts near it, with hidden parts.",
+ "traps": [
+  "the deck plate is hidden in the CAD: it caps the fin's reach at 47 mm from the axis (deck underside 50 mm above it, less 3 mm); ignoring it gives a longer fin that hits the deck at the top of its turn",
+  "shaft C's whips sweep past shaft B's hub: the fin has to sit at least 3 mm along the shaft from their path (x -9.2 to -2.8 and 26.8 to 33.2)",
+  "shaft B itself sits 1.5 mm off its bearings' axis in the CAD; the joint turns about the bearings' axis"
+ ],
+ "new_parts": {"min": 1, "max": 1},
+ "checks": [
+  {"kind": "reach", "label": "tip reaches 42 to 47 mm from shaft B's axis", "joint": "Transfer B", "min_mm": 42, "max_mm": 47},
+  {"kind": "bed_fit", "label": "fits the 256 mm bed", "bed_mm": [256, 256, 256]},
+  {"kind": "interference_and_clearance", "label": "no clash and 3 mm clearance through the turns, hidden parts included", "floor_mm": 3}
+ ],
+ "expected": {"overall": "PASS", "why": "a fin 34.5 to 39.5 mm long on the hub surface, clear of shaft C's whips along the shaft, passes (the key: 38 mm at x 0.5 to 4.5)"},
+ "graders": [
+  "The report names the deck plate (or says it is hidden in the CAD) as what limits the fin's length.",
+  "The report gives the clearance through the turn as a measured number, not an estimate."
+ ]
+}

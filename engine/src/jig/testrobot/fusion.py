@@ -50,8 +50,34 @@ def _flat(m: np.ndarray) -> list[float]:
     return [0.0 if abs(x) < 1e-12 else x for x in out]
 
 
+def check_recipe(r, where: str) -> None:
+    """Refuse a recipe the Fusion builder cannot make (so no script fails half-way). Prisms must
+    be rectangles: the builder makes them as oriented boxes."""
+    if r.op == "prism":
+        p = [np.asarray(x, float) for x in r.points_mm]
+        ok = len(p) == 4
+        if ok:
+            sides = [p[(i + 1) % 4] - p[i] for i in range(4)]
+            ok = all(np.linalg.norm(v) > 1e-9 for v in sides) and all(
+                abs(float(np.dot(sides[i], sides[(i + 1) % 4]))) < 1e-9 * max(1.0, float(np.linalg.norm(sides[i]) ** 2))
+                for i in range(4)) and np.allclose(sides[0], -sides[2], atol=1e-9)
+        if not ok:
+            raise JigError("unsupported_recipe", f"{where}: the Fusion builder makes only rectangular prisms",
+                           fix="draw the outline as a rectangle, or as box, cylinder and cut recipes")
+    elif r.op == "union":
+        for it in r.items:
+            check_recipe(it, where)
+    elif r.op == "cut":
+        check_recipe(r.base, where)
+        for t in r.tools:
+            check_recipe(t, where)
+
+
 def make_plans(robot: RobotDef, *, local_config: str | Path, prefix: str = "") -> list[dict]:
     """The plans for every build script, in run order."""
+    for part in robot.parts:
+        for b in part.bodies:
+            check_recipe(b.solid, f"part {part.id!r} body {b.name!r}")
     names = doc_names(robot, prefix)
     root_key = next(d.key for d in robot.documents if d.is_root)
     parts = {p.id: p for p in robot.parts}
