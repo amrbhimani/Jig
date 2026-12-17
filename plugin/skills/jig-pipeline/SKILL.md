@@ -57,6 +57,7 @@ Each gets a fresh context: never paste the builder's report, your plan or the ot
 - Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder that one failure (loop n+1), then rerun the stage that failed.
 - A check with status `accepted` (an accepted risk in the brief that is no worse than its record): the stage passes and it is not a failed loop. Report it as "accepted, still present" with the record's id, who and when, and the reason (`summary.json` `accepted`), every time, never as a pass.
 - Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
+- Run `status == "review"` (`ok: false`, no failures, `to_reviewer` not empty): every stage ran, but some checks are `unknown` or borderline and need the reviewer. The commonest: a `load_calc` whose sizes were typed into the brief, not measured on the part (`unmeasured_sizes` in its check file; the engine reports the calculation's own result as `calc_status`). Start the reviewer; the run is not "passed" until the user accepts what it says, and `/jig:send-to-fusion` treats it as not passed.
 
 ## Stage 3b: the reviewer, only when needed
 

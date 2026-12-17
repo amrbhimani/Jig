@@ -98,7 +98,8 @@ def test_protected_path_with_save_is_denied(tmp_path):
     assert d["permissionDecision"] == "deny" and "protected paths" in d["permissionDecisionReason"]
 
 
-@pytest.mark.parametrize("bad", ["app.executeTextCommand('x')", "dataFile.deleteMe()", "df.moveToFolder(f)"])
+@pytest.mark.parametrize("bad", ["app.executeTextCommand('x')", "dataFile.deleteMe()", "df.moveToFolder(f)",
+                                 "d.dataFile.name = 'x'", "dataFile.name='x'"])
 def test_forbidden_calls(tmp_path, bad):
     d = call("fusion-pre", script(GOOD_READ + "    " + bad + "\n", read_only=True), tmp_path)
     assert d["permissionDecision"] == "deny"
@@ -166,3 +167,11 @@ def test_checkers_write_only_reports(tmp_path):
     d = call("files", {"tool_name": "Write", "tool_input": {"file_path": "/w/parts/fin.yaml"}, "agent_id": "f", "agent_type": "jig:fit-checker"}, tmp_path)
     assert d["permissionDecision"] == "deny"
     assert call("files", {"tool_name": "Write", "tool_input": {"file_path": "/w/run/reports/fit.md"}, "agent_id": "f", "agent_type": "jig:fit-checker"}, tmp_path) is None
+
+
+def test_comparing_a_file_name_is_not_a_rename(tmp_path):
+    # jig fusion-script finds its own documents with `d.dataFile.name == plan['doc_name']`; a dry walk
+    # of /jig:send-to-fusion found the rename rule refusing every script the engine writes.
+    src = GOOD_WRITE + "    hits = [d for d in docs if d.dataFile.name == 'Pulley A']\n"
+    d = call("fusion-pre", script(src), tmp_path)
+    assert d["permissionDecision"] == "ask"

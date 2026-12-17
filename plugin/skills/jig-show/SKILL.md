@@ -22,15 +22,17 @@ Say which checks were reused and which reran, after an edit. Report unknowns as 
 
 ## The three pictures
 
-From `check --stage all --pictures` (`run/pictures/`):
+From `check --stage all --pictures`. Take the files from `run/presentation.json` `pictures` (each has `kind`, `files` and `what`), never from a remembered file name:
 
-1. **The parts alone, features labelled**: `pictures/parts/<part>_drawing.png` (holes numbered H1, H2... as in the checks, so "make H3 bigger" means one hole).
-2. **In place in the robot**, neighbours shown: `pictures/in-place.png`.
-3. **The close-up** of the tightest clearance (`closeup-clearance.png`) or the highest-stress spot (`closeup-margin.png`), whichever matters more.
+1. **The parts alone, features labelled** (`kind: part`, `<part>_drawing.png`; holes numbered H1, H2... as in the checks, so "make H3 bigger" means one hole).
+2. **In place in the robot**, neighbours shown (`kind: in_place`).
+3. **The close-up** of the tightest clearance or the highest-stress spot, whichever matters more, when the set has one.
+
+The set also has a `sheet` (`kind: sheet`): the pictures on one image, small enough for a phone. Send it first when the user follows remotely.
 
 If the close-up is missing because the brief checks moving parts with `keep_out` boxes only (they report overlap, not distance), say so: there is no measured tightest clearance, and any clearance you quote is a calculation. The in-place picture draws the robot as it is in the snapshot: when the new part replaces an occurrence, say which neighbours it does not show (in a rehearsal it left out the whips that clashed).
 
-Newer engines (written against their help, **not yet rehearsed**), when `jig --help` lists them: `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
+More pictures and files (the viewer and the plate were run in the dry walk; `render --snapshot` was not): `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
 
 ### Sending them (spec 6.5: they reach the user's phone when they follow remotely)
 

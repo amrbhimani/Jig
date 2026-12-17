@@ -48,7 +48,7 @@ FORBIDDEN = [
     (r"(?i)(data_?file|data_?folder|parent_?folder|df)\w*(\.\w+)*\.deleteMe\s*\(",
      "deletes a file or folder in the hub"),
     (r"\.moveToFolder\s*\(", "moves a file in the hub"),
-    (r"(?i)\bdataFile\w*\.name\s*=", "renames a file in the hub"),
+    (r"(?i)\bdataFile\w*\.name\s*=(?!=)", "renames a file in the hub"),  # an assignment, not a comparison (==)
 ]
 APPROVAL = re.compile(r"\b(go|go ahead|approved?|approve it|build it|yes|yep|do it|ship it)\b", re.I)
 
