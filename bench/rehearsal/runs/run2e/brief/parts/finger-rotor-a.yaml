@@ -1,6 +1,6 @@
 jig_part: 0
 name: Finger rotor A
-material: TPU                        # brief R5 material value
+material: bambu_tpu_95a              # brief R5 material value
 params:
   - {name: hub_len, value: 72, unit: mm, comment: Hub length along the shaft (X); brief params}
   - {name: hub_side, value: 15, unit: mm, comment: Hub square side (Y and Z); brief params}
