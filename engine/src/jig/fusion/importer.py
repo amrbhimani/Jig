@@ -37,7 +37,8 @@ _TO_ROBOT = {
 
 def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = None, folder: str | None = None,
                 previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S, read_properties: bool = False,
-                hidden_pass: bool = False, hidden_parts: str = "mesh", mesh_deviation_mm: float = 0.02) -> dict:
+                hidden_pass: bool = False, hidden_parts: str = "mesh", mesh_deviation_mm: float = 0.02,
+                config_paths: dict | None = None) -> dict:
     if hidden_parts not in ("mesh", "skip"):
         raise JigError("bad_option", "hidden_parts must be mesh or skip", hidden_parts=hidden_parts)
     return {
@@ -51,6 +52,7 @@ def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = Non
         "folder": folder.strip("/") if folder else None,
         "previous": str(Path(previous).resolve()) if previous else None,
         "budget_s": float(budget_s),
+        **(config_paths or {}),  # hidden pass: jig-team.json / jig-local.json, read again in Fusion
     }
 
 
@@ -69,7 +71,7 @@ def script_text(plan: dict) -> str:
 def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: str, *, project: str | None = None,
                         folder: str | None = None, previous: str | Path | None = None, budget_s: float = DEFAULT_BUDGET_S,
                         read_properties: bool = False, hidden_pass: bool = False, hidden_parts: str = "mesh",
-                        mesh_deviation_mm: float = 0.02) -> dict:
+                        mesh_deviation_mm: float = 0.02, team_config=None, local_config=None) -> dict:
     """Write the import script. The read pass is read-only: run it (readOnly: true) until it reports
     remaining 0. Hidden parts, which Fusion's STEP export leaves out, are written as triangle meshes
     (hidden_parts="mesh", the default; "skip" leaves them out and reports them).
@@ -78,16 +80,31 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     a team's own document: run once with readOnly: false; it copies each hidden component's bodies
     into a temporary component, exports it as STEP and ends in a deliberate error (JIG_ROLLBACK) that
     undoes the changes, and closes the document without saving (so no modified document is left
-    open for Fusion's autosave). It refuses to start while any open document has unsaved changes."""
+    open for Fusion's autosave). It refuses to start while any open document has unsaved changes.
+
+    The hidden pass changes the document (unhides, then rolls back), so it runs only on a document
+    inside the Jig work folder: the sandbox (jig-local.json) or the robot copy and work folder
+    (jig-team.json), never on a team's own document, whoever opened it. The script reads those files
+    again in Fusion and refuses any other document, leaving it open and untouched. On a team's own
+    document only the read pass is allowed (hidden parts as meshes)."""
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
+    config_paths = None
+    if hidden_pass:
+        from jig.fusion import config
+        from jig.fusion import target as tg
+
+        t = config.load(team_config, local_config)
+        if folder:
+            config.call(tg.check_document, t.data, tg.split_path(folder.strip("/"), "--folder"), doc_name)
+        config_paths = t.plan_fields()
     plan = import_plan(out_dir, doc_name, project=project, folder=folder, previous=previous, budget_s=budget_s,
                        read_properties=read_properties, hidden_pass=hidden_pass, hidden_parts=hidden_parts,
-                       mesh_deviation_mm=mesh_deviation_mm)
+                       mesh_deviation_mm=mesh_deviation_mm, config_paths=config_paths)
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
     if hidden_pass:
-        run = ("sandbox or copies only, never a team's own document: readOnly: false, once, after the read pass; it ends "
+        run = ("only on a document in the Jig work folder (the sandbox or the robot copy), never a team's own document: readOnly: false, once, after the read pass; it ends "
                "with a JIG_ROLLBACK error on purpose, which removes its temporary components, and closes the "
                "document without saving; reopen it to carry on")
     else:
