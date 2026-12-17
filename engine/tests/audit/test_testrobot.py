@@ -55,3 +55,26 @@ def test_each_fault_alone(fault, tmp_path_factory, clean_report):
     clean_notes = {f["summary"] for f in clean_report.findings}
     assert {e["summary"] for e in s["extra_findings"]} <= clean_notes
     assert s["extra_unknowns"] == []
+
+
+def test_import_notes_are_not_read_failures(clean_dir, tmp_path):
+    """Import issues that are facts about the CAD are worded as such; ones already dealt with are not
+    unknowns; read failures keep "could not read everything"."""
+    import shutil
+
+    from jig.snapshot import store
+    from jig.snapshot.models import ImportIssue
+
+    root = tmp_path / "robot"
+    shutil.copytree(clean_dir / "snapshot", root)
+    m = store.read_manifest(root)
+    m.issues = [
+        ImportIssue(code="linked_out_of_date", message="linked document 'Arm': v4 used, v6 is the latest"),
+        ImportIssue(code="child_geometry_removed", message="kept the 1 solid that is this component's own"),
+        ImportIssue(code="geometry_unreadable", message="the file is damaged"),
+    ]
+    store.write_json(root / store.MANIFEST, m)
+    r = audit.run(load(root), checks=["unknowns"])
+    texts = sorted(u["summary"] for u in r.unknowns)
+    assert texts == ["From the import: linked document 'Arm': v4 used, v6 is the latest",
+                     "The import could not read everything: the file is damaged"]

@@ -74,6 +74,8 @@ def prepare(
                     f"the geometry file held {n_solids} solids; kept the {len(comp.bodies)} that are this component's own "
                     "bodies (the others are its sub-components', imported with them)")))
                 shape, n_solids = own, len(comp.bodies)
+                # the import's warning that the file holds the children's solids too is dealt with
+                issues = [i for i in issues if not (i.code == "bodies_and_children" and i.component == comp.id)]
         if n_solids != len(comp.bodies):
             issues.append(
                 ImportIssue(

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -213,14 +214,44 @@ def _expansion(ctx: Ctx, report, rules: dict, checked: dict, base: float) -> Non
         )
 
 
+# a part of an actuator rather than a whole one: "motor shaft", "motor shield", "servo case"
+_ACTUATOR_PART_RE = re.compile(r"\b(motor|servo) ?(shaft|shield|pinion|can|body|housing|encoder|cap|end ?cap|case|output|spline|gearbox|gear ?box)\b")
+
+
+def actuator_units(occs: list[str], name_of, parent_of) -> dict[str, list[str]]:
+    """Group actuator parts into actuators: a part named as a piece of a motor or servo ("motor
+    shaft", "motor shield") stands for its parent occurrence, and a unit inside another unit joins
+    it. Returns {unit occurrence: its parts}; the count of actuators is its length."""
+    units: dict[str, list[str]] = {}
+    for o in occs:
+        parent = parent_of(o)
+        u = parent if parent and _ACTUATOR_PART_RE.search(name_of(o).lower()) else o
+        units.setdefault(u, []).append(o)
+
+    def outer(u: str) -> str:
+        best, a = u, parent_of(u)
+        while a:
+            if a in units:
+                best = a
+            a = parent_of(a)
+        return best
+
+    out: dict[str, list[str]] = {}
+    for u, parts in units.items():
+        out.setdefault(outer(u), []).extend(parts)
+    return out
+
+
 def _actuators(ctx: Ctx, report, rules: dict, checked: dict) -> None:
     legal = rules.get("legal_motors") or {}
     for kind, key in (("motor", "motors_max"), ("servo", "servos_max")):
         occs = sorted(o for o in ctx.robot_ids if ctx.kind.get(o) == kind)
         by_name = [o for o in occs if ctx.kind_source.get(o) == "name"]
-        checked[f"{kind}s"] = {"count": len(occs), "parts": occs, "identified_by_name_only": by_name}
+        units = actuator_units(occs, ctx.name, lambda o: ctx.occ[o].parent if o in ctx.occ else None)
+        n = len(units)
+        checked[f"{kind}s"] = {"count": n, "parts": occs, "units": sorted(units), "identified_by_name_only": by_name}
         lim = (rules.get(key) or {}).get("value")
-        if lim is None or len(occs) <= lim or not ctx.in_focus(occs):
+        if lim is None or n <= lim or not ctx.in_focus(occs):
             continue
         report.findings.append(
             finding(
@@ -229,12 +260,12 @@ def _actuators(ctx: Ctx, report, rules: dict, checked: dict) -> None:
                 "inferred" if by_name else "measured",
                 occs,
                 [ctx.name(o) for o in occs],
-                f"{len(occs)} {kind}s against a limit of {lim} ({rules[key].get('rule', '')}): {len(occs) - lim} too many.",
-                numbers={f"{kind}_count": len(occs), f"{kind}s_max": lim, "over_by_count": len(occs) - lim},
+                f"{n} {kind}s against a limit of {lim} ({rules[key].get('rule', '')}): {n - lim} too many.",
+                numbers={f"{kind}_count": n, f"{kind}s_max": lim, "over_by_count": n - lim},
                 limit={f"{kind}_count": lim},
                 hidden_involved=any(ctx.hidden(o) for o in occs),
-                size=float(len(occs) - lim),
-                draw={"focus": occs, "kind": "parts", "label": f"{len(occs)} {kind}s"},
+                size=float(n - lim),
+                draw={"focus": occs, "kind": "parts", "label": f"{n} {kind}s"},
             )
         )
     motors = checked["motors"]["parts"]
