@@ -69,12 +69,12 @@ def test_hidden_pass_is_marked_sandbox_only(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def mesh_import(tmp_path_factory, faulty_dir) -> Path:
+def mesh_import(tmp_path_factory, fusion_built_dir) -> Path:
     """The recorded scan with native STEP files, the two hidden parts as STL meshes instead."""
     from jig.snapshot import store
     from jig.snapshot.prepare import prepare
 
-    native = faulty_dir / "snapshot"
+    native = fusion_built_dir / "snapshot"
     root = tmp_path_factory.mktemp("mesh-import")
     (root / "fusion").mkdir()
     (root / "parts").mkdir()
@@ -133,10 +133,10 @@ def test_mesh_part_with_wrong_size_fails_verify(mesh_import, tmp_path):
     assert store.read_manifest(copy).stage == "ready"
 
 
-def test_roundtrip_still_matches_with_mesh_parts(faulty_dir, mesh_import):
+def test_roundtrip_still_matches_with_mesh_parts(fusion_built_dir, mesh_import):
     from jig.testrobot.roundtrip import compare
 
-    r = compare(faulty_dir / "snapshot", mesh_import)
+    r = compare(fusion_built_dir / "snapshot", mesh_import)
     assert r["ok"], [x for x in r["rows"] if not x["ok"]]
 
 

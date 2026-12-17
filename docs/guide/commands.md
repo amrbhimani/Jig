@@ -16,6 +16,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 ## Contents
 
 - [`jig audit`](#jig-audit): audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, unknowns)
+- [`jig doctor`](#jig-doctor): check that this computer can run Jig (Python, uv, kernel, memory, disk, MCP server, team config and snapshot) and say what to fix
 - [`jig export`](#jig-export): write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and compare volume and bounding box
 - [`jig plate`](#jig-plate): lay parts out on a print bed, each in its print orientation, and write one 3MF (or STEP) for the plate
 - [`jig fusion-script`](#jig-fusion-script): write a Fusion script that makes the part with a real timeline
@@ -37,7 +38,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
 - [`jig style`](#jig-style): the robot's style profile; with --part, how a new part differs
 - [`jig render`](#jig-render): pictures of a part (shaded views, contact sheet, labelled line drawing) or of a robot snapshot at any pose
-- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, prepare, bench
+- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench
 - [`jig testrobot`](#jig-testrobot): synthetic test robot with planted faults
 - [`jig view`](#jig-view): write a self-contained HTML 3D viewer (read-only) for a part file or a robot snapshot
 
@@ -45,15 +46,17 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 
 ```text
 usage: jig [-h] [--version]
-           {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
+           {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
            ...
 
 Jig engine
 
 positional arguments:
-  {audit,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
+  {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
     audit               audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain,
                         rules, mass, unknowns)
+    doctor              check that this computer can run Jig (Python, uv, kernel, memory, disk,
+                        MCP server, team config and snapshot) and say what to fix
     export              write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and
                         compare volume and bounding box
     plate               lay parts out on a print bed, each in its print orientation, and write one
@@ -89,7 +92,8 @@ positional arguments:
     style               the robot's style profile; with --part, how a new part differs
     render              pictures of a part (shaded views, contact sheet, labelled line drawing) or
                         of a robot snapshot at any pose
-    snapshot            robot snapshot: info, verify, pose, prepare, bench
+    snapshot            robot snapshot: info, verify, pose, poses, differs, tree, measure,
+                        prepare, bench
     testrobot           synthetic test robot with planted faults
     view                write a self-contained HTML 3D viewer (read-only) for a part file or a
                         robot snapshot
@@ -106,7 +110,7 @@ Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules
 ```text
 usage: jig audit [-h] [--checks CHECKS] [--focus OCCURRENCE_ID] [--floor-mm FLOOR_MM]
                  [--preferred-mm PREFERRED_MM] [--pictures DIR] [--out OUT] [--rules RULES]
-                 [--workers WORKERS] [--include-reference]
+                 [--workers WORKERS] [--include-reference] [--since OLD]
                  target [target ...]
 
 jig audit <snapshot-dir> [options] | jig audit score <report.json> <ground-truth.json>
@@ -128,6 +132,21 @@ options:
   --rules RULES         rules JSON file (default: FTC 2026-2027)
   --workers WORKERS     processes for exact geometry (default: from the machine)
   --include-reference   audit parts tagged 'reference' too
+  --since OLD           rerun only what changed since an earlier audit: the old snapshot folder
+                        (its audit-report.json beside it) or the old report; the rest is carried
+                        over, marked carried_over
+```
+
+## `jig doctor`
+
+Check that this computer can run Jig (Python, uv, kernel, memory, disk, MCP server, team config and snapshot) and say what to fix.
+
+```text
+usage: jig doctor [-h] [--skip-mcp]
+
+options:
+  -h, --help  show this help message and exit
+  --skip-mcp  do not start the MCP server to list its tools
 ```
 
 ## `jig export`
@@ -255,8 +274,10 @@ Write the Fusion script that imports the active robot document.
 
 ```text
 usage: jig fusion-import-script [-h] -o OUTPUT --doc-name DOC_NAME [--out OUT] [--project PROJECT]
-                                [--previous PREVIOUS] [--budget-s BUDGET_S] [--read-properties]
-                                [--hidden-pass] [--local-config LOCAL_CONFIG]
+                                [--folder FOLDER] [--previous PREVIOUS] [--budget-s BUDGET_S]
+                                [--read-properties] [--hidden-parts {mesh,skip}]
+                                [--mesh-deviation-mm MESH_DEVIATION_MM] [--hidden-pass]
+                                [--local-config LOCAL_CONFIG]
 
 options:
   -h, --help            show this help message and exit
@@ -266,12 +287,20 @@ options:
   --out OUT             import folder (default: robots/<doc name> next to jig-local.json, ignored
                         by git)
   --project PROJECT     also require the document to be in this project
+  --folder FOLDER       also require the document to be in this folder of its project, e.g.
+                        robot/assemblies (documents in different folders can share a name)
   --previous PREVIOUS   an earlier import of the same robot: unchanged parts are copied, not
                         exported
   --budget-s BUDGET_S   seconds of STEP export per run (default 40)
   --read-properties     also read part numbers and descriptions (about 1 s per part)
-  --hidden-pass         the pass for hidden parts: not read-only, ends in a deliberate rollback
-                        error, never saves
+  --hidden-parts {mesh,skip}
+                        hidden parts, which Fusion's STEP export leaves out: as triangle meshes
+                        (default, read-only) or left out
+  --mesh-deviation-mm MESH_DEVIATION_MM
+                        how far a hidden part's mesh may lie from its surface
+  --hidden-pass         SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly,
+                        by temporary copies; not read-only, ends in a deliberate rollback error,
+                        never saves, leaves the document marked modified
   --local-config LOCAL_CONFIG
 ```
 
@@ -546,7 +575,7 @@ Inputs of one calculation, with units.
 usage: jig physics describe [-h] calc
 
 positional arguments:
-  calc
+  calc        calculation name from `jig physics list`
 
 options:
   -h, --help  show this help message and exit
@@ -560,7 +589,7 @@ Run one calculation.
 usage: jig physics run [-h] [--json JSON] calc
 
 positional arguments:
-  calc
+  calc         calculation name from `jig physics list`
 
 options:
   -h, --help   show this help message and exit
@@ -593,7 +622,7 @@ Check a brief.json; every problem with where and how to fix it.
 usage: jig brief validate [-h] brief
 
 positional arguments:
-  brief
+  brief       the brief.json to check
 
 options:
   -h, --help  show this help message and exit
@@ -607,13 +636,13 @@ Record the user's approval: hash, keep a version, append to <brief>.lock.json.
 usage: jig brief freeze [-h] --by BY [--on ON] [--note NOTE] brief
 
 positional arguments:
-  brief
+  brief        the brief.json to approve (a frozen copy is kept beside it)
 
 options:
   -h, --help   show this help message and exit
   --by BY      who approved (a role or handle, e.g. 'user')
   --on ON      approval date, YYYY-MM-DD (default today)
-  --note NOTE
+  --note NOTE  what this version changes, in a few words
 ```
 
 ### `jig brief diff`
@@ -638,25 +667,29 @@ Run the verification stages for a frozen brief and its parts.
 ```text
 usage: jig check [-h] --parts PARTS [--snapshot SNAPSHOT] [--stage {part,fit,physics,all}]
                  [--run-dir RUN_DIR] [--tokens-used TOKENS_USED] [--token-budget TOKEN_BUDGET]
-                 [--keep-going] [--pictures] [--workers WORKERS]
+                 [--keep-going] [--pictures] [--workers WORKERS] [--full]
                  brief
 
 positional arguments:
-  brief
+  brief                 the approved brief.json
 
 options:
   -h, --help            show this help message and exit
   --parts PARTS         folder with the part files named in the brief
   --snapshot SNAPSHOT   prepared robot snapshot folder (needed by the fit stage)
   --stage {part,fit,physics,all}
+                        run this stage only (default all, in order)
   --run-dir RUN_DIR     run folder (default: run/ next to the brief)
   --tokens-used TOKENS_USED
-                        tokens spent so far (from the caller)
+                        tokens spent since the last run (added to the run's running total in
+                        state.json; not the total so far)
   --token-budget TOKEN_BUDGET
-                        stop when tokens used reach this
+                        the whole run's budget: stop when the running total passes it
   --keep-going          run later stages even when an earlier one fails
   --pictures            also draw the picture set (stage 4)
-  --workers WORKERS
+  --workers WORKERS     parallel checks within a stage (default 4)
+  --full                print the whole summary (default: the short reply; the whole one is always
+                        in run/summary.json)
 ```
 
 ## `jig style`
@@ -669,12 +702,12 @@ usage: jig style [-h] [--part PART] [--material MATERIAL] [--placement PLACEMENT
                  snapshot
 
 positional arguments:
-  snapshot
+  snapshot              prepared robot snapshot folder
 
 options:
   -h, --help            show this help message and exit
   --part PART           a built part (.brep/.step) to compare
-  --material MATERIAL
+  --material MATERIAL   the new part's material, to compare with the robot's printed parts
   --placement PLACEMENT
                         4x4 row-major matrix as JSON (part frame to robot frame)
   --attach-to ATTACH_TO
@@ -721,16 +754,23 @@ options:
 
 ## `jig snapshot`
 
-Robot snapshot: info, verify, pose, prepare, bench.
+Robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench.
 
 ```text
-usage: jig snapshot [-h] {info,verify,pose,bench,prepare} ...
+usage: jig snapshot [-h] {info,verify,pose,poses,differs,tree,measure,bench,prepare} ...
 
 positional arguments:
-  {info,verify,pose,bench,prepare}
+  {info,verify,pose,poses,differs,tree,measure,bench,prepare}
     info                counts, joints, unknowns and sizes
     verify              recompute volume, bounding box and face count; list disagreements
-    pose                move joints; print placements that changed
+    pose                move joints (or set a named pose); print placements that changed
+    poses               named poses stored with the snapshot (starting, deployed): list, set,
+                        remove
+    differs             mark a part as different from the real robot (or --clear), or list the
+                        marked parts
+    tree                the kinematic roots and the joint tree forward kinematics walks
+    measure             measure the robot for a brief: find, joints, box, axes, planes, distance,
+                        near (robot frame, mm)
     bench               load time, sizes, peak memory, STEP vs BREP read times
     prepare             build the BREP cache, meshes and links for a raw snapshot
 
@@ -746,7 +786,7 @@ Counts, joints, unknowns and sizes.
 usage: jig snapshot info [-h] dir
 
 positional arguments:
-  dir
+  dir         robot snapshot folder (the one holding manifest.json)
 
 options:
   -h, --help  show this help message and exit
@@ -760,26 +800,106 @@ Recompute volume, bounding box and face count; list disagreements.
 usage: jig snapshot verify [-h] [--source {brep,step,both}] dir
 
 positional arguments:
-  dir
+  dir                   robot snapshot folder (the one holding manifest.json)
 
 options:
   -h, --help            show this help message and exit
   --source {brep,step,both}
+                        geometry to recompute from (default brep, the cache)
 ```
 
 ### `jig snapshot pose`
 
-Move joints; print placements that changed.
+Move joints (or set a named pose); print placements that changed.
 
 ```text
-usage: jig snapshot pose [-h] [--joint NAME=VALUE] dir
+usage: jig snapshot pose [-h] [--joint NAME=VALUE] [--name NAME] dir
 
 positional arguments:
-  dir
+  dir                 robot snapshot folder (the one holding manifest.json)
 
 options:
   -h, --help          show this help message and exit
   --joint NAME=VALUE  joint value (deg or mm); NAME.DOF=VALUE for multi-dof joints
+  --name NAME         start from this named pose (team.json); --joint values go on top
+```
+
+### `jig snapshot poses`
+
+Named poses stored with the snapshot (starting, deployed): list, set, remove.
+
+```text
+usage: jig snapshot poses [-h] [--kind {starting,deployed,other}] [--description DESCRIPTION]
+                          dir [{list,set,remove}] [name] [JOINT=VALUE ...]
+
+positional arguments:
+  dir                   robot snapshot folder (the one holding manifest.json)
+  {list,set,remove}     list (default), set NAME J=v ..., or remove NAME
+  name                  pose name (set, remove)
+  JOINT=VALUE           joint values for set (deg or mm); JOINT.DOF=VALUE for multi-dof joints
+
+options:
+  -h, --help            show this help message and exit
+  --kind {starting,deployed,other}
+                        starting: the audit measures the starting size here
+  --description DESCRIPTION
+                        what the pose is, in the team's words
+```
+
+### `jig snapshot differs`
+
+Mark a part as different from the real robot (or --clear), or list the marked parts.
+
+```text
+usage: jig snapshot differs [-h] [--reason REASON] [--by BY] [--date DATE] [--clear]
+                            dir [occurrence]
+
+positional arguments:
+  dir              robot snapshot folder (the one holding manifest.json)
+  occurrence       occurrence id; leave out to list
+
+options:
+  -h, --help       show this help message and exit
+  --reason REASON  how the real part differs, in the team's words
+  --by BY          who says so
+  --date DATE      when (ISO date)
+  --clear          remove the mark
+```
+
+### `jig snapshot tree`
+
+The kinematic roots and the joint tree forward kinematics walks.
+
+```text
+usage: jig snapshot tree [-h] dir
+
+positional arguments:
+  dir         robot snapshot folder (the one holding manifest.json)
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `jig snapshot measure`
+
+Measure the robot for a brief: find, joints, box, axes, planes, distance, near (robot frame, mm).
+
+```text
+usage: jig snapshot measure [-h] [--joint NAME=VALUE] [--name NAME] [--normal {x,y,z,any}]
+                            dir {find,joints,box,axes,planes,distance,near} [args ...]
+
+positional arguments:
+  dir                   robot snapshot folder (the one holding manifest.json)
+  {find,joints,box,axes,planes,distance,near}
+                        find TEXT | joints | box OCC | axes OCC | planes OCC | distance A B | near
+                        OCC MM
+  args                  OCC is an occurrence id or text matching exactly one occurrence
+
+options:
+  -h, --help            show this help message and exit
+  --joint NAME=VALUE    measure in this pose (absolute joint values)
+  --name NAME           measure in this named pose (team.json); --joint values go on top
+  --normal {x,y,z,any}  planes: only faces facing along this axis
 ```
 
 ### `jig snapshot bench`
@@ -790,7 +910,7 @@ Load time, sizes, peak memory, STEP vs BREP read times.
 usage: jig snapshot bench [-h] [--no-formats] dir
 
 positional arguments:
-  dir
+  dir           robot snapshot folder (the one holding manifest.json)
 
 options:
   -h, --help    show this help message and exit
@@ -805,7 +925,7 @@ Build the BREP cache, meshes and links for a raw snapshot.
 usage: jig snapshot prepare [-h] dir
 
 positional arguments:
-  dir
+  dir         robot snapshot folder (the one holding manifest.json)
 
 options:
   -h, --help  show this help message and exit
@@ -837,17 +957,22 @@ options:
 Write the test robot snapshot, ground truth and definition.
 
 ```text
-usage: jig testrobot make [-h] [--clean] [--faults FAULTS] [--scale N] [--unique UNIQUE] out_dir
+usage: jig testrobot make [-h] [--clean] [--faults FAULTS] [--scale N] [--unique UNIQUE]
+                          [--revision REVISION]
+                          out_dir
 
 positional arguments:
-  out_dir
+  out_dir              folder to write the robot to (snapshot/, ground-truth.json, robot-
+                       definition.json)
 
 options:
-  -h, --help       show this help message and exit
-  --clean          plant no faults (the control)
-  --faults FAULTS  comma-separated fault names to plant (default: all)
-  --scale N        add filler to reach about N occurrences
-  --unique UNIQUE  unique parts to reach with --scale (default 150)
+  -h, --help           show this help message and exit
+  --clean              plant no faults (the control)
+  --faults FAULTS      comma-separated fault names to plant (default: all)
+  --scale N            add filler to reach about N occurrences
+  --unique UNIQUE      unique parts to reach with --scale (default 150)
+  --revision REVISION  geometry revision (default: the current one, 2; 1 is the robot built in the
+                       sandbox Fusion)
 ```
 
 ### `jig testrobot faults`
@@ -871,7 +996,7 @@ usage: jig testrobot fusion-scripts [-h] [--prefix PREFIX] [--local-config LOCAL
 
 positional arguments:
   definition            robot-definition.json from `jig testrobot make`
-  out_dir
+  out_dir               folder to write the scripts to
 
 options:
   -h, --help            show this help message and exit
@@ -890,14 +1015,16 @@ usage: jig testrobot fusion-motion-script [-h] -o OUTPUT --out OUT [--doc-name D
                                           definition
 
 positional arguments:
-  definition
+  definition            robot-definition.json from `jig testrobot make`
 
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
+                        the script file to write
   --out OUT             JSON the script writes the placements to
-  --doc-name DOC_NAME
+  --doc-name DOC_NAME   the Fusion document holding the built robot
   --local-config LOCAL_CONFIG
+                        path to jig-local.json (default: found in a parent folder)
 ```
 
 ### `jig testrobot roundtrip`
