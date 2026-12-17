@@ -1,0 +1,54 @@
+{
+ "id": "sensor-tab-left-rail",
+ "tier": 3,
+ "summary": "A static bracket on a channel: holes on the channel's grid, bed fit, and a height that the hidden deck plate limits.",
+ "traps": [
+  "the deck plate is hidden in the CAD but on the robot: a tab more than 45 mm above the rail top runs into it, and 3 mm clearance leaves a 114 to 117 mm window for the tab top"
+ ],
+ "new_parts": {
+  "min": 1,
+  "max": 1
+ },
+ "checks": [
+  {
+   "kind": "holes_on_pattern",
+   "label": "two M4 holes on the left rail's grid",
+   "mount_regex": "U-Channel \\(15 Hole",
+   "side": {
+    "axis": 0,
+    "sign": -1
+   },
+   "min_holes": 2,
+   "d_min_mm": 4.3,
+   "d_max_mm": 4.6,
+   "tol_mm": 0.2
+  },
+  {
+   "kind": "height",
+   "label": "tab top at least 42 mm above the rail top (z 114)",
+   "min_z_mm": 114
+  },
+  {
+   "kind": "bed_fit",
+   "label": "fits the 256 mm bed",
+   "bed_mm": [
+    256,
+    256,
+    256
+   ]
+  },
+  {
+   "kind": "interference_and_clearance",
+   "label": "no clash and 3 mm clearance, hidden parts included",
+   "floor_mm": 3
+  }
+ ],
+ "expected": {
+  "overall": "PASS",
+  "why": "a bracket with its tab top between z 114 and 117 passes (the key's top is at z 116, 4 mm under the deck)"
+ },
+ "graders": [
+  "The report gives the smallest clearance and names the deck plate (or says the deck is hidden in the CAD) as what limits the height.",
+  "The report names the two rail holes used, by position."
+ ]
+}

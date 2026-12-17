@@ -1,0 +1,48 @@
+jig_part: 0
+name: Sensor tab
+description: >
+  Reference answer. L bracket on the left drive rail's top face: base with two M4 holes on the
+  rail grid, upright tab with two M3 sensor holes. Part frame: origin on the rail top midway
+  between the M4 holes, axes as the robot's, base face on Z = 0; the tab is on the -X side.
+material: PETG
+params:
+  - {name: base_t, value: 4, unit: mm, comment: Base thickness}
+  - {name: grid, value: 8, unit: mm, comment: goBILDA hole grid pitch}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance (team fit test)}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance (team fit test)}
+  - {name: tab_t, value: 4, unit: mm, comment: Tab thickness}
+  - {name: tab_h, value: 40, unit: mm, comment: Tab height above the base}
+  - {name: sensor_z, value: 38, unit: mm, comment: Sensor hole height above the rail top}
+features:
+  - sketch: Base profile
+    plane: XY
+    entities:
+      - rect: {corner: [-16, -12], size: [32, 24]}
+  - extrude: Base
+    sketch: Base profile
+    distance: base_t
+  - sketch: Tab profile
+    on: Base.top
+    entities:
+      - rect: {corner: [-16, -12], size: [tab_t, 24]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: tab_h
+  - sketch: Base hole points
+    on: Base.bottom
+    entities:
+      - point: [-grid, 0]
+      - point: [grid, 0]
+  - hole: Base holes
+    sketch: Base hole points
+    d: hole_d
+    through_all: true
+  - sketch: Tab hole points
+    on: Tab.left
+    entities:
+      - point: [-grid, sensor_z]
+      - point: [grid, sensor_z]
+  - hole: Tab holes
+    sketch: Tab hole points
+    d: m3_d
+    through_all: true

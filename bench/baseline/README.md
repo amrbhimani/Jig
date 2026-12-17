@@ -2,7 +2,7 @@
 
 This benchmark asks one question: is it faster, cheaper and as correct for an agent to build an FTC part through Jig (part file, native build, `jig fusion-script` export) as through the Fusion MCP directly? It uses three cases.
 
-**Status (2026-12-16): partial.** The Jig arm is built for every case, two runs each. The Fusion arm has one run, on the bracket. Every other Fusion-arm run, every Jig export, and the Fusion check of every Jig part except bracket r1 is waiting for Fusion. Only one session may use Fusion at a time, and another session holds it now. The numbers below are everything measured so far. Nothing has been estimated or filled in.
+**Status (2026-12-16): partial.** The Jig arm is built for every case, two runs each. The Fusion arm has one run, on the bracket. Every other Fusion-arm run, every Jig export, and the Fusion check of every Jig part except bracket r1 is waiting for Fusion. Fusion is blocked by its crash-recovery dialog until the owner clears it (decision 007). The numbers below are everything measured so far. Nothing has been estimated or filled in.
 
 ## Cases
 
@@ -27,7 +27,7 @@ The fence and pulley checks were copied from `bench/ftc/checks`, where they had 
 
 Both Jig fence builders found this on their own; I confirmed it from the brief's numbers. `cases/fence/checks.py` now tests pockets at Z 15.5, 29.3 and 65.3 only. The Z 85.5 through hole is still checked. No arm had been scored on the fence check before the change.
 
-The original in `bench/ftc/checks/fence_checks.py` still has the error. Its owner should fix it too.
+`bench/ftc/checks/fence_checks.py` has the same correction (2026-12-16).
 
 The brief has a smaller slip as well: it says "four M4 clearance holes" but lists five heights.
 
@@ -117,8 +117,14 @@ Script writing is mostly the native build and Python start-up. No part needed a 
 4. **The Jig builders are not yet verified on pulleys or fence.** They can't run `checks.py`, so "passes" for those runs is unproven until the exports are checked in Fusion.
 5. **Tool calls favour Jig (3–7 against 15)**, partly by design: the Jig builder needs one tool call per build, while the Fusion builder needs one per script plus its own check runs.
 
+## Related measurements
+
+- **Export and re-import (G8).** `jig fusion-suite-scripts` writes the export, parameter-change and timed re-import scripts for all 23 parts: the examples, the format-trial references and the brief parts. `jig fusion-suite-score` scores Fusion's outputs and the timings. Its results go here when Fusion is back.
+- **Tier 3 (`bench/ftc/tier3`).** These are design end to end on the test robot. The Jig arm has one run per case, and each gives the case's expected result, at 375–440 s and 0.94–1.31M processed tokens (three runs at once). The Fusion arm is waiting for Fusion.
+
 ## Still to do (needs Fusion)
 
 - Fusion arm: fence r1 and r2, pulleys r1 and r2, bracket r2, run one at a time.
 - Export and check every Jig part above, then rename the documents after each check.
-- Fill in the empty cells and rewrite the reading with the full set.
+- Tier 3 Fusion arm: a robot copy per run, the builder, then re-import and `score.sh`.
+- Fill in the empty cells, and write the G1 verdict once both arms are measured on every case. No verdict is given before then.

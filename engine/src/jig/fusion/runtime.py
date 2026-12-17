@@ -873,6 +873,32 @@ def _is_simple(text):
     return all(ch.isalnum() or ch in '_.' for ch in str(text).strip())
 
 
+def open_saved(plan):
+    """Open an already-made Jig document (work folder, off the never-edit list) unmodified, so a
+    read-only import can read it; nothing is changed. close_saved closes it again, in its own step."""
+    t0 = time.time()
+    r = Runner(plan)
+    proj, folder = r.guard()
+    no_modified_open(r.app)
+    doc, df, opened = open_doc(r.app, proj, path_of(folder), plan['doc_name'], load_target(plan))
+    print('JIG_OPEN ' + json.dumps({'ok': True, 'document': df.name, 'version': df.latestVersionNumber,
+                                    'opened': opened, 'time_s': time.time() - t0}, separators=(',', ':')))
+
+
+def close_saved(plan):
+    """Close the plan's document if it is open. It must have no unsaved changes: a read-only step
+    changes nothing, so a modified one means something else touched it; it is closed unsaved anyway."""
+    r = Runner(plan)
+    proj, folder = r.guard()
+    hits = [d for d in r.app.documents if d.dataFile is not None and d.dataFile.name == plan['doc_name']
+            and d.dataFile.parentProject.id == proj.id and d.dataFile.parentFolder.id == folder.id]
+    dirty = [d.isModified for d in hits]
+    for d in hits:
+        close_doc(d)
+    print('JIG_CLOSE ' + json.dumps({'ok': not any(dirty), 'closed': len(hits), 'had_unsaved_changes': any(dirty)},
+                                    separators=(',', ':')))
+
+
 def live_params(plan):
     """Change user parameters in an already-made Jig document (asserted to be in the work folder and
     off the never-edit list), recompute, measure, restore."""
