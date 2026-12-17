@@ -47,6 +47,7 @@ _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
+_SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
 
 
 def clear_caches() -> None:
@@ -54,6 +55,7 @@ def clear_caches() -> None:
     _FACES.clear()
     _ANALYTIC.clear()
     _FINE.clear()
+    _SURF.clear()
 
 
 def _morton(q: np.ndarray) -> np.ndarray:
@@ -155,6 +157,81 @@ def analytic(ctx, cid: str) -> np.ndarray:
         r = np.array([BRepAdaptor_Surface(TopoDS.Face(f)).GetType() in kinds for f in faces(ctx, cid)[0]], dtype=bool)
         _ANALYTIC[cid] = r
     return r
+
+
+PLANE, CYLINDER = 1, 2
+
+
+def surfaces(ctx, cid: str) -> dict:
+    """Per face of the component, in the part frame: kind (PLANE, CYLINDER or 0), a point and the
+    normal or axis direction, the radius, and the face's tolerance (how far it may lie off its
+    surface)."""
+    r = _SURF.get(cid)
+    if r is None:
+        from OCP.BRep import BRep_Tool
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+        from OCP.TopoDS import TopoDS
+
+        fs = faces(ctx, cid)[0]
+        n = len(fs)
+        r = {"kind": np.zeros(n, dtype=np.int8), "o": np.zeros((n, 3)), "d": np.zeros((n, 3)), "r": np.zeros(n), "tol": np.zeros(n)}
+        for k, f in enumerate(fs):
+            face = TopoDS.Face(f)
+            s = BRepAdaptor_Surface(face)
+            t = s.GetType()
+            if t == GeomAbs_Plane:
+                ax = s.Plane().Axis()
+                r["kind"][k] = PLANE
+            elif t == GeomAbs_Cylinder:
+                c = s.Cylinder()
+                ax = c.Axis()
+                r["kind"][k], r["r"][k] = CYLINDER, c.Radius()
+            else:
+                continue
+            p, d = ax.Location(), ax.Direction()
+            r["o"][k] = (p.X(), p.Y(), p.Z())
+            r["d"][k] = (d.X(), d.Y(), d.Z())
+            r["tol"][k] = BRep_Tool.Tolerance_s(face)
+        _SURF[cid] = r
+    return r
+
+
+PARALLEL_EPS = 1e-12  # 1 - |cos| below this: parallel (within 1.4e-6 rad)
+SURFACE_MARGIN_MM = 1e-3  # taken off every surface bound, for what PARALLEL_EPS lets through
+
+
+def surface_bounds(ctx, ca: str, fa: np.ndarray, Pa: np.ndarray, cb: str, fb: np.ndarray, Pb: np.ndarray) -> np.ndarray:
+    """A lower bound on the distance between face fa[k] of A and face fb[k] of B from their
+    surfaces alone (0 where none is known): parallel planes are as far apart as the planes; a
+    cylinder whose axis is parallel to a plane is the axis's distance from the plane less the
+    radius from it; parallel cylinders are at least the gap between their circles in section
+    (coaxial ones: the difference of their radii). True of any face on those surfaces."""
+    SA, SB = surfaces(ctx, ca), surfaces(ctx, cb)
+    ka, kb = SA["kind"][fa], SB["kind"][fb]
+    out = np.zeros(len(fa))
+    m = (ka > 0) & (kb > 0)
+    if not m.any():
+        return out
+    Ra, Rb = Pa[:3, :3], Pb[:3, :3]
+    oa = SA["o"][fa] @ Ra.T + Pa[:3, 3]
+    ob = SB["o"][fb] @ Rb.T + Pb[:3, 3]
+    da, db = SA["d"][fa] @ Ra.T, SB["d"][fb] @ Rb.T
+    ra, rb = SA["r"][fa], SB["r"][fb]
+    cos = np.abs((da * db).sum(axis=1))
+    w = ob - oa
+    pp = m & (ka == PLANE) & (kb == PLANE) & (cos > 1 - PARALLEL_EPS)
+    out[pp] = np.abs((w[pp] * da[pp]).sum(axis=1))
+    pc = m & (ka == PLANE) & (kb == CYLINDER) & (cos < np.sqrt(PARALLEL_EPS))
+    out[pc] = np.abs((w[pc] * da[pc]).sum(axis=1)) - rb[pc]
+    cp = m & (ka == CYLINDER) & (kb == PLANE) & (cos < np.sqrt(PARALLEL_EPS))
+    out[cp] = np.abs((w[cp] * db[cp]).sum(axis=1)) - ra[cp]
+    cc = m & (ka == CYLINDER) & (kb == CYLINDER) & (cos > 1 - PARALLEL_EPS)
+    perp = w[cc] - (w[cc] * da[cc]).sum(axis=1)[:, None] * da[cc]
+    dist = np.linalg.norm(perp, axis=1)
+    out[cc] = np.maximum(dist - ra[cc] - rb[cc], np.abs(ra[cc] - rb[cc]) - dist)
+    out -= SA["tol"][fa] + SB["tol"][fb] + SURFACE_MARGIN_MM
+    return np.maximum(out, 0.0)
 
 
 # ---------------------------------------------------------------- boxes
@@ -478,6 +555,11 @@ def _direct(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
     ia, la, ha = _faces_near(ctx, a, Pa, near[0], near[1], MESH_SAFETY * pad)
     jb, lb, hb = _faces_near(ctx, b, Pb, near[2], near[3], MESH_SAFETY * pad)
     i, j, g = _pairs_within(la, ha, lb, hb, tol)
+    # face pairs whose surfaces alone keep them farther apart than tol (a shaft in a clearance
+    # hole: coaxial cylinders) need no measuring; with none left, the parts are apart
+    keep = surface_bounds(ctx, ca, ia[i], Pa, cb, jb[j], Pb) <= tol
+    stats["surface_pairs"] = stats.get("surface_pairs", 0) + int((~keep).sum())
+    i, j, g = i[keep], j[keep], g[keep]
     if len(i) > DIRECT_PAIRS or not analytic(ctx, ca)[ia[i]].all() or not analytic(ctx, cb)[jb[j]].all():
         return False, None
     stats["faces"] = [len(np.unique(i)), len(np.unique(j))]

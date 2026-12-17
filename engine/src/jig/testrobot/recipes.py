@@ -8,9 +8,15 @@ script (later) can build the same way. Coordinates are in the part frame, mm.
               from from_mm to to_mm
     union     items
     cut       base, tools                            base minus the union of tools
+    thread    radius_mm, length_mm, pitch_mm, depth_mm, z0_mm
+              a threaded rod along +z from z0: a core of the radius with a triangular thread
+              of the depth swept along a helix (freeform faces, like a modelled screw thread)
+    spline_revolve  points_mm (r, z)               a closed spline through the points, revolved
+              about the z axis (a tyre: freeform faces of revolution)
 
-Every recipe maps to a Fusion sketch plus extrude (cylinders: a circle on a plane normal to the
-axis), and union/cut to combine features.
+Every recipe but thread and spline_revolve maps to a Fusion sketch plus extrude (cylinders: a
+circle on a plane normal to the axis), and union/cut to combine features. Those two are for the
+dense scale variant, which is never built in Fusion.
 """
 
 from __future__ import annotations
@@ -59,7 +65,21 @@ class CutR(_R):
     tools: tuple[Recipe, ...]
 
 
-Recipe = Annotated[BoxR | CylinderR | PrismR | UnionR | CutR, Field(discriminator="op")]
+class ThreadR(_R):
+    op: Literal["thread"] = "thread"
+    radius_mm: float
+    length_mm: float
+    pitch_mm: float
+    depth_mm: float
+    z0_mm: float = 0.0
+
+
+class SplineRevolveR(_R):
+    op: Literal["spline_revolve"] = "spline_revolve"
+    points_mm: tuple[tuple[float, float], ...]
+
+
+Recipe = Annotated[BoxR | CylinderR | PrismR | UnionR | CutR | ThreadR | SplineRevolveR, Field(discriminator="op")]
 UnionR.model_rebuild()
 CutR.model_rebuild()
 
@@ -105,16 +125,24 @@ def prism(plane: str, points, z0: float, z1: float) -> PrismR:
 def build(recipe: Recipe):
     """Build a recipe with build123d; returns a build123d Part/Solid (one solid expected)."""
     from build123d import (
+        Axis,
         Box,
         Compound,
         Cylinder,
+        Helix,
+        Line,
         Location,
         Plane,
+        Polygon,
         Polyline,
         Pos,
+        Spline,
         Vector,
+        Wire,
         extrude,
         make_face,
+        revolve,
+        sweep,
     )
 
     def go(r):
@@ -143,6 +171,16 @@ def build(recipe: Recipe):
                 n = Vector(0, 1, 0)
             face = make_face(Polyline(*pts, close=True))
             return extrude(face, amount=r.to_mm - r.from_mm, dir=n)
+        if isinstance(r, ThreadR):
+            helix = Helix(r.pitch_mm, r.length_mm, r.radius_mm)
+            prof = Plane(origin=helix @ 0, x_dir=(1, 0, 0), z_dir=helix % 0) * Polygon(
+                (0, -0.43 * r.pitch_mm), (r.depth_mm, 0), (0, 0.43 * r.pitch_mm), align=None)
+            core = Pos(0, 0, r.length_mm / 2) * Cylinder(r.radius_mm + 0.01, r.length_mm)
+            return Pos(0, 0, r.z0_mm) * (core + sweep(prof, path=helix, is_frenet=True))
+        if isinstance(r, SplineRevolveR):
+            pts = [Vector(x, 0, z) for x, z in r.points_mm]
+            prof = make_face(Wire([Spline(*pts), Line(pts[-1], pts[0])]))
+            return revolve(prof, Axis.Z, 360)
         if isinstance(r, UnionR):
             parts = [go(i) for i in r.items]
             out = parts[0]

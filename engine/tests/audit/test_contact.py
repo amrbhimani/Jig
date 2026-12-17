@@ -199,6 +199,55 @@ def test_distance_at_any_placement(contacts_dir):
     assert r.exact and r.distance_mm == 0.0
 
 
+def test_surface_bounds_never_exceed_face_distances(contacts_dir):
+    """The bound from two faces' planes and cylinders is at most their exact distance, at random
+    placements: quarter turns (parallel and coaxial faces, where bounds are found) and any turn."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    rng = np.random.default_rng(7)
+    quarter = [tf.compose(_rot(0, a), _rot(1, b)) for a in range(4) for b in range(4)]
+    comps = {o: ctx.occ[o].component for o in ("Plate:1", "Post:1", "Roller:1", "Touch:1")}
+    found = 0
+    for _ in range(40):
+        ca, cb = rng.choice(list(comps.values()), 2)
+        Pa = tf.compose(tf.translation(*rng.uniform(-30, 30, 3)), quarter[rng.integers(len(quarter))])
+        turn = quarter[rng.integers(len(quarter))] if rng.random() < 0.7 else _random_turn(rng)
+        Pb = tf.compose(tf.translation(*rng.uniform(-30, 30, 3)), turn)
+        if rng.random() < 0.3:  # coaxial: B's axis on A's
+            Pb = tf.compose(Pa, tf.translation(0, 0, float(rng.uniform(-20, 20))), _rot(2, int(rng.integers(4))))
+        fa, fb = contact.faces(ctx, ca)[0], contact.faces(ctx, cb)[0]
+        ia, jb = np.meshgrid(np.arange(len(fa)), np.arange(len(fb)), indexing="ij")
+        ia, jb = ia.ravel(), jb.ravel()
+        lb = contact.surface_bounds(ctx, ca, ia, Pa, cb, jb, Pb)
+        for k in np.nonzero(lb > 0)[0]:
+            m = BRepExtrema_DistShapeShape(geom.place(fa[ia[k]], Pa), geom.place(fb[jb[k]], Pb))
+            assert m.IsDone() and lb[k] <= m.Value() + 1e-9, (ca, cb, int(ia[k]), int(jb[k]), lb[k], m.Value())
+            found += 1
+    assert found > 100
+
+
+def _rot(axis: int, quarters: int) -> np.ndarray:
+    a = quarters * math.pi / 2
+    c, s = round(math.cos(a)), round(math.sin(a))
+    i, j = [(1, 2), (2, 0), (0, 1)][axis]
+    m = np.eye(4)
+    m[i, i], m[i, j], m[j, i], m[j, j] = c, -s, s, c
+    return m
+
+
+def _random_turn(rng) -> np.ndarray:
+    q = rng.normal(size=4)
+    w, x, y, z = q / np.linalg.norm(q)
+    m = np.eye(4)
+    m[:3, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                 [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                 [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return m
+
+
 @pytest.mark.slow
 def test_a_task_past_its_cap_is_stopped(contacts_dir):
     from jig.audit import parallel

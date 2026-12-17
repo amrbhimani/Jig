@@ -110,7 +110,8 @@ Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules
 ```text
 usage: jig audit [-h] [--checks CHECKS] [--focus OCCURRENCE_ID] [--floor-mm FLOOR_MM]
                  [--preferred-mm PREFERRED_MM] [--pictures DIR] [--out OUT] [--rules RULES]
-                 [--workers WORKERS] [--exact-cap-s SECONDS] [--include-reference] [--since OLD]
+                 [--workers WORKERS] [--exact-cap-s SECONDS] [--motion-budget-s SECONDS]
+                 [--include-reference] [--since OLD]
                  target [target ...]
 
 jig audit <snapshot-dir> [options] | jig audit score <report.json> <ground-truth.json>
@@ -134,6 +135,9 @@ options:
   --exact-cap-s SECONDS
                         longest exact check of one part pair; a pair past it is an unknown, never
                         a pass (default 20; 0: no limit)
+  --motion-budget-s SECONDS
+                        CPU the motion sweeps may use per worker (the combined searches the same);
+                        sweeps not run are unknowns (default 600; 0: no limit)
   --include-reference   audit parts tagged 'reference' too
   --since OLD           rerun only what changed since an earlier audit: the old snapshot folder
                         (its audit-report.json beside it) or the old report; the rest is carried
@@ -961,7 +965,7 @@ Write the test robot snapshot, ground truth and definition.
 
 ```text
 usage: jig testrobot make [-h] [--clean] [--faults FAULTS] [--scale N] [--unique UNIQUE]
-                          [--revision REVISION]
+                          [--dense N] [--revision REVISION]
                           out_dir
 
 positional arguments:
@@ -974,6 +978,8 @@ options:
   --faults FAULTS      comma-separated fault names to plant (default: all)
   --scale N            add filler to reach about N occurrences
   --unique UNIQUE      unique parts to reach with --scale (default 150)
+  --dense N            add dense modules (plates, channels, fasteners in holes, threads, tyres) to
+                       reach about N occurrences
   --revision REVISION  geometry revision (default: the current one, 2; 1 is the robot built in the
                        sandbox Fusion)
 ```

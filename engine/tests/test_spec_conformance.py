@@ -132,6 +132,53 @@ def test_s10_rebuild_after_one_parameter_change():
     assert max(times) < 1.0
 
 
+DENSE_SCRIPT = r"""
+import json, resource, sys, time
+from jig.snapshot.loader import load
+from jig import audit
+from jig.audit import parallel
+snap = load(sys.argv[1])
+static = [c for c in audit.CHECKS if c not in ("motion", "combined")]
+r = audit.run(snap, checks=static)
+unit = 1e6 if sys.platform == "darwin" else 1e3
+own_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / unit
+worker_mb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / unit
+workers = parallel.default_workers()
+st = r.checked["interference"]["pair_stage"]
+n = len(snap.structure.occurrences)
+print(json.dumps({"occurrences": n, "static_s": r.checked["run"]["time_s"], "pairs_per_occurrence": st["candidates"] / n,
+                  "pair_stage": st, "peak_memory_mb": own_mb + workers * worker_mb, "own_mb": own_mb, "worker_mb": worker_mb,
+                  "workers": workers, "timed_out": st["timed_out_contact"] + st["timed_out_overlap"],
+                  "not_measured_unknowns": sum(1 for u in r.unknowns if u["kind"] in ("contact_not_measured", "overlap_not_measured"))}))
+"""
+
+
+@pytest.fixture(scope="module")
+def dense_run(tmp_path_factory) -> dict:
+    """The dense 1,000-occurrence robot (jig.testrobot.scale.add_dense: plates on channels, screws
+    and nuts in holes, threaded screws in tapped blocks, freeform tyres, about as many box-near
+    pairs per occurrence as a real robot), statically audited in a fresh process."""
+    snap = _robot(tmp_path_factory, "dense-1000", faults=set(), dense=1000) / "snapshot"
+    out = subprocess.run([sys.executable, "-c", DENSE_SCRIPT, str(snap)], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.slow
+def test_s10_static_audit_of_a_dense_1000_occurrence_robot(dense_run):
+    """The static audit target on a robot as dense as a real one: the plain scale robot's filler
+    sits apart on a rack, so its pair stage has almost nothing to do. Pairs past the per-pair time
+    limit are unknowns, never passes, and must match the unknowns reported."""
+    st = dense_run["pair_stage"]
+    _report("10 static audit (dense)", seconds=dense_run["static_s"], occurrences=dense_run["occurrences"],
+            pairs_per_occurrence=dense_run["pairs_per_occurrence"], distinct_pairs=st["distinct"], touching=st["touching"],
+            contact_cpu_s=st["contact_cpu_s"], overlap_cpu_s=st["overlap_cpu_s"], timed_out=dense_run["timed_out"],
+            peak_mb=dense_run["peak_memory_mb"], target_s=120)
+    assert dense_run["occurrences"] >= 1000 and dense_run["pairs_per_occurrence"] >= 3.0
+    assert (dense_run["timed_out"] == 0) == (dense_run["not_measured_unknowns"] == 0)
+    assert dense_run["peak_memory_mb"] < 4096
+    assert dense_run["static_s"] < 120
+
+
 @pytest.mark.slow
 def test_s10_full_static_audit_of_a_1000_occurrence_robot(scale_run):
     _report("10 static audit", seconds=scale_run["static_s"], parts=scale_run["static_parts"], target_s=120)

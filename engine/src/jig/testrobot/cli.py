@@ -16,6 +16,8 @@ def register(subparsers) -> None:
     s.add_argument("--faults", default=None, help="comma-separated fault names to plant (default: all)")
     s.add_argument("--scale", type=int, default=None, metavar="N", help="add filler to reach about N occurrences")
     s.add_argument("--unique", type=int, default=150, help="unique parts to reach with --scale (default 150)")
+    s.add_argument("--dense", type=int, default=None, metavar="N",
+                   help="add dense modules (plates, channels, fasteners in holes, threads, tyres) to reach about N occurrences")
     s.add_argument("--revision", type=int, default=None, help="geometry revision (default: the current one, 2; 1 is the robot built in the sandbox Fusion)")
     s.set_defaults(func=_make)
     s = sub.add_parser("faults", help="list the fault names")
@@ -51,7 +53,7 @@ def _make(args: argparse.Namespace) -> dict:
         faults = set()
     elif args.faults is not None:
         faults = {f.strip() for f in args.faults.split(",") if f.strip()}
-    return {"ok": True, **make_snapshot(args.out_dir, faults=faults, scale=args.scale, unique=args.unique, revision=args.revision)}
+    return {"ok": True, **make_snapshot(args.out_dir, faults=faults, scale=args.scale, unique=args.unique, revision=args.revision, dense=args.dense)}
 
 
 def _faults(args: argparse.Namespace) -> dict:

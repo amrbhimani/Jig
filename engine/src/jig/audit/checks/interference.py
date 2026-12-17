@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from jig.audit import parallel
 from jig.audit.context import INTENDED_OVERLAP, Ctx
 from jig.audit.report import finding, unknown
 
@@ -25,6 +26,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     deferred = []
     clashes = 0
     unmeasured: dict[tuple, list] = {}
+    found = []
     for (a, b), info in sorted(pairs.items()):
         if info.unmeasured:
             if ctx.in_focus([a, b]):
@@ -42,16 +44,28 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if not ctx.in_focus([a, b]):
             continue
         clashes += 1
-        shp = ctx.overlap_shape(info)
-        dep = geom.overlap_depth(ctx.shape(a), ctx.shape(b), shp) if shp is not None else None
-        _, centre = geom.volume_centroid(shp) if shp is not None else (0.0, (info.point_a + info.point_b) / 2)
+        found.append((a, b, info))
+    # the depth of each clash takes many booleans: in workers, each under the exact-check time limit
+    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b) for a, b, _ in found], ctx.opt.exact_cap_s)
+    depth_timeouts = 0
+    for (a, b, info), d in zip(found, depths):
+        dep = centre = None
+        if isinstance(d, parallel.TimedOut):
+            depth_timeouts += 1
+        elif d is not None:
+            dep = geom.Depth(d["depth_mm"], np.asarray(d["direction"]), np.asarray(d["point_from"]), np.asarray(d["point_to"]), d["exact"])
+            centre = np.asarray(d["centre"])
+        if centre is None:
+            centre = (info.point_a + info.point_b) / 2
         numbers = {"overlap_volume_mm3": info.overlap_mm3}
         if dep is not None:
             numbers["overlap_depth_mm"] = dep.depth_mm
+        elif isinstance(d, parallel.TimedOut):
+            numbers["overlap_depth_time_limit_s"] = round(d.seconds, 1)
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else ""
+        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time limit)" if isinstance(d, parallel.TimedOut) else "")
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {info.overlap_mm3:.1f} mm³{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
@@ -102,12 +116,27 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "intended_overlaps": excluded,
         "deferred_to_modelling": deferred,
         "clashes": clashes,
+        "clash_depths_not_measured": depth_timeouts,
         "contact_tolerance_mm": ctx.opt.contact_tol_mm,
         "overlap_noise_mm3": ctx.opt.volume_tol_mm3,
         "pose": "saved",
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def depth_task(ctx: Ctx, task) -> dict | None:
+    """The overlap's depth and centre for a clash (in a worker: many booleans)."""
+    from jig.audit import geom
+
+    a, b = task
+    _, shp = geom.common_local(ctx.shape(a), ctx.shape(b))
+    if shp is None:
+        return None
+    dep = geom.overlap_depth(ctx.shape(a), ctx.shape(b), shp)
+    _, centre = geom.volume_centroid(shp)
+    return {"depth_mm": dep.depth_mm, "direction": dep.direction.tolist(), "point_from": dep.point_from.tolist(),
+            "point_to": dep.point_to.tolist(), "exact": dep.exact, "centre": np.asarray(centre).tolist()}
 
 
 def _fit_numbers(info) -> dict:
