@@ -202,7 +202,7 @@ jig plate examples/briefs/rail-sensor-mount/parts/sensor-bracket.yaml examples/b
 ```
 
 The estimate is from the geometry only and has not been compared with a slicer yet; use your
-slicer's time. (This command was run with this branch's engine, where the estimate is new.)
+slicer's time.
 
 ## 6. Sending it to Fusion
 
@@ -213,16 +213,19 @@ can edit it like your own work. The script then compares volume, bounding box an
 Fusion with Jig's build, feature by feature; a mismatch names the first feature where they differ.
 In the plugin: `/jig:send-to-fusion`.
 
-Writing the script was run for this guide, from a folder holding the plugin's example
-`jig-team.json`; running it in Fusion was not:
+Writing the script was run for this guide; running it in Fusion was not. It needs a
+`jig-team.json` in the folder you run it from (or above it): without one it stops with
+`no_team_config`. To try it, copy the example in [your robot](your-robot.md#the-team-config-jig-teamjson)
+into `jig-team.json` and make the output folder first:
 
 ```bash
-jig fusion-script parts/motor-bracket.yaml -o out/bracket.py
+mkdir out
+jig fusion-script examples/parts/motor-bracket.yaml -o out/bracket.py
 ```
 
 ```
 {"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
- "target":"team","features":11,"fallback_from":null,"fallback_step":null,
+ "target":"team","config":{"decided_by":".../jig-team.json",...},"features":11,"fallback_from":null,"fallback_step":null,
  "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
 ```
 

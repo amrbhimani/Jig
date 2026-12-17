@@ -113,7 +113,7 @@ jig testrobot make robot
 {"ok":true,"snapshot":"robot/snapshot","ground_truth":"robot/ground-truth.json",...,"variant":"faulty",
  "faults":["belt_near_channel","combined_pose_clash","default_material","duplicate_body","floating_part",
  "hidden_deck_hit","joint_no_limits","motor_count","pose_not_modelled","shaft_off_bearing","stale_note",
- "starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":34,...}
+ "starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":35,...}
 ```
 
 (42 s the first time, because the geometry kernel loads for the first time; about 5 s after.)
@@ -129,7 +129,7 @@ jig audit robot/snapshot --pictures robot/findings
 ```
 
 ```
-{"ok":true,"counts":{"blocker":4,"warning":6,"note":4},"unknowns_count":3,"top":[
+{"ok":true,"counts":{"blocker":4,"warning":6,"note":2},"unknowns_count":3,"top":[
  {"id":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to
   153.0 mm); each joint alone is clear.", ... "picture":"robot/findings/combined-0001.png"},
@@ -159,10 +159,11 @@ How to read it:
 - **confidence**: `measured` is exact; `sampled` means Jig moved the joints in small steps and
   says the step size; `inferred` comes from names or part numbers.
 - **unknowns** are things the CAD cannot show. They are never counted as "fine".
-- The whole report, all 14 findings, is in `robot/audit-report.json`. The terminal shows the top
+- The whole report, all 12 findings, is in `robot/audit-report.json`. The terminal shows the top
   ten.
 
-The audit took 49 s here and about 1.2 GB of memory.
+The audit took 49 to 72 s here, depending on what else the computer was doing, and about 1.2 GB
+of memory.
 
 Because the test robot's problems were planted, Jig can score itself against the list:
 
@@ -204,8 +205,8 @@ jig view robot/snapshot --report robot/audit-report.json -o robot/viewer.html
 ```
 
 ```
-{"ok":true,"path":"robot/viewer.html","bytes":1257365,...,"instances":91,"meshes":34,"triangles":110872,
- "findings":14,"joints":11,"time_s":0.5432,"total_s":0.6161}
+{"ok":true,"path":"robot/viewer.html","bytes":1257365,...,"instances":91,"meshes":35,"triangles":110964,
+ "findings":12,"joints":11,"time_s":0.3432,"total_s":0.4006}
 ```
 
 Open `robot/viewer.html` (double-click it). Drag to turn the robot, scroll to zoom, use the
@@ -308,14 +309,14 @@ jig check examples/briefs/rail-sensor-mount/brief.json --parts examples/briefs/r
 ```
 {"ok":true,...,"status":"pass","stages":{"part":{"status":"pass","counts":{"pass":13,...}},
  "fit":{"status":"pass","counts":{"pass":8,...}},"physics":{"status":"pass","counts":{"pass":1,...}}},
- ...,"tightest":[{"id":"R6","value":1091.1788,"limit":1000.0,"unit":"mm2","what":"bed contact area",
- "margin_ratio":0.0912,"stage":"part"}, ...],
- "pictures":["run-clean/pictures/parts/sensor-bracket_drawing.png", ..., "run-clean/pictures/in-place.png",
- "run-clean/pictures/closeup-margin.png"],"time_s":16.6}
+ ...,"tightest":{"id":"R6","value":1091.1788,"limit":1000.0,"unit":"mm2","what":"bed contact area",
+ "margin_ratio":0.0912,"stage":"part"},...,
+ "pictures":["run-clean/pictures/sensor-bracket_drawing.png", ..., "run-clean/pictures/placed-in-place.png",
+ "run-clean/pictures/placed-sheet.png","run-clean/pictures/closeup-margin.png"],"time_s":16.6}
 ```
 
-`tightest` lists the closest calls: the bracket sits on the bed with 1,091 mm² against the
-1,000 mm² the brief asked for, a 9 % margin. Running the same command again changes nothing, so
+`tightest` is the closest call (the whole list is in `run-clean/summary.json`): the bracket sits on
+the bed with 1,091 mm² against the 1,000 mm² the brief asked for, a 9 % margin. Running the same command again changes nothing, so
 every check is reused and it takes 0.02 s.
 
 ![The three new parts in place on the clean test robot](img/parts-in-place.png)
@@ -349,11 +350,27 @@ downloads the engine like step 2 did.
 ## Check your setup
 
 The doctor checks Python, the kernel, memory, the MCP server and your team config, and prints
-what to fix:
+one JSON line with a `fix` for anything that is not `ok`:
 
 ```bash
 jig doctor
 ```
+
+```
+{"ok":true,"checks":[{"check":"system","status":"ok","detail":"Darwin 25.5.0 (arm64)"},
+ {"check":"engine","status":"ok","detail":"jig 0.1.0, given with --engine-python",...},
+ {"check":"kernel","status":"warn","detail":"build123d imports in 44.94 s; a 10 mm cube measures 1000.0 mm3",
+  "fix":"The first import after installing is slow (files being checked and compiled); run this again. ..."},
+ {"check":"mcp","status":"ok","detail":"MCP server 'jig' starts and lists 46 tools (1.3 s)",...},
+ ...,
+ {"check":"team config","status":"warn","detail":"no jig-team.json in this folder or above it",
+  "fix":"Fine for trying Jig on the test robot. For your own robot, ..."}]}
+```
+
+That was the first run after installing: the kernel's first import is slow once. Run it again and
+the kernel line says `ok` in a few seconds. If you have the repository, `python
+scripts/jig_doctor.py` prints the same checks as text, one per line, and works even when the engine
+does not install:
 
 ```
 [ok  ] system: Darwin 25.5.0 (arm64)
