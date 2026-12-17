@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from jig.render.mesh import Mesh, simplify
+from jig.render.mesh import Mesh, simplify, unique_rows
 
 FORMAT = 1
 INDEX = "meshes/picture-index.json"
@@ -54,7 +54,7 @@ def is_closed(mesh: Mesh) -> bool:
         return False
     v = mesh.vertices
     scale = float(np.ptp(v, axis=0).max()) or 1.0
-    _, weld = np.unique(np.round(v / (scale * 1e-7)).astype(np.int64), axis=0, return_inverse=True)
+    _, weld = unique_rows(np.round(v / (scale * 1e-7)).astype(np.int64))
     wt = weld.reshape(-1)[t]
     d = np.concatenate([wt[:, [0, 1]], wt[:, [1, 2]], wt[:, [2, 0]]])
     d = d[d[:, 0] != d[:, 1]]
@@ -74,7 +74,7 @@ def is_closed(mesh: Mesh) -> bool:
 
 def hull_points(v: np.ndarray) -> np.ndarray:
     """The vertices on the convex hull (all of them when the hull cannot be made: flat parts)."""
-    v = np.unique(np.asarray(v), axis=0)
+    v = np.asarray(v)
     if len(v) <= 8:
         return v
     try:
