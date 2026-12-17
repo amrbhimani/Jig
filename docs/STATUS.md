@@ -1,68 +1,98 @@
 # Build status
 
-Updated 2026-12-17. This file says what is done, what is in flight, and how to pick it up. `docs/SPEC.md` says what Jig must do; `docs/ARCHITECTURE.md` says how the code is laid out.
+Updated 2026-12-17 for version 0.1.0, which is not yet tagged. This page says:
+- what works;
+- what was measured, and where;
+- what is not verified;
+- what still needs Fusion.
 
-## On `main` (tested)
+`docs/SPEC.md` says what Jig must do. `docs/spec-coverage.md` maps sections 5 to 12 of the spec to the code and its tests. `docs/ARCHITECTURE.md` describes the code's layout.
 
-Default test run: 698 tests in about three minutes on an idle machine, and a slow set of about 80 tests. CI runs both on every push (macOS, Linux and Windows for the default run and for the installed wheel; Linux for the slow set, in three parts of 7 to 21 minutes).
+The finish line for 0.1.0 is that every part of Jig works end to end. The spec's speed and memory targets are not blockers for 0.1.0; where they are missed, this page says so.
 
-| Piece | Module | Spec goal | State |
-|---|---|---|---|
-| Part format, native build, per-feature cache | `jig.part` | G1, G6 | Done. Rebuild after one parameter change 0.03 to 0.6 s |
-| Exact measurement | `jig.measure` | G6 | Done |
-| Fusion timeline export with self-check | `jig.fusion` | G8 | Done for part documents: 8 example parts match Fusion on volume, box and faces at every feature |
-| Robot import from Fusion | `jig.fusion`, `jig.snapshot` | G2 | Done on the sandbox test robot: every part, joint and placement matches; re-import 9.8 s. A real robot (1,971 occurrences, 121 linked documents) was imported with read-only scripts only; hidden parts come across as meshes |
-| Snapshot format, lazy loader, overlay | `jig.snapshot` | G2, G9 | Done |
-| Synthetic test robot with planted faults | `jig.testrobot` | G3 | Done at revision 2: the clean variant audits to 0 findings and 0 unknowns. Revision 2 is built in the sandbox (20 joints, 100 placements checked) |
-| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | G3 | Done on the test robot: 13 of 13 planted faults found with correct numbers, nothing extra; 990 parts in 38 s. On a real robot the contact stage now finishes (staged mesh then exact distance, identical pairs once, a time limit per pair that gives an unknown), but far over the time target (see known issues) |
-| Brief contract, part, fit, style and physics stages, edits | `jig.pipeline` | G5, G6, G7 | Done: nine planted defects caught by the intended stage |
-| Physics calculations | `jig.physics` | G4, G6 | Done: 39 calculations, sourced data |
-| Pictures, print plate, viewer | `jig.render`, `jig.export`, `jig.viewer` | G7 | Done. Lighter picture meshes: three views of a real robot in 6.3 s at 2.3 GB (was about 25 s at 5.4 GB) |
-| MCP server | `jig.mcp` | G1, G9 | Done |
-| Part format skill and trial | `plugin/skills/jig-part-format`, `bench/format-trial` | | Done: 30 of 30 parts correct first try |
-| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | G4, G5 | Merged. Rehearsed twice on the synthetic robot (`bench/rehearsal/`). Builder tokens (83 to 87k) and "go" to a checked part (about 6 min) miss the spec targets on the build machine; a clean-install measurement is pending. Import and send-to-Fusion commands written, not yet run |
-| Exports into the team work folder in `jig-team.json`, with a never-edit list | `jig.fusion` | G8 | Merged, tested offline only. On the build machine `jig-local.json` pins every write to the sandbox |
-| Parts library: 129 goBILDA and REV part numbers with sourced dimensions | `jig.parts` | spec 6.1 | Merged. `jig parts lookup` and `jig parts check`; not yet a check inside `jig audit` |
-| Export suite: 23 parts covering the feature kinds, as Fusion scripts with scoring | `jig.fusion` (`jig fusion-suite-scripts`, `jig fusion-suite-score`) | G8 | Merged, scored offline. Not yet run in Fusion |
-| Tier 3 bench cases (sensor tab, push fin, lift cable guide) | `bench/ftc/tier3/` | G1 | Jig arm: 8 of 9 runs give the expected part. The miss passed a fit check it should have failed (being fixed). Fusion arm: dry run only |
-| Packaging, release workflow, user guide, command reference | `engine/`, `scripts/`, `docs/guide/` | G9 | Merged. Install size 692 MB against 1 GB. No release has been tagged |
-| Planning benchmark against plain Claude | `bench/g4/` | G4 | Run: Jig ahead on three of four cases, level on the fourth (push-back). G4 as written ("every case") is not met |
+## Tests
 
-## In flight (branches, not merged)
+| Run | Result | Where it runs |
+|---|---|---|
+| Default set | 729 tests: 719 passed, 10 skipped, in about 5 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
+| Installed wheel | Default set: 711 passed, plus smoke checks of every data file | macOS by hand (`scripts/test_wheel.py`); the release workflow repeats it on all three systems |
+| Slow set | About 80 tests | CI, Linux, in three parts |
+| Fusion tests | Run against a fake of the Fusion API | CI |
 
-| Branch | Task |
-|---|---|
-| `claude/integrate-2-bb465a` | Audit time and memory on a real robot (overlap stage, timed-out pairs, motion checks), a denser scale test, the fit-stage hole check, the parts check inside the audit |
-| `claude/packaging-fb3e56` | Picture speed and memory on a real robot down to the spec targets; lighter snapshot preparation |
-| `claude/agents-d85816` | Builder tokens per part; the G4 verdict wording |
-| `claude/fusion-place-80e626` | Waiting for Fusion: import of revision 2 and its recording, robot copy and placement, the export suite in Fusion, the timed baseline, tier 3 Fusion arm |
+The 711 and 719 come from different trees: the default run is on the merged branch, the wheel run on the wheel built just before it.
 
-## Not started
+## What works (0.1.0)
 
-- The import and send-to-Fusion commands run end to end from the plugin in the sandbox (needs Fusion).
-- A final check of every spec section against the code.
+| Piece | Module | State |
+|---|---|---|
+| Part format, native build, per-feature cache | `jig.part` | Done. Rebuild after one parameter change: 0.03 to 0.6 s |
+| Exact measurement | `jig.measure` | Done |
+| Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions |
+| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Nine planted defects are each caught by the intended stage |
+| Physics | `jig.physics` | Done: 39 calculations, all on sourced data |
+| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 13 of 13 planted faults found with the right numbers, and nothing extra |
+| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail |
+| Test robot with planted faults (revision 2) | `jig.testrobot` | Done. The clean variant audits to 0 findings and 0 unknowns |
+| Pictures, drawings, print plate with time estimate, 3D viewer | `jig.render`, `jig.export`, `jig.viewer` | Done |
+| Export: STEP, STL, 3MF | `jig.export` | Done |
+| Fusion scripts: part with timeline and self-check, robot import, placement in the robot copy | `jig.fusion` | Writing the scripts: done and tested offline. In Fusion: see below |
+| MCP server (one tool per command) and `jig doctor` | `jig.mcp`, `jig.doctor` | Done |
+| Parts library: 129 goBILDA and REV parts, with sourced dimensions | `jig.parts` | Done. Not yet a check inside `jig audit` |
+| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | Rehearsed on the test robot (`bench/rehearsal/`). A dry walk of the five commands is done offline |
+| Packaging and release workflow | `engine/`, `scripts/`, `.github/workflows/release.yml` | The wheel and sdist build. The wheel was installed in a clean environment and passed its tests. No release has been tagged, and nothing is published |
 
-## Cannot be done from the build machine
+## What was measured
 
-- A team printing and mounting a Jig part (spec section 12, real world).
-- Another team installing Jig (Milestone 5 exit).
-- Measurements on an 8 GB laptop (all numbers so far are from a 16 GB machine).
-- The team confirming audit findings against the physical robot.
-- Builder tokens and time-to-part on a clean install (needs a signed-in headless Claude; the figures stand as measured on the build machine).
+All numbers come from one Mac with 10 cores and 16 GB of memory. No 8 GB machine has been measured.
+
+| What | Measured | Spec target |
+|---|---|---|
+| Install size | 692 MB | under 1 GB: **met** |
+| Test robot (100 occurrences): full audit | 38 to 49 s, about 1.2 GB | |
+| Test robot: `jig check` through every stage | 15 to 17 s | |
+| Test robot: an edit that changes one load | one check of 22 rerun, in 2.7 s | |
+| One real robot (about 2,000 occurrences, imported with read-only scripts): snapshot load | 0.39 s, 67 MB | under 10 s: **met** |
+| Real robot: three standard pictures | 3.3 to 3.9 s on an idle machine, peak 3.5 GB (was 20 to 27 s at 5.4 GB) | 2 s: **missed** |
+| Real robot: preparing the snapshot | about 4 minutes with 3 workers, peak 2.3 GB (was 7 to 10 minutes at 4 to 6 GB) | |
+| Real robot: audit, quick checks (rules, mass, drivetrain, unknowns) | 40 s, 0.67 GB | |
+| Real robot: audit, contact and overlap stage | 48 minutes on six workers; 417 pairs left unknown at the 20 s limit; peak 6.0 GB | 2 minutes per 1,000 occurrences: **badly missed** |
+| Builder tokens per part | 80 to 81k in the rehearsal harness; 31k and 34k in a narrow stand-in agent | about 34k: met in the stand-in only. A clean install has not been measured |
+| From "go" to a checked part with pictures | about 6 minutes (about 4 from the frozen brief) | under 5 minutes: **missed** |
+| Planning benchmark against plain Claude (G4) | Jig ahead on three of four cases, level on push-back | "every case": **not met** |
+| Part-format trial | 30 of 30 parts correct first try | |
+
+## Not verified
+
+- **Printing:** no part designed with Jig has been printed and mounted on a real robot.
+- **Other teams:** no team outside the builders has installed Jig. No real robot's audit findings have been checked against the physical robot.
+- **Real robot:** one has been imported, prepared, verified and drawn. Its full audit has not finished.
+- **Other systems:** the guide's install steps were run on one Mac only. Windows and Linux are covered by CI.
+- **Release:** the release workflow has never run, because no tag has been pushed.
+- **Builder tokens:** not measured in a clean Claude Code install. That needs a signed-in headless Claude.
+
+## Needs Fusion (not yet run in Fusion)
+
+- **Plugin commands:** `/jig:import-robot` and `/jig:send-to-fusion` run end to end in the sandbox. The steps are written and checked against the hook offline.
+- **Robot copy:** placing parts in the robot copy with a rigid joint. The writer and its expectations are tested against the fake Fusion.
+- **Export suite:** 23 parts, covering the feature kinds, scored in Fusion. So far it has been scored offline only.
+- **Benchmarks:** the timed baseline and the tier 3 Fusion arm.
+- **Test robot revision 2:** its import is not yet recorded. The offline round-trip tests use revision 1's recording.
+
+Already done in Fusion:
+- 8 example parts match Fusion on volume, box and faces at every feature;
+- the sandbox test robot was imported and re-imported, with every part, joint and placement matching;
+- one real robot was imported with read-only scripts.
 
 ## Known issues
 
-- **The audit is too slow on a real robot.** The contact and overlap stage takes 48 minutes on six workers (was an estimated 36 CPU-hours) against the spec's 2 minutes per 1,000 occurrences, leaves 417 pairs unknown at the 20 s limit, and peaked at 6.0 GB. The cheap checks (rules, mass, unknowns, drivetrain) take 40 s.
-- **Fusion write work is paused.** Fusion shows a crash-recovery notice for old recovery files and blocks scripts until a person closes it (decision 007).
-- Three pictures of a real robot take 6.3 s against 2 s. Preparing its snapshot peaks at 6.1 GB against 4 GB.
-- Builder tokens per part (83 to 87k) and "go" to a checked part (about 6 min) miss the spec targets.
-- G4: level with plain Claude on one of four benchmark cases.
-- The recorded Fusion import in `engine/tests/fusion/recorded/` is from revision 1 of the test robot; the offline round-trip tests build that revision until the sandbox robot is rebuilt.
-- Spec wording that measurement contradicts is listed in `docs/spec-errata.md`.
-- Old test documents remain in the sandbox project's `export-checks` folder.
+- **Audit on a large robot:** the audit is far too slow on a real robot (see the measurements above).
+- **Fusion work is paused:** Fusion's crash-recovery notice blocks every script until a person closes it (decision 007).
+- **Fit-stage interface check:** one tier 3 run put its screws in 14 mm clearance holes, and the fit-stage interface check passed it.
+- **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.
 
-## How to resume
+## How to work on it
 
-1. Review each in-flight branch, then merge to `main` one at a time, running `uv run pytest` and `uv run ruff check .` in `engine/` after each. CI runs the slow set in three parts; a new push cancels a running CI, so wait for it.
-2. Only one session may use Fusion at a time. Writes go only to the sandbox project named in `jig-local.json` (not in git). Team documents are read with read-only scripts only. Never switch hub with a document open (decision 007).
-3. Then: the final spec check.
+1. Merge branches into `main` one at a time. After each merge, run `uv run pytest` and `uv run ruff check src tests` in `engine/`, and run `scripts/check_private.py`.
+2. Only one session may use Fusion at a time. Writes go only to the sandbox project named in `jig-local.json`, which is not in git. Team documents are read with read-only scripts only.
+3. On a 16 GB machine, run one heavy job at a time (real-robot prepare, render or audit), with at most 4 workers.
+4. To release, follow `docs/guide/releasing.md`.
