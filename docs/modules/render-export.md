@@ -20,6 +20,14 @@ For other modules:
   [--show-hidden] [--color-by subsystem] [--strip JOINT] [--views ...]`.
   Test robot (85 parts): 3 views + sheet 1.7 s, peak RSS 1.06 GB. 1,000 occurrences (984
   drawn, 985k triangles): 3 views + sheet 2.7 s, peak RSS 1.5 GB (whole process).
+- Picture meshes (`jig.render.lod`, decision 013): `prepare` writes three lighter levels of each
+  part (`meshes/picture-*`; `lod.write(root)` rewrites them alone). Whole-robot views, the audit's
+  in-place views, the locator and pose strips draw the coarsest level under 2 px a cell, framed
+  from each part's hull points so framing is unchanged; close-ups, sections and the viewer
+  draw full detail. Closed parts skip back faces unless cut. A snapshot without the files draws
+  as before. Real robot (1,513 parts drawn, 8.6 M triangles at full detail): 3 views 4.7 to
+  6.3 s at 2.3 to 3.0 GB on a machine at load 25 to 140, against 20 to 27 s and 5.4 GB before.
+  Slow test: `tests/render/test_render_heavy.py` (9.5 M triangles: 2.2 s against 31 s).
 - Close-ups (jig.audit): `closeup(items, centre, radius, path, focus=, clearance=(p1, p2),
   caption=, inset=snap, inset_pose=pose)`. view="auto" picks the direction from the geometry
   (square to the gap, least blocked); when the centre is buried it cuts away the near side
