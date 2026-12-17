@@ -78,7 +78,7 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
     spec = next((p for p in b.parts if p.id == part_id), None)
     if spec is None:
         raise JigError("unknown_part", f"the brief has no part {part_id!r}", part=part_id, parts=[p.id for p in b.parts],
-                       fix="pass one of the brief's part ids (listed in `parts`), as `jig brief validate` prints them")
+                       fix="use one of the part ids listed in `parts`")
     if stage != "all" and stage not in STAGES:
         raise JigError("bad_option", "stage must be part, fit, physics or all", value=stage,
                        fix="pass --stage part, fit, physics or all")

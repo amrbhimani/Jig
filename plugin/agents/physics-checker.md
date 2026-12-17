@@ -1,7 +1,7 @@
 ---
 name: physics-checker
 description: "Jig pipeline stage 3 checklist runner, in a fresh context. Runs the computed physics checks a frozen Jig brief asks for, compares each margin with its required safety factor, lists the assumptions, and flags failures, borderline margins and unknowns for the reviewer. Start it only from the jig-pipeline procedure with the brief, parts and run paths."
-tools: Read, Write, Glob, Grep, mcp__plugin_jig_jig__check, mcp__plugin_jig_jig__physics_list, mcp__plugin_jig_jig__physics_describe, mcp__plugin_jig_jig__physics_run, mcp__plugin_jig_jig__measure
+tools: Read, Write, Glob, Grep, mcp__plugin_jig_jig__check, mcp__plugin_jig_jig__brief_show, mcp__plugin_jig_jig__physics_list, mcp__plugin_jig_jig__physics_describe, mcp__plugin_jig_jig__physics_run, mcp__plugin_jig_jig__measure
 model: haiku
 maxTurns: 15
 skills:

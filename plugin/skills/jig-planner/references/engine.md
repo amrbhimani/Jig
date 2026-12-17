@@ -8,7 +8,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@2772633911f16cf662a386ce38306afbfbc3aedb#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@0be10f742277bb1d37b7927e5aefff52b2b17920#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
@@ -31,6 +31,7 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE] [--since OLD]` | findings, unknowns, what was checked; `--since` (the old snapshot folder or its report) reruns only what changed and marks the rest `carried_over` |
 | `physics_list`, `physics_describe`, `physics_run` | `jig physics list / describe CALC / run CALC --json '{...}'` | closed-form calculations with stated assumptions |
 | `brief_validate`, `brief_freeze`, `brief_diff` | `jig brief validate / freeze --by user / diff` | the contract |
+| `brief_show` | `jig brief show BRIEF --part ID [--stage part/fit/physics/all]` | one part's view of the brief for one stage: its params, material, print orientation, that stage's requirements, printer and print settings, and a count of the other stages' requirements (no placements or motions). The builder and the physics checker read this instead of the whole brief |
 | `build` | `jig build PART.yaml [--set n=v] [--brep OUT]` | build one part file |
 | `measure` | `jig measure FILE [--holes] [--min-wall] [--point x,y,z] [--distance FILE] [--section z=5]` | exact numbers of one part |
 | `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N] [--full]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call. The reply is short (status, stages, failures, `next_failure`, `back_to_planner`, `to_reviewer`, `accepted`, the tightest margin, unknown counts, reruns); the whole summary is in `run/summary.json` (`--full` prints it). The CLI exits 1 when the status is not `pass`, with the JSON still printed; through MCP it is a normal result, so read `status`, not the exit |
