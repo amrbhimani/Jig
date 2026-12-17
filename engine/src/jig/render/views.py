@@ -15,7 +15,7 @@ from jig.core import JigError
 from jig.render import annotate as an
 from jig.render.items import CONTEXT_GREY, PALETTE, Item, as_items
 from jig.render.mesh import Mesh
-from jig.render.raster import VIEWS, Camera, Frame, Layer, fit_frame, render, unit
+from jig.render.raster import VIEWS, Camera, Frame, Layer, fit_frame, merge_layers, render, unit
 
 CELL_PX = 2.0  # detail under this many final pixels may be dropped (jig.render.lod)
 
@@ -36,12 +36,16 @@ def camera_for(view) -> Camera:
     return Camera(np.asarray(view, dtype=np.float64))
 
 
+VIEW_BYTES_PER_TRIANGLE = 500  # working memory of one view being drawn (measured: 0.75 GB at 1.5 M)
+DRAW_MEMORY_BYTES = 2.4e9  # for the views drawn at once; a whole robot's peak stays under 4 GB
+
+
 def workers(n_jobs: int, triangles: int) -> int:
     """Threads for drawing several views at once. numpy releases the GIL in the heavy
-    steps, so views draw in parallel; big scenes use fewer threads to cap memory."""
+    steps, so views draw in parallel, as many as fit in DRAW_MEMORY_BYTES."""
     cpus = os.cpu_count() or 1
-    cap = 4 if triangles < 100_000 else 2
-    return max(1, min(n_jobs, cpus, cap))
+    cap = int(DRAW_MEMORY_BYTES // max(triangles * VIEW_BYTES_PER_TRIANGLE, 1))
+    return max(1, min(n_jobs, cpus, cap, 4))
 
 
 def _map(fn, jobs: list, triangles: int) -> list:
@@ -151,10 +155,11 @@ def standard_views(items, out_dir, *, views=STANDARD, size_px: int = 1024, sheet
     size = _size_mm([it.fit_points() for it in items])
     out = Path(out_dir)
     pictures, tiles = [], []
+    merged = merge_layers(layers)
 
     def one(v):
         tv = time.perf_counter()
-        return render(layers, camera_for(v), frames[v], ssaa=ssaa), time.perf_counter() - tv
+        return render(layers, camera_for(v), frames[v], ssaa=ssaa, merged=merged), time.perf_counter() - tv
 
     n_tri = sum(len(m.triangles) for m in meshes)
     rasters = _map(one, list(views), n_tri)
