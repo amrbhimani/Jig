@@ -44,12 +44,12 @@ def test_write_suite(small):
     assert mb["document"] == "Jig suite - examples--motor-bracket - t" and mb["folder"] == "export-checks"
     assert mb["change"]["name"] == "plate_w" and mb["change"]["features"] == ["Plate profile", "Tab profile"]
     assert mb["change"]["native"]["volume_mm3"] != mb["native"]["volume_mm3"]
-    for f in (out / "scripts").iterdir():
+    for f in (out / "scripts").glob("*.py"):
         text = f.read_text()
         assert "SECRET" not in text
         if not f.name.endswith(".import.py"):  # the import is read-only; the others never leave a modified document
             assert "no_modified_open(" in text
-    assert {p.name.split(".", 1)[1] for p in (out / "scripts").glob("examples--motor-bracket.*")} == {
+    assert {p.name.split(".", 1)[1] for p in (out / "scripts").glob("examples--motor-bracket.*.py")} == {
         "export.py", "params.py", "open.py", "import.py", "close.py"}
     assert not (out / "scripts" / "format-trial--05-fence-wall.params.py").exists()
     assert (out / "scripts" / "examples--motor-bracket.params.py").exists()

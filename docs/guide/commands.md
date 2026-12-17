@@ -270,7 +270,7 @@ options:
 Compare a Fusion self-check with the native build.
 
 ```text
-usage: jig fusion-compare [-h] [--set NAME=VALUE] part report
+usage: jig fusion-compare [-h] [--set NAME=VALUE] [--record RECORD] part report
 
 positional arguments:
   part              part .yaml file
@@ -279,6 +279,8 @@ positional arguments:
 options:
   -h, --help        show this help message and exit
   --set NAME=VALUE  a parameter override the script was written with
+  --record RECORD   the export record to put the saved document name in (default: <report
+                    stem>.export.json beside the report, when there is one)
 ```
 
 ## `jig fusion-import-script`
@@ -396,7 +398,7 @@ Write the Fusion script that places a brief's parts in a robot copy, with its se
 ```text
 usage: jig fusion-place-script [-h] --snapshot SNAPSHOT -o OUTPUT [--copy-name COPY_NAME]
                                [--parts-folder PARTS_FOLDER] [--parts PARTS] [--doc ID=DOCUMENT]
-                               [--mode {place,check}] [--source-up SOURCE_UP]
+                               [--exports EXPORTS] [--mode {place,check}] [--source-up SOURCE_UP]
                                [--neighbour-mm NEIGHBOUR_MM] [--motion-step MOTION_STEP]
                                [--no-audit] [--team-config TEAM_CONFIG]
                                [--local-config LOCAL_CONFIG]
@@ -417,8 +419,10 @@ options:
   --parts-folder PARTS_FOLDER
                         work subfolder holding the exported parts (default parts)
   --parts PARTS         comma-separated part ids (default: every placed part)
-  --doc ID=DOCUMENT     the Fusion document a part was exported to (default: the name `jig fusion-
-                        script` gives it)
+  --doc ID=DOCUMENT     the Fusion document a part was exported to (default: from the export
+                        records, else the name `jig fusion-script` gives it)
+  --exports EXPORTS     folder of the export records (<part>.export.json, written by `jig fusion-
+                        script` and completed by `jig fusion-compare`; default: the folder of -o)
   --mode {place,check}  check: only the self-check on an already placed copy (rolled back, nothing
                         saved)
   --source-up SOURCE_UP

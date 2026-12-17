@@ -282,3 +282,100 @@ def test_revision_2_expectations_on_the_sandbox_robot(brief, faulty_snapshot, sn
     mounts = {p["attach_to"] for p in plan["parts"]}
     for c in expect["audit"]["contacts"]:  # new parts touch only their mounts and one another
         assert set(c["parts"]) & new and set(c["parts"]) <= new | mounts, c
+
+
+# ---------------------------------------------------------------- one name per exported document
+
+
+def _export_fin(tmp_path, local_config, doc_name=None, fin_len=36.5, stem="fin"):
+    """`jig fusion-script` for the transfer fin as the brief builds it; returns its result."""
+    from jig.fusion.writer import write_script
+
+    return write_script(FIN.parent / "parts" / "fin.yaml", tmp_path / f"{stem}.py", overrides={"fin_len": fin_len},
+                        local_config=local_config, doc_name=doc_name)
+
+
+def _fin_doc(snapshot_dir, local_config, **kw):
+    plan, _ = make_place_plan(FIN, snapshot_dir, copy_name=COPY, source_up="+y", local_config=local_config,
+                              parts=["fin"], audit=False, mode="check", **kw)
+    (p,) = plan["parts"]
+    return p["document"], p["document_from"]
+
+
+def test_fake_fusion_saves_beside_a_same_named_document(monkeypatch):
+    """The export saves under 'name (2)' when its folder already holds 'name': the self-check's
+    'document' is the name that counts, not the plan's."""
+    from fusion import fakefusion as ff
+    from jig.fusion.writer import RUNTIME
+
+    proj = ff.project(tree={"parts": ["My fin", "My fin (2)", "Other"]})
+    g = ff.load_runtime(monkeypatch, RUNTIME, ff.app(projects=[proj]))
+    folder = proj.rootFolder.dataFolders.itemByName("parts")
+    assert g["free_doc_name"](folder, "My fin") == "My fin (3)"
+    assert g["free_doc_name"](folder, "New") == "New"
+
+
+def test_placement_reads_the_name_the_export_used(tmp_path, snapshot_dir, local_config):
+    """The export was written with --doc-name; placement used to assume the default name."""
+    from jig.fusion.writer import make_plan
+
+    res = _export_fin(tmp_path, local_config, doc_name="My fin")
+    rec = json.loads(Path(res["record"]).read_text(encoding="utf-8"))
+    assert rec["document"] == "My fin" and rec["saved_document"] is None and res["record"].endswith("fin.export.json")
+    doc, src = _fin_doc(snapshot_dir, local_config, exports=tmp_path)
+    assert doc == "My fin" and "export record" in src and "not yet compared" in src
+    # no record: the engine's default name, said so
+    doc, src = _fin_doc(snapshot_dir, local_config, exports=tmp_path / "none")
+    assert doc.startswith("Jig - Transfer fin - ") and "default name" in src
+    from jig.part import build
+
+    assert doc == make_plan(build(FIN.parent / "parts" / "fin.yaml", {"fin_len": 36.5}), overrides={"fin_len": 36.5},
+                            local_config=local_config)["doc_name"]
+
+
+def test_compare_records_the_saved_name_and_placement_uses_it(tmp_path, snapshot_dir, local_config, capsys):
+    from jig.cli import main
+
+    _export_fin(tmp_path, local_config, doc_name="My fin")
+    report = {"ok": True, "part": "Transfer fin", "document": "My fin (2)", "features": []}
+    (tmp_path / "fin.txt").write_text("JIG_SELF_CHECK " + json.dumps(report), encoding="utf-8")
+    main(["fusion-compare", str(FIN.parent / "parts" / "fin.yaml"), str(tmp_path / "fin.txt"), "--set", "fin_len=36.5"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["document"] == "My fin (2)" and out["planned_document"] == "My fin" and out["record"].endswith("fin.export.json")
+    doc, src = _fin_doc(snapshot_dir, local_config, exports=tmp_path)
+    assert doc == "My fin (2)" and "not yet compared" not in src
+    # an explicit --doc still wins
+    doc, src = _fin_doc(snapshot_dir, local_config, exports=tmp_path, documents={"fin": "Given"})
+    assert (doc, src) == ("Given", "given (--doc)")
+
+
+def test_record_of_another_build_is_not_used(tmp_path, snapshot_dir, local_config):
+    _export_fin(tmp_path, local_config, doc_name="Longer fin", fin_len=44.5)
+    doc, src = _fin_doc(snapshot_dir, local_config, exports=tmp_path)
+    assert doc != "Longer fin" and "default name" in src
+
+
+def test_two_names_for_one_export_are_refused(tmp_path, snapshot_dir, local_config):
+    _export_fin(tmp_path, local_config, doc_name="Fin A", stem="fin-a")
+    _export_fin(tmp_path, local_config, doc_name="Fin B", stem="fin-b")
+    with pytest.raises(JigError) as e:
+        _fin_doc(snapshot_dir, local_config, exports=tmp_path)
+    assert e.value.code == "two_documents" and "--doc" in e.value.data["fix"]
+    assert _fin_doc(snapshot_dir, local_config, exports=tmp_path, documents={"fin": "Fin B"})[0] == "Fin B"
+
+
+def test_compare_refuses_another_parts_record(tmp_path, local_config):
+    from jig.fusion.writer import record_saved_name
+
+    _export_fin(tmp_path, local_config, doc_name="My fin")
+    with pytest.raises(JigError) as e:
+        record_saved_name(tmp_path / "fin.txt", {"part": "Drive hub", "document": "Hub"})
+    assert e.value.code == "record_mismatch"
+    assert record_saved_name(tmp_path / "other.txt", {"part": "Transfer fin", "document": "X"}) is None
+
+
+def test_place_script_reads_records_beside_it(tmp_path, snapshot_dir, local_config):
+    _export_fin(tmp_path, local_config, doc_name="My fin")
+    r = write_place_script(FIN, snapshot_dir, tmp_path / "place.py", copy_name=COPY, source_up="+y",
+                           local_config=local_config, parts=["fin"], audit=False)
+    assert r["parts"][0]["document"] == "My fin" and "export record" in r["parts"][0]["document_from"]
