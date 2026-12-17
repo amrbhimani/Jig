@@ -5,7 +5,10 @@ two-part brief), and most of it is for the other parts and the later stages. Thi
 its spec (material by the engine's material name, fixed parameters, print orientation), the
 requirements of the chosen stage that name it, the holes it shares with other parts or must line
 up with on the robot (in the part's own frame where the brief places it), and the printer when a
-bed-fit requirement needs it. Sources, placements and other parts are left out; `jig brief
+bed-fit requirement needs it. At the fit stage (and `all`) it also gives what the fit checker
+places and moves: the part's placement and attach_to, what it replaces, the robot-frame hole
+positions, the motions its requirements sweep through, the occurrences the brief removes and the
+accepted risks that name it. Sources, placements and other parts are left out; `jig brief
 validate` and the brief itself have the rest.
 """
 
@@ -86,6 +89,12 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
         part["print_orientation"] = spec.print_orientation.model_dump(exclude_none=True, exclude={"source"})
     if spec.note:
         part["note"] = spec.note
+    fit = stage in ("fit", "all")
+    if fit:  # where the part goes on the robot: what the fit checker places and moves
+        if spec.placement is not None:
+            part["placement"] = spec.placement.model_dump(exclude_none=True, exclude={"source"})
+        if spec.replaces:
+            part["replaces"] = list(spec.replaces)
     mine = [r for r in b.requirements if _names_part(r, part_id)]
     reqs = [_compact(r) for r in mine if stage == "all" or stage_of(r) == stage]
     later = {}
@@ -97,7 +106,8 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
     for r in b.requirements:  # holes to line up with the robot: given in the part frame
         if r.kind == "interface" and r.part == part_id:
             holes.append({"interface": r.id, "with": r.occurrence, "position_tolerance_mm": r.position_tolerance_mm,
-                          "holes": [h.model_dump(exclude_none=True, exclude={"robot_point_mm"}) for h in r.holes]})
+                          "holes": [h.model_dump(exclude_none=True, exclude=None if fit else {"robot_point_mm"})
+                                    for h in r.holes]})
     for si in b.interfaces:  # holes shared with the other new parts
         if part_id not in si.parts:
             continue
@@ -108,7 +118,7 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
             if in_part is not None:
                 d["point_mm"] = in_part
                 d["axis"] = _axis_to_part(spec.placement, p.axis)
-            else:
+            if in_part is None or fit:
                 d["robot_point_mm"], d["robot_axis"] = list(p.position_mm), list(p.axis)
             if p.keepout is not None:
                 d["keepout"] = p.keepout.model_dump()
@@ -127,6 +137,17 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
     accepted = [a.item for a in b.style.accepted if a.part in (None, part_id)]
     if accepted:
         out["style_accepted"] = accepted
+    if fit:
+        named = {m for r in b.requirements if _names_part(r, part_id) for m in (getattr(r, "motions", None) or [])}
+        motions = [m.model_dump(exclude_none=True, exclude={"source"}) for m in b.motions if m.name in named]
+        if motions:
+            out["motions"] = motions  # the motions this part's requirements sweep through
+        if b.remove:
+            out["removed"] = [{"occurrence": r.occurrence, "reason": r.reason} for r in b.remove]
+        risks = [a.model_dump(exclude={"source"}) for a in b.accepted
+                 if part_id in a.parts or any(r.id == a.requirement and _names_part(r, part_id) for r in b.requirements)]
+        if risks:
+            out["accepted_risks"] = risks
     if later:
         out["other_stages"] = later  # requirements on this part checked at later stages (counts)
     return out

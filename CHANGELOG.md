@@ -23,7 +23,11 @@ below give the measured numbers. When the owner tags it, "not yet tagged" become
 - `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's
   material (the engine's name and family), fixed parameters, print orientation, the requirements of
   the stage that name it, the holes it shares (in its own frame) and the printer, in about a fifth
-  of the brief's size.
+  of the brief's size. `--stage fit` adds what the fit checker places and moves: placement and
+  attach_to, what the part replaces, robot-frame hole positions, the motions its requirements sweep
+  through, the occurrences the brief removes and the accepted risks that name it.
+- A part whose selection rule matches a different number of edges or faces than its `count:` (for
+  example after a parameter change) stops with `selector_count`, naming the rule and both numbers.
 
 ### Added: checks, the real-robot import fixes and team machines (2026-12-16)
 - `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP

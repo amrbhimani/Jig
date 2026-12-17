@@ -727,7 +727,8 @@ options:
   --part PART           the part's id in the brief
   --stage {part,fit,physics,all}
                         requirements of this stage only (default part: what the part check
-                        verifies); the others are counted
+                        verifies; fit adds placement, motions, robot-frame holes, removed
+                        occurrences and accepted risks); the others are counted
 ```
 
 ### `jig brief freeze`
