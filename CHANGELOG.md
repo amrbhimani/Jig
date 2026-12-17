@@ -7,8 +7,17 @@ change how things work).
 
 ## [Unreleased]
 
-Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
-below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
+Nothing yet after 0.1.0.
+
+## [0.1.0] - not yet tagged
+
+The first release: every part of Jig works end to end on the test robot, from the command line
+and through the MCP server (import from Fusion, prepare and verify, audit, pictures and viewer,
+part builder, briefs and checks, physics, print plates and export, scripts that send parts to
+Fusion), and the import, prepare, audit and pictures have run on one team's real robot. The
+spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
+below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
+(docs/guide/releasing.md).
 
 ### Added: the builder's view of one part (2026-12-17)
 - `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's

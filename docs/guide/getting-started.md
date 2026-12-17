@@ -361,7 +361,7 @@ jig doctor
 [ok  ] engine: jig 0.1.0, this interpreter imports jig
 [ok  ] python: Python 3.12.13 (arm64)
 [ok  ] kernel: build123d imports in 4.47 s; a 10 mm cube measures 1000.0 mm3
-[ok  ] mcp: MCP server 'jig' starts and lists 32 tools (1.4 s)
+[ok  ] mcp: MCP server 'jig' starts and lists 46 tools (2.3 s)
 [ok  ] memory: 17.2 GB total, about 2.8 GB free now
 [ok  ] disk: 72.2 GB free where you are
 [warn] team config: no jig-team.json in this folder or above it
@@ -373,6 +373,9 @@ Jig is ready. (1 warning)
 
 ## Next
 
-- [Your robot](your-robot.md): import your own robot from Fusion and keep it current.
-- [Designing a part](designing-a-part.md): the conversation, the brief and the checks.
+- [Your robot](your-robot.md): set up your team config, import your own robot from Fusion and keep
+  it current.
+- [Designing a part](designing-a-part.md): the conversation, the brief and the checks, printing,
+  and [sending a part to Fusion](designing-a-part.md#6-sending-it-to-fusion). Sending needs your
+  team config: without it, `jig fusion-script` stops with `no_team_config` and says what to write.
 - [Commands](commands.md), [troubleshooting](troubleshooting.md), [limits](limits.md).
