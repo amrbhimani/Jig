@@ -32,6 +32,7 @@ Start `jig:builder` with only:
 Brief: <abs>/brief.json (frozen; read brief.md for the frame and intent)
 Parts folder: <abs>/parts     Run folder: <abs>/run
 Team config: <abs>/jig-team.json
+Parts: <part id>, <part id>
 Format pages: <abs>/jig-part-format/references/
 Loop: 1. Failure to fix: none
 ```
@@ -48,8 +49,8 @@ Not the snapshot (the builder works in the part frame), not your conversation, n
 
 When the part stage passes, start both checkers in the same message so they run side by side:
 
-- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config.
-- `jig:physics-checker` with: brief path, parts folder, run folder, team config.
+- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config. It reads the whole `brief.json`: the fit view of `brief_show` has no placements, motions or interfaces.
+- `jig:physics-checker` with: brief path, parts folder, run folder, team config, and the part ids (it reads `brief_show --stage physics` per part).
 
 Each gets a fresh context: never paste the builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
 

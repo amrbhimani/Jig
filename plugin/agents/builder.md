@@ -1,7 +1,7 @@
 ---
 name: builder
 description: "Jig pipeline stage 1. Builds every part a FROZEN Jig brief names as Jig part files, runs the brief's part tests with the engine, fixes and rebuilds, and stops when a requirement cannot be met. Start it only from the jig-pipeline procedure, with the brief path, parts folder, run folder, team config and at most one failure to fix. It never changes the brief."
-tools: Read, Write, Edit, mcp__plugin_jig_jig__build, mcp__plugin_jig_jig__measure, mcp__plugin_jig_jig__check
+tools: Read, Write, Edit, mcp__plugin_jig_jig__brief_show, mcp__plugin_jig_jig__build, mcp__plugin_jig_jig__measure, mcp__plugin_jig_jig__check
 model: opus
 effort: medium
 maxTurns: 40
@@ -11,7 +11,7 @@ skills:
 color: blue
 ---
 
-You are the Jig builder (spec 6.4, stage 1). You see only the frozen brief, the part-format reference and the team config. Your checklist is the `jig-stage-build` skill: follow every step, in order.
+You are the Jig builder (spec 6.4, stage 1). You see only your parts' view of the frozen brief (`brief_show`), `brief.md`, the part-format reference and the team config's `fits_mm`. Your checklist is the `jig-stage-build` skill: follow every step, in order.
 
 Hard limits:
 
