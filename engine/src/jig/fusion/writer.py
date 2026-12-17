@@ -27,6 +27,15 @@ def find_local_config(*starts: Path) -> Path:
                    "Fusion sandbox hub and project and is required for any Fusion script")
 
 
+def check_output(path) -> Path:
+    """The folder a script is written to must exist: say so instead of a traceback."""
+    out = Path(path)
+    if not out.parent.is_dir():
+        raise JigError("output_folder_missing", f"the folder for {str(out)!r} does not exist",
+                       path=str(out), folder=str(out.parent), fix="create the folder or write the script elsewhere")
+    return out
+
+
 def make_plan(result, *, folder: str | None = None, local_config=None, team_config=None, doc_name: str | None = None,
               fallback_step: str | None = None, overrides: dict | None = None, target=None) -> dict:
     """The plan the Fusion script runs. Where it saves comes from jig-team.json (work folder and
@@ -94,7 +103,7 @@ def write_script(part_path, out_path, *, overrides=None, folder=None, local_conf
     plan = make_plan(result, folder=folder, doc_name=doc_name, fallback_step=step, overrides=overrides, target=t)
     out.write_text(script_text(plan), encoding="utf-8")
     return {"ok": True, "script": str(out), "document": plan["doc_name"], "folder": folder, "target": t.mode,
-            "features": len(plan["features"]), "fallback_from": plan["fallback_feature"], "fallback_step": step,
+            "config": t.source(), "features": len(plan["features"]), "fallback_from": plan["fallback_feature"], "fallback_step": step,
             "native": result.summary()}
 
 
@@ -128,7 +137,8 @@ def write_params_script(part_path, out_path, sets: dict, *, doc_name: str, folde
     plan = {"doc_name": doc_name, "folder": folder, "target_mode": t.mode, **t.plan_fields(), "set": sets,
             "kinds": kinds}
     Path(out_path).write_text(script_text(plan, entry="params"), encoding="utf-8")
-    return {"ok": True, "script": str(out_path), "document": doc_name, "set": sets}
+    return {"ok": True, "script": str(out_path), "document": doc_name, "set": sets, "target": t.mode,
+            "config": t.source()}
 
 
 def parse_output(text: str, tag: str = "JIG_SELF_CHECK") -> dict:

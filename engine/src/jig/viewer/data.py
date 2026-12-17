@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import zlib
-from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -61,47 +60,11 @@ def _m12(m) -> list[float]:
 # ---------------------------------------------------------------- snapshot
 
 
-def joint_tree(graph) -> tuple[list[int], list[list]]:
-    """Roots and the breadth-first tree of joint edges, the order jig.snapshot composes
-    link motions in: [[parent link, child link, joint name, inverse (bool)], ...]."""
-    roots = [k for k, g in enumerate(graph.link_grounded) if g]
-
-    def reach(starts):
-        seen = set(starts)
-        q = deque(starts)
-        while q:
-            k = q.popleft()
-            for _n, other in graph.edges.get(k, ()):
-                if other not in seen:
-                    seen.add(other)
-                    q.append(other)
-        return seen
-
-    reached = reach(roots)
-    for j in graph.joints.values():
-        if j.type == "rigid":
-            continue
-        a = graph.link_of[graph.index[j.occurrence_two]]
-        if a not in reached:
-            roots.append(a)
-            reached |= reach([a])
-    tree, done, used = [], set(), set()
-    for r in roots:
-        if r in done:
-            continue
-        done.add(r)
-        q = deque([r])
-        while q:
-            k = q.popleft()
-            for name, other in graph.edges.get(k, ()):
-                if name in used or other in done:
-                    continue
-                used.add(name)
-                done.add(other)
-                j = graph.joints[name]
-                forward = graph.link_of[graph.index[j.occurrence_one]] == other
-                tree.append([k, other, name, not forward])
-                q.append(other)
+def joint_tree(snap) -> tuple[list[int], list[list]]:
+    """Roots and the breadth-first tree of joint edges, as jig.snapshot composes link motions
+    (snap.kinematic_roots(), snap.joint_tree()): [[parent link, child link, joint name, inverse], ...]."""
+    roots = [r["link"] for r in snap.kinematic_roots()]
+    tree = [[e.parent, e.child, e.joint, bool(e.inverse)] for e in snap.joint_tree()]
     return roots, tree
 
 
@@ -202,7 +165,7 @@ def snapshot_scene(snap, *, pose=None, report=None,
     keep = {i["id"] for i in inst if i["sub"] != "field"} or {i["id"] for i in inst}
     sel = [k for k, o in enumerate(ids) if o in keep]
     lo_all, hi_all = blo[sel].min(axis=0), bhi[sel].max(axis=0)
-    roots, tree = joint_tree(g)
+    roots, tree = joint_tree(snap)
     pose = dict(pose or {})
     for name in pose:
         if name not in snap.joints:

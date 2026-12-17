@@ -33,7 +33,7 @@ def no_modified_open(app):
     bad = [d.name for d in app.documents if d.isModified]
     if bad:
         raise Exception('Refusing to run: open documents with unsaved changes %r; close them first (without saving '
-                        'if they are Jig sandbox documents a failed script left behind)' % bad)
+                        'if they are sandbox documents a failed script left behind)' % bad)
 
 
 def close_doc(doc, saved=False):

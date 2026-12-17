@@ -37,7 +37,9 @@ Every tool is one `jig` command and returns the same compact JSON. Units are in 
 (mm, deg, g, N, N_m, MPa, s). Relative paths are read from the server's working folder: {cwd}.
 Errors come back as tool errors with {{"ok": false, "error": {{"code", "message", ...}}}}.
 Calls run one at a time; the geometry kernel and a build cache stay loaded, so a rebuild after a
-parameter change is fast. Start with `build` on a part .yaml file."""
+parameter change is fast. Start with `build` on a part .yaml file. For goBILDA and REV parts,
+`parts_lookup` gives the published dimensions of a part number (each with its source) and
+`parts_check` compares a snapshot's bought parts with them."""
 
 
 def _dumps(obj: Any) -> str:

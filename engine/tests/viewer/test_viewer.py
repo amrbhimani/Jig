@@ -64,7 +64,7 @@ def test_joint_tree_matches_snapshot_kinematics(bench):
     meta, _raw = snapshot_scene(bench)
     names = [j["name"] for j in meta["joints"]]
     assert "Swing" in names
-    _roots, tree = joint_tree(bench.graph)
+    _roots, tree = joint_tree(bench)
     for value in (-90.0, -20.0, 0.0, 45.0, 120.0):
         pose = {"Swing": value}
         ours = tree_placements(bench, tree, pose)
@@ -80,14 +80,14 @@ def test_findings_become_markers(bench, tmp_path):
     rep.write_text(json.dumps({"findings": [
         {"id": "motion-0001", "severity": "error", "check": "motion", "summary": "arm hits",
          "parts": [arm, pillar], "pose": {"Swing": 20}},
-        {"id": "x-1", "parts": ["no such part"]}]}))
+        {"id": "x-1", "parts": ["no such part"]}]}), encoding="utf-8")
     meta, _ = snapshot_scene(bench, report=rep)
     assert [f["id"] for f in meta["findings"]] == ["motion-0001"]
     f = meta["findings"][0]
     assert f["pose"] == {"Swing": 20}
     assert len(f["at"]) == 3 and 0 < f["at"][2] < 200
     bad = tmp_path / "bad.json"
-    bad.write_text("[]")
+    bad.write_text("[]", encoding="utf-8")
     with pytest.raises(JigError) as e:
         snapshot_scene(bench, report=bad)
     assert e.value.code == "bad_report"

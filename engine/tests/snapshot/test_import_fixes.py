@@ -61,6 +61,6 @@ def test_step_has_solid(tmp_path):
     full = tmp_path / "full.step"
     geo.write_step(Box(1, 1, 1).wrapped, full)
     empty = tmp_path / "empty.step"
-    empty.write_text("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
+    empty.write_text("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n", encoding="utf-8")
     assert ns["step_has_solid"](str(full)) and not ns["step_has_solid"](str(empty))
     assert np.isfinite(geo.measure(geo.read_step(full), [1.0])["volume_mm3"])

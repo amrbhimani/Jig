@@ -57,15 +57,15 @@ In `audit_findings`, the check name is `parts`. A size or bore mismatch is a `wa
 
 ## Results on the test robot (2026-12-16)
 
-The clean test robot gives 8 pass, 8 unknown and 1 mismatch, with 17 components that have no part number.
+The clean test robot (revision 2) gives 9 pass, 8 unknown and 1 mismatch, with 17 components that have no part number.
 
-- **Pass:** both 1120 rails, both Yellow Jacket motors (the 19.2:1 one also matches the published 437 g within 1 %), the Core Hex motor, the 48 mm REX shaft and the M4 × 8 screw.
+- **Pass:** both 1120 rails, both Yellow Jacket motors (the 19.2:1 one also matches the published 437 g within 1 %), the Core Hex motor, the 14 mm REX flanged bearing, the 48 mm REX shaft and the M4 × 8 screw.
 - **Unknown:** the wheel (3614, not in the references), and seven components listed only by family: four REX shafts in lengths no source names, the 96 mm low-side channel, the 360 mm goRAIL and the 56T belt.
-- **Mismatch:** the 16T pulley (3417-4008-0016) is drawn 24 mm across, where goBILDA publishes a 28 mm flange. This is a real difference in the test robot's simplified model, not a check error.
+- **Mismatch:** the 16T pulley (3417-4008-0016) is drawn 24 mm across, where goBILDA publishes a 28 mm flange (one check with `axes: 2`: a diameter spans two box axes and is reported once, the worse of the two). This is a real difference in the test robot's simplified model, not a check error.
 
 The planted variant models the 15-hole rails 376 mm long under the 384 mm part number. It adds exactly one mismatch: `length_mm` published 384, modelled 376, −8 mm, on both rail occurrences. With `--holes`, the rails still show 15 bores at 24 mm, because only the ends were cut.
 
-Timings on this Mac: `jig parts check` takes 0.33 s, because it reads only the snapshot's JSON and loads no kernel. With `--holes` it takes 4.8 s, mostly loading the kernel; one channel takes about 0.55 s.
+Timings on this Mac: `jig parts check` takes 0.33 s from the command line (0.02 s through the MCP server with the snapshot loaded), because it reads only the snapshot's JSON and loads no kernel. With `--holes` it takes 4.8 s, mostly loading the kernel; one channel takes about 0.55 s.
 
 ## Limits
 
@@ -73,8 +73,11 @@ Timings on this Mac: `jig parts check` takes 0.33 s, because it reads only the s
 - **Size only.** The check compares overall size. A pulley with the right flange and the wrong tooth count passes on size. Tooth counts, bores and hole patterns are in `lookup` for design work, but are compared only for channel bores.
 - **No real robot yet.** It has not been run on a real team's import, where the box comes from Fusion's own bounding box of vendor models.
 
+## MCP
+
+`parts_lookup` and `parts_check` are MCP tools like every other command (the server builds its tools from the `jig` parser). `tests/mcp/test_parts_tools.py` runs both through the engine: an unknown part number is a tool error; a mismatch is a normal result with `status` `fail`; a second check reuses the loaded snapshot.
+
 ## Not done
 
-- **Audit wiring.** The check is not wired into `jig audit`, because the audit belongs to another session for now. `audit_findings` is ready to append.
-- **No MCP tool.** The MCP server's tools are listed explicitly; `jig.mcp` would need a `parts_lookup` and a `parts_check` tool.
+- **Audit wiring.** The check is not wired into `jig audit` yet; the audit's owner does that. `audit_findings` is ready to append.
 - **Test robot pulley.** Its pulley could be redrawn at the published 28 mm flange (`jig.testrobot`, which belongs to another session). That would move the belt.

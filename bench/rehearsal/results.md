@@ -106,7 +106,7 @@ because Glob was not available to the emulated agent.
 
 | Measure | Target | Measured here |
 |---|---|---|
-| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above). Measured on the build machine only. **Estimate** for a clean install: 45-55k, still not met (`clean-install.md`, not measured) |
+| Builder tokens per typical part | half the Fusion-MCP baseline or less (baseline: about 135k for a two-part build, so about 34k per part at half) | 83-87k per one-part build loop. **Not met** as measured; about 32k of it is the plugin's work and about 50k the agent's starting context (see above). Measured on the build machine only. **Estimate** for a clean install: 45-55k, still not met (`clean-install.md`, not measured). Re-measured on engine 2772633 with the short `check` reply (2026-12-16): 85,116, no change (`clean-install.md`) |
 | "Go" to a checked part with pictures | under 5 minutes | run 1: about 6 minutes from "go" (132 s writing, validating and freezing the brief, 76 s build, 54 s for the two checkers in parallel, about 100 s of planner turns); about 4 minutes from the frozen brief. Run 2's edit: 47 s build, about 3 minutes to the presentation, with the checks run by the planner |
 | Rebuild after one parameter change | under 1 s | an engine figure (not this module); the builder agent around it takes 47-56 s |
 

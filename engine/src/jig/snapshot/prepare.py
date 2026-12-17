@@ -140,6 +140,9 @@ def prepare(
     store.write_json(root / store.STRUCTURE, structure)
     store.write_json(root / store.MOTION, motion)
     store.write_json(root / store.MANIFEST, manifest)
+    from jig.render import lod  # lighter meshes for whole-robot pictures (needs the files above)
+
+    pictures = lod.write(root)
     return {
         "components": len(structure.components),
         "meshes": sum(1 for c in structure.components if c.geometry and c.geometry.mesh),
@@ -147,6 +150,7 @@ def prepare(
         "triangles": len(tris),
         "links": len(links),
         "issues": len(issues),
+        "picture_meshes": pictures,
         **({"converted_from_fusion": converted} if converted else {}),
     }
 

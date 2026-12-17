@@ -10,6 +10,34 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Added: checks, the real-robot import fixes and team machines (2026-12-16)
+- `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP
+  server, team config and snapshot) and says what to fix. The same checks as
+  `scripts/jig_doctor.py`, which still runs before Jig is installed.
+- `jig audit --since OLD`: reruns only what changed since an earlier audit and carries the rest
+  over, giving the report a full audit would; it runs in full, and says why, when that is not safe.
+- Accepted risks in the brief (`accepted`): a clash the user decided to build with reports
+  `accepted`, not `fail`, while it is no worse than the numbers they accepted.
+- `jig parts` as MCP tools (`parts_lookup`, `parts_check`).
+- `jig snapshot verify` reports a translated part whose volume is 0.01 % to 0.1 % off the source
+  CAD's as a kernel difference, not a mismatch (decision 012).
+- A team machine with only `jig-team.json` can import the robot and list its documents; imports
+  go into `robots/` beside it. Fusion script replies name the config file that decided where they
+  write.
+- A re-import keeps `team.json` (named poses, parts that differ from the real robot).
+
+### Changed (2026-12-16)
+- `jig check` prints a short reply by default (statuses, counts, failures, the tightest margin);
+  `--full` prints the whole summary, which is always in `run/summary.json`. It exits with status 1
+  when the result is not `pass`.
+- Hidden parts are imported as triangle meshes in the read-only pass, so the whole import is
+  read-only. The old exact hidden pass is behind `--hidden-pass`, for Jig's sandbox only.
+- A Fusion script command given `-o` in a folder that does not exist answers with
+  `output_folder_missing` instead of a traceback.
+- Pictures write mm³ and mm² with raised digits; robot pictures leave out parts a brief removes;
+  the plate uses a part file's `print_orientation` when none is given; the viewer uses the
+  snapshot's own joint tree.
+
 ### Added: the parts library (2026-12-16)
 - `jig.parts`: published dimensions of 129 goBILDA and REV part numbers, each with its vendor
   source; `jig parts lookup` and `jig parts check SNAPSHOT`, which compares each bought part's size

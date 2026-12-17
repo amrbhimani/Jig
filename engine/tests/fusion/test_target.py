@@ -48,10 +48,10 @@ def files(tmp_path, monkeypatch):
         t = l_ = None
         if team is not None:
             t = d / "jig-team.json"
-            t.write_text(json.dumps(team))
+            t.write_text(json.dumps(team), encoding="utf-8")
         if local is not None:
             l_ = d / "jig-local.json"
-            l_.write_text(json.dumps(local))
+            l_.write_text(json.dumps(local), encoding="utf-8")
         return t, l_
     return make
 
@@ -152,7 +152,7 @@ def test_load_finds_files_in_parents_and_reports_fixes(tmp_path, files):
         with pytest.raises(JigError) as e:
             config.load(**kw)
         assert e.value.code == "file_not_found"
-    (tmp_path / "bad.json").write_text("{")
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
     with pytest.raises(JigError) as e:
         config.load(team_config=tmp_path / "bad.json")
     assert e.value.code == "bad_team_config"
@@ -173,7 +173,7 @@ def test_scripts_carry_config_paths_not_names(tmp_path, files):
     t_path, l_path = files(team=TEAM, local=LOCAL)
     out = tmp_path / "s.py"
     writer.write_script(PARTS / "spacer.yaml", out, team_config=t_path, local_config=l_path)
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     plan_part = text[text.index("PLAN = "):]
     for name in ("RobotCAD", "competition", "subassemblies", "HUB_1", "PROJECT_2", "TEAM_HUB", "TEAM_PROJECT"):
         assert name not in plan_part
@@ -337,7 +337,7 @@ def test_place_guard_team_copy_on_never_edit_is_refused_in_fusion(monkeypatch, f
     app = ff.app(hub="ANY", projects=[proj], active=(proj, "assemblies/Jig", "robot copy"))
     placer = _place_guard(monkeypatch, app, _plan(t_path, None, copy_name=None))
     t_path.write_text(json.dumps(_with(TEAM, robot_originals=["competition/robot", "assemblies/Jig/robot copy"],
-                                       work_folder="assemblies/Jig")))
+                                       work_folder="assemblies/Jig")), encoding="utf-8")
     with pytest.raises(Exception, match="Refusing to run"):
         placer.guard()
 
