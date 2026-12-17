@@ -34,8 +34,17 @@ m.holes(m.load_shape("part.yaml"))
 ## Fusion
 
 - **Commands:**
-  - `jig fusion-script part.yaml -o x.py` writes one self-contained script.
-  - `jig fusion-compare part.yaml output.txt` names the first feature where Fusion and native diverge.
+  - `jig fusion-script part.yaml -o x.py` writes one self-contained script, and beside it the
+    export record `x.export.json`: the part, the build's digest (parameters and features) and the
+    document name the script will use (the engine's `Jig - <part> - <digest>`, or `--doc-name`).
+  - `jig fusion-compare part.yaml output.txt` names the first feature where Fusion and native
+    diverge, and writes the name Fusion saved the document under (the self-check's `document`,
+    `name (2)` when the folder already held one) into the record beside the output
+    (`output.export.json`, or `--record`).
+  - `jig fusion-place-script` takes each part's document from `--doc`, else from the export record
+    of the same build in `--exports` (default: the folder of `-o`), else the engine's default name;
+    the reply's `document_from` says which. Two records of one build with different names are
+    refused (`two_documents`).
   - `jig fusion-params ...` runs the live-parameter check.
 - **Generated scripts** (updated after the fusion-place merge, 2026-12-16):
   - The write target comes from `jig-team.json`'s `fusion` section (project, `work_folder`,

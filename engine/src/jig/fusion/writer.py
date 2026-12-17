@@ -55,6 +55,7 @@ def make_plan(result, *, folder: str | None = None, local_config=None, team_conf
     digest = hashlib.sha256(json.dumps([params, feats], sort_keys=True, default=str).encode()).hexdigest()[:8]
     return {
         "part": part.name,
+        "digest": digest,
         "doc_name": doc_name or f"Jig - {part.name} - {digest}",
         "folder": folder,
         "target_mode": t.mode,
@@ -102,9 +103,87 @@ def write_script(part_path, out_path, *, overrides=None, folder=None, local_conf
         step = str(step.resolve())
     plan = make_plan(result, folder=folder, doc_name=doc_name, fallback_step=step, overrides=overrides, target=t)
     out.write_text(script_text(plan), encoding="utf-8")
-    return {"ok": True, "script": str(out), "document": plan["doc_name"], "folder": folder, "target": t.mode,
+    record = record_path(out)
+    write_record(record, {"jig_export": 1, "part": plan["part"], "part_file": str(Path(part_path).resolve()),
+                          "digest": plan["digest"], "document": plan["doc_name"], "folder": folder, "saved_document": None})
+    return {"ok": True, "script": str(out), "document": plan["doc_name"], "record": str(record), "folder": folder, "target": t.mode,
             "config": t.source(), "features": len(plan["features"]), "fallback_from": plan["fallback_feature"], "fallback_step": step,
             "native": result.summary()}
+
+
+# The export record: beside each export script, <script>.export.json names the document the script
+# makes (its plan's name, or --doc-name), keyed by the plan's digest (parameters and features).
+# `jig fusion-compare` adds the name Fusion saved it under (the self-check's 'document', which is
+# 'name (2)' when the folder already held one), and `jig fusion-place-script` reads it from there.
+RECORD_SUFFIX = ".export.json"
+
+
+def record_path(script_or_report) -> Path:
+    """The export record beside an export script, or beside the file holding its Fusion output
+    (run/fusion/fin.py and run/fusion/fin.txt share run/fusion/fin.export.json)."""
+    p = Path(script_or_report)
+    stem = p.stem.removesuffix(".export")  # the suite's <id>.export.py and <id>.export.txt
+    return p.with_name(stem + RECORD_SUFFIX)
+
+
+def write_record(path, rec: dict) -> None:
+    Path(path).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+
+
+def read_record(path) -> dict | None:
+    try:
+        rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rec if isinstance(rec, dict) and rec.get("jig_export") == 1 and rec.get("digest") else None
+
+
+def record_saved_name(report_path, report: dict, record=None) -> dict | None:
+    """Put the name Fusion saved the document under into the export record (given, or the one
+    beside the report). Returns the updated record, or None when there is none."""
+    path = Path(record) if record else record_path(report_path)
+    rec = read_record(path)
+    if rec is None:
+        if record:
+            raise JigError("no_export_record", f"no export record at {str(path)!r}", path=str(path),
+                           fix="give the .export.json that `jig fusion-script` wrote beside the script")
+        return None
+    if report.get("part") not in (None, rec["part"]):
+        raise JigError("record_mismatch", f"the Fusion output is for part {report.get('part')!r}, the export record "
+                       f"{str(path)!r} for {rec['part']!r}", path=str(path),
+                       fix="compare the output with the part it was made from, or pass --record")
+    if report.get("document"):
+        rec["saved_document"] = report["document"]
+        write_record(path, rec)
+    return {**rec, "path": str(path)}
+
+
+def export_names(folder) -> dict[str, list[dict]]:
+    """digest -> [{document, record, saved, part}] from the export records in a folder (the saved
+    name when fusion-compare has recorded one)."""
+    out: dict[str, list[dict]] = {}
+    folder = Path(folder)
+    if not folder.is_dir():
+        return out
+    for path in sorted(folder.glob("*" + RECORD_SUFFIX)):
+        rec = read_record(path)
+        if rec is not None:
+            out.setdefault(rec["digest"], []).append({"document": rec.get("saved_document") or rec["document"], "record": str(path),
+                                                      "saved": bool(rec.get("saved_document")), "part": rec["part"]})
+    return out
+
+
+def export_name(records: dict[str, list[dict]], digest: str) -> dict | None:
+    """The one document the records give for a build, or None. Two records of one build that name
+    different documents are refused: the part was exported twice under two names."""
+    recs = records.get(digest) or []
+    names = {r["document"] for r in recs}
+    if len(names) > 1:
+        raise JigError("two_documents", f"part {recs[0]['part']!r} was exported under {len(names)} names: "
+                       + "; ".join(f"{r['document']!r} ({r['record']})" for r in recs), part=recs[0]["part"],
+                       records=[r["record"] for r in recs],
+                       fix="remove the record of the export you do not mean, or pass --doc ID=DOCUMENT")
+    return max(recs, key=lambda r: r["saved"]) if recs else None
 
 
 def write_doc_script(out_path, action: str, *, doc_name: str, folder=None, local_config=None,
