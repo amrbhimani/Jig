@@ -47,8 +47,11 @@ def test_script_without_assertion_is_denied(tmp_path):
     assert d["permissionDecision"] == "deny" and "assert the active document" in d["permissionDecisionReason"]
 
 
-def test_read_only_with_assertion_has_no_opinion(tmp_path):
-    assert call("fusion-pre", script(GOOD_READ, read_only=True), tmp_path) is None
+def test_read_of_an_unnamed_document_asks_every_time(tmp_path):
+    for tid in ("a", "b"):
+        d = call("fusion-pre", script(GOOD_READ, read_only=True, tid=tid, session_id="s"), tmp_path)
+        assert d["permissionDecision"] == "ask" and "READ of the active Fusion document" in d["permissionDecisionReason"]
+        call("fusion-post", script(GOOD_READ, read_only=True, tid=tid, session_id="s"), tmp_path)
 
 
 def test_write_with_guard_asks(tmp_path):
@@ -62,8 +65,10 @@ IMPORT_HIDDEN = ('# ruff: noqa\n"""Runs inside Autodesk Fusion, read-only except
 
 
 def test_candidate_listing_needs_no_document_only_when_read_only(tmp_path):
-    assert call("fusion-pre", script(CANDIDATES, read_only=True), tmp_path) is None
-    d = call("fusion-pre", script(CANDIDATES, read_only=False), tmp_path)
+    d = call("fusion-pre", script(CANDIDATES, read_only=True), tmp_path)
+    assert d["permissionDecision"] == "ask" and "document list" in d["permissionDecisionReason"]
+    call("fusion-post", script(CANDIDATES, read_only=True), tmp_path)
+    d = call("fusion-pre", script(CANDIDATES, read_only=False, tid="t2"), tmp_path)
     assert d["permissionDecision"] == "deny"
 
 
@@ -71,8 +76,9 @@ MARKED = '# jig: no-active-document\n"""Runs inside Autodesk Fusion, read-only. 
 
 
 def test_marker_comment_exempts_only_a_read_only_script(tmp_path):
-    assert call("fusion-pre", script(MARKED, read_only=True), tmp_path) is None
-    d = call("fusion-pre", script(MARKED, read_only=False), tmp_path)
+    assert call("fusion-pre", script(MARKED, read_only=True), tmp_path)["permissionDecision"] == "ask"
+    call("fusion-post", script(MARKED, read_only=True), tmp_path)
+    d = call("fusion-pre", script(MARKED, read_only=False, tid="t2"), tmp_path)
     assert d["permissionDecision"] == "deny"
 
 
@@ -106,11 +112,11 @@ def test_forbidden_calls(tmp_path, bad):
 
 
 def test_one_script_at_a_time(tmp_path):
-    assert call("fusion-pre", script(GOOD_READ, read_only=True, tid="a"), tmp_path) is None
+    assert call("fusion-pre", script(GOOD_READ, read_only=True, tid="a"), tmp_path)["permissionDecision"] == "ask"
     d = call("fusion-pre", script(GOOD_READ, read_only=True, tid="b"), tmp_path)
     assert d["permissionDecision"] == "deny" and "one script at a time" in d["permissionDecisionReason"]
     call("fusion-post", {"tool_name": FUSION, "tool_use_id": "a"}, tmp_path)
-    assert call("fusion-pre", script(GOOD_READ, read_only=True, tid="b"), tmp_path) is None
+    assert call("fusion-pre", script(GOOD_READ, read_only=True, tid="b"), tmp_path)["permissionDecision"] == "ask"
 
 
 def test_subagent_never_drives_fusion(tmp_path):
@@ -227,3 +233,57 @@ def test_claims_are_per_session(tmp_path):
     assert builder(d / "parts" / "plate.yaml", "A", tmp_path, session="s1") is None
     r = builder(d / "parts" / "plate.yaml", "A", tmp_path, session="s2")       # same agent id, other session
     assert r["permissionDecision"] == "deny"
+
+
+def plan_script(doc):
+    return ('# ruff: noqa\n"""Runs inside Autodesk Fusion, read-only."""\nclass R:\n    def guard(self):\n        pass\n'
+            "def run(_c):\n    R().guard()\n"
+            "PLAN = json.loads('" + json.dumps({"mode": "read", "doc_name": doc}) + "')\n")
+
+
+def test_read_asks_once_per_document_per_session(tmp_path):
+    robot = script(plan_script("jig-test-robot"), read_only=True, tid="1", session_id="s1")
+    d = call("fusion-pre", robot, tmp_path)
+    assert d["permissionDecision"] == "ask" and 'the document "jig-test-robot"' in d["permissionDecisionReason"]
+    call("fusion-post", robot, tmp_path)                                               # it ran: the user said yes
+    assert call("fusion-pre", {**robot, "tool_use_id": "2"}, tmp_path) is None          # same document: no new question
+    call("fusion-post", {**robot, "tool_use_id": "2"}, tmp_path)
+    other = script(plan_script("Turret"), read_only=True, tid="3", session_id="s1")
+    assert call("fusion-pre", other, tmp_path)["permissionDecision"] == "ask"           # another document asks
+    call("fusion-post", other, tmp_path)
+    later = {**robot, "tool_use_id": "4", "session_id": "s2"}
+    assert call("fusion-pre", later, tmp_path)["permissionDecision"] == "ask"           # a new session asks again
+
+
+def test_a_refused_read_is_not_remembered(tmp_path):
+    robot = script(plan_script("jig-test-robot"), read_only=True, tid="1", session_id="s1")
+    assert call("fusion-pre", robot, tmp_path)["permissionDecision"] == "ask"
+    # no PostToolUse: the user said no, so the call never ran; release the lock as Claude Code would after it
+    call("fusion-post", {"tool_name": FUSION, "tool_use_id": "1"}, tmp_path)  # a post without readOnly input remembers nothing
+    assert call("fusion-pre", {**robot, "tool_use_id": "5"}, tmp_path)["permissionDecision"] == "ask"
+
+
+def test_a_write_still_asks_every_time_after_a_read(tmp_path):
+    robot = script(plan_script("jig-test-robot"), read_only=True, tid="1", session_id="s1")
+    call("fusion-pre", robot, tmp_path)
+    call("fusion-post", robot, tmp_path)
+    w = script(GOOD_WRITE, tid="2", session_id="s1")
+    assert call("fusion-pre", w, tmp_path)["permissionDecision"] == "ask"
+
+
+READ = "mcp__autodesk-fusion__fusion_mcp_read"
+
+
+def test_fusion_read_tool(tmp_path):
+    def rd(q, tid, **kw):
+        return {"tool_name": READ, "tool_use_id": tid, "session_id": "s1", "tool_input": {"queryType": q, **kw}}
+    assert call("fusion-pre", rd("apiDocumentation", "1", searchPattern="Extrude"), tmp_path) is None
+    for tid in ("2", "3"):                                     # a screenshot of whatever is active: every time
+        assert call("fusion-pre", rd("screenshot", tid), tmp_path)["permissionDecision"] == "ask"
+        call("fusion-post", rd("screenshot", tid), tmp_path)
+    d = call("fusion-pre", rd("document", "4", operation="search", name="robot"), tmp_path)
+    assert d["permissionDecision"] == "ask" and "document lists" in d["permissionDecisionReason"]
+    call("fusion-post", rd("document", "4", operation="search", name="robot"), tmp_path)
+    assert call("fusion-pre", rd("projects", "5"), tmp_path) is None
+    sub = {**rd("projects", "6"), "agent_id": "x", "agent_type": "jig:fit-checker"}
+    assert call("fusion-pre", sub, tmp_path)["permissionDecision"] == "deny"

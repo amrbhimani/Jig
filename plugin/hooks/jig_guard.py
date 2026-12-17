@@ -2,8 +2,10 @@
 
 Run by Claude Code with the hook's JSON on stdin:
 
-    jig_guard.py fusion-pre    PreToolUse on any Fusion MCP execute/update call
-    jig_guard.py fusion-post   PostToolUse on the same calls (releases the one-script lock)
+    jig_guard.py fusion-pre    PreToolUse on any Fusion MCP execute/update/read call: every write
+                               asks; a read asks once per document per session (spec 7)
+    jig_guard.py fusion-post   PostToolUse on the same calls (releases the one-script lock and
+                               remembers which documents the user let Jig read)
     jig_guard.py freeze        PreToolUse on brief_freeze (MCP) and Bash: approval needs a user "go"
     jig_guard.py files         PreToolUse on Write/Edit: approval records are never hand-edited,
                                subagents never edit a brief, and each builder writes only the
@@ -17,6 +19,7 @@ Set JIG_HOOK_LOG to a file path to append every hook input (for rehearsals and d
 
 from __future__ import annotations
 
+import ast
 import fcntl
 import json
 import os
@@ -120,11 +123,84 @@ def take_lock(h: dict) -> str | None:
     return None
 
 
+ACTIVE = "the active Fusion document (Jig cannot tell which from this call, so it asks every time)"
+
+
+def read_target(h: dict) -> tuple[str | None, str] | None:
+    """What a Fusion read reads: (key to remember the user's yes by, or None to ask every time;
+    words for the question). None: the call reads no team data (API documentation)."""
+    name = h.get("tool_name", "")
+    ti = h.get("tool_input") or {}
+    if name.endswith("electronics_read"):
+        return None, "the active Fusion electronics document (asked every time)"
+    if name.endswith("fusion_mcp_read"):
+        q = ti.get("queryType")
+        if q == "apiDocumentation":
+            return None
+        if q in ("projects", "document"):
+            return "hub-lists", "the hub's project and document lists (names only)"
+        if q == "licensing":
+            return "licence", "your Fusion licence and account status"
+        return None, ACTIVE
+    script = ((ti.get("object") or {}).get("script")) or ""
+    if re.search(r"\bJIG_CANDIDATES\b", script):
+        return "hub-lists", "the team project's document list (names, versions, dates; no document is opened)"
+    m = re.search(r"^PLAN = json\.loads\(('.*')\)\s*$", script, re.M)
+    if m:
+        try:
+            plan = json.loads(ast.literal_eval(m.group(1)))
+        except (ValueError, SyntaxError):
+            plan = {}
+        doc = plan.get("doc_name") or plan.get("copy_name")
+        if doc:
+            return f"doc:{doc}", f'the document "{doc}"'
+    m = re.search(r"\bexpect_doc\s*\(\s*(?:name\s*=\s*)?['\"]([^'\"]+)['\"]", script)
+    if m:
+        return f"doc:{m.group(1)}", f'the document "{m.group(1)}"'
+    return None, ACTIVE
+
+
+def reads_file() -> Path:
+    return data_dir() / "fusion-reads.json"
+
+
+def read_approved(session: str | None, key: str) -> bool:
+    try:
+        return key in json.loads(reads_file().read_text(encoding="utf-8")).get(session or "", [])
+    except (OSError, ValueError):
+        return False
+
+
+def remember_read(session: str | None, key: str) -> None:
+    try:
+        d = json.loads(reads_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    keys = d.setdefault(session or "", [])
+    if key not in keys:
+        keys.append(key)
+    reads_file().write_text(json.dumps(d), encoding="utf-8")
+
+
+def ask_read(h: dict) -> None:
+    """Spec 7: ask before any Fusion read, once per document per session."""
+    t = read_target(h)
+    if t is None:
+        return None
+    key, words = t
+    if key and read_approved(h.get("session_id"), key):
+        return None
+    once = " Your yes covers this document for the rest of the session." if key else ""
+    return out("ask", f"a Fusion READ of {words}. Jig reads your team's CAD only with your OK.{once}")
+
+
 def fusion_pre(h: dict) -> None:
     name = h.get("tool_name", "")
     ti = h.get("tool_input") or {}
     if in_subagent(h):
         return out("deny", "Fusion is driven only by the main conversation (the planner), one script at a time; subagents never call it.")
+    if name.endswith("_read"):
+        return ask_read(h)
     if name.endswith("fusion_mcp_update"):
         return out("ask", f"undo/redo ({ti.get('featureType')}) changes the ACTIVE Fusion document. Check which document is active first; never undo in the team's own files.")
     ft = ti.get("featureType")
@@ -161,10 +237,20 @@ def fusion_pre(h: dict) -> None:
         return out("deny", held)
     if not read_only:
         return out("ask", f"a Fusion WRITE script ({'saves a document' if saves else 'does not save'}; asserts the active document). {describe(script)[:160]} Approve only if the user agreed to this write.")
-    return None  # read-only script with an assertion: normal permission rules
+    return ask_read(h)  # read-only script with an assertion: ask once per document
+
+
+def is_read(h: dict) -> bool:
+    ti = h.get("tool_input") or {}
+    return h.get("tool_name", "").endswith("_read") or (
+        ti.get("featureType") == "script" and bool((ti.get("object") or {}).get("readOnly")))
 
 
 def fusion_post(h: dict) -> None:
+    if is_read(h):
+        t = read_target(h)
+        if t and t[0]:
+            remember_read(h.get("session_id"), t[0])  # it ran, so the user said yes (or rules allowed it)
     lp = lock_path()
     try:
         held = json.loads(lp.read_text())
