@@ -274,6 +274,14 @@ def change_plan(doc_name: str, component: str, tool: dict, *, local_config: str 
             "change": {"component": component, "tool": tool, "description": description}}
 
 
+def doc_plan(doc_name: str, action: str, *, local_config: str | Path) -> dict:
+    """Open ("open") or close ("close") a built test-robot document unchanged: the steps around a
+    read-only import of it (`jig fusion-import-script --doc-name`)."""
+    if action not in ("open", "close"):
+        raise JigError("bad_option", f"action must be open or close, not {action!r}")
+    return {"stage": action, "doc_name": doc_name, "folder": FOLDER, "local_config": str(Path(local_config).resolve())}
+
+
 def update_plan(doc_name: str, *, local_config: str | Path) -> dict:
     return {"stage": "update", "doc_name": doc_name, "folder": FOLDER, "local_config": str(Path(local_config).resolve())}
 
