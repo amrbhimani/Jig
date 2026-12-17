@@ -134,6 +134,9 @@ jobs:
       - name: Plugin safety hook tests
         run: uv run --no-project --python 3.12 --with pytest pytest plugin/hooks/tests -q -p no:cacheprovider
 
+      - name: Parts library matches its builder
+        run: uv run --no-project python scripts/build_parts_library.py --check
+
       - name: Command reference is up to date
         working-directory: engine
         run: |

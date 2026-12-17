@@ -1,0 +1,3099 @@
+{
+ "format": 1,
+ "about": "Published dimensions of off-the-shelf FTC parts, by part number. Every value names its source: a vendor page or drawing, copied from the row of the ftc-parts skill reference file given in the source's 'ref'. Values marked 'derived' add two sourced values; the note says which. A dimension with no source is left out, never guessed.",
+ "retrieved": "2026-12-10",
+ "sources": {
+  "gb-pattern": {
+   "title": "The goBILDA Pattern page",
+   "url": "https://www.gobilda.com/pattern",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 1"
+  },
+  "gb-1120-48": {
+   "title": "1120 U-Channel 48mm, schematic",
+   "url": "https://www.gobilda.com/1120-series-u-channel-1-hole-48mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-1120-72": {
+   "title": "1120 U-Channel 72mm, schematic",
+   "url": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-1120-bundle": {
+   "title": "1120 U-Channel Bundle (lengths sold)",
+   "url": "https://www.gobilda.com/1120-series-u-channel-bundle",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-1121-48": {
+   "title": "1121 Low-Side U-Channel 48mm, schematic",
+   "url": "https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-model": {
+   "title": "goBILDA model in an FTC robot assembly, measured in Fusion 2026-12-10",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 9"
+  },
+  "gb-1109-48": {
+   "title": "1109 goRAIL 48mm, schematic",
+   "url": "https://www.gobilda.com/1109-series-gorail-48mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-1116-5x5": {
+   "title": "1116 Grid Plate 5x5, schematic",
+   "url": "https://www.gobilda.com/1116-series-grid-plate-5-x-5-hole-40-x-40mm/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-2800-8": {
+   "title": "2800 Socket Head Screw M4x8, schematic",
+   "url": "https://www.gobilda.com/m4-x-0-7mm-zinc-plated-socket-head-screw-8mm-length/?sku=2800-0004-0008",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 3"
+  },
+  "gb-2802-10": {
+   "title": "2802 Button Head Screw M4x10, schematic",
+   "url": "https://www.gobilda.com/2802-series-zinc-plated-steel-button-head-screw-m4-x-0-7mm-10mm-length-25-pack/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 3"
+  },
+  "gb-2812": {
+   "title": "M4 Nylock Nut, schematic",
+   "url": "https://www.gobilda.com/m4-x-0-7mm-nylock-nut/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 3"
+  },
+  "gb-1501-8": {
+   "title": "1501 Standoff 8mm, schematic",
+   "url": "https://www.gobilda.com/1501-series-m4-x-0-7mm-standoff-6mm-od-8mm-length-4-pack/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 3"
+  },
+  "gb-1501-cat": {
+   "title": "M4 Standoffs category (lengths sold, SKU 1501-0006-LLL0)",
+   "url": "https://www.gobilda.com/m4-standoffs",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 3"
+  },
+  "gb-5203-19": {
+   "title": "5203 19.2:1, page and schematic",
+   "url": "https://www.gobilda.com/5203-series-yellow-jacket-planetary-gear-motor-19-2-1-ratio-24mm-length-8mm-rex-shaft-312-rpm-3-3-5v-encoder/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 6"
+  },
+  "gb-5203-5": {
+   "title": "5203 5.2:1, schematic",
+   "url": "https://www.gobilda.com/5203-series-yellow-jacket-planetary-gear-motor-5-2-1-ratio-24mm-length-8mm-rex-shaft-1150-rpm-3-3-5v-encoder/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 6"
+  },
+  "gb-5203-100": {
+   "title": "5203 99.5:1, schematic",
+   "url": "https://www.gobilda.com/5203-series-yellow-jacket-planetary-gear-motor-99-5-1-ratio-24mm-length-8mm-rex-shaft-60-rpm-3-3-5v-encoder/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 6"
+  },
+  "gb-yj-cat": {
+   "title": "Yellow Jacket category page",
+   "url": "https://www.gobilda.com/yellow-jacket-planetary-gear-motors/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 6"
+  },
+  "gb-2106-48": {
+   "title": "8mm REX Shaft 48mm, schematic",
+   "url": "https://www.gobilda.com/8mm-rex-shaft-with-e-clip-stainless-steel-48mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 4"
+  },
+  "gb-2101-100": {
+   "title": "6mm D-Shaft 100mm, schematic",
+   "url": "https://www.gobilda.com/2101-series-stainless-steel-d-shaft-6mm-diameter-100mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 4"
+  },
+  "gb-1611-rex": {
+   "title": "1611 Bearing 8mm REX ID, schematic",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-rex-id-x-14mm-od-5mm-thickness-2-pack/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 5"
+  },
+  "gb-1611-8": {
+   "title": "1611 Bearing 8mm ID, schematic",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 5"
+  },
+  "gb-bearing-cat": {
+   "title": "Flanged Ball Bearings category",
+   "url": "https://www.gobilda.com/flanged-ball-bearings",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 5"
+  },
+  "gb-1309": {
+   "title": "1309 Sonic Hub, schematic",
+   "url": "https://www.gobilda.com/1309-series-sonic-hub-8mm-rex-bore/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 5"
+  },
+  "gb-2000": {
+   "title": "2000 Servo 25-2, page and schematic",
+   "url": "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 7"
+  },
+  "gb-1908": {
+   "title": "1908 Servo Hub 25T, schematic",
+   "url": "https://www.gobilda.com/1908-series-servo-hub-25-tooth-spline-32mm-diameter/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 7"
+  },
+  "gb-3411": {
+   "title": "3411 24T pulley, schematic",
+   "url": "https://www.gobilda.com/3411-series-5mm-htd-pitch-aluminum-hub-mount-timing-belt-pulley-14mm-bore-24-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3415": {
+   "title": "3415 48T pulley, schematic",
+   "url": "https://www.gobilda.com/3415-series-5mm-htd-pitch-hub-mount-timing-belt-pulley-14mm-bore-48-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3417": {
+   "title": "3417 16T REX pulley, schematic",
+   "url": "https://www.gobilda.com/3417-series-5mm-htd-pitch-set-screw-pinion-timing-belt-pulley-8mm-rex-bore-16-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3422": {
+   "title": "3422 GT2 20T REX, schematic",
+   "url": "https://www.gobilda.com/2mm-pitch-gt2-pinion-timing-pulley-8mm-rex-bore-20-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3421": {
+   "title": "3421 GT2 60T, schematic",
+   "url": "https://www.gobilda.com/2mm-pitch-gt2-hub-mount-timing-belt-pulley-14mm-bore-60-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3310": {
+   "title": "3310 14T steel sprocket, schematic",
+   "url": "https://www.gobilda.com/8mm-pitch-steel-hub-mount-sprocket-14mm-bore-14-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "gb-3412-360": {
+   "title": "3412 HTD belt 360mm, page and schematic",
+   "url": "https://www.gobilda.com/5mm-pitch-htd-timing-belt-9mm-width-360mm-pitch-length-72-tooth/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
+  "rev-ext": {
+   "title": "15mm Extrusion DR",
+   "url": "https://www.revrobotics.com/content/docs/15mm-Extrusion-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 1"
+  },
+  "rev-ext30": {
+   "title": "15mm Extrusions product page",
+   "url": "https://www.revrobotics.com/15mm-extrusions/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 1"
+  },
+  "rev-c": {
+   "title": "C Channel product page",
+   "url": "https://www.revrobotics.com/45mm-x-15mm-C-Channels/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 2"
+  },
+  "rev-u": {
+   "title": "U Channel product page",
+   "url": "https://www.revrobotics.com/45mm-u-channels/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 2"
+  },
+  "rev-hex": {
+   "title": "Hex shaft product page",
+   "url": "https://www.revrobotics.com/rev-41-1347/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 4"
+  },
+  "rev-1326": {
+   "title": "REV-41-1326 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-41-1326-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1326-page": {
+   "title": "Through Bore Bearing product page",
+   "url": "https://www.revrobotics.com/rev-41-1326/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1329": {
+   "title": "REV-41-1329 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-41-1329-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1559": {
+   "title": "REV-49-1559 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-49-1559-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1147": {
+   "title": "REV-41-1147 DR",
+   "url": "https://revrobotics.com/content/docs/REV-41-1147-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1327": {
+   "title": "REV-41-1327 DR",
+   "url": "https://revrobotics.com/content/docs/REV-41-1327-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1629": {
+   "title": "REV-41-1629 DR",
+   "url": "https://revrobotics.com/content/docs/REV-41-1629-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 5"
+  },
+  "rev-1291": {
+   "title": "REV-41-1291 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-41-1291-DR.PDF",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 6"
+  },
+  "rev-1291-doc": {
+   "title": "HD Hex Motor doc",
+   "url": "https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 6"
+  },
+  "rev-1300": {
+   "title": "REV-41-1300 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-41-1300-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 6"
+  },
+  "rev-srs2": {
+   "title": "SRS V2 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-41-3334-3336-DR.PDF",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 7"
+  },
+  "rev-srs1": {
+   "title": "SRS doc",
+   "url": "https://docs.revrobotics.com/rev-crossover-products/servo/srs",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 7"
+  },
+  "rev-1828": {
+   "title": "REV-41-1828 DR",
+   "url": "https://revrobotics.com/content/docs/REV-41-1828-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 7"
+  },
+  "rev-ctrl": {
+   "title": "Control System dimensions doc (image)",
+   "url": "https://docs.revrobotics.com/duo-control/control-system-overview/dimensions",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 8"
+  },
+  "rev-1153": {
+   "title": "Expansion Hub product page",
+   "url": "https://www.revrobotics.com/rev-31-1153/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 8"
+  },
+  "rev-1153-basics": {
+   "title": "Expansion Hub basics",
+   "url": "https://docs.revrobotics.com/duo-control/control-system-overview/expansion-hub-basics",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 8"
+  },
+  "rev-1302": {
+   "title": "REV-31-1302 DR",
+   "url": "https://www.revrobotics.com/content/docs/REV-31-1302-DR.pdf",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 8"
+  },
+  "rev-1302-page": {
+   "title": "Slim Battery product page",
+   "url": "https://www.revrobotics.com/rev-31-1302/",
+   "ref": "plugin/skills/ftc-parts/references/rev.md section 8"
+  }
+ },
+ "families": {
+  "gobilda-1120": {
+   "vendor": "goBILDA",
+   "name": "1120 Series U-Channel",
+   "kind": "channel",
+   "match": "^1120-\\d{4}-\\d{4}$",
+   "dims": {
+    "width_mm": {
+     "value": 48,
+     "source": "gb-1120-48"
+    },
+    "height_mm": {
+     "value": 48,
+     "source": "gb-1120-48"
+    },
+    "wall_mm": {
+     "value": 2.5,
+     "source": "gb-1120-48"
+    },
+    "inner_width_mm": {
+     "value": 43,
+     "source": "gb-1120-48"
+    },
+    "bore_diameter_mm": {
+     "value": 14,
+     "source": "gb-1120-48"
+    },
+    "grid_hole_diameter_mm": {
+     "value": 4,
+     "source": "gb-1120-48"
+    },
+    "grid_pitch_mm": {
+     "value": 8,
+     "source": "gb-pattern"
+    },
+    "bore_pitch_mm": {
+     "value": 24,
+     "source": "gb-1120-72"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "height_mm",
+     "axes": 1
+    }
+   ],
+   "holes": {
+    "diameter": "bore_diameter_mm",
+    "pitch": "bore_pitch_mm",
+    "count": "bore_count"
+   }
+  },
+  "gobilda-1121": {
+   "vendor": "goBILDA",
+   "name": "1121 Series Low-Side U-Channel",
+   "kind": "channel",
+   "match": "^1121-\\d{4}-\\d{4}$",
+   "dims": {
+    "width_mm": {
+     "value": 48,
+     "source": "gb-1121-48"
+    },
+    "height_mm": {
+     "value": 12,
+     "source": "gb-1121-48"
+    },
+    "wall_mm": {
+     "value": 2.5,
+     "source": "gb-1121-48"
+    },
+    "inner_width_mm": {
+     "value": 43,
+     "source": "gb-1121-48"
+    },
+    "bore_diameter_mm": {
+     "value": 14,
+     "source": "gb-1121-48"
+    },
+    "grid_pitch_mm": {
+     "value": 8,
+     "source": "gb-1121-48"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "height_mm",
+     "axes": 1
+    }
+   ],
+   "holes": {
+    "diameter": "bore_diameter_mm",
+    "pitch": "bore_pitch_mm",
+    "count": "bore_count"
+   }
+  },
+  "gobilda-1109": {
+   "vendor": "goBILDA",
+   "name": "1109 Series goRAIL",
+   "kind": "rail",
+   "match": "^1109-0024-\\d{4}$",
+   "dims": {
+    "height_mm": {
+     "value": 24,
+     "source": "gb-1109-48"
+    },
+    "slot_opening_mm": {
+     "value": 8,
+     "source": "gb-1109-48"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "gobilda-1501": {
+   "vendor": "goBILDA",
+   "name": "1501 Series M4 Standoff, 6mm OD",
+   "kind": "standoff",
+   "match": "^1501-0006-\\d{4}$",
+   "dims": {
+    "od_mm": {
+     "value": 6,
+     "source": "gb-1501-8"
+    },
+    "thread": {
+     "value": "M4 x 0.7",
+     "source": "gb-1501-8"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "gobilda-2800-m4": {
+   "vendor": "goBILDA",
+   "name": "2800 Series M4 Socket Head Screw",
+   "kind": "screw",
+   "match": "^2800-0004-\\d{4}$",
+   "dims": {
+    "thread": {
+     "value": "M4 x 0.7",
+     "source": "gb-2800-8"
+    },
+    "head_diameter_mm": {
+     "value": 7,
+     "source": "gb-2800-8"
+    },
+    "head_height_mm": {
+     "value": 4,
+     "source": "gb-2800-8"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "head_diameter_mm",
+     "axes": 2
+    },
+    {
+     "dim": "overall_length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "gobilda-5203": {
+   "vendor": "goBILDA",
+   "name": "5203 Series Yellow Jacket Motor (8mm REX)",
+   "kind": "motor",
+   "match": "^5203-2402-\\d{4}$",
+   "dims": {
+    "gearbox_diameter_mm": {
+     "value": 36,
+     "source": "gb-yj-cat"
+    },
+    "can_diameter_mm": {
+     "value": 37.5,
+     "source": "gb-5203-19"
+    },
+    "shaft_from_face_mm": {
+     "value": 23.5,
+     "source": "gb-5203-19",
+     "note": "drawing; the spec table says 24mm length"
+    },
+    "face_hole_square_mm": {
+     "value": 16,
+     "source": "gb-5203-19"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "can_diameter_mm",
+     "axes": 2
+    },
+    {
+     "dim": "overall_length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "gobilda-2106": {
+   "vendor": "goBILDA",
+   "name": "2106 Series 8mm REX Shaft",
+   "kind": "shaft",
+   "match": "^2106-4008-\\d{4}$",
+   "dims": {
+    "across_flats_mm": {
+     "value": 7,
+     "source": "gb-2106-48"
+    },
+    "across_corners_mm": {
+     "value": 8,
+     "source": "gb-2106-48",
+     "note": "corners turned round to 8"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "across_corners_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "gobilda-3412": {
+   "vendor": "goBILDA",
+   "name": "3412 Series 5mm HTD Belt, 9mm wide",
+   "kind": "belt",
+   "match": "^3412-0009-\\d{4}$",
+   "dims": {
+    "width_mm": {
+     "value": 9,
+     "source": "gb-3412-360"
+    },
+    "pitch_mm": {
+     "value": 5,
+     "source": "gb-3412-360"
+    },
+    "thickness_mm": {
+     "value": 3.8,
+     "source": "gb-3412-360"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "rev-15mm-extrusion": {
+   "vendor": "REV",
+   "name": "15mm Extrusion",
+   "kind": "extrusion",
+   "match": "^REV-41-(1017|1430|1431|1432|1568|1569)$",
+   "dims": {
+    "profile_mm": {
+     "value": 15,
+     "source": "rev-ext"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "profile_mm",
+     "axes": 2
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "rev-15x30-extrusion": {
+   "vendor": "REV",
+   "name": "15mm x 30mm Extrusion",
+   "kind": "extrusion",
+   "match": "^REV-41-(1093|1586|1587)$",
+   "dims": {
+    "height_mm": {
+     "value": 15,
+     "source": "rev-ext30"
+    },
+    "width_mm": {
+     "value": 30,
+     "source": "rev-ext30"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "height_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "rev-c-channel": {
+   "vendor": "REV",
+   "name": "45mm x 15mm C Channel",
+   "kind": "channel",
+   "match": "^REV-41-17(6\\d|7[0-2])$",
+   "dims": {
+    "height_mm": {
+     "value": 45,
+     "source": "rev-c"
+    },
+    "width_mm": {
+     "value": 15,
+     "source": "rev-c"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "height_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "rev-u-channel": {
+   "vendor": "REV",
+   "name": "45mm U Channel",
+   "kind": "channel",
+   "match": "^REV-41-17(4\\d|5[0-5])$",
+   "dims": {
+    "height_mm": {
+     "value": 45,
+     "source": "rev-u"
+    },
+    "width_mm": {
+     "value": 45,
+     "source": "rev-u"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "height_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  },
+  "rev-hex-shaft": {
+   "vendor": "REV",
+   "name": "5mm Hex Shaft",
+   "kind": "shaft",
+   "match": "^REV-41-(1347|1348|1349|1362)$",
+   "dims": {
+    "size": {
+     "value": "5mm Hex (REV does not say across flats or corners)",
+     "source": "rev-hex"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "part_number": "1120-0001-0048",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 1 hole, 48mm",
+   "dims": {
+    "length_mm": {
+     "value": 48,
+     "source": "gb-1120-48"
+    },
+    "bore_count": {
+     "value": 1,
+     "source": "gb-1120-48"
+    },
+    "mass_g": {
+     "value": 35,
+     "source": "gb-1120-48"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0002-0072",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 2 hole, 72mm",
+   "dims": {
+    "length_mm": {
+     "value": 72,
+     "source": "gb-1120-72"
+    },
+    "bore_count": {
+     "value": 2,
+     "source": "gb-1120-72"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0003-0096",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 3 hole, 96mm",
+   "dims": {
+    "length_mm": {
+     "value": 96,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 3,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0004-0120",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 4 hole, 120mm",
+   "dims": {
+    "length_mm": {
+     "value": 120,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 4,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0005-0144",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 5 hole, 144mm",
+   "dims": {
+    "length_mm": {
+     "value": 144,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 5,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0006-0168",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 6 hole, 168mm",
+   "dims": {
+    "length_mm": {
+     "value": 168,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 6,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0007-0192",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 7 hole, 192mm",
+   "dims": {
+    "length_mm": {
+     "value": 192,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 7,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0008-0216",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 8 hole, 216mm",
+   "dims": {
+    "length_mm": {
+     "value": 216,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 8,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0009-0240",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 9 hole, 240mm",
+   "dims": {
+    "length_mm": {
+     "value": 240,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 9,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0010-0264",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 10 hole, 264mm",
+   "dims": {
+    "length_mm": {
+     "value": 264,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 10,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0011-0288",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 11 hole, 288mm",
+   "dims": {
+    "length_mm": {
+     "value": 288,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 11,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0012-0312",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 12 hole, 312mm",
+   "dims": {
+    "length_mm": {
+     "value": 312,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 12,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0013-0336",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 13 hole, 336mm",
+   "dims": {
+    "length_mm": {
+     "value": 336,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 13,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0014-0360",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 14 hole, 360mm",
+   "dims": {
+    "length_mm": {
+     "value": 360,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 14,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0015-0384",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 15 hole, 384mm",
+   "dims": {
+    "length_mm": {
+     "value": 384,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 15,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0016-0408",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 16 hole, 408mm",
+   "dims": {
+    "length_mm": {
+     "value": 408,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 16,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1120-0017-0432",
+   "family": "gobilda-1120",
+   "name": "1120 U-Channel, 17 hole, 432mm",
+   "dims": {
+    "length_mm": {
+     "value": 432,
+     "source": "gb-1120-bundle"
+    },
+    "bore_count": {
+     "value": 17,
+     "source": "gb-1120-bundle"
+    }
+   }
+  },
+  {
+   "part_number": "1121-0001-0048",
+   "family": "gobilda-1121",
+   "name": "1121 Low-Side U-Channel, 1 hole, 48mm",
+   "dims": {
+    "length_mm": {
+     "value": 48,
+     "source": "gb-1121-48"
+    },
+    "bore_count": {
+     "value": 1,
+     "source": "gb-1121-48"
+    }
+   }
+  },
+  {
+   "part_number": "1121-0012-0312",
+   "family": "gobilda-1121",
+   "name": "1121 Low-Side U-Channel, 12 hole, 312mm",
+   "dims": {
+    "length_mm": {
+     "value": 312,
+     "source": "gb-model"
+    },
+    "bore_count": {
+     "value": 12,
+     "source": "gb-model"
+    },
+    "bore_pitch_mm": {
+     "value": 24,
+     "source": "gb-model"
+    }
+   }
+  },
+  {
+   "part_number": "1109-0024-0048",
+   "family": "gobilda-1109",
+   "name": "1109 goRAIL, 48mm",
+   "dims": {
+    "length_mm": {
+     "value": 48,
+     "source": "gb-1109-48"
+    }
+   }
+  },
+  {
+   "part_number": "1116-0040-0040",
+   "vendor": "goBILDA",
+   "name": "1116 Grid Plate, 5 x 5 hole, 40 x 40mm",
+   "kind": "plate",
+   "dims": {
+    "width_mm": {
+     "value": 40,
+     "source": "gb-1116-5x5"
+    },
+    "length_mm": {
+     "value": 40,
+     "source": "gb-1116-5x5"
+    },
+    "thickness_mm": {
+     "value": 2.5,
+     "source": "gb-1116-5x5"
+    },
+    "hole_diameter_mm": {
+     "value": 4,
+     "source": "gb-1116-5x5"
+    },
+    "hole_pitch_mm": {
+     "value": 8,
+     "source": "gb-1116-5x5"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "thickness_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1501-0006-0030",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 3mm",
+   "dims": {
+    "length_mm": {
+     "value": 3,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0040",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 4mm",
+   "dims": {
+    "length_mm": {
+     "value": 4,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0050",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 5mm",
+   "dims": {
+    "length_mm": {
+     "value": 5,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0060",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 6mm",
+   "dims": {
+    "length_mm": {
+     "value": 6,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0070",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 7mm",
+   "dims": {
+    "length_mm": {
+     "value": 7,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0080",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 8mm",
+   "dims": {
+    "length_mm": {
+     "value": 8,
+     "source": "gb-1501-8"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0090",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 9mm",
+   "dims": {
+    "length_mm": {
+     "value": 9,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0100",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 10mm",
+   "dims": {
+    "length_mm": {
+     "value": 10,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0110",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 11mm",
+   "dims": {
+    "length_mm": {
+     "value": 11,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0120",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 12mm",
+   "dims": {
+    "length_mm": {
+     "value": 12,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0140",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 14mm",
+   "dims": {
+    "length_mm": {
+     "value": 14,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0160",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 16mm",
+   "dims": {
+    "length_mm": {
+     "value": 16,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0180",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 18mm",
+   "dims": {
+    "length_mm": {
+     "value": 18,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0190",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 19mm",
+   "dims": {
+    "length_mm": {
+     "value": 19,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0200",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 20mm",
+   "dims": {
+    "length_mm": {
+     "value": 20,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0220",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 22mm",
+   "dims": {
+    "length_mm": {
+     "value": 22,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0240",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 24mm",
+   "dims": {
+    "length_mm": {
+     "value": 24,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0260",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 26mm",
+   "dims": {
+    "length_mm": {
+     "value": 26,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0270",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 27mm",
+   "dims": {
+    "length_mm": {
+     "value": 27,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0280",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 28mm",
+   "dims": {
+    "length_mm": {
+     "value": 28,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0300",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 30mm",
+   "dims": {
+    "length_mm": {
+     "value": 30,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0320",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 32mm",
+   "dims": {
+    "length_mm": {
+     "value": 32,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0340",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 34mm",
+   "dims": {
+    "length_mm": {
+     "value": 34,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0360",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 36mm",
+   "dims": {
+    "length_mm": {
+     "value": 36,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0380",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 38mm",
+   "dims": {
+    "length_mm": {
+     "value": 38,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0400",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 40mm",
+   "dims": {
+    "length_mm": {
+     "value": 40,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0420",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 42mm",
+   "dims": {
+    "length_mm": {
+     "value": 42,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0430",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 43mm",
+   "dims": {
+    "length_mm": {
+     "value": 43,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0440",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 44mm",
+   "dims": {
+    "length_mm": {
+     "value": 44,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0460",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 46mm",
+   "dims": {
+    "length_mm": {
+     "value": 46,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0480",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 48mm",
+   "dims": {
+    "length_mm": {
+     "value": 48,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0500",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 50mm",
+   "dims": {
+    "length_mm": {
+     "value": 50,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0520",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 52mm",
+   "dims": {
+    "length_mm": {
+     "value": 52,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0540",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 54mm",
+   "dims": {
+    "length_mm": {
+     "value": 54,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0560",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 56mm",
+   "dims": {
+    "length_mm": {
+     "value": 56,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0580",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 58mm",
+   "dims": {
+    "length_mm": {
+     "value": 58,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "1501-0006-0600",
+   "family": "gobilda-1501",
+   "name": "1501 M4 Standoff, 6mm OD, 60mm",
+   "dims": {
+    "length_mm": {
+     "value": 60,
+     "source": "gb-1501-cat"
+    }
+   }
+  },
+  {
+   "part_number": "2800-0004-0008",
+   "family": "gobilda-2800-m4",
+   "name": "2800 M4 x 8mm Socket Head Screw",
+   "dims": {
+    "length_mm": {
+     "value": 8,
+     "source": "gb-2800-8",
+     "note": "under the head"
+    },
+    "overall_length_mm": {
+     "value": 12,
+     "source": "gb-2800-8",
+     "note": "derived: 4mm head height + 8mm length under the head (gb-2800-8)"
+    }
+   }
+  },
+  {
+   "part_number": "2800-0004-0012",
+   "family": "gobilda-2800-m4",
+   "name": "2800 M4 x 12mm Socket Head Screw",
+   "dims": {
+    "length_mm": {
+     "value": 12,
+     "source": "gb-5203-19",
+     "note": "under the head"
+    },
+    "overall_length_mm": {
+     "value": 16,
+     "source": "gb-5203-19",
+     "note": "derived: 4mm head height + 12mm length under the head (gb-2800-8)"
+    }
+   }
+  },
+  {
+   "part_number": "2800-0004-0014",
+   "family": "gobilda-2800-m4",
+   "name": "2800 M4 x 14mm Socket Head Screw",
+   "dims": {
+    "length_mm": {
+     "value": 14,
+     "source": "gb-5203-19",
+     "note": "under the head"
+    },
+    "overall_length_mm": {
+     "value": 18,
+     "source": "gb-5203-19",
+     "note": "derived: 4mm head height + 14mm length under the head (gb-2800-8)"
+    }
+   }
+  },
+  {
+   "part_number": "2800-0004-0016",
+   "family": "gobilda-2800-m4",
+   "name": "2800 M4 x 16mm Socket Head Screw",
+   "dims": {
+    "length_mm": {
+     "value": 16,
+     "source": "gb-5203-19",
+     "note": "under the head"
+    },
+    "overall_length_mm": {
+     "value": 20,
+     "source": "gb-5203-19",
+     "note": "derived: 4mm head height + 16mm length under the head (gb-2800-8)"
+    }
+   }
+  },
+  {
+   "part_number": "2802-0004-0010",
+   "vendor": "goBILDA",
+   "name": "2802 M4 x 10mm Button Head Screw",
+   "kind": "screw",
+   "dims": {
+    "thread": {
+     "value": "M4 x 0.7",
+     "source": "gb-2802-10"
+    },
+    "head_diameter_mm": {
+     "value": 7.6,
+     "source": "gb-2802-10"
+    },
+    "head_height_mm": {
+     "value": 2.2,
+     "source": "gb-2802-10"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "head_diameter_mm",
+     "axes": 2
+    }
+   ]
+  },
+  {
+   "part_number": "2812-0004-0007",
+   "vendor": "goBILDA",
+   "name": "M4 Nylock Nut",
+   "kind": "nut",
+   "dims": {
+    "thread": {
+     "value": "M4 x 0.7",
+     "source": "gb-2812"
+    },
+    "across_flats_mm": {
+     "value": 7,
+     "source": "gb-2812"
+    },
+    "across_corners_mm": {
+     "value": 8,
+     "source": "gb-2812"
+    },
+    "thickness_mm": {
+     "value": 4.85,
+     "source": "gb-2812"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "across_corners_mm",
+     "axes": 1
+    },
+    {
+     "dim": "across_flats_mm",
+     "axes": 1
+    },
+    {
+     "dim": "thickness_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "5203-2402-0005",
+   "family": "gobilda-5203",
+   "name": "5203 Yellow Jacket Motor, 5.2:1, 1150 RPM",
+   "dims": {
+    "body_length_mm": {
+     "value": 107.5,
+     "source": "gb-5203-5",
+     "note": "face to rear, excluding the shaft"
+    },
+    "gearbox_length_mm": {
+     "value": 32.7,
+     "source": "gb-5203-5"
+    },
+    "overall_length_mm": {
+     "value": 131.0,
+     "source": "gb-5203-5",
+     "note": "derived: 107.5 body + 23.5 shaft from face (gb-5203-19); model measured 131.17"
+    },
+    "ratio": {
+     "value": 5.2,
+     "source": "gb-yj-cat"
+    }
+   }
+  },
+  {
+   "part_number": "5203-2402-0019",
+   "family": "gobilda-5203",
+   "name": "5203 Yellow Jacket Motor, 19.2:1, 312 RPM",
+   "dims": {
+    "body_length_mm": {
+     "value": 116.4,
+     "source": "gb-5203-19",
+     "note": "face to rear, excluding the shaft"
+    },
+    "gearbox_length_mm": {
+     "value": 41.6,
+     "source": "gb-5203-19"
+    },
+    "overall_length_mm": {
+     "value": 139.9,
+     "source": "gb-5203-19",
+     "note": "derived: 116.4 body + 23.5 shaft from face"
+    },
+    "ratio": {
+     "value": 19.2,
+     "source": "gb-yj-cat"
+    },
+    "mass_g": {
+     "value": 437,
+     "source": "gb-5203-19"
+    }
+   }
+  },
+  {
+   "part_number": "5203-2402-0100",
+   "family": "gobilda-5203",
+   "name": "5203 Yellow Jacket Motor, 99.5:1, 60 RPM",
+   "dims": {
+    "body_length_mm": {
+     "value": 125.1,
+     "source": "gb-5203-100",
+     "note": "face to rear, excluding the shaft"
+    },
+    "gearbox_length_mm": {
+     "value": 50.3,
+     "source": "gb-5203-100"
+    },
+    "overall_length_mm": {
+     "value": 148.6,
+     "source": "gb-5203-100",
+     "note": "derived: 125.1 body + 23.5 shaft from face (gb-5203-19)"
+    },
+    "ratio": {
+     "value": 99.5,
+     "source": "gb-yj-cat"
+    }
+   }
+  },
+  {
+   "part_number": "2106-4008-0480",
+   "family": "gobilda-2106",
+   "name": "8mm REX Shaft, 48mm",
+   "dims": {
+    "length_mm": {
+     "value": 48,
+     "source": "gb-2106-48"
+    }
+   }
+  },
+  {
+   "part_number": "2101-0006-0100",
+   "vendor": "goBILDA",
+   "name": "2101 6mm D-Shaft, 100mm",
+   "kind": "shaft",
+   "dims": {
+    "diameter_mm": {
+     "value": 6,
+     "source": "gb-2101-100"
+    },
+    "flat_to_round_mm": {
+     "value": 5.5,
+     "source": "gb-2101-100"
+    },
+    "length_mm": {
+     "value": 100,
+     "source": "gb-2101-100"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "diameter_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1611-0514-4008",
+   "vendor": "goBILDA",
+   "name": "1611 Flanged Ball Bearing, 8mm REX, 7mm flat to flat ID, 14mm OD",
+   "kind": "bearing",
+   "dims": {
+    "bore": {
+     "value": "8mm REX, 7mm flat to flat",
+     "source": "gb-1611-rex"
+    },
+    "od_mm": {
+     "value": 14,
+     "source": "gb-1611-rex"
+    },
+    "flange_od_mm": {
+     "value": 15,
+     "source": "gb-1611-rex"
+    },
+    "flange_thickness_mm": {
+     "value": 1,
+     "source": "gb-1611-rex"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "gb-1611-rex",
+     "note": "including the flange"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1611-0514-0008",
+   "vendor": "goBILDA",
+   "name": "1611 Flanged Ball Bearing, 8mm round ID, 14mm OD",
+   "kind": "bearing",
+   "dims": {
+    "bore": {
+     "value": "8mm round",
+     "source": "gb-1611-8"
+    },
+    "od_mm": {
+     "value": 14,
+     "source": "gb-1611-8"
+    },
+    "flange_od_mm": {
+     "value": 15,
+     "source": "gb-1611-8"
+    },
+    "flange_thickness_mm": {
+     "value": 1,
+     "source": "gb-1611-8"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "gb-1611-8",
+     "note": "including the flange"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1601-0014-0004",
+   "vendor": "goBILDA",
+   "name": "Flanged Ball Bearing, 4mm ID, 14mm OD",
+   "kind": "bearing",
+   "dims": {
+    "bore": {
+     "value": "4mm",
+     "source": "gb-bearing-cat"
+    },
+    "od_mm": {
+     "value": 14,
+     "source": "gb-bearing-cat"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "gb-bearing-cat"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1601-0014-0005",
+   "vendor": "goBILDA",
+   "name": "Flanged Ball Bearing, 5mm ID, 14mm OD",
+   "kind": "bearing",
+   "dims": {
+    "bore": {
+     "value": "5mm",
+     "source": "gb-bearing-cat"
+    },
+    "od_mm": {
+     "value": 14,
+     "source": "gb-bearing-cat"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "gb-bearing-cat"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1611-0514-0006",
+   "vendor": "goBILDA",
+   "name": "Flanged Ball Bearing, 6mm ID, 14mm OD",
+   "kind": "bearing",
+   "dims": {
+    "bore": {
+     "value": "6mm",
+     "source": "gb-bearing-cat"
+    },
+    "od_mm": {
+     "value": 14,
+     "source": "gb-bearing-cat"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "gb-bearing-cat"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1309-0016-4008",
+   "vendor": "goBILDA",
+   "name": "1309 Sonic Hub, 8mm REX bore",
+   "kind": "hub",
+   "dims": {
+    "diameter_mm": {
+     "value": 32,
+     "source": "gb-1309"
+    },
+    "thickness_mm": {
+     "value": 8,
+     "source": "gb-1309"
+    },
+    "pilot_boss_diameter_mm": {
+     "value": 14,
+     "source": "gb-1309"
+    },
+    "pilot_boss_protrusion_mm": {
+     "value": 2,
+     "source": "gb-1309"
+    },
+    "bolt_square_mm": {
+     "value": 16,
+     "source": "gb-1309"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "diameter_mm",
+     "axes": 2
+    }
+   ]
+  },
+  {
+   "part_number": "2000-0025-0002",
+   "vendor": "goBILDA",
+   "name": "2000 Series Dual Mode Servo (25-2, Torque)",
+   "kind": "servo",
+   "dims": {
+    "body_length_mm": {
+     "value": 40.3,
+     "source": "gb-2000",
+     "note": "side view; 39.7 on the top view"
+    },
+    "body_width_mm": {
+     "value": 20,
+     "source": "gb-2000"
+    },
+    "case_height_mm": {
+     "value": 39.9,
+     "source": "gb-2000"
+    },
+    "spline_protrusion_mm": {
+     "value": 4,
+     "source": "gb-2000"
+    },
+    "overall_height_mm": {
+     "value": 43.9,
+     "source": "gb-2000",
+     "note": "derived: 39.9 case + 4 spline"
+    },
+    "flange_length_mm": {
+     "value": 54.3,
+     "source": "gb-2000"
+    },
+    "hole_spacing_length_mm": {
+     "value": 48,
+     "source": "gb-2000"
+    },
+    "hole_spacing_across_mm": {
+     "value": 9.9,
+     "source": "gb-2000"
+    },
+    "hole_diameter_mm": {
+     "value": 4.5,
+     "source": "gb-2000"
+    },
+    "spline_teeth": {
+     "value": 25,
+     "source": "gb-2000"
+    },
+    "mass_g": {
+     "value": 60,
+     "source": "gb-2000"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "body_width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "overall_height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "1908-0025-0032",
+   "vendor": "goBILDA",
+   "name": "1908 Servo Hub, 25 tooth spline, 32mm",
+   "kind": "hub",
+   "dims": {
+    "diameter_mm": {
+     "value": 32,
+     "source": "gb-1908"
+    },
+    "thickness_mm": {
+     "value": 8,
+     "source": "gb-1908",
+     "note": "overall"
+    },
+    "bolt_square_mm": {
+     "value": 16,
+     "source": "gb-1908"
+    },
+    "spline_teeth": {
+     "value": 25,
+     "source": "gb-1908"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "diameter_mm",
+     "axes": 2
+    },
+    {
+     "dim": "thickness_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3411-0014-0024",
+   "vendor": "goBILDA",
+   "name": "3411 5mm HTD Hub-Mount Pulley, 14mm bore, 24 tooth",
+   "kind": "pulley",
+   "dims": {
+    "tooth_count": {
+     "value": 24,
+     "source": "gb-3411"
+    },
+    "pitch_diameter_mm": {
+     "value": 38.2,
+     "source": "gb-3411"
+    },
+    "flange_od_mm": {
+     "value": 38.9,
+     "source": "gb-3411"
+    },
+    "width_mm": {
+     "value": 12,
+     "source": "gb-3411"
+    },
+    "bore_mm": {
+     "value": 14,
+     "source": "gb-3411"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3415-0014-0048",
+   "vendor": "goBILDA",
+   "name": "3415 5mm HTD Hub-Mount Pulley, 14mm bore, 48 tooth",
+   "kind": "pulley",
+   "dims": {
+    "tooth_count": {
+     "value": 48,
+     "source": "gb-3415"
+    },
+    "pitch_diameter_mm": {
+     "value": 76.4,
+     "source": "gb-3415"
+    },
+    "flange_od_mm": {
+     "value": 78.7,
+     "source": "gb-3415"
+    },
+    "width_mm": {
+     "value": 12,
+     "source": "gb-3415"
+    },
+    "bore_mm": {
+     "value": 14,
+     "source": "gb-3415"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3417-4008-0016",
+   "vendor": "goBILDA",
+   "name": "3417 5mm HTD Pinion Pulley, 8mm REX bore, 16 tooth",
+   "kind": "pulley",
+   "dims": {
+    "tooth_count": {
+     "value": 16,
+     "source": "gb-3417",
+     "note": "the page description says 24; title, spec table and drawing say 16"
+    },
+    "pitch_diameter_mm": {
+     "value": 25.46,
+     "source": "gb-3417"
+    },
+    "flange_od_mm": {
+     "value": 28,
+     "source": "gb-3417"
+    },
+    "width_mm": {
+     "value": 12,
+     "source": "gb-3417"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3422-4008-0020",
+   "vendor": "goBILDA",
+   "name": "3422 GT2 Pinion Pulley, 8mm REX bore, 20 tooth",
+   "kind": "pulley",
+   "dims": {
+    "tooth_count": {
+     "value": 20,
+     "source": "gb-3422"
+    },
+    "pitch_diameter_mm": {
+     "value": 12.7,
+     "source": "gb-3422"
+    },
+    "flange_od_mm": {
+     "value": 15,
+     "source": "gb-3422"
+    },
+    "width_mm": {
+     "value": 18,
+     "source": "gb-3422",
+     "note": "overall"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3421-0014-0060",
+   "vendor": "goBILDA",
+   "name": "3421 GT2 Hub-Mount Pulley, 14mm bore, 60 tooth",
+   "kind": "pulley",
+   "dims": {
+    "tooth_count": {
+     "value": 60,
+     "source": "gb-3421"
+    },
+    "pitch_diameter_mm": {
+     "value": 38.2,
+     "source": "gb-3421"
+    },
+    "flange_od_mm": {
+     "value": 40,
+     "source": "gb-3421"
+    },
+    "width_mm": {
+     "value": 10,
+     "source": "gb-3421",
+     "note": "overall"
+    },
+    "bore_mm": {
+     "value": 14,
+     "source": "gb-3421"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3310-0014-0014",
+   "vendor": "goBILDA",
+   "name": "3310 8mm Pitch Steel Hub-Mount Sprocket, 14mm bore, 14 tooth",
+   "kind": "sprocket",
+   "dims": {
+    "tooth_count": {
+     "value": 14,
+     "source": "gb-3310"
+    },
+    "pitch_diameter_mm": {
+     "value": 35.95,
+     "source": "gb-3310"
+    },
+    "od_mm": {
+     "value": 39.2,
+     "source": "gb-3310"
+    },
+    "width_mm": {
+     "value": 10.8,
+     "source": "gb-3310",
+     "note": "overall"
+    },
+    "pitch_mm": {
+     "value": 8,
+     "source": "gb-3310"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1568",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 120mm",
+   "dims": {
+    "length_mm": {
+     "value": 120,
+     "source": "rev-ext"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1431",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 225mm",
+   "dims": {
+    "length_mm": {
+     "value": 225,
+     "source": "rev-ext"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1432",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 420mm",
+   "dims": {
+    "length_mm": {
+     "value": 420,
+     "source": "rev-ext"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1017",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-ext"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1569",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-ext"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1430",
+   "family": "rev-15mm-extrusion",
+   "name": "15mm Extrusion, 150mm, 45 degree ends",
+   "dims": {
+    "nominal_length_mm": {
+     "value": 150,
+     "source": "rev-ext",
+     "note": "45 degree ends: not compared with the box"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "profile_mm",
+     "axes": 2
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1093",
+   "family": "rev-15x30-extrusion",
+   "name": "15mm x 30mm Extrusion, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-ext30"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1586",
+   "family": "rev-15x30-extrusion",
+   "name": "15mm x 30mm Extrusion, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-ext30"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1587",
+   "family": "rev-15x30-extrusion",
+   "name": "15mm x 30mm Extrusion, 420mm",
+   "dims": {
+    "length_mm": {
+     "value": 420,
+     "source": "rev-ext30"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1772",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 88mm",
+   "dims": {
+    "length_mm": {
+     "value": 88,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1770",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 152mm",
+   "dims": {
+    "length_mm": {
+     "value": 152,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1767",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 248mm",
+   "dims": {
+    "length_mm": {
+     "value": 248,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1765",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 312mm",
+   "dims": {
+    "length_mm": {
+     "value": 312,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1763",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 376mm",
+   "dims": {
+    "length_mm": {
+     "value": 376,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1762",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 408mm",
+   "dims": {
+    "length_mm": {
+     "value": 408,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1761",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 440mm",
+   "dims": {
+    "length_mm": {
+     "value": 440,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1760",
+   "family": "rev-c-channel",
+   "name": "45mm x 15mm C Channel, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-c"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1755",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 24mm",
+   "dims": {
+    "length_mm": {
+     "value": 24,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1753",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 56mm",
+   "dims": {
+    "length_mm": {
+     "value": 56,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1752",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 88mm",
+   "dims": {
+    "length_mm": {
+     "value": 88,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1750",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 152mm",
+   "dims": {
+    "length_mm": {
+     "value": 152,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1747",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 248mm",
+   "dims": {
+    "length_mm": {
+     "value": 248,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1745",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 312mm",
+   "dims": {
+    "length_mm": {
+     "value": 312,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1743",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 376mm",
+   "dims": {
+    "length_mm": {
+     "value": 376,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1742",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 408mm",
+   "dims": {
+    "length_mm": {
+     "value": 408,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1741",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 440mm",
+   "dims": {
+    "length_mm": {
+     "value": 440,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1740",
+   "family": "rev-u-channel",
+   "name": "45mm U Channel, 1000mm",
+   "dims": {
+    "length_mm": {
+     "value": 1000,
+     "source": "rev-u"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1347",
+   "family": "rev-hex-shaft",
+   "name": "5mm Hex Shaft, 75mm",
+   "dims": {
+    "length_mm": {
+     "value": 75,
+     "source": "rev-hex"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1348",
+   "family": "rev-hex-shaft",
+   "name": "5mm Hex Shaft, 90mm",
+   "dims": {
+    "length_mm": {
+     "value": 90,
+     "source": "rev-hex"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1349",
+   "family": "rev-hex-shaft",
+   "name": "5mm Hex Shaft, 135mm",
+   "dims": {
+    "length_mm": {
+     "value": 135,
+     "source": "rev-hex"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1362",
+   "family": "rev-hex-shaft",
+   "name": "5mm Hex Shaft, 400mm",
+   "dims": {
+    "length_mm": {
+     "value": 400,
+     "source": "rev-hex"
+    }
+   }
+  },
+  {
+   "part_number": "REV-41-1326",
+   "vendor": "REV",
+   "name": "Through Bore Bearing Short",
+   "kind": "bearing",
+   "dims": {
+    "hex_bore_mm": {
+     "value": 5.0,
+     "source": "rev-1326"
+    },
+    "od_mm": {
+     "value": 9.0,
+     "source": "rev-1326"
+    },
+    "flange_od_mm": {
+     "value": 13.0,
+     "source": "rev-1326"
+    },
+    "flange_thickness_mm": {
+     "value": 2.0,
+     "source": "rev-1326"
+    },
+    "barrel_length_mm": {
+     "value": 3.0,
+     "source": "rev-1326"
+    },
+    "width_mm": {
+     "value": 5,
+     "source": "rev-1326-page",
+     "note": "overall width; matches 2.0 flange + 3.0 barrel on the drawing"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1329",
+   "vendor": "REV",
+   "name": "Through Bore Bearing Long",
+   "kind": "bearing",
+   "dims": {
+    "hex_bore_mm": {
+     "value": 5.0,
+     "source": "rev-1329"
+    },
+    "od_mm": {
+     "value": 9.0,
+     "source": "rev-1329"
+    },
+    "flange_od_mm": {
+     "value": 13.0,
+     "source": "rev-1329"
+    },
+    "flange_thickness_mm": {
+     "value": 2.0,
+     "source": "rev-1329"
+    },
+    "barrel_length_mm": {
+     "value": 9.0,
+     "source": "rev-1329",
+     "note": "the product page lists 3mm for both bearings; length not compared"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    }
+   ]
+  },
+  {
+   "part_number": "REV-49-1559",
+   "vendor": "REV",
+   "name": "8 x 12 Flanged Ball Bearing",
+   "kind": "bearing",
+   "dims": {
+    "id_mm": {
+     "value": 8.0,
+     "source": "rev-1559"
+    },
+    "od_mm": {
+     "value": 12.0,
+     "source": "rev-1559"
+    },
+    "flange_od_mm": {
+     "value": 13.6,
+     "source": "rev-1559"
+    },
+    "flange_thickness_mm": {
+     "value": 0.8,
+     "source": "rev-1559"
+    },
+    "width_mm": {
+     "value": 3.5,
+     "source": "rev-1559"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1147",
+   "vendor": "REV",
+   "name": "High Strength Hex Hub",
+   "kind": "hub",
+   "dims": {
+    "hex_bore_mm": {
+     "value": 5.05,
+     "source": "rev-1147"
+    },
+    "flange_od_mm": {
+     "value": 21,
+     "source": "rev-1147"
+    },
+    "flange_thickness_mm": {
+     "value": 3.2,
+     "source": "rev-1147"
+    },
+    "boss_length_mm": {
+     "value": 7,
+     "source": "rev-1147"
+    },
+    "bolt_circle_mm": {
+     "value": 16,
+     "source": "rev-1147"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "flange_od_mm",
+     "axes": 2
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1327",
+   "vendor": "REV",
+   "name": "Shaft Collar",
+   "kind": "collar",
+   "dims": {
+    "bore_mm": {
+     "value": 6.0,
+     "source": "rev-1327"
+    },
+    "od_mm": {
+     "value": 13.0,
+     "source": "rev-1327"
+    },
+    "width_mm": {
+     "value": 8.0,
+     "source": "rev-1327"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1629",
+   "vendor": "REV",
+   "name": "Slim Shaft Collar",
+   "kind": "collar",
+   "dims": {
+    "bore_mm": {
+     "value": 6.0,
+     "source": "rev-1629"
+    },
+    "od_mm": {
+     "value": 11.3,
+     "source": "rev-1629"
+    },
+    "width_mm": {
+     "value": 4.5,
+     "source": "rev-1629"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1291",
+   "vendor": "REV",
+   "name": "HD Hex Motor",
+   "kind": "motor",
+   "dims": {
+    "body_diameter_mm": {
+     "value": 38.8,
+     "source": "rev-1291",
+     "note": "the docs page says 37mm; not compared"
+    },
+    "motor_length_mm": {
+     "value": 74.0,
+     "source": "rev-1291",
+     "note": "face to back, excluding the connector"
+    },
+    "face_hole_spacing_mm": {
+     "value": 25.0,
+     "source": "rev-1291"
+    },
+    "pilot_diameter_mm": {
+     "value": 13.0,
+     "source": "rev-1291"
+    }
+   },
+   "envelope": []
+  },
+  {
+   "part_number": "REV-41-1300",
+   "vendor": "REV",
+   "name": "Core Hex Motor",
+   "kind": "motor",
+   "dims": {
+    "body_length_mm": {
+     "value": 95.72,
+     "source": "rev-1300"
+    },
+    "body_height_mm": {
+     "value": 36.47,
+     "source": "rev-1300"
+    },
+    "body_thickness_mm": {
+     "value": 34.5,
+     "source": "rev-1300"
+    },
+    "axis_to_bottom_mm": {
+     "value": 16.48,
+     "source": "rev-1300"
+    },
+    "bolt_circle_mm": {
+     "value": 16,
+     "source": "rev-1300"
+    },
+    "hex_bore_mm": {
+     "value": 5,
+     "source": "rev-1300"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "body_length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "body_height_mm",
+     "axes": 1
+    },
+    {
+     "dim": "body_thickness_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-3334",
+   "vendor": "REV",
+   "name": "Smart Robot Servo V2",
+   "kind": "servo",
+   "dims": {
+    "body_width_mm": {
+     "value": 20.2,
+     "source": "rev-srs2"
+    },
+    "tab_length_mm": {
+     "value": 54.0,
+     "source": "rev-srs2"
+    },
+    "overall_height_mm": {
+     "value": 43.6,
+     "source": "rev-srs2",
+     "note": "spline top to case bottom"
+    },
+    "hole_spacing_across_mm": {
+     "value": 10.0,
+     "source": "rev-srs2"
+    },
+    "hole_diameter_mm": {
+     "value": 4.5,
+     "source": "rev-srs2"
+    },
+    "spline": {
+     "value": "H25T",
+     "source": "rev-srs2"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "tab_length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "body_width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "overall_height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-3336",
+   "vendor": "REV",
+   "name": "Smart Robot Servo V2",
+   "kind": "servo",
+   "dims": {
+    "body_width_mm": {
+     "value": 20.2,
+     "source": "rev-srs2"
+    },
+    "tab_length_mm": {
+     "value": 54.0,
+     "source": "rev-srs2"
+    },
+    "overall_height_mm": {
+     "value": 43.6,
+     "source": "rev-srs2",
+     "note": "spline top to case bottom"
+    },
+    "hole_spacing_across_mm": {
+     "value": 10.0,
+     "source": "rev-srs2"
+    },
+    "hole_diameter_mm": {
+     "value": 4.5,
+     "source": "rev-srs2"
+    },
+    "spline": {
+     "value": "H25T",
+     "source": "rev-srs2"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "tab_length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "body_width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "overall_height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-41-1097",
+   "vendor": "REV",
+   "name": "Smart Robot Servo (V1)",
+   "kind": "servo",
+   "dims": {
+    "body_size": {
+     "value": "40.2 x 20.0 x 38.0mm, axes not labelled",
+     "source": "rev-srs1"
+    },
+    "spline_teeth": {
+     "value": 25,
+     "source": "rev-srs1"
+    }
+   },
+   "envelope": []
+  },
+  {
+   "part_number": "REV-41-1828",
+   "vendor": "REV",
+   "name": "Aluminum Servo Horn V2",
+   "kind": "horn",
+   "dims": {
+    "od_mm": {
+     "value": 40.0,
+     "source": "rev-1828"
+    },
+    "thickness_mm": {
+     "value": 7.0,
+     "source": "rev-1828",
+     "note": "overall"
+    },
+    "outer_hole_circle_mm": {
+     "value": 32.0,
+     "source": "rev-1828"
+    },
+    "inner_hole_circle_mm": {
+     "value": 16.0,
+     "source": "rev-1828"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "thickness_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-31-1595",
+   "vendor": "REV",
+   "name": "Control Hub",
+   "kind": "controller",
+   "dims": {
+    "length_mm": {
+     "value": 143,
+     "source": "rev-ctrl"
+    },
+    "width_mm": {
+     "value": 103,
+     "source": "rev-ctrl"
+    },
+    "height_mm": {
+     "value": 29.5,
+     "source": "rev-ctrl"
+    },
+    "hole_spacing_mm": {
+     "value": "128 x 88",
+     "source": "rev-ctrl"
+    },
+    "hole_diameter_mm": {
+     "value": 3.4,
+     "source": "rev-ctrl"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-31-1153",
+   "vendor": "REV",
+   "name": "Expansion Hub",
+   "kind": "controller",
+   "dims": {
+    "length_mm": {
+     "value": 143,
+     "source": "rev-1153"
+    },
+    "width_mm": {
+     "value": 103,
+     "source": "rev-1153"
+    },
+    "height_mm": {
+     "value": 29.5,
+     "source": "rev-1153"
+    },
+    "mass_g": {
+     "value": 209,
+     "source": "rev-1153-basics"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "length_mm",
+     "axes": 1
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    },
+    {
+     "dim": "height_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "REV-31-1302",
+   "vendor": "REV",
+   "name": "Slim Battery",
+   "kind": "battery",
+   "dims": {
+    "max_length_mm": {
+     "value": 113.5,
+     "source": "rev-1302"
+    },
+    "max_width_mm": {
+     "value": 90.5,
+     "source": "rev-1302"
+    },
+    "max_thickness_mm": {
+     "value": 23,
+     "source": "rev-1302"
+    },
+    "mass_g": {
+     "value": 567,
+     "source": "rev-1302-page"
+    }
+   },
+   "envelope": []
+  }
+ ]
+}
