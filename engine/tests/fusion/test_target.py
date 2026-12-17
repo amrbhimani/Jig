@@ -242,8 +242,8 @@ def test_new_document_guard(monkeypatch, files, hub, projects, team, folder, tex
 
 @pytest.mark.parametrize("active, team, text", [
     (("parts", "Bench part"), None, None),
-    (("export-checks", None), None, "not 'Bench part'"),
-    (("test-robot", "jig-test-robot"), None, "not 'Bench part'"),
+    (("export-checks", "Other"), None, None),  # another document is active: the script opens its own
+    (("test-robot", "jig-test-robot"), None, None),
     (("parts", "Locked"), _with(TEAM, never_edit=["parts/Locked"]), "never-edit"),
 ])
 def test_params_guard(monkeypatch, files, active, team, text):
@@ -251,17 +251,18 @@ def test_params_guard(monkeypatch, files, active, team, text):
     proj = sandbox_project(**{"export-checks": ["Other"]})
     folder, name = active
     doc_name = "Locked" if name == "Locked" else "Bench part"
-    app = ff.app(projects=[proj], active=(proj, folder, name or "Other"))
+    app = ff.app(projects=[proj], active=(proj, folder, name))
     g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
     plan = _plan(t_path, l_path, folder="parts", doc_name=doc_name, set={}, kinds={})
     if text is None:
         r = g["Runner"](plan)
         proj_, f = r.guard()
-        _doc, df = g["active_doc"](app, proj_, g["path_of"](f), doc_name, g["load_target"](plan))
-        assert df.name == "Bench part"
+        doc, df, opened = g["open_doc"](app, proj_, g["path_of"](f), doc_name, g["load_target"](plan))
+        assert df.name == "Bench part" and app.activeDocument is doc and opened == (name != "Bench part")
     else:
         with pytest.raises(Exception, match=text):
             g["live_params"](plan)
+        assert app.opened == []
 
 
 def _place_guard(monkeypatch, app, plan):
@@ -271,10 +272,10 @@ def _place_guard(monkeypatch, app, plan):
 
 @pytest.mark.parametrize("hub, active, copy_name, kw, text", [
     ("HUB_1", ("test-robot", COPY), COPY, {}, None),
+    ("HUB_1", ("test-robot", "jig-test-robot"), COPY, {}, None),  # the copy is opened; the original stays as it is
+    ("HUB_1", ("test-robot", "Turret"), COPY, {}, None),
     ("TEAM_HUB", ("test-robot", COPY), COPY, {}, "not the sandbox hub"),
-    ("HUB_1", ("test-robot", "jig-test-robot"), COPY, {}, "not 'jig-test-robot - Jig copy'"),
     ("HUB_1", ("test-robot", "jig-test-robot"), "jig-test-robot", {}, "not a named robot copy"),
-    ("HUB_1", ("test-robot", "Turret"), COPY, {}, "not 'jig-test-robot - Jig copy'"),
     ("HUB_1", ("test-robot", COPY), COPY, {"modified": True}, "unsaved changes"),
     ("HUB_1", ("test-robot", COPY), COPY, {"self_link": True}, "links to itself"),
 ])
@@ -285,9 +286,11 @@ def test_place_guard_sandbox(monkeypatch, files, hub, active, copy_name, kw, tex
     placer = _place_guard(monkeypatch, app, _plan(t_path, l_path, copy_name=copy_name))
     if text is None:
         assert placer.guard() is proj and placer.parts_folder.name == "parts"
+        assert app.activeDocument.name == COPY and app.opened == ([] if active[1] == COPY else [COPY])
     else:
         with pytest.raises(Exception, match=text):
             placer.guard()
+    assert "jig-test-robot" not in app.opened
 
 
 def test_place_guard_sandbox_copy_on_never_edit(monkeypatch, files):
@@ -309,8 +312,8 @@ def test_place_guard_sandbox_needs_parts_folder(monkeypatch, files):
 @pytest.mark.parametrize("active, copy_name, text", [
     (("assemblies/Jig", "robot copy"), None, None),
     (("assemblies/Jig", "robot copy"), "robot copy", None),
-    (("competition", "robot"), None, "not 'robot copy'"),  # the team's original
-    (("assemblies/Jig/parts", "Bench part"), None, "not 'robot copy'"),
+    (("competition", "robot"), None, None),  # the team's original is active: left alone, the copy is opened
+    (("assemblies/Jig/parts", "Bench part"), None, None),
     (("assemblies/Jig", "robot copy"), "other copy", "not the robot copy named in jig-team.json"),
 ])
 def test_place_guard_team(monkeypatch, files, active, copy_name, text):
@@ -320,9 +323,11 @@ def test_place_guard_team(monkeypatch, files, active, copy_name, text):
     placer = _place_guard(monkeypatch, app, _plan(t_path, None, copy_name=copy_name))
     if text is None:
         assert placer.guard() is proj and placer.parts_folder.name == "parts"
+        assert app.activeDocument.name == "robot copy"
     else:
         with pytest.raises(Exception, match=text):
             placer.guard()
+    assert "robot" not in app.opened
 
 
 def test_place_guard_team_copy_on_never_edit_is_refused_in_fusion(monkeypatch, files):
@@ -358,3 +363,113 @@ def test_copy_robot_guard(monkeypatch, files, team, source, copy_name, text):
     else:
         with pytest.raises(Exception, match=text):
             g["copy_robot"](plan)
+
+
+# ---------- never leave a modified document open ----------
+# Fusion's autosave writes a recovery file for a modified open document, and the recovery dialog
+# that follows blocks every MCP call. Every write script refuses to start while one is open,
+# opens what it needs, and closes it at the end: saved, or on any error without saving.
+
+def _boom(*_a, **_k):
+    raise RuntimeError("feature failed")
+
+
+def test_export_closes_its_new_document(monkeypatch, files):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj])
+    g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+
+    def build(self, doc, folder, t0):
+        doc.saveAs("Bench check", folder, "", "")
+        return {"ok": True}
+
+    monkeypatch.setattr(g["Runner"], "build", build)
+    g["Runner"](_plan(t_path, l_path, folder="export-checks")).run()
+    assert app.documents.count == 0 and app.closed == [("Bench check", False)]
+    assert ff.find_file(proj, "export-checks", "Bench check") is not None
+
+
+def test_export_failure_closes_without_saving(monkeypatch, files):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj])
+    g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+    monkeypatch.setattr(g["Runner"], "build", _boom)
+    with pytest.raises(RuntimeError, match="feature failed"):
+        g["Runner"](_plan(t_path, l_path, folder="export-checks")).run()
+    assert app.documents.count == 0 and app.closed == [("Untitled", True)]
+
+
+def test_export_unsaved_at_end_is_closed_and_fails(monkeypatch, files):
+    t_path, l_path = files(local=LOCAL)
+    app = ff.app(projects=[sandbox_project()])
+    g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+    monkeypatch.setattr(g["Runner"], "build", lambda self, doc, folder, t0: {"ok": True})
+    with pytest.raises(Exception, match="unsaved changes at the end"):
+        g["Runner"](_plan(t_path, l_path, folder="export-checks")).run()
+    assert app.documents.count == 0
+
+
+@pytest.mark.parametrize("runtime", ["export", "params", "place"])
+def test_write_scripts_refuse_while_a_modified_document_is_open(monkeypatch, files, runtime):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj], also_open=[(proj, "parts", "Locked", True)])
+    if runtime == "export":
+        g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+        run = lambda: g["Runner"](_plan(t_path, l_path, folder="export-checks")).run()
+    elif runtime == "params":
+        g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+        run = lambda: g["live_params"](_plan(t_path, l_path, folder="parts", doc_name="Bench part", set={}, kinds={}))
+    else:
+        run = _place_guard(monkeypatch, app, _plan(t_path, l_path, copy_name=COPY)).run
+    with pytest.raises(Exception, match=r"unsaved changes \['Locked'\]"):
+        run()
+    assert app.opened == [] and app.closed == [] and app.documents.count == 1
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_params_opens_and_closes_its_document(monkeypatch, files, fail):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj])
+    g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+    if fail:
+        monkeypatch.setitem(g, "_live_params", _boom)
+    else:
+        monkeypatch.setitem(g, "_live_params", lambda r, plan, doc, df, t0: (doc.save("x"), {"ok": True})[1])
+    plan = _plan(t_path, l_path, folder="parts", doc_name="Bench part", set={}, kinds={})
+    if fail:
+        with pytest.raises(RuntimeError):
+            g["live_params"](plan)
+    else:
+        g["live_params"](plan)
+    assert app.opened == ["Bench part"] and app.documents.count == 0 and app.closed == [("Bench part", False)]
+
+
+@pytest.mark.parametrize("how", ["saved", "failed", "rollback"])
+def test_place_closes_the_copy(monkeypatch, files, how):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj])
+    placer = _place_guard(monkeypatch, app, _plan(t_path, l_path, copy_name=COPY))
+
+    def steps():
+        placer.guard()
+        placer.doc.isModified = True  # placing parts or moving joints
+        if how == "failed":
+            raise RuntimeError("JIG_PLACE_FAILED: test")
+        if how == "rollback":
+            raise RuntimeError("JIG_ROLLBACK: test")
+        placer.doc.save("placed")
+
+    placer.steps = steps
+    if how == "saved":
+        placer.run()
+        assert placer.out["closed"] is True
+    else:
+        with pytest.raises(Exception, match="JIG_"):
+            placer.run()
+    assert app.opened == [COPY] and app.documents.count == 0
+    assert app.closed == [(COPY, how != "saved")]  # closed with its changes discarded unless saved

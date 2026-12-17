@@ -485,9 +485,22 @@ class Runner(object):
 
     # ----- main -----
     def run(self):
+        """Make, save and close the new document. On any error it is closed without saving, so no
+        modified document is ever left open (guard_runtime.py)."""
         t0 = time.time()
         proj, folder = self.guard()
+        no_modified_open(self.app)
         doc = self.app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+        try:
+            out = self.build(doc, folder, t0)
+        except BaseException:
+            close_doc(doc)
+            raise
+        close_doc(doc, saved=True)
+        out['closed'] = True
+        print('JIG_SELF_CHECK ' + json.dumps(out, separators=(',', ':')))
+
+    def build(self, doc, folder, t0):
         if self.app.activeDocument != doc or doc.dataFile is not None:
             raise Exception('the new document is not the active, unsaved document')
         self.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
@@ -536,7 +549,9 @@ class Runner(object):
                        'total': time.time() - t0},
             'features': self.report,
         }
-        print('JIG_SELF_CHECK ' + json.dumps(out, separators=(',', ':')))
+        if not saved:
+            raise Exception('save failed')
+        return out
 
 
 def unhealthy(tl):
@@ -865,11 +880,20 @@ def live_params(plan):
     r = Runner(plan)
     proj, folder = r.guard()
     app = r.app
-    doc = app.activeDocument
-    if doc is None or doc.dataFile is None:
-        raise Exception('the active document is not a saved document')
+    no_modified_open(app)
     t = load_target(plan)
-    doc, df = active_doc(app, proj, path_of(folder), plan['doc_name'], t)
+    doc, df, _ = open_doc(app, proj, path_of(folder), plan['doc_name'], t)
+    try:
+        out = _live_params(r, plan, doc, df, t0)
+    except BaseException:
+        close_doc(doc)
+        raise
+    close_doc(doc, saved=True)
+    out['closed'] = True
+    print('JIG_LIVE_PARAMS ' + json.dumps(out, separators=(',', ':')))
+
+
+def _live_params(r, plan, doc, df, t0):
     r.design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
     ups = r.design.userParameters
     before = {}
@@ -889,4 +913,6 @@ def live_params(plan):
     out = {'ok': True, 'document': df.name, 'set': plan['set'], 'before': before, 'changed': changed,
            'unhealthy_after_change': bad, 'restored': restored, 'saved': bool(saved),
            'time_s': {'change_and_recompute': t_changed, 'total': time.time() - t0}}
-    print('JIG_LIVE_PARAMS ' + json.dumps(out, separators=(',', ':')))
+    if not saved:
+        raise Exception('save failed')
+    return out
