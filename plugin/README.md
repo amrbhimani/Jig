@@ -45,6 +45,7 @@ Enforced by code:
 | A Fusion write that saves without the work-folder guard, or names a `never_edit` / `robot_originals` path and saves, is refused | hook `fusion-pre` |
 | Fusion hub file deletes, moves, renames and `executeTextCommand` are refused; other Fusion features (purchase, images) are refused | hook `fusion-pre` |
 | Every Fusion write, save, save-and-close, undo and redo asks you first | hook `fusion-pre` (permission "ask") |
+| Every Fusion read asks you first, once per document per session, naming the document (taken from the engine's script or `expect_doc`); a read whose document the hook cannot name (a screenshot, an unnamed script) asks every time; API documentation reads do not ask | hooks `fusion-pre` / `fusion-post` |
 | One Fusion script at a time (lock, 90 s expiry) | hooks `fusion-pre` / `fusion-post` |
 | Subagents never call Fusion | hook `fusion-pre` |
 | A brief is frozen only when your last message approves (go, yes, approve, build it) | hook `freeze` |
@@ -55,6 +56,6 @@ Enforced by code:
 | Each agent's tools and turn limit | agent definitions (`tools`, `maxTurns`) |
 | The engine's Fusion scripts assert the hub, project and active document, create only new documents and save only into allowed folders | engine (`jig fusion-script` runtime) |
 
-Only by instruction (skills and agent prompts): measure before stating; ask before building; disagree once then follow; fewest parts and the deadline rule; nothing built before your go (the freeze hook checks wording, not meaning); never change an approved decision silently; a known clash is a blocker; ask before a Fusion *read*; never save a Fusion document you did not approve beyond the "ask" prompt; checkers never read the builder's report; the token budget across agents (the planner adds the agents' reported tokens); team data stays private.
+Only by instruction (skills and agent prompts): measure before stating; ask before building; disagree once then follow; fewest parts and the deadline rule; nothing built before your go (the freeze hook checks wording, not meaning); never change an approved decision silently; a known clash is a blocker; never save a Fusion document you did not approve beyond the "ask" prompt; checkers never read the builder's report; the token budget across agents (the planner adds the agents' reported tokens); team data stays private.
 
 The hooks' textual checks prove a guard call is present, not that it runs first or checks the right document; the engine's runtime guards and Fusion itself are the second line.
