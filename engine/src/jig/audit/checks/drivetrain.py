@@ -111,17 +111,23 @@ WRAP_AXIS_MM = 0.5  # the arc's axis and the round's axis this close: the band s
 def _arcs(ctx: Ctx, o: str) -> list[dict]:
     """Concave round faces of a part grouped by axis line and radius, with the angle they cover
     (faces split at a seam are added up). Arcs short of a whole turn are what a band wraps with."""
-    groups: list[dict] = []
+    groups: dict[tuple, dict] = {}
     for r in ctx.rounds(o):
         if r.convex or r.t1 - r.t0 <= 1e-6:
             continue
         ang = r.area_mm2 / (r.radius_mm * (r.t1 - r.t0))
-        for g in groups:
-            if g["round"].parallel(r) and abs(g["round"].radius_mm - r.radius_mm) < 1e-3 and g["round"].offset_to(r) < 1e-3:
-                g["angle"] += ang
-                break
+        d = np.asarray(r.axis, dtype=float)
+        k = int(np.argmax(np.abs(d)))
+        d = d if d[k] > 0 else -d  # one direction per axis line
+        p = np.asarray(r.origin, dtype=float)
+        p = p - (p @ d) * d  # the line's point nearest the origin
+        key = (*np.round(d, 3).tolist(), *np.round(p, 3).tolist(), round(r.radius_mm, 3))
+        g = groups.get(key)
+        if g is None:
+            groups[key] = {"round": r, "angle": ang}
         else:
-            groups.append({"round": r, "angle": ang})
+            g["angle"] += ang
+    groups = list(groups.values())
     return [g for g in groups if g["angle"] < WRAP_MAX_RAD]
 
 

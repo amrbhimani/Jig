@@ -70,9 +70,18 @@ class TimedOut:
         return f"TimedOut({self.seconds:.0f} s)"
 
 
+SWEEP_CAP_FACTOR = 10.0  # a motion sweep or combined search may use this many times exact_cap_s of CPU
+
+
+def sweep_cap(ctx) -> float | None:
+    """CPU limit of one motion sweep or combined search (None: no limit)."""
+    c = ctx.opt.exact_cap_s
+    return None if c is None else SWEEP_CAP_FACTOR * c
+
+
 WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time
 MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec: under 4 GB)
-WORKER_FLOOR_MB = 400.0  # a worker never drops its caches below this
+WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
 POLL_S = 0.5
 
 
@@ -84,7 +93,7 @@ def _cpu_s(proc) -> float:
 def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None) -> list:
     """Like run(), but a task that has used cap_s seconds of CPU is stopped: its worker process is
     killed and replaced, and its result is TimedOut. A worker past its share of MEMORY_BUDGET_MB
-    after a task drops its caches. CPU time, not wall time, so that a busy or
+    after a task drops its caches, and is replaced if that does not bring it under. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1, an overlay snapshot, or fewer
@@ -100,8 +109,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     _close_pools()  # their workers would hold memory alongside these
     opt = dataclasses.asdict(ctx.opt)
     root = str(ctx.snap.root)
-    n = min(ctx.opt.workers, len(tasks))
     own_mb = psutil.Process().memory_info().rss / 2**20
+    n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
     mpc = mp.get_context("spawn")
     results: list = [None] * len(tasks)
@@ -155,6 +164,14 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     left -= 1
                     if progress:
                         progress(len(tasks) - left, len(tasks))
+                    if kind == "done_retire":  # past its memory share even with its caches dropped
+                        w["proc"].join(timeout=30)
+                        if w["proc"].is_alive():
+                            w["proc"].kill()
+                        w["conn"].close()
+                        workers.remove(w)
+                        if todo:
+                            start()
             now = time.perf_counter()
             for w in list(workers):
                 if w["task"] is None:
@@ -166,6 +183,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
                     results[w["task"]] = TimedOut(used)
                     left -= 1
+                    if progress:
+                        progress(len(tasks) - left, len(tasks))
                     w["proc"].kill()
                     w["proc"].join()
                     w["conn"].close()
@@ -199,16 +218,23 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
         import psutil
 
         me = psutil.Process()
+        start_mb = me.memory_info().rss / 2**20  # a fresh worker: never retire below 1.25 x this
     while True:
         job = conn.recv()
         if job is None:
             return
         try:
-            conn.send(("done", _call(job)))
+            result = _call(job)
         except Exception:  # noqa: BLE001 - reported to the parent, which raises it
             conn.send(("error", traceback.format_exc()))
+            continue
+        retire = False
         if me is not None and me.memory_info().rss / 2**20 > limit_mb:
             drop_caches(_WORKER_CTX)
+            retire = me.memory_info().rss / 2**20 > max(limit_mb, 1.25 * start_mb)  # the kernel kept it
+        conn.send(("done_retire" if retire else "done", result))
+        if retire:
+            return
 
 
 def drop_caches(ctx) -> None:
@@ -279,6 +305,17 @@ def pair_task(ctx, task) -> dict:
     if d.distance_mm <= 1e-7:
         vol, _ = geom.common(sa, sb)
     return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "overlap_mm3": vol}
+
+
+_HELD: list = []
+
+
+def hold_task(ctx, mb) -> int:
+    """Keep mb megabytes for the rest of the worker's life, as a cache that cannot be dropped would
+    (for tests of the memory budget)."""
+    _HELD.append(bytearray(int(mb) * 2**20))
+    _HELD[-1][:: 4096] = b"x" * len(_HELD[-1][:: 4096])  # touch every page
+    return int(mb)
 
 
 def spin_task(ctx, seconds) -> float:

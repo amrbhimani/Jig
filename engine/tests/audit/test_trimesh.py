@@ -49,3 +49,15 @@ def test_mesh_distance_and_inside():
     assert trimesh.mesh_distance(a, c, 0.05)[0] == 0.0
     assert trimesh.point_inside(np.array([5.0, 5.0, 5.0]), a)
     assert not trimesh.point_inside(np.array([15.0, 5.0, 5.0]), a)
+
+
+def test_mesh_distance_without_a_window_is_the_closest_pair():
+    """With no window the box-tree walk narrows itself (branch and bound): the answer is still the
+    closest of all triangle pairs, found by brute force here."""
+    rng = np.random.default_rng(11)
+    for gap in (0.0, 3.0, 40.0):
+        A = rng.uniform(0, 20, size=(300, 3, 3))
+        B = rng.uniform(0, 20, size=(250, 3, 3)) + np.array([20.0 + gap, 5.0, -3.0])
+        d, _, _ = trimesh.triangle_pairs(np.repeat(A, len(B), axis=0), np.tile(B, (len(A), 1, 1)))
+        r = trimesh.mesh_distance(A, B)
+        assert r is not None and r[0] == pytest.approx(float(d.min()), abs=1e-9)

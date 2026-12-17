@@ -143,9 +143,17 @@ def _near(l1, h1, l2, h2, i, j, window):
     return (g * g).sum(1) <= window * window
 
 
-def _candidates(A: np.ndarray, B: np.ndarray, window: float) -> tuple[np.ndarray, np.ndarray]:
+def _far(l1, h1, l2, h2, i, j) -> float:
+    """The smallest, over the pairs (i, j), of the largest distance between two points of the two
+    boxes: some point of each pair's contents lies within it, so the closest pair is no further."""
+    f = np.maximum(h1[i] - l2[j], h2[j] - l1[i])
+    return float(np.sqrt((f * f).sum(1).min()))
+
+
+def _candidates(A: np.ndarray, B: np.ndarray, window: float, shrink: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Index pairs whose triangle boxes are within `window`, by walking the two box trees together
-    (vectorized level by level)."""
+    (vectorized level by level). With shrink, the window also narrows at each level to the closest
+    pair's upper bound (_far): what is left holds the closest triangle pair (branch and bound)."""
     if not len(A) or not len(B):
         return np.zeros(0, int), np.zeros(0, int)
     la, ha = A.min(axis=1), A.max(axis=1)
@@ -175,6 +183,10 @@ def _candidates(A: np.ndarray, B: np.ndarray, window: float) -> tuple[np.ndarray
         i, j = i[k], j[k]
         if not len(i):
             return np.zeros(0, int), np.zeros(0, int)
+        if shrink:
+            window = min(window, _far(*LA[ka], *LB[kb], i, j))
+            k = _near(*LA[ka], *LB[kb], i, j, window)
+            i, j = i[k], j[k]
     # leaf pairs to triangle pairs (positions in the sorted orders)
     off = np.arange(LEAF)
     ti = (i[:, None, None] * LEAF + off[None, :, None]).repeat(LEAF, axis=2).reshape(-1)
@@ -182,13 +194,18 @@ def _candidates(A: np.ndarray, B: np.ndarray, window: float) -> tuple[np.ndarray
     ok = (ti < len(oa)) & (tj < len(ob))
     ti, tj = oa[ti[ok]], ob[tj[ok]]
     k = _near(la, ha, lb, hb, ti, tj, window)
-    return ti[k], tj[k]
+    ti, tj = ti[k], tj[k]
+    if shrink and len(ti):
+        window = min(window, _far(la, ha, lb, hb, ti, tj))
+        k = _near(la, ha, lb, hb, ti, tj, window)
+        ti, tj = ti[k], tj[k]
+    return ti, tj
 
 
-def mesh_distance(A: np.ndarray, B: np.ndarray, window: float, batch: int = 200_000):
+def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf, batch: int = 200_000):
     """(distance, point on A, point on B) of two triangle soups (n,3,3) when they come within
-    `window`, else None."""
-    ia, jb = _candidates(A, B, window)
+    `window` (by default, whatever their distance), else None."""
+    ia, jb = _candidates(A, B, window, shrink=True)
     if not len(ia):
         return None
     best = (np.inf, None, None)

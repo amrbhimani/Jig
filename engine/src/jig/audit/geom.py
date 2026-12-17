@@ -85,8 +85,18 @@ def volume_centroid(shape) -> tuple[float, np.ndarray]:
 
 
 def common(a, b) -> tuple[float, TopoDS_Shape | None]:
-    """Volume shared by two solids, and the shared solid (None if the kernel failed)."""
-    op = BRepAlgoAPI_Common(unwrap(a), unwrap(b))
+    """Volume shared by two solids, and the shared solid (None if the kernel failed). Oriented
+    boxes prefilter the sub-shapes that can interfere (2 to 3 times faster on real parts, same
+    result)."""
+    from OCP.collections import List_TopoDS_Shape
+
+    args, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+    args.Append(unwrap(a))
+    tools.Append(unwrap(b))
+    op = BRepAlgoAPI_Common()
+    op.SetArguments(args)
+    op.SetTools(tools)
+    op.SetUseOBB(True)
     op.Build()
     if not op.IsDone():
         return float("nan"), None
@@ -95,26 +105,15 @@ def common(a, b) -> tuple[float, TopoDS_Shape | None]:
 
 
 def common_local(a, b, margin_mm: float = 1.0) -> tuple[float, TopoDS_Shape | None]:
-    """common(a, b), with each shape first cut to the box both share (grown by margin_mm) where it
-    reaches beyond it. The shared volume lies inside both boxes, so the result is the same; the
-    boolean is much cheaper when a small part sits on a large one (a screw in a plate)."""
+    """common(a, b), or (0, None) when the boxes do not meet. (Cutting each shape to the box both
+    share first was slower than common's oriented-box prefilter on every pair measured on a real
+    robot, so it is no longer done.)"""
     la, ha = bbox(a, optimal=False)
     lb, hb = bbox(b, optimal=False)
     lo, hi = np.maximum(la, lb) - margin_mm, np.minimum(ha, hb) + margin_mm
     if np.any(hi <= lo):
         return 0.0, None
-    cut = []
-    for s, l, h in ((a, la, ha), (b, lb, hb)):
-        if np.all(l >= lo) and np.all(h <= hi):
-            cut.append(unwrap(s))
-            continue
-        box = BRepPrimAPI_MakeBox(gp_Pnt(*map(float, lo)), gp_Pnt(*map(float, hi))).Shape()
-        op = BRepAlgoAPI_Common(unwrap(s), box)
-        op.Build()
-        if not op.IsDone():
-            return common(a, b)
-        cut.append(op.Shape())
-    return common(cut[0], cut[1])
+    return common(a, b)
 
 
 def inside(solid, point) -> bool:

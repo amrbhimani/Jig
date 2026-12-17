@@ -148,7 +148,9 @@ From the exact distance, the shared volume and the round faces of the two parts:
      OpenCascade's triangle proximity search with the window contact tolerance + 1.5 x (both mesh
      tolerances). No chunk within the window: the parts do not touch. The window allows each
      mesh 1.5 times its tolerance from its surface.
-  2. Faces: the faces whose boxes meet a near chunk are meshed finely (0.03 mm, once per face)
+  2. Faces: when the faces whose boxes meet a near chunk are all planes, cylinders, cones,
+     spheres or tori and their box-near pairs number at most 500, each pair is measured exactly
+     (OpenCascade) in order of box distance. Otherwise those faces are meshed finely (0.03 mm, once per face)
      and their triangles measured in numpy (`trimesh.py`: box trees walked together, then exact
      triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation
      is a lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle
@@ -158,16 +160,32 @@ From the exact distance, the shared volume and the round faces of the two parts:
      the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
      other (point-in-solid test when one part's box lies inside the other's).
-  4. Overlap: the shared solid of parts at zero distance, each part first cut to the box both
-     share.
+  4. Overlap: the shared solid of parts at zero distance (every boolean in the audit uses
+     OpenCascade's oriented-box prefilter: 2 to 3 times faster on a real robot's parts).
   Pairs of the same two components in the same relative placement are checked once. Each pair's
   distance check and its overlap boolean run in worker processes under a CPU-time limit
   (`exact_cap_s`, default 20 s, with 10 times that in wall time as a backstop); a pair past it is
   kept as a possible contact (`kind: "unmeasured"`, so no part is called floating for want of
   it) and reported as an unknown `contact_not_measured` or `overlap_not_measured`, grouped by the
   two components, never as clear. A worker past its share of 3.5 GB (all workers and the main
-  process together) after a task drops its geometry caches. `checked.interference.pair_stage`
+  process together) after a task drops its geometry caches, and is replaced if that does not
+  bring it under (fewer workers when the budget cannot give each 0.5 GB). `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
+- Motion and combined sweeps measure distance with `contact.distance`: two parts of few analytic
+  faces (at most 20,000 face pairs) by OpenCascade directly, as before; heavier parts by a
+  lower bound from their mesh boxes, then from the exact distance between their coarse meshes
+  (a branch-and-bound walk of both box trees), less both mesh deviations, and only within the
+  window (the clearance threshold plus one step for motion, the floor plus the cell's reach for
+  combined) by the stages above. Conservative advancement and the combined search's pruning need
+  no more than a lower bound; closest approaches within the window are exact. A part wholly
+  inside the other is at distance 0. `checked.motion.*.distance_calls` counts every distance,
+  `exact_distance_calls` the exact ones. A pair that never comes within the window has no
+  closest approach in `checked["closest"]` (its `closest_approach` in `checked.motion` is marked
+  `at_least`).
+- Each motion sweep and combined search runs in a worker under a CPU limit of 10 x
+  `exact_cap_s` (200 s by default). One stopped there, or a combined search that used its
+  4,000 distance evaluations without settling, is an unknown (`sweep_not_finished`,
+  `combined_search_not_finished`, grouped by joint(s) and the two components), never a pass.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.

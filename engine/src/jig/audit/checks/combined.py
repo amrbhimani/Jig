@@ -26,8 +26,8 @@ import numpy as np
 
 from jig.audit import parallel
 from jig.audit.checks import motion
-from jig.audit.context import Ctx, DofRange
-from jig.audit.report import finding
+from jig.audit.context import Ctx, DofRange, _log_progress
+from jig.audit.report import finding, unknown
 from jig.audit.sweep import dof_by_label, motion_matrix, swept_boxes
 from jig.snapshot.bvh import box_distance
 
@@ -45,6 +45,7 @@ class Pair2:
         self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
         self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"
         self.evals = 0
+        self.exact_evals = 0
         self.booleans = 0
 
     def _wrap(self, x, r, full, d: DofRange):
@@ -61,12 +62,15 @@ class Pair2:
         pl = self.ctx.placements_for([self.a, self.b], pose)
         return self.ctx.shape(self.a, placement=pl[self.a]), self.ctx.shape(self.b, placement=pl[self.b])
 
-    def dist(self, x1, x2) -> float:
-        from jig.audit import geom
+    def dist(self, x1, x2, window: float, exact: bool = False):
+        """Exact distance when within `window` (or exact=True), else a lower bound of at least `window`."""
+        from jig.audit import contact
 
         self.evals += 1
-        sa, sb = self.shapes(x1, x2)
-        return geom.distance(sa, sb).distance_mm
+        pl = self.ctx.placements_for([self.a, self.b], self.pose(x1, x2))
+        r = contact.distance(self.ctx, self.a, self.b, pl[self.a], pl[self.b], window, exact=exact)
+        self.exact_evals += r.exact
+        return r
 
     def vol(self, x1, x2) -> float:
         from jig.audit import geom
@@ -94,13 +98,14 @@ def search_task(ctx: Ctx, task) -> dict:
             heapq.heappush(heap, (0.0, lo1 + (i + 0.5) * w1, lo2 + (j + 0.5) * w2, w1 / 2, w2 / 2))
     clash_cells = []
     near_leaves = []
-    closest = (np.inf, None)
+    closest = (np.inf, None, True)  # (distance or a lower bound of it, joint values, exact)
     while heap and P.evals < MAX_EVALS_PER_PAIR:
         _, c1, c2, h1, h2 = heapq.heappop(heap)
-        d = P.dist(c1, c2)
         bound = v1 * h1 + v2 * h2
+        r = P.dist(c1, c2, floor + bound + res)
+        d = r.distance_mm
         if d < closest[0]:
-            closest = (d, (c1, c2))
+            closest = (d, (c1, c2), r.exact)
         if d - bound > floor:
             continue  # cannot come within the floor (nor clash) anywhere in this cell
         if d <= ctol:
@@ -130,7 +135,7 @@ def search_task(ctx: Ctx, task) -> dict:
             moved = False
             for dx, dy in ((s1, 0), (-s1, 0), (0, s2), (0, -s2)):
                 nx, ny = min(max(x + dx, c1 - h1), c1 + h1), min(max(y + dy, c2 - h2), c2 + h2)
-                dn = P.dist(nx, ny)
+                dn = P.dist(nx, ny, floor + v1 * h1 + v2 * h2 + res).distance_mm
                 if dn < dbest:
                     x, y, dbest, moved = nx, ny, dn, True
             if not moved:
@@ -138,19 +143,17 @@ def search_task(ctx: Ctx, task) -> dict:
                 if v1 * s1 + v2 * s2 < 1e-3:
                     break
         if dbest < closest[0]:
-            closest = (dbest, (x, y))
+            closest = (dbest, (x, y), dbest <= floor + v1 * h1 + v2 * h2 + res)
         if dbest <= 1e-7:
             vol = P.vol(x, y)
             if vol > vt:
                 clash_cells.append((vol, x, y, h1, h2))
-    out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
-           "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None}}
+    out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "exact_evaluations": P.exact_evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
+           "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None,
+                                          "exact": bool(closest[2])}}  # not exact: a lower bound, beyond the floor
     if not clash_cells:
         if closest[1] is not None and ctol < closest[0] < floor:
-            from jig.audit import geom
-
-            sa, sb = P.shapes(*closest[1])
-            dd = geom.distance(sa, sb)
+            dd = P.dist(*closest[1], floor, exact=True)
             out["closest"].update(distance_mm=float(dd.distance_mm), point_a=dd.point_a.tolist(), point_b=dd.point_b.tolist(),
                                   at=[_in_frame(closest[1][0], P.r1), _in_frame(closest[1][1], P.r2)])
         return out
@@ -205,6 +208,7 @@ def search_task(ctx: Ctx, task) -> dict:
         "cells": len(clash_cells),
     }
     out["evaluations"] = P.evals
+    out["exact_evaluations"] = P.exact_evals
     out["booleans"] = P.booleans
     return out
 
@@ -306,6 +310,30 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
     return tasks, info
 
 
+def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
+    """Searches that found no clash but stopped short (their evaluation budget or CPU limit): one
+    unknown per pair of joints and pair of components, never a pass."""
+    groups: dict[tuple, list] = {}
+    for t, r in zip(tasks, results):
+        if r["clash"] is None and r["exhausted_budget"]:
+            groups.setdefault((t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component), []).append((t, r))
+    for (l1, l2, _ca, _cb), items in sorted(groups.items()):
+        parts = sorted({p for t, _r in items for p in (t[2], t[3])})
+        if not ctx.in_focus(parts):
+            continue
+        t = items[0][0]
+        more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""
+        secs = [r["timed_out_s"] for _t, r in items if r.get("timed_out_s") is not None]
+        why = f"ran past its {max(secs):.0f} s limit" if secs else f"used its {MAX_EVALS_PER_PAIR} distance evaluations"
+        report.unknowns.append(unknown(
+            "combined", "combined_search_not_finished",
+            f"Whether {l1} and {l2} moving together drive {ctx.label(t[2])} into {ctx.label(t[3])}{more} was not fully checked: "
+            f"the search {why}. A clash there is possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({dof_by_label(ctx, x).joint for x in (l1, l2)}),
+            numbers={"pairs": len(items), **({"time_limit_s": max(secs)} if secs else {"evaluations_per_pair": MAX_EVALS_PER_PAIR})},
+            reason="combined search stopped short"))
+
+
 def _pose(ctx: Ctx, l1: str, l2: str, at) -> dict:
     pose: dict = {}
     for d, v in ((dof_by_label(ctx, l1), at[0]), (dof_by_label(ctx, l2), at[1])):
@@ -336,16 +364,25 @@ def _box(boxes, static_box, d1, d2, o, m1, m2):
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
     tasks, info = plan(ctx)
-    results = parallel.run(ctx, "jig.audit.checks.combined.search_task", tasks, min_tasks=2)
+    results = parallel.run_capped(ctx, "jig.audit.checks.combined.search_task", tasks, parallel.sweep_cap(ctx), min_tasks=2,
+                                  progress=_log_progress("combined searches"))
+    for k, (t, r) in enumerate(zip(tasks, results)):
+        if isinstance(r, parallel.TimedOut):  # an unknown, never a pass
+            results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
+                          "exhausted_budget": True, "clash": None, "floor_mm": t[6],
+                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "timed_out_s": r.seconds}
     groups: dict[tuple, list] = {}
-    evals = 0
+    evals = exact = 0
     for t, r in zip(tasks, results):
         evals += r["evaluations"]
+        exact += r["exact_evaluations"]
         if r["clash"] is not None:
             gk = (t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component)
             groups.setdefault(gk, []).append((t, r))
-    info["exact_distance_calls"] = evals
+    info["distance_calls"] = evals  # beyond the floor a mesh bound is enough
+    info["exact_distance_calls"] = exact
     info["budget_exhausted"] = [r["pair"] for r in results if r["exhausted_budget"]]
+    _not_finished(ctx, report, tasks, results)
     info["resolution_mm"] = ctx.opt.combined_resolution_mm
     for (l1, l2, _ca, _cb), items in sorted(groups.items()):
         t, r = max(items, key=lambda it: (it[1]["clash"]["volume_mm3"]))
@@ -437,7 +474,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         )
     info["clearance_findings"] = len(near)
     info["closest_without_clash"] = sorted(
-        ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"]} for r in results if r["clash"] is None),
+        ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"],
+          **({} if r["closest"].get("exact", True) else {"at_least": True})} for r in results if r["clash"] is None and r.get("timed_out_s") is None),
         key=lambda x: x["distance_mm"],
     )[:10]
     report.checked["combined"] = info

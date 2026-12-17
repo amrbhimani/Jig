@@ -22,7 +22,7 @@ from jig.testrobot.definition import (
     PartDef,
     RobotDef,
 )
-from jig.testrobot.recipes import box, cyl_x, cyl_z
+from jig.testrobot.recipes import SplineRevolveR, box, cyl_x, cyl_z
 
 ALU = "Aluminium 5052"
 TOUCH_GAP = 0.02  # within the 0.05 mm contact tolerance
@@ -37,6 +37,17 @@ def _occ(oid, part, m=None, **kw) -> OccurrenceDef:
     return OccurrenceDef(id=oid, name=oid, part=part, placement=tf.to_flat(np.eye(4) if m is None else m), **kw)
 
 
+DOME = SplineRevolveR(points_mm=((2.0, 0.6), (6.0, 0.0), (9.0, 4.0), (6.0, 9.0), (2.0, 10.0)))  # freeform faces
+
+
+def _dome_lowest() -> float:
+    from jig.audit import geom
+    from jig.testrobot.recipes import build
+
+    shape = build(DOME)
+    return float(geom.bbox(getattr(shape, "wrapped", shape), optimal=True)[0][2])
+
+
 def make_contacts() -> RobotDef:
     def part(pid, solid):
         return PartDef(id=pid, name=pid.title(), bodies=[BodyDef(name="Body1", material=ALU, solid=solid)])
@@ -49,6 +60,7 @@ def make_contacts() -> RobotDef:
         part("inner", box((40, 40, 1), (45, 45, 4))),
         part("sunk", box((60, 60, 5 - SINK), (70, 70, 10))),
         part("roller", cyl_x(4, 26, 0, 0, ROLLER_R)),
+        part("dome", DOME),
     ]
     shift = tf.translation(0, 200, 0)
     occs = [
@@ -61,6 +73,8 @@ def make_contacts() -> RobotDef:
         # its mesh has 22 rows of nodes round it, so none lies on the line where it meets the plate:
         # the plate is up to 48 x (1 - cos(360 / 44 deg)) = 0.49 mm below its mesh
         _occ("Roller:1", "roller", tf.translation(0, 50, 5 + ROLLER_R)),
+        # a freeform part TOUCH_GAP above the plate: B-spline faces take the fine-mesh path
+        _occ("Dome:1", "dome", tf.translation(85, 30, 5 + TOUCH_GAP - _dome_lowest())),
         # the same plate and block again, 200 mm along y: the same pair in the same relative placement
         _occ("Plate:2", "plate", shift),
         _occ("Touch:2", "touch", shift),
@@ -99,7 +113,8 @@ def test_pairs_match_whole_part_distances(contacts_dir):
 
     ctx = _ctx(contacts_dir, workers=1)
     pairs = ctx.pairs()
-    assert set(pairs) == {("Plate:1", "Touch:1"), ("Inner:1", "Plate:1"), ("Plate:1", "Sunk:1"), ("Plate:2", "Touch:2"), ("Plate:1", "Roller:1")}
+    assert set(pairs) == {("Plate:1", "Touch:1"), ("Inner:1", "Plate:1"), ("Plate:1", "Sunk:1"), ("Plate:2", "Touch:2"), ("Plate:1", "Roller:1"),
+                          ("Dome:1", "Plate:1")}
     for key in pairs:
         assert pairs[key].unmeasured is None
     t = pairs[("Plate:1", "Touch:1")]
@@ -108,6 +123,12 @@ def test_pairs_match_whole_part_distances(contacts_dir):
     assert pairs[("Inner:1", "Plate:1")].overlap_mm3 == pytest.approx(5 * 5 * 3, rel=1e-6)
     assert pairs[("Inner:1", "Plate:1")].detail.get("inside") == "Inner:1"
     assert pairs[("Plate:1", "Sunk:1")].overlap_mm3 == pytest.approx(10 * 10 * SINK, rel=1e-6)
+    from jig.audit import contact
+
+    dome = pairs[("Dome:1", "Plate:1")]
+    assert dome.distance_mm == pytest.approx(geom.distance(ctx.shape("Dome:1"), ctx.shape("Plate:1")).distance_mm, abs=1e-6)
+    assert dome.distance_mm == pytest.approx(TOUCH_GAP, abs=1e-4)
+    assert contact.contact(ctx, "Dome:1", "Plate:1").get("path") != "analytic"  # the fine-mesh path
     r = pairs[("Plate:1", "Roller:1")]
     assert r.distance_mm < 1e-6 and r.overlap_mm3 == 0.0 and r.kind == "contact" and r.point_b[2] == pytest.approx(5.0, abs=1e-6)
     # every box-near pair the stages called apart is apart by the whole-part distance as well
@@ -144,6 +165,40 @@ def test_mesh_stage(contacts_dir):
     assert r.get("apart") and r["exact_face_pairs"] == 0  # its faces are 0.3 mm apart: none is measured
 
 
+def test_distance_at_any_placement(contacts_dir):
+    """contact.distance (used by the motion and combined sweeps) at random placements of the dome,
+    the roller and a block against the plate: exact, with the whole-part distance, whenever that is
+    within the window; otherwise a lower bound, at least the window and at most the true distance. A
+    block moved into the plate's material is at distance 0."""
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    rng = np.random.default_rng(7)
+    Pp = ctx.placement("Plate:1")
+    plate = ctx.shape("Plate:1")
+    seen = {"exact": 0, "bound": 0}
+    for o in ("Dome:1", "Roller:1", "Touch:1"):
+        P0 = ctx.placement(o)
+        for _ in range(12):
+            R = tf.rotation(tuple(rng.normal(size=3)), float(rng.uniform(-20, 20)))
+            P = tf.translation(*rng.uniform((-30, -30, -8), (30, 30, 12))) @ P0 @ R
+            true = geom.distance(geom.place(ctx.local_shape(ctx.occ[o].component), P), plate).distance_mm
+            for window in (0.5, 3.0):
+                r = contact.distance(ctx, o, "Plate:1", P, Pp, window)
+                if r.exact:
+                    assert r.distance_mm == pytest.approx(true, abs=1e-6)
+                    seen["exact"] += 1
+                else:
+                    assert window <= r.distance_mm <= true + 1e-9 and true > window
+                    seen["bound"] += 1
+            e = contact.distance(ctx, o, "Plate:1", P, Pp, 0.5, exact=True)
+            assert e.exact and e.distance_mm == pytest.approx(true, abs=1e-6)
+    assert seen["exact"] >= 10 and seen["bound"] >= 10  # both paths were taken
+    # wholly inside the plate, 1 mm from its faces: no surface comes within the window
+    r = contact.distance(ctx, "Inner:1", "Plate:1", ctx.placement("Inner:1"), Pp, 0.5)
+    assert r.exact and r.distance_mm == 0.0
+
+
 @pytest.mark.slow
 def test_a_task_past_its_cap_is_stopped(contacts_dir):
     from jig.audit import parallel
@@ -152,6 +207,22 @@ def test_a_task_past_its_cap_is_stopped(contacts_dir):
     out = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.1, 30.0, 0.2, 0.1], cap_s=3.0)
     assert out[0] == 0.1 and out[2] == 0.2 and out[3] == 0.1
     assert isinstance(out[1], parallel.TimedOut) and 3.0 <= out[1].seconds < 15.0  # CPU seconds used when stopped
+
+
+@pytest.mark.slow
+def test_a_worker_over_its_memory_share_is_replaced(contacts_dir, monkeypatch):
+    """Each task keeps 200 MB that no cache drop frees; with a share far below that, every worker
+    retires after its task and a fresh one takes the next: all results still arrive, in order."""
+    import psutil
+
+    from jig.audit import parallel
+
+    own = psutil.Process().memory_info().rss / 2**20
+    monkeypatch.setattr(parallel, "WORKER_FLOOR_MB", 50.0)
+    monkeypatch.setattr(parallel, "MEMORY_BUDGET_MB", own + 100.0)
+    ctx = _ctx(contacts_dir, workers=2)
+    out = parallel.run_capped(ctx, "jig.audit.parallel.hold_task", [200, 200, 200, 200], cap_s=30.0)
+    assert out == [200, 200, 200, 200]
 
 
 @pytest.mark.slow

@@ -73,6 +73,28 @@ def test_motion(bench):
     assert 0 < n["step_while_touching_deg"] <= math.degrees(1.0 / math.hypot(158, 6))
 
 
+def test_motion_by_the_mesh_path_matches(bench, monkeypatch):
+    """The same sweeps with every pair treated as heavy (mesh bounds, staged exact distance within
+    the window, overlap first where the meshes cross): the same clash, to the bisection tolerance,
+    and the same closest approaches where they are exact."""
+    from jig.audit import contact
+
+    light = audit.run(bench, checks=["motion"], workers=1)
+    monkeypatch.setattr(contact, "LIGHT_FACE_PAIRS", -1)
+    heavy = audit.run(bench, checks=["motion"], workers=1)
+    a, b = only(light, "motion")["numbers"], only(heavy, "motion")["numbers"]
+    assert set(a) == set(b)
+    for k in ("clash_from_deg", "clash_to_deg"):
+        assert b[k] == pytest.approx(a[k], abs=0.002)  # edges bisected to 0.001 mm of travel at 158 mm
+    assert b["overlap_depth_mm"] == pytest.approx(a["overlap_depth_mm"], abs=0.01)
+    joints = heavy.checked["motion"]["joints"]["Swing"]
+    assert joints["exact_distance_calls"] < joints["distance_calls"]  # far samples took a bound
+    near = {tuple(c["parts"]): c["clearance_mm"] for c in light.checked.get("closest", [])}
+    for c in heavy.checked.get("closest", []):
+        if tuple(c["parts"]) in near:
+            assert c["clearance_mm"] == pytest.approx(near[tuple(c["parts"])], abs=1e-4)
+
+
 def test_drivetrain(bench):
     r = audit.run(bench, checks=["drivetrain"], workers=1)
     f = only(r, "drivetrain")
