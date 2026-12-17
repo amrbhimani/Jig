@@ -96,7 +96,10 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         a, b = infos[0].a, infos[0].b
         more = f" (and {len(infos) - 1} more pairs like them)" if len(infos) > 1 else ""
         secs = max(i.detail.get("seconds", 0.0) for i in infos)
-        if what == "overlap":
+        if what == "overlap" and any(i.detail.get("failed") for i in infos):
+            summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
+                       f"the geometry kernel could not compute their shared volume. A clash there is possible.")
+        elif what == "overlap":
             summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
                        f"the shared-volume check ran past its {secs:.0f} s limit. A clash there is possible.")
         else:

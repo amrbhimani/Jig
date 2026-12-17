@@ -254,6 +254,20 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
             f"({ctx.opt.motion_budget_s:.0f} s on each worker) was spent first. Clashes there are possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
             numbers={"pairs": len(pairs), "budget_s": ctx.opt.motion_budget_s}, reason="motion check time budget spent"))
+    failed: dict[str, list] = {}
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and r.get("failed_booleans") and ctx.in_focus(key[1:]):
+            failed.setdefault(key[0], []).append(key[1:])
+    for label, pairs in sorted(failed.items()):
+        parts = sorted({p for ab in pairs for p in ab})
+        a, b = pairs[0]
+        more = f" (and {len(pairs) - 1} more pairs)" if len(pairs) > 1 else ""
+        report.unknowns.append(unknown(
+            "motion", "sweep_boolean_failed",
+            f"Moving {label}: at some positions the geometry kernel could not compute whether {ctx.label(a)} and "
+            f"{ctx.label(b)}{more} overlap. A clash there is possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
+            numbers={"pairs": len(pairs)}, reason="shared-volume boolean failed during the sweep"))
     groups: dict[tuple, list] = {}
     for key, r in ctx.sweeps.items():
         if isinstance(key, tuple) and r.get("timed_out_s") is not None:

@@ -42,7 +42,11 @@ DIRECT_PAIRS = 50  # analytic faces only, and at most this many face pairs: meas
 
 
 # ---------------------------------------------------------------- per-process caches
+# Keyed by component id, so they hold for one snapshot only: an overlay (the pipeline's fit stage)
+# reuses ids such as "fin" with new geometry. _own(ctx) clears them when another snapshot uses them,
+# and jig.audit.run clears them at its start and end.
 
+_OWNER: list = [None]  # weak reference to the snapshot the caches were filled from
 _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
@@ -51,11 +55,25 @@ _SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction,
 
 
 def clear_caches() -> None:
+    _OWNER[0] = None
     _CHUNKS.clear()
     _FACES.clear()
     _ANALYTIC.clear()
     _FINE.clear()
     _SURF.clear()
+
+
+def _own(ctx) -> None:
+    """Clear the caches if they were filled from another snapshot than ctx's."""
+    import weakref
+
+    ref = _OWNER[0]
+    if ref is None or ref() is not ctx.snap:
+        clear_caches()
+        try:
+            _OWNER[0] = weakref.ref(ctx.snap)
+        except TypeError:  # not weakly referenceable: keep nothing between calls
+            _OWNER[0] = None
 
 
 def _morton(q: np.ndarray) -> np.ndarray:
@@ -71,6 +89,7 @@ def chunks(ctx, cid: str) -> dict:
     """The component's coarse mesh in chunks of CHUNK_TRIANGLES nearby triangles (Z-order of their
     centres), with each chunk's box in the part frame. OpenCascade faces are made per chunk on
     demand."""
+    _own(ctx)
     c = _CHUNKS.get(cid)
     if c is None:
         v, t = ctx.snap.local_mesh(cid)
@@ -114,6 +133,7 @@ def _chunk_face(c: dict, k: int):
 
 def faces(ctx, cid: str) -> tuple[list, np.ndarray, np.ndarray]:
     """The exact faces of a component and their boxes, in the part frame."""
+    _own(ctx)
     r = _FACES.get(cid)
     if r is None:
         from OCP.Bnd import Bnd_Box
@@ -141,6 +161,7 @@ def faces(ctx, cid: str) -> tuple[list, np.ndarray, np.ndarray]:
 def analytic(ctx, cid: str) -> np.ndarray:
     """Per face of the component: is it a plane, cylinder, cone, sphere or torus (whose exact
     distances are quick), rather than a B-spline or other freeform surface?"""
+    _own(ctx)
     r = _ANALYTIC.get(cid)
     if r is None:
         from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -166,6 +187,7 @@ def surfaces(ctx, cid: str) -> dict:
     """Per face of the component, in the part frame: kind (PLANE, CYLINDER or 0), a point and the
     normal or axis direction, the radius, and the face's tolerance (how far it may lie off its
     surface)."""
+    _own(ctx)
     r = _SURF.get(cid)
     if r is None:
         from OCP.BRep import BRep_Tool
@@ -330,6 +352,7 @@ def mesh_only(ctx, cid: str) -> bool:
 def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
     """Face k of the component meshed to FINE_MM (once), as triangles (n,3,3) in the part frame;
     None if it would not mesh."""
+    _own(ctx)
     key = (cid, k)
     if key not in _FINE:
         from OCP.BRep import BRep_Tool

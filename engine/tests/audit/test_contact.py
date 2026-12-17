@@ -199,6 +199,20 @@ def test_distance_at_any_placement(contacts_dir):
     assert r.exact and r.distance_mm == 0.0
 
 
+def test_a_failed_boolean_is_an_unknown_not_a_pass(contacts_dir, monkeypatch):
+    """When the kernel cannot compute a shared volume (it fails on some platforms where it works on
+    others), the pair is not measured: an unknown, never a contact with no overlap."""
+    from jig import audit
+    from jig.audit import geom
+    from jig.snapshot.loader import load
+
+    monkeypatch.setattr(geom, "common", lambda a, b: (float("nan"), None))
+    r = audit.run(load(contacts_dir / "snapshot"), checks=["interference"], workers=1)
+    (u,) = [u for u in r.unknowns if u["kind"] == "overlap_not_measured" and "Sunk:1" in u["parts"]]
+    assert "Plate:1" in u["parts"] and "could not compute" in u["summary"]
+    assert not [f for f in r.findings if set(f["parts"]) == {"Plate:1", "Sunk:1"}]
+
+
 def test_surface_bounds_never_exceed_face_distances(contacts_dir):
     """The bound from two faces' planes and cylinders is at most their exact distance, at random
     placements: quarter turns (parallel and coaxial faces, where bounds are found) and any turn."""

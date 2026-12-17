@@ -76,6 +76,9 @@ def run(
         exact_cap_s=None if exact_cap_s is None or exact_cap_s <= 0 else float(exact_cap_s),
         motion_budget_s=None if motion_budget_s is None or motion_budget_s <= 0 else float(motion_budget_s),
     )
+    from jig.audit import contact
+
+    contact.clear_caches()  # they are keyed by component id: an overlay may have changed a part since
     ctx = Ctx(snap, opt, focus)
     report = Report()
     enabled = set(wanted)
@@ -114,6 +117,7 @@ def run(
             times["pictures"] = time.perf_counter() - t
     finally:
         parallel.shutdown()
+        contact.clear_caches()
     # closest approach of parts that move relative to each other (motion sweeps and given poses);
     # pairs further apart than closest_search_mm everywhere were not measured
     if "motion" in enabled or poses:

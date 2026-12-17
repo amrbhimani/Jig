@@ -63,6 +63,7 @@ class PairEval:
         self.evals = 0
         self.exact_evals = 0
         self.booleans = 0
+        self.failed_booleans = 0
 
     def shape_a(self, x: float):
         return self.ctx.shape(self.a, motion_matrix(self.ctx, self.d, x, self.base))
@@ -85,6 +86,9 @@ class PairEval:
             return self._overlap[1:]
         self.booleans += 1
         v, shp = geom.common(self.shape_a(x), self.shape_b)
+        if math.isnan(v):  # the kernel failed: counted, and the sweep reported as not fully checked
+            self.failed_booleans += 1
+            v = 0.0
         self._overlap = (x, v, shp)
         return v, shp
 
@@ -168,22 +172,27 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     if cur is not None:
         intervals.append(cur)
     for iv in intervals:
+        # the edges are bisected on exact booleans; everything reported about the clash is measured
+        # on an even grid between them, so it does not depend on where the sweep's own samples fell
+        # (they follow mesh distances, which differ with each machine's tessellation)
         start, end = iv[0][0], iv[-1][0]
-        vmax, xv = max((s[2], s[0]) for s in iv)
-        # worst value: the deepest penetration (minimum clearing translation), measured at up to
-        # DEPTH_SAMPLES samples spread over the interval plus the largest-volume one, then refined
-        # by golden-section search between the best sample's neighbours
-        def depth(t: float) -> float:
-            sa_t = ev.shape_a(t)
-            _, s2 = geom.common(sa_t, ev.shape_b)
-            if s2 is None:
-                return 0.0
-            return geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm
+        seen: dict[float, tuple[float, float]] = {}
 
-        xs = [s[0] for s in iv]
-        if len(xs) > DEPTH_SAMPLES:
-            pick = sorted(set(np.linspace(0, len(xs) - 1, DEPTH_SAMPLES).round().astype(int).tolist()))
-            xs = sorted({xs[i] for i in pick} | {xv})
+        def at(t: float, seen=seen) -> tuple[float, float]:
+            """(overlap volume, penetration depth) with A at t."""
+            if t not in seen:
+                sa_t = ev.shape_a(t)
+                vol_t, s2 = geom.common(sa_t, ev.shape_b)
+                seen[t] = (0.0, 0.0) if s2 is None else (vol_t, geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm)
+            return seen[t]
+
+        def depth(t: float, at=at) -> float:
+            return at(t)[1]
+
+        # worst value: the deepest penetration (minimum clearing translation), measured at
+        # DEPTH_SAMPLES points spread evenly over the interval, then refined by golden-section
+        # search between the deepest point's neighbours
+        xs = [float(t) for t in np.linspace(start, end, DEPTH_SAMPLES)] if end > start else [start]
         deps = [depth(t) for t in xs]
         k = int(np.argmax(deps))
         if len(xs) >= 3:
@@ -193,9 +202,10 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
                 xd = xs[k]
         else:
             xd = xs[k]
+        vmax, xv = max((vol_t, t) for t, (vol_t, _) in seen.items())
         sa = ev.shape_a(xd)
         vol_d, shp_d = geom.common(sa, ev.shape_b)
-        if shp_d is None:  # an edge sample: fall back to the largest overlap
+        if shp_d is None:  # an edge point: fall back to the largest overlap
             xd = xv
             sa = ev.shape_a(xd)
             vol_d, shp_d = geom.common(sa, ev.shape_b)
@@ -219,6 +229,7 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     out["evaluations"] = ev.evals
     out["exact_evaluations"] = ev.exact_evals
     out["booleans"] = ev.booleans
+    out["failed_booleans"] = ev.failed_booleans
     out["time_s"] = time.perf_counter() - t0
     return out
 

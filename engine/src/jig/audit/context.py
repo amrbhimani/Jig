@@ -482,6 +482,9 @@ class Ctx:
                     stats["timed_out_overlap"] += 1
                 info.unmeasured = "overlap"
                 info.detail = {"seconds": round(ov.seconds, 1)}
+            elif ov is not None and math.isnan(ov["overlap_mm3"]):  # the boolean failed
+                info.unmeasured = "overlap"
+                info.detail = {"seconds": 0.0, "failed": True}
             elif ov is not None:
                 info.overlap_mm3 = ov["overlap_mm3"]
                 if ov.get("overlap_points") is not None:

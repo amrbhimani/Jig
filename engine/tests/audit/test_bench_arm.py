@@ -95,6 +95,26 @@ def test_motion_by_the_mesh_path_matches(bench, monkeypatch):
             assert c["clearance_mm"] == pytest.approx(near[tuple(c["parts"])], abs=1e-4)
 
 
+@pytest.mark.slow
+def test_clash_numbers_do_not_depend_on_samples_or_workers(bench, monkeypatch):
+    """Where the sweep's samples fall follows mesh distances, which differ with each machine's
+    tessellation; the clash's numbers are measured between its bisected edges, so they stay put
+    when the samples move (every pair on the mesh path), with one worker or several, and with a
+    memory budget so small that workers drop their caches after every task."""
+    from jig.audit import contact, parallel
+
+    base = only(audit.run(bench, checks=["motion"], workers=2), "motion")["numbers"]
+    monkeypatch.setattr(parallel, "MEMORY_BUDGET_MB", 1.0)
+    small = only(audit.run(bench, checks=["motion"], workers=2), "motion")["numbers"]
+    monkeypatch.setattr(contact, "LIGHT_FACE_PAIRS", -1)
+    moved = only(audit.run(bench, checks=["motion"], workers=1), "motion")["numbers"]
+    for n in (small, moved):
+        assert n["overlap_depth_mm"] == pytest.approx(base["overlap_depth_mm"], abs=1e-3)
+        assert n["worst_at_deg"] == pytest.approx(base["worst_at_deg"], abs=0.01)
+        assert n["max_overlap_volume_mm3"] == pytest.approx(base["max_overlap_volume_mm3"], rel=1e-3)
+        assert f"{n['overlap_depth_mm']:.2f}" == f"{base['overlap_depth_mm']:.2f}"
+
+
 def test_motion_budget_spent_leaves_unknowns(bench):
     """With no CPU to spare, the cheapest sweep runs and the rest are one unknown for the joint,
     never a pass."""

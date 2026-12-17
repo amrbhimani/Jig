@@ -84,24 +84,31 @@ def volume_centroid(shape) -> tuple[float, np.ndarray]:
     return float(p.Mass()), _pt(p.CentreOfMass())
 
 
+FUZZY_MM = 1e-5  # a boolean that fails is tried once more with this fuzzy tolerance
+
+
 def common(a, b) -> tuple[float, TopoDS_Shape | None]:
-    """Volume shared by two solids, and the shared solid (None if the kernel failed). Oriented
-    boxes prefilter the sub-shapes that can interfere (2 to 3 times faster on real parts, same
-    result)."""
+    """Volume shared by two solids, and the shared solid. Oriented boxes prefilter the sub-shapes
+    that can interfere (2 to 3 times faster on real parts, same result). If the kernel fails, it
+    is tried again with a small fuzzy tolerance; if that fails too the volume is NaN (callers
+    report it as not measured, never as no overlap)."""
     from OCP.collections import List_TopoDS_Shape
 
-    args, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
-    args.Append(unwrap(a))
-    tools.Append(unwrap(b))
-    op = BRepAlgoAPI_Common()
-    op.SetArguments(args)
-    op.SetTools(tools)
-    op.SetUseOBB(True)
-    op.Build()
-    if not op.IsDone():
-        return float("nan"), None
-    s = op.Shape()
-    return abs(volume(s)), s
+    for fuzzy in (0.0, FUZZY_MM):
+        args, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+        args.Append(unwrap(a))
+        tools.Append(unwrap(b))
+        op = BRepAlgoAPI_Common()
+        op.SetArguments(args)
+        op.SetTools(tools)
+        op.SetUseOBB(True)
+        if fuzzy:
+            op.SetFuzzyValue(fuzzy)
+        op.Build()
+        if op.IsDone():
+            s = op.Shape()
+            return abs(volume(s)), s
+    return float("nan"), None
 
 
 def common_local(a, b, margin_mm: float = 1.0) -> tuple[float, TopoDS_Shape | None]:
