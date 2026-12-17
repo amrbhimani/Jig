@@ -28,8 +28,8 @@ Set `JIG_ENGINE_SOURCE` to a local `engine/` folder to run a development checkou
 | Role | Where | Default model | Sees |
 |---|---|---|---|
 | Planner | your main conversation (`jig-planner` skill) | the model you chose; the strongest is best | everything |
-| Builder (one per part, in parallel) | `agents/builder.md` | opus, medium effort, 40 turns | its own part's view of the frozen brief, `brief.md`, the part format, the team config's fits |
-| Fit checker | `agents/fit-checker.md` | opus, 25 turns, fresh context | brief, parts, snapshot, engine output; never the builder's reasoning |
+| Builder (one per part, in parallel) | `agents/builder.md` | sonnet, medium effort, 40 turns | its own part's view of the frozen brief, `brief.md`, the part format, the team config's fits |
+| Fit checker | `agents/fit-checker.md` | sonnet, 25 turns, fresh context | brief, parts, snapshot, engine output; never the builder's reasoning |
 | Physics checker | `agents/physics-checker.md` | haiku, 15 turns, fresh context | brief, parts, engine output |
 | Reviewer | `agents/reviewer.md` | fable, 15 turns, only for failures and borderline margins | brief, engine output, pictures |
 

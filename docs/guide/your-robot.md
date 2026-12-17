@@ -55,7 +55,7 @@ same values.
                 "engine_names": {"PETG": "bambu_petg_basic", "PLA": "bambu_pla_basic",
                                  "TPU 95A": "bambu_tpu_95a"}},
   "fits_mm": {"source": "not yet tested: print the fit coupon and fill these in"},
-  "agents": {"builder": {"model": "opus", "effort": "medium"}, "fit_checker": {"model": "opus"},
+  "agents": {"builder": {"model": "sonnet", "effort": "medium"}, "fit_checker": {"model": "sonnet"},
              "physics_checker": {"model": "haiku"}, "reviewer": {"model": "fable"},
              "token_budget_per_run": 250000},
   "export_folder": "prints",
