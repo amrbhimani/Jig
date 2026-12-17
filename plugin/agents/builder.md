@@ -2,7 +2,7 @@
 name: builder
 description: "Jig pipeline stage 1. Builds ONE part of a FROZEN Jig brief as a Jig part file, measures it against that part's requirements with the engine, and stops when a requirement cannot be met. One builder per part, several in parallel; the planner runs the counted part check. Start it only from the jig-pipeline procedure, with the brief path, its part id, parts folder, run folder, team config and at most one failure to fix. It never changes the brief or another part."
 tools: Read, Write, Edit, mcp__plugin_jig_jig__brief_show, mcp__plugin_jig_jig__build, mcp__plugin_jig_jig__measure
-model: opus
+model: sonnet
 effort: medium
 maxTurns: 40
 skills:

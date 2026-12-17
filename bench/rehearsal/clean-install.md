@@ -107,3 +107,9 @@ The planner then ran each stage once:
 Both builders' actual writes were replayed through the hook as `jig:builder` calls, in the order they happened: all four were allowed, and each builder writing the other's part file was refused.
 
 The part files and the builders' reports are in `runs/two-part`.
+
+## Builder and fit checker on Sonnet (spec 6.4 model tiers, 2026-12-17)
+
+The builder and the fit checker now default to `sonnet`, the mid tier. The builder keeps medium effort. The physics checker stays on `haiku` and the reviewer stays on `fable`. The part-format trial was 30 of 30 on Sonnet.
+
+One rehearsal build on the new default: the finger rotor brief (version 4), with the same narrow stand-in agent and the current builder instructions (one part, no `check`). It used **31,321 tokens** in 43 s and reported ready. The planner's `check --stage part` then passed 10 of 10 on the first loop. The tightest margin was bed contact: 1,856 mm² against 1,600. This is recorded, not tuned. The Opus build of the same brief earlier today used 27,124 tokens, but that builder also ran `check` itself.
