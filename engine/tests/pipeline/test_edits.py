@@ -172,7 +172,7 @@ def test_change_the_material(make_case, audit_calls):
         fin = next(p for p in raw["parts"] if p["id"] == "fin")
         fin["material"] = "bambu_tpu_95a_hf"
         fin.pop("density_g_cm3")  # from the maker's sheet now
-        next(r for r in raw["requirements"] if r["id"] == "R5")["material"] = "TPU"
+        next(r for r in raw["requirements"] if r["id"] == "R5")["material"] = "bambu_tpu_95a_hf"
 
     case.edit_brief(tpu)
     case.freeze(note="fin in TPU")
@@ -181,7 +181,7 @@ def test_change_the_material(make_case, audit_calls):
     r = _restated(s)
     assert r["parts[fin].material"] == ("bambu_petg_basic", "bambu_tpu_95a_hf")
     assert r["parts[fin].density_g_cm3"] == (1.27, None)
-    assert r["requirements[R5].material"] == ("PETG", "TPU")
+    assert r["requirements[R5].material"] == ("bambu_petg_basic", "bambu_tpu_95a_hf")
     # the shape did not change, so the clearance check is not rerun: no audit call
     assert s["rebuilt"] == ["fin"]
     assert "R2" in s["reused_same_shape"] and "R2" in s["reused"]

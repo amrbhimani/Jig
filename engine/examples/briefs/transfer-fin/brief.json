@@ -35,7 +35,7 @@
    "length_mm": 36, "load_N": 2, "safety_factor": 2, "source": "S3",
    "text": "The fin carries a 2 N push at its tip with a safety factor of 2."},
   {"id": "R4", "kind": "parameter_drives", "part": "fin", "param": "fin_len", "test_value": 40, "feature": "Fin", "source": "S3"},
-  {"id": "R5", "kind": "material", "part": "fin", "material": "PETG", "source": "S3"},
+  {"id": "R5", "kind": "material", "part": "fin", "material": "bambu_petg_basic", "source": "S3"},
   {"id": "R6", "kind": "bounding_box", "part": "drive-hub", "size_mm": [24, 24, 15], "source": "S3"},
   {"id": "R7", "kind": "volume_range", "part": "drive-hub", "min_mm3": 5350, "max_mm3": 6550, "source": "S6"},
   {"id": "R8", "kind": "load_hex_bore", "part": "drive-hub", "axis_point_mm": [0, 0, 7.5], "axis": [0, 0, 1], "across_flats_mm": 8,

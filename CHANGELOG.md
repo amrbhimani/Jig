@@ -19,6 +19,12 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a material requirement names the part's engine material (2026-12-17)
+- `jig brief validate` refuses a `material` requirement that names a family (`PETG`) when the part
+  names a specific material (`bambu_petg_basic`), since any material of that family would pass,
+  and one that names a different specific material. The two example briefs now name
+  `bambu_petg_basic`.
+
 ### Changed: the part view marks the holes the fit stage checks (2026-12-17)
 - `jig brief show --part ID` already gave, at every stage, each hole the part shares with another
   new part or must line up with on the robot, in the part's own frame; each `interfaces` entry
