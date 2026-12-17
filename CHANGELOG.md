@@ -19,6 +19,13 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Added: check one part (2026-12-17)
+- `jig check BRIEF --parts DIR --stage part --part ID` (MCP: `check` with `part`): the part stage
+  for one part's own requirements, reading only that part's file, so builders working on several
+  parts at once each check their own; results in `stage-part.<id>.json` and `summary.<id>.json`.
+  Each call is counted as a loop. Calls on one run folder now take turns, so parallel calls
+  never interleave the run's state.
+
 ### Fixed: one exported part, one document name (2026-12-17)
 - `jig fusion-script` writes an export record (`<script>.export.json`) naming the document it
   makes; `jig fusion-compare` adds the name Fusion saved it under; `jig fusion-place-script` reads

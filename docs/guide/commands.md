@@ -773,8 +773,9 @@ Run the verification stages for a frozen brief and its parts.
 
 ```text
 usage: jig check [-h] --parts PARTS [--snapshot SNAPSHOT] [--stage {part,fit,physics,all}]
-                 [--run-dir RUN_DIR] [--tokens-used TOKENS_USED] [--token-budget TOKEN_BUDGET]
-                 [--keep-going] [--pictures] [--workers WORKERS] [--full]
+                 [--part PART] [--run-dir RUN_DIR] [--tokens-used TOKENS_USED]
+                 [--token-budget TOKEN_BUDGET] [--keep-going] [--pictures] [--workers WORKERS]
+                 [--full]
                  brief
 
 positional arguments:
@@ -786,6 +787,9 @@ options:
   --snapshot SNAPSHOT   prepared robot snapshot folder (needed by the fit stage)
   --stage {part,fit,physics,all}
                         run this stage only (default all, in order)
+  --part PART           with --stage part: only this part's own requirements, reading only its
+                        file (for one builder of several working in parallel); results in
+                        run/stage-part.<id>.json and summary.<id>.json
   --run-dir RUN_DIR     run folder (default: run/ next to the brief)
   --tokens-used TOKENS_USED
                         tokens spent since the last run (added to the run's running total in
