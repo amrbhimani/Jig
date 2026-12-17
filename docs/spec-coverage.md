@@ -12,22 +12,22 @@ the code on 2026-12-17 (version 0.1.0, not yet tagged). Paths under `src/` and `
   it is by a bench run judged by people or by blind model judges.
 - **partial**, **missing**, **differs:** see the row.
 
-## Rows that are missing, partial or differ
+## Rows that were or are missing, partial or differ
 
-These are the work items. The full table follows.
+These were the work items; M4, M9, M11 and M12 are still open. The full table follows.
 
 | # | Spec place | Sentence (short) | Status | What is there, what is not | Decided (2026-12-17) |
 |---|---|---|---|---|---|
-| M1 | 6.4 Parallel work | "independent parts build in parallel" | **missing** | Checks run in parallel (`jig check --workers`, `src/jig/pipeline/runner.py`). Parts do not: the pipeline skill starts one builder that writes every part of the brief (`plugin/skills/jig-pipeline/SKILL.md`). | In progress: one builder per part, in parallel (agents session). |
-| M2 | 6.4 Parallel work | "Each builder owns one part and cannot change an interface" | **partial** | No builder can change an interface: interfaces are in the frozen brief, and the hook stops subagents editing a brief (`plugin/hooks/jig_guard.py` `files`, `plugin/hooks/tests/test_jig_guard.py`). But there is one builder per run, not one per part (M1). | In progress with M1 (agents session). |
+| M1 | 6.4 Parallel work | "independent parts build in parallel" | **done** (was: missing) | The pipeline skill starts one builder per part, all at once, then runs the counted part stage once for every part (`plugin/skills/jig-pipeline/SKILL.md`, "Stage 1: build, one builder per part"). Checks also run in parallel (`jig check --workers`). Tested by the hook tests below and by the two-part rehearsal: parallel Sonnet builders, part stage 11/11 on the first loop (`bench/rehearsal/runs/two-part/`, 1db4dd1). | Done (agents session). |
+| M2 | 6.4 Parallel work | "Each builder owns one part and cannot change an interface" | **done** (was: partial) | Each builder writes only the one part it owns (its first write claims it) and its own report; a part another running builder owns is refused (`plugin/hooks/jig_guard.py` hooks `files` and `agent-stop`; `plugin/hooks/tests/test_jig_guard.py` `test_each_builder_owns_one_part`, `test_a_part_with_a_running_builder_is_refused_to_a_second`, `test_builder_writes_nothing_else`). No builder can change an interface: interfaces are in the frozen brief, which subagents never edit (hook `files`). Each builder reads only its part's view (`jig brief show --part`). | Done (agents session). |
 | M3 | 6.7 | "a rule that matches ... a different count than last build is an error" | **done** (was: partial) | A rule that matches nothing is an error (`selector_no_match`). A count is checked only against a `count:` written in the part file (`selector_count`, `src/jig/part/selectors.py` `check_count`, `tests/part/test_selectors.py`). Nothing compares against the last build's count. | Done without a stored count: the part format already makes every rule carry its count (fillet, chamfer and shell need `count:`; a sketch's `on:` must match exactly one face), so a later build whose rule matches a different number always stops with `selector_count` naming the rule and both numbers, unless `count:` was changed too. Recording last-build counts would add a check that can never fire. Test: `tests/part/test_selectors.py` `test_a_later_build_whose_rule_matches_a_different_number_is_an_error`. |
 | M4 | 6.2 | "on a real robot every finding the team checks turns out to be real" | **missing** | Not shown. The full audit did not finish on the one real robot imported: still running after 80 minutes, about 6 h estimated. Only its quick checks ran (rules, mass, drivetrain, unknowns: 40 s). The test-robot half is done: `tests/audit/test_testrobot.py` finds all 13 planted faults. | In progress: real-robot audits (audit session). |
 | M5 | 7 | "Never ... close the team's own Fusion documents" | **done** (was: differs) | Since 7cef0ee the hidden import pass closes the robot document it opened read-only, without saving. A pass also refuses to start while any open document has unsaved changes (`src/jig/fusion/import_runtime.py`, `guard_runtime.close_doc`; `tests/fusion/test_importer.py`). This was asked for on purpose, but it is an exception to the sentence as written. Either the spec sentence or the behaviour should change. | The spec sentence stands. Done: the hidden pass (it unhides, then rolls back) may run only on a document in the Jig work folder (the sandbox, or the robot copy on a team machine), never on a team's own document; there only the read-only route (hidden parts as meshes) is allowed. The guard did not enforce it before; now `import_runtime.hidden_pass_allowed` checks the document against jig-team.json / jig-local.json in Fusion and refuses, leaving the document open (`tests/fusion/test_importer.py` `test_hidden_pass_refuses_a_document_outside_the_work_folder_and_leaves_it_open`). It closes only a work-folder document it changed, without saving. |
-| M6 | 7 | "Ask before any Fusion read or write the user has not already approved" | **partial** | Writes: the hook answers "ask" for every Fusion write script (`jig_guard.py` `fusion_pre`). Reads: Claude Code's normal permission rules apply. The plugin commands ask in words (`plugin/commands/import-robot.md`), but no code makes a read ask. | In progress: ask before Fusion reads (agents session). |
-| M7 | 7 | "Team data stays private: nothing from the team's files goes to outside services" | **partial** | The engine makes no network calls (no HTTP or socket code in `src/jig`). The show skill sends pictures only through the session's file tool (`plugin/skills/jig-show/SKILL.md`). Nothing stops an agent from putting team data into a web tool. | In progress: web tools and team data (agents session). |
-| M8 | 6.4 table, stage 1 and 2 | Builder and fit checker are "mid-tier model" | **differs** | The defaults are `opus` for both, at medium effort for the builder (`plugin/agents/builder.md`, `fit-checker.md`; the `agents` section of `jig-team.json` changes them). The physics checker `haiku` and the reviewer `fable` match the spec. | In progress: builder and fit checker on the mid-tier model (agents session). |
+| M6 | 7 | "Ask before any Fusion read or write the user has not already approved" | **done** (was: partial) | Writes, saves, undo and redo ask every time. Reads ask once per document per session, naming the document (from the engine's script or `expect_doc`); a read whose document the hook cannot name asks every time; a refused read is not remembered (`plugin/hooks/jig_guard.py` `fusion_pre`; `plugin/hooks/tests/test_jig_guard.py` `test_read_asks_once_per_document_per_session`, `test_read_of_an_unnamed_document_asks_every_time`, `test_a_refused_read_is_not_remembered`, `test_a_write_still_asks_every_time_after_a_read`, `test_fusion_read_tool`). | Done (agents session). |
+| M7 | 7 | "Team data stays private: nothing from the team's files goes to outside services" | **done** (was: partial) | The engine makes no network calls (no HTTP or socket code in `src/jig`). No Jig agent has a web, browser or shell tool (`test_no_jig_agent_has_a_web_tool` reads every agent's `tools` line). While the project holds a snapshot of a real robot, every web fetch, web search and browser action from the main conversation asks first, saying why (hook `web`; `test_web_asks_while_a_real_robot_is_in_the_project`, `test_web_has_no_opinion_with_only_the_test_robot_or_no_project`, `test_web_finds_the_team_configs_snapshot_folder`). The show skill sends pictures only through the session's file tool. It asks rather than refuses: the user can still say yes. | Done (agents session). |
+| M8 | 6.4 table, stage 1 and 2 | Builder and fit checker are "mid-tier model" | **done** (was: differs) | `sonnet` for both: the builder at medium effort, 40 turns; the fit checker 25 turns, fresh context (`plugin/agents/builder.md`, `fit-checker.md`; `jig-team.json` `agents.<role>.model` changes them). The physics checker `haiku` and the reviewer `fable` match the spec. The two-part rehearsal ran on these defaults. | Done (agents session). |
 | M9 | 6.7, last paragraph | "Before building our own, evaluate text-to-cad" | **missing** | Not evaluated; the engine was built on build123d (`docs/decisions/010-text-to-cad.md`, errata). | Stays: decision 010 and the erratum. |
-| M10 | 6.3 | "The brief is frozen once approved and versioned in git" | **partial** | Frozen and versioned by Jig: `jig brief freeze` keeps a copy per version and a hash in `<brief>.lock.json`, and `jig check` refuses an unapproved edit (`src/jig/pipeline/brief.py` `freeze`, `require_frozen`; `tests/pipeline/test_brief.py`). Committing to git is left to the team: nothing commits it. | In progress: brief versions committed to git (agents session). Engine side done: `jig brief show --part ID --stage fit` gives the fit checker placement and attach_to, replaced and removed occurrences, robot-frame holes, the motions its requirements sweep through and the accepted risks (`tests/pipeline/test_brief_show.py`). |
+| M10 | 6.3 | "The brief is frozen once approved and versioned in git" | **done** (was: partial) | Frozen by Jig: `jig brief freeze` keeps a copy per version and a hash in `<brief>.lock.json`, and `jig check` refuses an unapproved edit (`src/jig/pipeline/brief.py` `freeze`, `require_frozen`; `tests/pipeline/test_brief.py`). Versioned in git: after every freeze that makes a new version the brief skill runs `commit_brief.py`, which commits only the brief, its lock and `versions/`, one commit per version (`Jig brief <name>: version <n>`), never pushes, and says plainly when the folder is not a repository or is git-ignored (`plugin/skills/jig-brief/scripts/commit_brief.py`; `plugin/hooks/tests/test_commit_brief.py`). Running it is the skill's instruction, not a hook. Engine side: `jig brief show --part ID --stage fit` gives the fit checker its view (`tests/pipeline/test_brief_show.py`). | Done (agents session). |
 | M11 | 6.5 | Pictures are "pushed to the user's phone when they are following remotely" | **partial** | The show skill sends pictures with the session's file-sending tool when it has one (`plugin/skills/jig-show/SKILL.md`). No test; it depends on the client offering such a tool. | Stays partial: it depends on the client's file tool and cannot be tested here. |
 | M12 | 6.6, 5 | "Placed in the robot copy ... with a rigid joint", "places them in the robot copy" | **done, offline** | Written and tested against the fake Fusion (`src/jig/fusion/place.py`, `place_runtime.py`; `tests/fusion/test_place.py`). Never run in a team's Fusion project. | In progress: a run in Fusion (Fusion session). |
 
@@ -72,7 +72,7 @@ These are the work items. The full table follows.
 | Part identity: vendor part numbers from names; library lookup | `snapshot/partnumbers.py`; `jig parts` (`src/jig/parts/`) | `tests/snapshot/test_partnumbers.py`, `tests/parts/test_parts.py` | done |
 | Provenance: document, version, save date of every source document | `manifest.json` `documents` (`snapshot/models.py`) | `tests/snapshot/test_models.py`; `jig snapshot info` | done |
 | Which robot is current: list robot documents and versions; ask if two | `jig fusion-candidates-script` (`fusion/list_runtime.py`); `plugin/commands/import-robot.md` | `tests/fusion/test_importer.py` (candidates) | done (listing), skill (asking) |
-| Check the import: volume, box, faces of every unique part; a mismatch fails that part by name | `jig snapshot verify` (`snapshot/verify.py`) | `tests/snapshot/test_verify_kernel.py`, `test_verify_prepare_cli.py` | done (0.01 to 0.1 % is a kernel-difference note: errata, decision 012) |
+| Check the import: volume, box, faces of every unique part; a mismatch fails that part by name | `jig snapshot verify` (`snapshot/verify.py`); a snapshot with no part geometry is `incomplete`, never ready (`prepare` fails with `no_geometry` and a fix, the loader refuses it) | `tests/snapshot/test_verify_kernel.py`, `test_verify_prepare_cli.py` | done (0.01 to 0.1 % is a kernel-difference note: errata, decision 012) |
 | Stay current: re-import fetches only changed components | `fusion-import-script --previous` | `tests/fusion/test_importer.py` | done |
 | ... then reruns the audit on what changed and what touches it | `jig audit --since` (`src/jig/audit/incremental.py`) | `tests/audit/test_incremental.py` (same report as a full audit) | done |
 | Never edit the source: the import is read-only and asserts the active document | `import_runtime.py` (read-only open, `guard`; the hidden pass only in the work folder) | `tests/fusion/test_importer.py` | done |
@@ -110,7 +110,7 @@ These are the work items. The full table follows.
 | Gate: nothing is built until the user says "go" | hook `freeze` needs a "go" in the user's last message | `plugin/hooks/tests/test_jig_guard.py` | done |
 | `brief.md`: purpose, every dimension with its source, frame, materials, orientation, mounts, keep-outs, changes | `plugin/skills/jig-brief/references/brief-template.md` | example briefs (`examples/briefs/*/brief.md`) | skill |
 | `brief.json`: every requirement has a numeric test and tolerance, kinds as listed | `src/jig/pipeline/brief.py` (all listed kinds) | `tests/pipeline/test_brief.py` | done |
-| Frozen once approved and versioned in git | | | **partial** (M10) |
+| Frozen once approved and versioned in git | `jig brief freeze`; `plugin/skills/jig-brief/scripts/commit_brief.py` | `tests/pipeline/test_brief.py`, `plugin/hooks/tests/test_commit_brief.py` | done (M10) |
 | The builder may not change it | hook `files`: subagents never edit a brief | `plugin/hooks/tests/test_jig_guard.py` | done |
 | A requirement that cannot be met stops the build and goes back to the planner | runner `back_to_planner`, `stopped` | `tests/pipeline/test_runs.py` | done |
 
@@ -119,10 +119,10 @@ These are the work items. The full table follows.
 | Sentence | Where | How tested | Status |
 |---|---|---|---|
 | Each stage is a separate agent with its own context; stages exchange files | `plugin/agents/*.md`; `run/` files (`pipeline/results.py`) | rehearsals (`bench/rehearsal/`) | done |
-| Stage 1 build: builder writes part files, engine builds, part tests pass | `plugin/agents/builder.md`; `jig check --stage part`; `jig brief show --part` | `tests/pipeline/test_runs.py`, `test_brief_show.py` | done (model: M8) |
-| Stage 2 fit and style: interference, clearance through named and linked motions, interfaces, tool access, style profile | `src/jig/pipeline/fit.py`, `style.py` | `tests/pipeline/test_poses_unknowns.py`, `test_style.py`, `test_overlay.py` | done (model: M8) |
-| Stage 3 physics: engine computes, small model runs the checklist, strongest model reviews failures and borderline margins | `pipeline/physics_map.py`; `physics-checker.md` (haiku), `reviewer.md` (fable) | `tests/pipeline/test_physics_map.py` | done |
-| Stage 4 present: short summary with key numbers and pictures | `pipeline/present.py`; `jig check --pictures` | `tests/pipeline/test_runs.py` | done |
+| Stage 1 build: builder writes part files, engine builds, part tests pass | `plugin/agents/builder.md`; `jig check --stage part`; `jig brief show --part` | `tests/pipeline/test_runs.py`, `test_brief_show.py` | done |
+| Stage 2 fit and style: interference, clearance through named and linked motions, interfaces, tool access, style profile | `src/jig/pipeline/fit.py`, `style.py` | `tests/pipeline/test_poses_unknowns.py`, `test_style.py`, `test_overlay.py` | done |
+| Stage 3 physics: engine computes, small model runs the checklist, strongest model reviews failures and borderline margins (each size measured on the built part where it can be: `feature_size`, typed fin sizes matched to one feature; what cannot be measured stays unknown and says why) | `pipeline/physics_map.py`; `physics-checker.md` (haiku), `reviewer.md` (fable) | `tests/pipeline/test_physics_map.py`, `test_feature_sizes.py`; tenth planted defect (a fin too thin) | done |
+| Stage 4 present: short summary with key numbers and pictures | `pipeline/present.py`; `jig check --pictures`; `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged | `tests/pipeline/test_runs.py` (`test_summary_keeps_every_stage_run_on_the_frozen_brief`) | done |
 | Style profile: grid and pitch, fasteners, wall, materials, mounting, fillet and chamfer habits | `pipeline/style.py` (`extract`, `edge_habits`, `mounting`) | `tests/pipeline/test_style.py` | done |
 | Fit checker reports style differences; planner decides | `style.accepted` in the brief | `tests/pipeline/test_style.py`, `test_accepted.py` | done |
 | Physics tools: closed-form calcs with stated assumptions, tested | `src/jig/physics/` (39 calcs) | `tests/physics/*` | done |
@@ -131,16 +131,16 @@ These are the work items. The full table follows.
 | After two failed loops on one requirement the pipeline stops | `runner.py` (`failed_loops`) | `tests/pipeline/test_runs.py` | done |
 | Every run has a token budget; going over stops and reports | `jig check --tokens-used/--token-budget`; pipeline skill | `tests/pipeline/test_runs.py` | done |
 | Checks run in parallel | `jig check --workers` | `tests/pipeline/test_runs.py` | done |
-| Independent parts build in parallel | | | **missing** (M1) |
+| Independent parts build in parallel | pipeline skill: one builder per part, at once | hook tests; two-part rehearsal (`bench/rehearsal/runs/two-part/`) | done (M1) |
 | Shared interfaces: named points with position, orientation, keep-out | `SharedInterface`, `MountPoint` (`pipeline/brief.py`) | `tests/pipeline/test_brief.py` | done |
-| Each builder owns one part and cannot change an interface | | | **partial** (M2) |
+| Each builder owns one part and cannot change an interface | hooks `files`, `agent-stop` | `plugin/hooks/tests/test_jig_guard.py` | done (M2) |
 | The fit check verifies every interface on the combined result | `fit.py` `check_shared_interface` | planted defect `interface_disagrees` (`tests/pipeline/defects.py`, run by `test_runs.py`) | done |
 
 ## 6.5 Pictures and edits
 
 | Sentence | Where | How tested | Status |
 |---|---|---|---|
-| At least three pictures: alone with labels, in place with neighbours, close-up of the tightest spot | `pipeline/present.py` | `tests/pipeline/test_runs.py` | done |
+| At least three pictures: alone with labels, in place with neighbours, close-up of the tightest spot | `pipeline/present.py`, `render/present.py` (every new part's drawing on the phone sheet; with nothing within the 5 mm search, the close-up shows the nearest moving part, measured out to 50 mm) | `tests/pipeline/test_runs.py`, `tests/render/test_render_robot.py` (`test_sheet_shows_every_new_part`, `test_sheet_layout`) | done |
 | Line drawings with labels (H3) | `render/drawing.py`, `labels.py` | `tests/render/test_render_pictures.py` | done |
 | Rendered headlessly on the CPU | `render/raster.py` (NumPy rasteriser) | `tests/render/*` | done |
 | Sent into the chat | MCP `include_images`; show skill | `tests/mcp/test_tools.py` | done |
@@ -154,7 +154,7 @@ These are the work items. The full table follows.
 | Sentence | Where | How tested | Status |
 |---|---|---|---|
 | The engine writes a Fusion script per part; it runs through the Fusion MCP | `jig fusion-script`; `plugin/commands/send-to-fusion.md` | `tests/fusion/test_writer.py` | done |
-| New documents only, in the team's work folder, named as the brief says | `fusion/target.py`, `runtime.py` | `tests/fusion/test_target.py` | done |
+| New documents only, in the team's work folder, named as the brief says | `fusion/target.py`, `runtime.py`; an export record beside each script names its document, and placement reads the name Fusion saved it under | `tests/fusion/test_target.py`, `test_place.py` | done |
 | Every write script asserts the active document | `runtime.guard`; the hook denies scripts that do not assert it | `tests/fusion/test_target.py`, `plugin/hooks/tests/test_jig_guard.py` | done |
 | Never edits the team's documents or a linked component in place | `target.py` never-edit list; the hook denies protected paths that save | same | done |
 | Real timeline: user parameters with comments, bound sketch dimensions, plain feature names, same order | `fusion/runtime.py` | `tests/fusion/test_writer.py`; decision 001 (8 examples in Fusion) | done |
@@ -186,7 +186,7 @@ These are the work items. The full table follows.
 | One plugin | `plugin/`, `.claude-plugin/marketplace.json` | `claude plugin validate --strict` (2026-12-16) | done |
 | Engine as CLI and MCP server (snapshot, audit, build, check, measure, physics, render, export) | `src/jig/*/cli.py`; `plugin/.mcp.json` | `tests/mcp/test_tools.py` (every command is a tool) | done |
 | Skills: FTC skills; brief format, audit procedure, each stage's checklist | `plugin/skills/` (`ftc-*`, `jig-brief`, `jig-audit`, `jig-stage-*`) | `tests/pipeline/test_docs.py` (format copies in step) | done |
-| Agents: planner, builder, fit checker, physics checker, reviewer; default tier the user can change | `plugin/agents/` (four agents; the planner is the main session with `jig-planner`); `jig-team.json` `agents` | rehearsals | done (tiers: M8) |
+| Agents: planner, builder, fit checker, physics checker, reviewer; default tier the user can change | `plugin/agents/` (four agents; the planner is the main session with `jig-planner`); `jig-team.json` `agents` | rehearsals | done |
 | Team config: project, work folder, robot documents and copy, never-edit, printer, materials, fit tests, lessons log | `jig-team.json` v2 (`plugin/skills/ftc-cad/references/team-config.md`); `src/jig/fusion/config.py`, `snapshot/team.py` | `tests/fusion/test_target.py`, `tests/audit/test_team_file.py` | done |
 | Commands: import robot, audit, new part, show, send to Fusion | `plugin/commands/*.md` | rehearsals | done |
 
@@ -196,13 +196,13 @@ These are the work items. The full table follows.
 |---|---|---|---|
 | Never edit, save or close the team's own documents or a linked component in place | `target.py`, `guard_runtime.py`, `import_runtime.hidden_pass_allowed`, hook | `tests/fusion/test_target.py`, `test_importer.py`, `plugin/hooks/tests/test_jig_guard.py` | done (M5) |
 | Write only new documents in the work folder and, on request, the robot copy | `target.py`, `place.py` | `tests/fusion/test_target.py`, `test_place.py` | done |
-| Ask before any Fusion read or write not already approved | | | **partial** (M6) |
+| Ask before any Fusion read or write not already approved | hook `fusion-pre`: writes ask every time, reads once per document per session | `plugin/hooks/tests/test_jig_guard.py` | done (M6) |
 | Never save a Fusion document without approval | hook: a save is "ask", and needs the work-folder guard | `plugin/hooks/tests/test_jig_guard.py` | done |
 | Every Fusion script asserts the active document first | hook denies otherwise | `plugin/hooks/tests/test_jig_guard.py` | done |
 | Only one Fusion script runs at a time | hook lock (`take_lock`, 90 s); subagents denied | `plugin/hooks/tests/test_jig_guard.py` | done |
 | Never change an approved decision silently | brief hash; `jig check` refuses an unapproved edit; `jig brief diff` | `tests/pipeline/test_brief.py`, `test_edits.py` | done |
 | A known clash is a blocker until fixed or accepted by name | `accepted` risks in the brief | `tests/pipeline/test_accepted.py` | done |
-| Team data stays private | | | **partial** (M7) |
+| Team data stays private | no network code in the engine; no web tools in Jig agents; hook `web` asks while a real robot is in the project | `plugin/hooks/tests/test_jig_guard.py` | done (M7) |
 
 ## 8. Version 1 scope
 
@@ -210,7 +210,7 @@ These are the work items. The full table follows.
 |---|---|---|
 | Snapshot import with motion and materials | 6.1 rows | done |
 | The audit | 6.2 rows | done on the test robot; real robot M4 |
-| Planner, brief, four-stage pipeline | 6.3, 6.4 rows | done, except M1 and M2 |
+| Planner, brief, four-stage pipeline | 6.3, 6.4 rows | done |
 | Closed-form physics | `src/jig/physics/` | done |
 | Part features of 6.6 | 6.6 rows | done |
 | 3MF, STL, STEP export | `jig export` | done |
@@ -261,8 +261,8 @@ is recorded as a miss.
 | Role | Spec tier | Default in the plugin | Status |
 |---|---|---|---|
 | Planner | strongest | The main session's model (`plugin/skills/jig-planner/`); the user picks it | done |
-| Builder | mid-tier, medium effort | `opus`, medium effort (`plugin/agents/builder.md`, `jig-team.json` `agents.builder`) | **differs** (M8, in progress: agents session) |
-| Fit checker | mid-tier, fresh context | `opus`, fresh context (`fit-checker.md`) | **differs** (M8) |
+| Builder | mid-tier, medium effort | `sonnet`, medium effort (`plugin/agents/builder.md`, `jig-team.json` `agents.builder`) | done (M8) |
+| Fit checker | mid-tier, fresh context | `sonnet`, fresh context (`fit-checker.md`) | done (M8) |
 | Physics checklist | small model | `haiku` (`physics-checker.md`) | done |
 | Physics review | strongest, only on failures or near-limit margins | `fable` (`reviewer.md`), started only for failures and borderline margins (`plugin/skills/jig-pipeline/SKILL.md`) | done |
 
