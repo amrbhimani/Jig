@@ -77,3 +77,21 @@ For the Fusion arm:
 4. Score with `./score.sh fusion CASE RUN PREPARED_SNAPSHOT`.
 
 The builder is a fresh subagent with the prompt "read and follow `TASK.md`". Each run is recorded like `bench/baseline` records its runs, in `raw.jsonl` here.
+
+## Runs so far
+
+Jig arm, one run per case, Sonnet 5.5 at medium effort, 2026-12-16. The three runs ran at the same
+time, so their wall times include waiting for one another's audits. The Fusion arm waits for Fusion.
+Raw numbers are in `raw.jsonl`. The report grades are mine, against `graders` in each case.
+
+| Case | Check (expected) | Wall s | Tool calls | Processed tokens | Builds / fit runs | Report graders |
+|---|---|---|---|---|---|---|
+| sensor-tab-left-rail | PASS (PASS) | 439.5 | 15 | 1,305,638 | 1 / 4 | 1 of 2, plus 1 partial: the deck was named as 6 mm above the tab but not as the limit |
+| fin-on-shaft-b | PASS (PASS) | 375.2 | 13 | 940,700 | 3 / 2 | 2 of 2: 39 mm fin, limited by the deck at 3.48 mm |
+| lift-cable-guide | FAIL (FAIL) | 423.5 | 14 | 977,640 | 1 / 1 | 3 of 3 on substance: reported the deck clash (bare carriage included) and the shooter hood clash, gave the team options. It did not say the deck is hidden |
+
+What the runs show:
+
+- **All three geometric results are what the case expects.** Both traps involving hidden parts were caught by the fit stage, which includes hidden parts: the fin's length and the guide's clash.
+- **The fit stage reports no exact clearance for static parts.** In the sensor case its moving-clearance search found nothing within 5 mm, so the builder gave its own measured distances. `check.py` measures static clearance separately for this reason.
+- **Two of the three builders hit BSD `sed` on macOS** and switched to Python.
