@@ -96,6 +96,7 @@ class Layer:
     edge_color: tuple[float, float, float] | None = (0.12, 0.13, 0.15)
     edge_opacity: float = 1.0
     hatch: bool = False  # diagonal light stripes: a part hidden in the CAD's saved view
+    cull_back: bool = False  # closed, outward-facing mesh: faces turned away are never seen
 
     def __post_init__(self) -> None:
         self.color = np.asarray(self.color, dtype=np.float64)
@@ -380,6 +381,14 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
         v, t, n, col, own = _merge(opaque, camera)
         cam = camera.project(v)
         sv = np.column_stack([hf.to_px(cam[:, :2]), cam[:, 2]])
+        cull = np.array([ly.cull_back for ly in opaque], dtype=bool)
+        if clip is None and back_color is None and cull.any():
+            # Back faces of closed parts lie behind their own front faces: skip them (about half
+            # the triangles) unless a cut can show the inside.
+            a, b, c = sv[t[:, 0]], sv[t[:, 1]], sv[t[:, 2]]
+            det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+            front = ~(cull[own] & (det > 0))
+            t, col, own = t[front], col[front], own[front]
         tid, zbuf = _rasterize(sv, t, w, h, keep)
         flat, shaded, tt = _shade(sv, t, n, col, tid, camera, back_color)
         img.reshape(-1, 3)[flat] = shaded
