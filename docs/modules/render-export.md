@@ -25,8 +25,10 @@ For other modules:
   in-place views, the locator and pose strips draw the coarsest level under 2 px a cell, framed
   from each part's hull points so framing is unchanged; close-ups, sections and the viewer
   draw full detail. Closed parts skip back faces unless cut. A snapshot without the files draws
-  as before. Real robot (1,513 parts drawn, 8.6 M triangles at full detail): 3 views 4.7 to
-  6.3 s at 2.3 to 3.0 GB on a machine at load 25 to 140, against 20 to 27 s and 5.4 GB before.
+  as before. Real robot (1,513 parts drawn, 8.6 M triangles at full detail), idle machine
+  (10 cores, load under 4, 2026-12-17): 3 views 3.3 to 3.9 s wall (about 8.5 s CPU), one view
+  alone 2.8 to 3.2 s, peak RSS 3.5 GB over three runs; before: 20 to 27 s and 5.4 GB. The spec's
+  2 s for the three-view set is not reached.
   Slow test: `tests/render/test_render_heavy.py` (9.5 M triangles: 2.2 s against 31 s).
 - Close-ups (jig.audit): `closeup(items, centre, radius, path, focus=, clearance=(p1, p2),
   caption=, inset=snap, inset_pose=pose)`. view="auto" picks the direction from the geometry

@@ -36,7 +36,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig build`](#jig-build): build a part file natively (volume, bounding box, faces, timings)
 - [`jig parts`](#jig-parts): published dimensions of goBILDA and REV parts, and a check of a snapshot's bought parts against them
 - [`jig physics`](#jig-physics): closed-form engineering calculations
-- [`jig brief`](#jig-brief): brief contract: validate, freeze (approve), diff
+- [`jig brief`](#jig-brief): brief contract: validate, show one part, freeze (approve), diff
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
 - [`jig style`](#jig-style): the robot's style profile; with --part, how a new part differs
 - [`jig render`](#jig-render): pictures of a part (shaded views, contact sheet, labelled line drawing) or of a robot snapshot at any pose
@@ -93,7 +93,7 @@ positional arguments:
     parts               published dimensions of goBILDA and REV parts, and a check of a snapshot's
                         bought parts against them
     physics             closed-form engineering calculations
-    brief               brief contract: validate, freeze (approve), diff
+    brief               brief contract: validate, show one part, freeze (approve), diff
     check               run the verification stages for a frozen brief and its parts
     style               the robot's style profile; with --part, how a new part differs
     render              pictures of a part (shaded views, contact sheet, labelled line drawing) or
@@ -679,14 +679,16 @@ options:
 
 ## `jig brief`
 
-Brief contract: validate, freeze (approve), diff.
+Brief contract: validate, show one part, freeze (approve), diff.
 
 ```text
-usage: jig brief [-h] {validate,freeze,diff} ...
+usage: jig brief [-h] {validate,show,freeze,diff} ...
 
 positional arguments:
-  {validate,freeze,diff}
+  {validate,show,freeze,diff}
     validate            check a brief.json; every problem with where and how to fix it
+    show                what the builder needs for one part: its spec, requirements, holes it
+                        shares; compact
     freeze              record the user's approval: hash, keep a version, append to
                         <brief>.lock.json
     diff                what an edit changes and which checks it reruns
@@ -707,6 +709,24 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+### `jig brief show`
+
+What the builder needs for one part: its spec, requirements, holes it shares; compact.
+
+```text
+usage: jig brief show [-h] --part PART [--stage {part,fit,physics,all}] brief
+
+positional arguments:
+  brief                 the brief.json
+
+options:
+  -h, --help            show this help message and exit
+  --part PART           the part's id in the brief
+  --stage {part,fit,physics,all}
+                        requirements of this stage only (default part: what the part check
+                        verifies); the others are counted
 ```
 
 ### `jig brief freeze`
