@@ -31,6 +31,8 @@ def register(subparsers) -> None:
     p.add_argument("--out", default=None, help="full report path (default: audit-report.json beside the snapshot folder)")
     p.add_argument("--rules", default=None, help="rules JSON file (default: FTC 2026-2027)")
     p.add_argument("--workers", type=int, default=None, help="processes for exact geometry (default: from the machine)")
+    p.add_argument("--exact-cap-s", type=float, default=20.0, metavar="SECONDS",
+                   help="longest exact check of one part pair; a pair past it is an unknown, never a pass (default 20; 0: no limit)")
     p.add_argument("--include-reference", action="store_true", help="audit parts tagged 'reference' too")
     p.add_argument("--since", default=None, metavar="OLD",
                    help="rerun only what changed since an earlier audit: the old snapshot folder (its audit-report.json beside it) "
@@ -83,7 +85,8 @@ def _main(args: argparse.Namespace) -> dict:
         since = Path(args.since)
         # the old report is read before the new one is written over it
         report = incremental.audit_since(snap, since, checks=checks, floor_mm=args.floor_mm, preferred_mm=args.preferred_mm,
-                                         rules=args.rules, workers=args.workers, exclude_tags=excl, pictures_dir=args.pictures)
+                                         rules=args.rules, workers=args.workers, exclude_tags=excl, pictures_dir=args.pictures,
+                                         exact_cap_s=args.exact_cap_s)
     else:
         focus = _focus_ids(snap, args.focus)
         report = run(
@@ -96,6 +99,7 @@ def _main(args: argparse.Namespace) -> dict:
             rules=args.rules,
             workers=args.workers,
             exclude_tags=excl,
+            exact_cap_s=args.exact_cap_s,
         )
         report.checked["signatures"] = incremental.signatures(snap)
         report.checked["settings"] = incremental.settings(checks or list(CHECKS), args.floor_mm, args.preferred_mm, args.rules, excl)

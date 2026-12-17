@@ -30,6 +30,7 @@ dependencies = [
     "mcp>=1.20",
     "numpy>=2.5.5",
     "pillow>=13.0.0",
+    "psutil>=7.0",  # CPU time of audit workers, for the per-pair time cap
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
 ]

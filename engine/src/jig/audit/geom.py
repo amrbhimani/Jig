@@ -94,6 +94,38 @@ def common(a, b) -> tuple[float, TopoDS_Shape | None]:
     return abs(volume(s)), s
 
 
+def common_local(a, b, margin_mm: float = 1.0) -> tuple[float, TopoDS_Shape | None]:
+    """common(a, b), with each shape first cut to the box both share (grown by margin_mm) where it
+    reaches beyond it. The shared volume lies inside both boxes, so the result is the same; the
+    boolean is much cheaper when a small part sits on a large one (a screw in a plate)."""
+    la, ha = bbox(a, optimal=False)
+    lb, hb = bbox(b, optimal=False)
+    lo, hi = np.maximum(la, lb) - margin_mm, np.minimum(ha, hb) + margin_mm
+    if np.any(hi <= lo):
+        return 0.0, None
+    cut = []
+    for s, l, h in ((a, la, ha), (b, lb, hb)):
+        if np.all(l >= lo) and np.all(h <= hi):
+            cut.append(unwrap(s))
+            continue
+        box = BRepPrimAPI_MakeBox(gp_Pnt(*map(float, lo)), gp_Pnt(*map(float, hi))).Shape()
+        op = BRepAlgoAPI_Common(unwrap(s), box)
+        op.Build()
+        if not op.IsDone():
+            return common(a, b)
+        cut.append(op.Shape())
+    return common(cut[0], cut[1])
+
+
+def inside(solid, point) -> bool:
+    """Is the point inside the solid (not on its surface)?"""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+
+    c = BRepClass3d_SolidClassifier(unwrap(solid), gp_Pnt(*map(float, point)), 1e-7)
+    return c.State() == TopAbs_IN
+
+
 def bbox(shape, optimal: bool = True) -> tuple[np.ndarray, np.ndarray]:
     b = Bnd_Box()
     if optimal:
