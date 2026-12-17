@@ -210,6 +210,32 @@ Check in `info` that the document and version are the ones you meant, that hidde
 counted (`hidden_occurrences`), and that the joints you expect are there with limits. Joints with
 no limits and parts at Fusion's default material show up in the audit.
 
+### Bought parts against the vendor's numbers
+
+A vendor part modelled at the wrong size gives wrong clearances everywhere it sits. Jig carries the
+published sizes of the goBILDA and REV parts the plugin's `ftc-parts` skill documents (129 part
+numbers, each number with the vendor page it came from), and compares every component whose name
+holds a part number with them:
+
+```bash
+jig parts check clean-robot/snapshot
+```
+
+```
+{"ok":true,"status":"fail","counts":{"mismatch":1,"unknown":8,"pass":9,"no_part_number":17},
+ "tolerance":{"length_mm":0.5,"mass_fraction":0.15,"pitch_mm":0.3},"holes_checked":false,
+ "results":[{"component":"pulley-htd-16t-rex","part_number":"3417-4008-0016","status":"mismatch",
+ "checks":[{"what":"size","dim":"flange_od_mm","published_mm":28.0,"modelled_mm":24.0,"diff_mm":-4.0,
+ "tolerance_mm":0.5,"ok":false,"axes":2,"source":"3417 16T REX pulley, schematic","url":"https://www.gobilda.com/..."},...]},
+ {"part_number":"3614-0014-0096","status":"unknown","unknown":["3614-0014-0096 is not in the parts library"],...},...]}
+```
+
+That mismatch is real: the test robot draws its 16-tooth pulley 24 mm across, and goBILDA
+publishes a 28 mm flange. A part number the library does not have, or one it knows only by family
+(a channel length no vendor page lists), is an **unknown**, never a pass. `--holes` also counts and
+spaces the bores of goBILDA channels (slower: it loads the exact shapes). `jig parts lookup
+1120-0015-0384` prints one part's published sizes with their sources.
+
 What the import cannot see yet: contact sets, motion links (gear ratios between joints), joint
 drive relationships, surface and mesh bodies, bodies in the root component, sketches and
 parameters (decision 007).

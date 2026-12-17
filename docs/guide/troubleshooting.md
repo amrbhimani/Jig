@@ -213,5 +213,5 @@ and audit one area with `--focus` if a whole-robot audit runs out of memory.
 ## Still stuck
 
 [Open an install issue](https://github.com/amrbhimani/Jig/issues/new?template=install-problem.yml)
-with the doctor's output (`--json`). Do not paste anything from your team's robot files or your
+with the doctor's output (`scripts/jig_doctor.py --json` gives it as one JSON document). Do not paste anything from your team's robot files or your
 Fusion hub names: the repository is public.

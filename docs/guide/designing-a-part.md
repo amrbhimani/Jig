@@ -75,6 +75,19 @@ jig brief freeze examples/briefs/rail-sensor-mount/brief.json --by user
 {"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"58834dd5...","changed":true}
 ```
 
+### Building with a known clash: accepted risks
+
+Sometimes the right answer is to build anyway: the bumper is foam on the real robot, so a 6 mm
+overlap with the lift carriage in CAD does not matter. You say so, and the planner records it in
+the brief's `accepted` list: which clearance requirement, the parts, the numbers at the time, who
+accepted it, when, and why. It is part of the brief, so it needs your approval like any change.
+
+While the clash is no worse than what you accepted, its check reports `accepted`, not `fail`: the
+stage passes and the planner tells you it is "accepted, still present" with your reason. If it
+gets worse (deeper, or a clearance that now overlaps), it fails again, with both numbers. A new
+clash with other parts is not covered. The format is in
+[`docs/brief-format.md`](../brief-format.md).
+
 A problem in the brief comes back with where it is and how to fix it:
 
 ```
@@ -91,17 +104,22 @@ one before passes. In the plugin, each stage is its own agent that sees the brie
 the robot, never the builder's reasoning.
 
 ```bash
-jig check examples/briefs/rail-sensor-mount/brief.json --parts examples/briefs/rail-sensor-mount/parts --snapshot clean-robot/snapshot --pictures --run-dir run-clean
+jig check examples/briefs/rail-sensor-mount/brief.json --parts examples/briefs/rail-sensor-mount/parts --snapshot clean-robot/snapshot --run-dir run-clean
 ```
 
 ```
-{"ok":true,...,"status":"pass","stages":{"part":{"status":"pass","counts":{"pass":13,...}},
- "fit":{"status":"pass","counts":{"pass":8,...}},"physics":{"status":"pass","counts":{"pass":1,...}}},
- "rebuilt":["rail-cover-strip","sensor-bracket","sensor-plate"],"failures":[],
- "tightest":[{"id":"R6","value":1091.1788,"limit":1000.0,"unit":"mm2","what":"bed contact area",
- "margin_ratio":0.0912,"stage":"part"}, ...],"pictures":[...,"run-clean/pictures/in-place.png",
- "run-clean/pictures/closeup-margin.png"],"time_s":16.6}
+{"ok":true,"run_dir":"run-clean","status":"pass","stages":{"part":{"status":"pass","counts":{"pass":13,
+ "fail":0,"unknown":0,"borderline":0,"accepted":0}},"fit":{"status":"pass","counts":{"pass":8,...}},
+ "physics":{"status":"pass","counts":{"pass":1,...}}},"failures":[],"to_reviewer":[],
+ "rebuilt":["rail-cover-strip","sensor-bracket","sensor-plate"],...,"time_s":15.58,"rerun_count":22,
+ "reused_count":0,"tightest":{"id":"R6","value":1091.1788,"limit":1000.0,"unit":"mm2",
+ "what":"bed contact area","margin_ratio":0.0912,"stage":"part"},"summary":"run-clean/summary.json"}
 ```
+
+This is the short reply: statuses and counts, the failures with their messages, what goes to the
+reviewer or back to you, and the tightest margin. Everything else is in `run-clean/summary.json`
+(`--full` prints it all). `--pictures` adds the picture set and its paths. The command exits with
+status 0 when the status is `pass` and 1 otherwise; the reply is printed either way.
 
 What each stage does:
 
