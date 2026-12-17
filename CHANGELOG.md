@@ -10,6 +10,12 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Added: the builder's view of one part (2026-12-17)
+- `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's
+  material (the engine's name and family), fixed parameters, print orientation, the requirements of
+  the stage that name it, the holes it shares (in its own frame) and the printer, in about a fifth
+  of the brief's size.
+
 ### Added: checks, the real-robot import fixes and team machines (2026-12-16)
 - `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP
   server, team config and snapshot) and says what to fix. The same checks as

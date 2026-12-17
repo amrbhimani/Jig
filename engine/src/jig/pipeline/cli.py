@@ -1,4 +1,4 @@
-"""`jig brief validate|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
+"""`jig brief validate|show|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
 
 Each prints one compact JSON document. An error says what to do next in its `fix` field
 (jig.audit.next_step fills it for errors from the modules these commands call).
@@ -27,6 +27,14 @@ def _validate(args: argparse.Namespace) -> dict:
     unknown_kinds = sorted({r.kind for r in b.requirements} - KINDS)
     return {"ok": True, "brief": b.name, "parts": [p.id for p in b.parts], "requirements": len(b.requirements),
             "interfaces": len(b.interfaces), "by_stage": stages, "unknown_kinds": unknown_kinds}
+
+
+@with_next_step
+def _show(args: argparse.Namespace) -> dict:
+    from jig.pipeline.brief import load
+    from jig.pipeline.brief_view import part_view
+
+    return part_view(load(args.brief), args.part, args.stage)
 
 
 @with_next_step
@@ -124,11 +132,17 @@ def _style(args: argparse.Namespace) -> dict:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    b = subparsers.add_parser("brief", help="brief contract: validate, freeze (approve), diff")
+    b = subparsers.add_parser("brief", help="brief contract: validate, show one part, freeze (approve), diff")
     sub = b.add_subparsers(dest="brief_command", required=True)
     v = sub.add_parser("validate", help="check a brief.json; every problem with where and how to fix it")
     v.add_argument("brief", help="the brief.json to check")
     v.set_defaults(func=_validate)
+    sh = sub.add_parser("show", help="what the builder needs for one part: its spec, requirements, holes it shares; compact")
+    sh.add_argument("brief", help="the brief.json")
+    sh.add_argument("--part", required=True, help="the part's id in the brief")
+    sh.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="part",
+                    help="requirements of this stage only (default part: what the part check verifies); the others are counted")
+    sh.set_defaults(func=_show)
     f = sub.add_parser("freeze", help="record the user's approval: hash, keep a version, append to <brief>.lock.json")
     f.add_argument("brief", help="the brief.json to approve (a frozen copy is kept beside it)")
     f.add_argument("--by", required=True, help="who approved (a role or handle, e.g. 'user')")
