@@ -66,7 +66,8 @@ def guard_text() -> str:
 def script_text(plan: dict, entry: str = "build") -> str:
     runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()
     data = json.dumps(plan, separators=(",", ":"))
-    call = "Runner(PLAN).run()" if entry == "build" else "live_params(PLAN)"
+    call = {"build": "Runner(PLAN).run()", "params": "live_params(PLAN)", "open": "open_saved(PLAN)",
+            "close": "close_saved(PLAN)"}[entry]
     return (
         f"{runtime}\n\n# ---- plan written by `jig fusion-script` from the native build ----\n"
         f"PLAN = json.loads({data!r})\n\n\n"
@@ -95,6 +96,20 @@ def write_script(part_path, out_path, *, overrides=None, folder=None, local_conf
     return {"ok": True, "script": str(out), "document": plan["doc_name"], "folder": folder, "target": t.mode,
             "features": len(plan["features"]), "fallback_from": plan["fallback_feature"], "fallback_step": step,
             "native": result.summary()}
+
+
+def write_doc_script(out_path, action: str, *, doc_name: str, folder=None, local_config=None,
+                     team_config=None) -> dict:
+    """A script that opens (action "open") or closes ("close") a saved Jig document in the work
+    folder, changing nothing: the steps around a read-only re-import."""
+    from jig.fusion import config
+
+    t = config.load(team_config, local_config, Path.cwd())
+    folder = t.folder(folder)
+    config.call(config.tg.check_document, t.data, list(t.data["work_folder"]) + [folder], doc_name)
+    plan = {"doc_name": doc_name, "folder": folder, "target_mode": t.mode, **t.plan_fields()}
+    Path(out_path).write_text(script_text(plan, entry=action), encoding="utf-8")
+    return {"ok": True, "script": str(out_path), "document": doc_name, "action": action}
 
 
 def write_params_script(part_path, out_path, sets: dict, *, doc_name: str, folder=None,

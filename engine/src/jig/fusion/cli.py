@@ -1,6 +1,7 @@
 """`jig fusion-script`, `jig fusion-params`, `jig fusion-compare` (parts) and the robot import:
 `jig fusion-import-script`, `jig fusion-import-changes`, `jig fusion-candidates-script`; placing parts in a
-robot copy: `jig fusion-copy-script`, `jig fusion-place-script`, `jig fusion-place-compare`, `jig fusion-place-verify`."""
+robot copy: `jig fusion-copy-script`, `jig fusion-place-script`, `jig fusion-place-compare`, `jig fusion-place-verify`;
+the export suite: `jig fusion-suite-scripts`, `jig fusion-suite-score`."""
 
 from __future__ import annotations
 
@@ -109,6 +110,23 @@ def _place_compare(args) -> dict:
     return compare(expect, parse_output(Path(args.report).read_text(encoding="utf-8")))
 
 
+def _suite_scripts(args) -> dict:
+    from jig.fusion.suite import write_suite
+
+    return write_suite(args.out, sets=args.set, only=args.part, tag=args.tag, folder=args.folder,
+                       local_config=args.local_config, team_config=args.team_config)
+
+
+def _suite_score(args) -> dict:
+    from jig.fusion.suite import markdown, score
+
+    r = score(args.suite)
+    if args.markdown:
+        Path(args.markdown).write_text(markdown(r) + "\n", encoding="utf-8")
+        r["markdown"] = args.markdown
+    return r
+
+
 def _place_verify(args) -> dict:
     import json
 
@@ -215,3 +233,19 @@ def register(sub) -> None:
     p.add_argument("expect")
     p.add_argument("--snapshot", required=True)
     p.set_defaults(func=_place_verify)
+
+    p = sub.add_parser("fusion-suite-scripts",
+                       help="write the export suite: every example, format-trial and brief part, with native expectations")
+    p.add_argument("out", help="suite folder (scripts/, results/, suite.json)")
+    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs"], help="part sets (default all)")
+    p.add_argument("--part", action="append", help="only these parts (id or file stem)")
+    p.add_argument("--tag", help="ends every document name (default today's date), so runs do not collide")
+    p.add_argument("--folder", help="subfolder for the documents (default the target's default)")
+    p.add_argument("--team-config")
+    p.add_argument("--local-config")
+    p.set_defaults(func=_suite_scripts)
+
+    p = sub.add_parser("fusion-suite-score", help="score an export suite's Fusion results against the native builds")
+    p.add_argument("suite", help="the suite folder")
+    p.add_argument("--markdown", help="also write the table here")
+    p.set_defaults(func=_suite_score)

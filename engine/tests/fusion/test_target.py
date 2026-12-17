@@ -473,3 +473,19 @@ def test_place_closes_the_copy(monkeypatch, files, how):
             placer.run()
     assert app.opened == [COPY] and app.documents.count == 0
     assert app.closed == [(COPY, how != "saved")]  # closed with its changes discarded unless saved
+
+
+@pytest.mark.parametrize("modified", [False, True])
+def test_open_and_close_around_a_reimport(monkeypatch, files, modified):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project(**{"export-checks": ["Jig suite - x"]})
+    app = ff.app(projects=[proj])
+    g = ff.load_runtime(monkeypatch, writer.RUNTIME, app)
+    plan = _plan(t_path, l_path, folder="export-checks", doc_name="Jig suite - x")
+    g["open_saved"](plan)
+    assert app.opened == ["Jig suite - x"] and not app.activeDocument.isModified
+    app.activeDocument.isModified = modified
+    g["close_saved"](plan)
+    assert app.documents.count == 0 and app.closed == [("Jig suite - x", modified)]
+    with pytest.raises(Exception, match="0 found"):
+        g["open_saved"](_plan(t_path, l_path, folder="export-checks", doc_name="missing"))
