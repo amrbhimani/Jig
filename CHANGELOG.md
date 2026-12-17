@@ -19,6 +19,13 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Changed: the part view marks the holes the fit stage checks (2026-12-17)
+- `jig brief show --part ID` already gave, at every stage, each hole the part shares with another
+  new part or must line up with on the robot, in the part's own frame; each `interfaces` entry
+  now says it is checked at the fit stage (`stage`, `checked_by`, `frame`) and that the builder
+  makes those holes there (`build`), so a builder does not copy them into its own `holes`
+  requirement.
+
 ### Added: check one part (2026-12-17)
 - `jig check BRIEF --parts DIR --stage part --part ID` (MCP: `check` with `part`): the part stage
   for one part's own requirements, reading only that part's file, so builders working on several
