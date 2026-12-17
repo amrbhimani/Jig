@@ -160,3 +160,27 @@ def test_mesh_density_setting_is_in_degrees():
     screw where 10 gives 35,794."""
     text = script_text(import_plan("/x", "Robot"))
     assert "o.normalDeviation = 10.0" in text and "normalDeviation = math.radians" not in text
+
+
+def test_verify_measures_again_adaptively_before_a_mismatch(mesh_import, monkeypatch):
+    """OCC's default volume integration can be 0.5 % off on freeform faces (seen on real threads);
+    verify re-measures with adaptive integration before calling a volume or centre of mass wrong."""
+    from jig.snapshot import verify as ver
+
+    real = geo.measure
+    calls = []
+
+    def default_is_off(shape, densities=None, eps=None):
+        m = real(shape, densities, eps)
+        calls.append(eps)
+        if eps is None:
+            m["volume_mm3"] *= 1.005
+        return m
+
+    monkeypatch.setattr(geo, "measure", default_is_off)
+    r = ver.verify(mesh_import, source="step")
+    assert r["ok"], r["mismatches"]
+    assert ver.ADAPTIVE_EPS in calls
+    # a part that is really wrong still fails after the second measurement
+    monkeypatch.setattr(geo, "measure", lambda s, d=None, eps=None: {**real(s, d, eps), "volume_mm3": 1.0})
+    assert not ver.verify(mesh_import, source="step")["ok"]

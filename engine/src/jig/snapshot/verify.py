@@ -15,6 +15,7 @@ from jig.core import JigError
 from jig.snapshot import store
 
 VOLUME_REL_TOL = 1e-4  # 0.01 %, as in spec 12 G8
+ADAPTIVE_EPS = 1e-6  # relative accuracy of the second, adaptive volume measurement
 VOLUME_ABS_TOL_MM3 = 1e-3
 BBOX_TOL_MM = 0.01
 COM_TOL_MM = 0.01
@@ -77,6 +78,11 @@ def verify(
                 continue
             checked += 1
             bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm, mesh_dev)
+            if mesh_dev is None and any(b["what"] in ("volume_mm3", "com_mm") for b in bad):
+                # OCC's default volume integration is inexact on freeform faces: measure again
+                # adaptively before calling it a mismatch (only here, as it is several times slower).
+                m = geo.measure(shape, densities, eps=ADAPTIVE_EPS)
+                bad = _compare(comp, m, volume_rel_tol, bbox_tol_mm, com_tol_mm, mesh_dev)
             if mesh_dev is None and m["face_count"] > comp.source.face_count and kind == kinds[0]:
                 # More faces than the source with the shape otherwise matching: the file format split
                 # faces (closed and periodic surfaces are cut at a seam). Noted, not a mismatch;

@@ -274,9 +274,15 @@ def bbox(shape: TopoDS_Shape) -> tuple[tuple[float, float, float], tuple[float, 
     return (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
 
 
-def volume_and_centroid(shape: TopoDS_Shape) -> tuple[float, tuple[float, float, float]]:
+def volume_and_centroid(shape: TopoDS_Shape, eps: float | None = None) -> tuple[float, tuple[float, float, float]]:
+    """Volume and centroid. OCC's default integration has a fixed order and can be 0.5 % off on
+    freeform faces (threads, tyres); pass eps (relative, e.g. 1e-6) for adaptive integration,
+    several times slower."""
     p = GProp_GProps()
-    BRepGProp.VolumeProperties_s(unwrap(shape), p)
+    if eps is None:
+        BRepGProp.VolumeProperties_s(unwrap(shape), p)
+    else:
+        BRepGProp.VolumeProperties_s(unwrap(shape), p, eps)
     c = p.CentreOfMass()
     return p.Mass(), (c.X(), c.Y(), c.Z())
 
@@ -317,17 +323,18 @@ def own_solids(shape: TopoDS_Shape, bodies) -> TopoDS_Shape | None:
     return chosen[0] if len(chosen) == 1 else make_compound(chosen)
 
 
-def measure(shape: TopoDS_Shape, densities_g_per_cm3: list[float | None] | None = None) -> dict:
+def measure(shape: TopoDS_Shape, densities_g_per_cm3: list[float | None] | None = None, eps: float | None = None) -> dict:
     """Volume, bounding box, face count and centre of mass of a component's geometry.
 
     The centre of mass is weighted by each body's density when all densities are known,
-    otherwise by volume. Returns plain floats with unit-suffixed keys.
+    otherwise by volume. eps: adaptive integration, as in volume_and_centroid. Returns plain floats
+    with unit-suffixed keys.
     """
     s = unwrap(shape)
     bodies = solids(s)
     vols, cents = [], []
     for b in bodies:
-        v, c = volume_and_centroid(b)
+        v, c = volume_and_centroid(b, eps)
         vols.append(v)
         cents.append(c)
     total = float(sum(vols))
