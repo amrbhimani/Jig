@@ -57,3 +57,53 @@ def test_outlines_may_not_cross():
                                   "      - rect: {center: [0, 0], size: [plate_w, plate_h]}\n"
                                   "      - circle: {center: [plate_w / 2, 0], d: 10}"))
     assert e.code == "outlines_touch"
+
+
+STRIP = """\
+jig_part: 0
+name: Hole strip
+material: PETG
+params:
+  - {name: n, value: 3, unit: "", comment: Holes along X}
+features:
+  - sketch: Strip profile
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [60, 12]}
+  - extrude: Strip
+    sketch: Strip profile
+    distance: 4
+  - sketch: Hole point
+    on: Strip.top
+    entities:
+      - point: [-24, 0]
+  - hole: Hole
+    sketch: Hole point
+    d: 4.4
+    through_all: true
+  - pattern: Holes
+    features: [Hole]
+    direction: X
+    count: n
+    spacing: 8
+  - chamfer: Hole chamfers
+    edges: edges(circle)
+    count: 6
+    distance: 0.4
+"""
+
+
+def test_a_later_build_whose_rule_matches_a_different_number_is_an_error():
+    """Spec 6.7: every rule carries its count (fillet, chamfer, shell: `count:`; a sketch's `on:`:
+    exactly one face), so a later build of the same part whose rule matches a different number
+    than the last one stops with the rule and both numbers, unless `count:` was changed too."""
+    from jig.part import Cache
+
+    cache = Cache()
+    assert build(load_part(STRIP), cache=cache).features[-1].name == "Hole chamfers"
+    with pytest.raises(JigError) as e:
+        build(load_part(STRIP), {"n": 4}, cache=cache)  # one more hole: 8 circle edges, not 6
+    d = e.value.data
+    assert e.value.code == "selector_count" and d["rule"] == "edges(circle)" and (d["matched"], d["expected"]) == (8, 6)
+    assert "matches 8" in str(e.value) and "count: 6" in str(e.value)
+    assert build(load_part(STRIP.replace("count: 6", "count: 8")), {"n": 4}, cache=cache).features[-1].name == "Hole chamfers"
