@@ -32,6 +32,14 @@
    "approved_on": "2026-12-17",
    "note": "R5 names the engine material bambu_tpu_95a, as the part does",
    "file": "versions/brief-v4.json"
+  },
+  {
+   "version": 5,
+   "sha256": "ea4c58085feb70e69f359f4ac4fd1dbccd6b838960e9e0447d39817d812b829f",
+   "approved_by": "director",
+   "approved_on": "2026-12-17",
+   "note": "R22 measures the hex bore on the part (feature_size of Hex bore, hex_engagement) instead of typed sizes; brief.md names the Hex bore feature. Rehearsal brief on the synthetic robot, frozen by the director, not a team's contract",
+   "file": "versions/brief-v5.json"
   }
  ]
 }

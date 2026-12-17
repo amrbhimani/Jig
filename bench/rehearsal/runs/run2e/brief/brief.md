@@ -1,6 +1,6 @@
 # Finger rotor, shaft A
 
-Status: approved v3 on 2026-12-16 by the user (v2 adds the accepted wall; v3 makes the fingers 2.4 mm longer) (changes 1 to 3 below shown and approved; brief.json is the contract; this file explains it)
+Status: approved v3 on 2026-12-16 by the user (v2 adds the accepted wall; v3 makes the fingers 2.4 mm longer); v4 and v5 frozen by the director for the rehearsal (v4: R5 names the engine material; v5: R22 measures the bore on the part) (changes 1 to 3 below shown and approved; brief.json is the contract; this file explains it)
 
 ## Purpose
 Balls stall halfway up the transfer. The surgical-tubing whips push about 0.06 N at a 10 mm bend (estimate), too little to move a stopped 71 mm ball. This one-piece TPU 95A rotor replaces Whip Hub:1 and its two whips on shaft A with two fingers that push about 0.43 N at a 5 mm bend. One copy, tested on shaft A before a second is made for shaft B. Event in 4 days: printing only.
@@ -10,7 +10,7 @@ Robot frame: snapshot `competition/robot` v42 (saved 2026-12-01), mm, z up, orig
 
 Part frame (the builder models in this): bed face on z = 0. Shaft axis along +x through y = 0, z = 7.5. Hub from x = -36 to x = 36, 15 mm square (y -7.5..7.5, z 0..15). Hex bore 8.15 mm across flats along the whole axis. Finger 1: x -35..-25, from the hub out to y = +46.3, z 0..6. Finger 2: x 1..11, from the hub out to y = -46.3, z 0..6. Placement: part origin at robot (0, -60, 62.5), axes parallel, moving with shaft A.
 
-Feature names the contract uses: the feature that makes finger 1 is called `Finger 1` and its length is driven by the parameter `finger_reach`.
+Feature names the contract uses: the feature that makes finger 1 is called `Finger 1` and its length is driven by the parameter `finger_reach`; the cut that makes the hex bore is called `Hex bore` (R22 measures its across-flats size on it).
 
 ## Parts
 | Part (id) | Material | Mounts to (occurrence, holes) | Print orientation | Notes |

@@ -101,7 +101,9 @@
    "inputs": {"length_mm": 38.8, "thickness_mm": 6, "width_mm": 10, "deflection_mm": 15, "tpu_grade": "bambu_tpu_95a"},
    "text": "Folded 15 mm by a jammed ball, the root still has a factor of 2."},
   {"id": "R22", "kind": "load_calc", "part": "finger-rotor-a", "calc": "hex_bore_printed", "safety_factor": 2, "source": "S9",
-   "inputs": {"across_flats_mm": 8, "engagement_mm": 72, "torque_Nm": 0.15, "allowable_MPa": 0.92},
+   "inputs": {"torque_Nm": 0.15, "allowable_MPa": 0.92},
+   "measure": {"across_flats_mm": {"what": "feature_size", "feature": "Hex bore", "direction": [0, 0, 1]},
+               "engagement_mm": {"what": "hex_engagement", "point_mm": [0, 0, 7.5], "axis": [1, 0, 0], "across_flats_mm": 8.15}},
    "text": "The TPU hex bore carries the torque of both fingers folded 15 mm (0.15 N m) with a factor of 2. It is not sized for the motor's 3.2 N m stall torque."}
  ]
 }
