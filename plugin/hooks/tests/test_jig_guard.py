@@ -287,3 +287,58 @@ def test_fusion_read_tool(tmp_path):
     assert call("fusion-pre", rd("projects", "5"), tmp_path) is None
     sub = {**rd("projects", "6"), "agent_id": "x", "agent_type": "jig:fit-checker"}
     assert call("fusion-pre", sub, tmp_path)["permissionDecision"] == "deny"
+
+
+def project_with(tmp_path, robots):
+    root = tmp_path / "proj"
+    (root / "src").mkdir(parents=True)
+    (root / "jig-team.json").write_text(json.dumps({"jig": {"snapshot": "robots/test-robot/snapshot"}}))
+    for folder, manifest in robots.items():
+        (root / folder).mkdir(parents=True)
+        (root / folder / "manifest.json").write_text(json.dumps({"format": "jig-robot-snapshot", **manifest}))
+    return root
+
+
+SYNTHETIC = {"robot_name": "jig-test-robot", "source_application": "jig.testrobot"}
+REAL = {"robot_name": "team robot", "source_application": "Autodesk Fusion"}
+
+
+def web_call(root, tool="WebSearch", **extra):
+    return {"tool_name": tool, "tool_input": {"query": "goBILDA hub"}, "cwd": str(root / "src"), **extra}
+
+
+def test_web_asks_while_a_real_robot_is_in_the_project(tmp_path):
+    root = project_with(tmp_path, {"robots/test-robot/snapshot": SYNTHETIC, "robots/main": REAL})
+    for tool in ("WebSearch", "WebFetch", "mcp__Claude_Browser__navigate"):
+        d = call("web", web_call(root, tool), tmp_path)
+        assert d["permissionDecision"] == "ask"
+        assert "robots/main" in d["permissionDecisionReason"] and "Team data stays private" in d["permissionDecisionReason"]
+        assert "test-robot" not in d["permissionDecisionReason"]
+
+
+def test_web_has_no_opinion_with_only_the_test_robot_or_no_project(tmp_path):
+    root = project_with(tmp_path, {"robots/test-robot/snapshot": SYNTHETIC,
+                                   "robots/sandbox-import": {"robot_name": "jig-test-robot", "source_application": "Autodesk Fusion"}})
+    assert call("web", web_call(root), tmp_path) is None
+    assert call("web", {"tool_name": "WebSearch", "tool_input": {}, "cwd": str(tmp_path)}, tmp_path) is None
+
+
+def test_web_from_a_subagent_follows_normal_rules(tmp_path):
+    root = project_with(tmp_path, {"robots/main": REAL})
+    assert call("web", web_call(root, agent_id="x", agent_type="web-fetch"), tmp_path) is None
+
+
+def test_web_finds_the_team_configs_snapshot_folder(tmp_path):
+    root = project_with(tmp_path, {})
+    (root / "jig-team.json").write_text(json.dumps({"jig": {"snapshot": "cad/import/latest"}}))
+    (root / "cad/import/latest").mkdir(parents=True)
+    (root / "cad/import/latest/manifest.json").write_text(json.dumps({"format": "jig-robot-snapshot", **REAL}))
+    assert call("web", web_call(root), tmp_path)["permissionDecision"] == "ask"
+
+
+def test_no_jig_agent_has_a_web_tool():
+    agents = Path(__file__).resolve().parents[2] / "agents"
+    for f in agents.glob("*.md"):
+        tools = next(ln for ln in f.read_text().splitlines() if ln.startswith("tools:"))
+        for bad in ("WebFetch", "WebSearch", "Browser", "chrome", "navigate", "Bash"):
+            assert bad not in tools, (f.name, bad)
