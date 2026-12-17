@@ -54,6 +54,15 @@ def headline(r: dict) -> dict | None:
         tol = lim.get("tolerance_mm") or 0.0
         return {"value": dev, "limit": tol, "unit": "mm", "what": "largest size difference",
                 "margin_ratio": _ratio(dev, tol, False) if tol else None}
+    if kind == "keep_out" and isinstance(m.get("distance_mm"), (int, float)):
+        out = {"value": m["distance_mm"], "limit": lim.get("min_mm", 0.0), "unit": "mm", "what": "distance from the keep-out box"}
+        if lim.get("min_mm"):
+            out["margin_ratio"] = _ratio(m["distance_mm"], lim["min_mm"], True)
+        else:
+            out["margin_ratio"] = None
+        if "closest_pose" in m:
+            out["pose"] = m["closest_pose"]
+        return out
     if kind == "print_orientation" and "bed_contact_area_mm2" in m:
         return {"value": m["bed_contact_area_mm2"], "limit": lim.get("min_contact_area_mm2"), "unit": "mm2", "what": "bed contact area",
                 "margin_ratio": _ratio(m["bed_contact_area_mm2"], lim.get("min_contact_area_mm2"), True)}
@@ -83,7 +92,7 @@ def stage_summary(stage: str, results: list[dict], *, status: str, counts: dict,
     """The short stage file: failures and unknowns with their messages, the tightest margins."""
     out: dict = {"stage": stage, "status": status, "counts": counts, "rerun": rerun, "time_s": time_s,
                  "detail": f"stage-{stage}.detail.json", "checks": {r["id"]: r["status"] for r in results}}
-    bad = [{"id": r["id"], "message": r.get("message")} for r in results if r["status"] in ("fail", "unknown", "borderline")]
+    bad = [{"id": r["id"], "message": r.get("message")} for r in results if r["status"] in ("fail", "unknown", "borderline", "accepted")]
     if bad:
         out["not_passed"] = bad
     tight = []

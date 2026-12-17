@@ -31,7 +31,7 @@ def audit_calls(monkeypatch):
 def _reach(case, old_raw, changed_files=()):
     """The checks an edit reaches: those whose brief contract changed, plus every check that reads a
     part file that changed."""
-    new_raw = json.loads(case.brief.read_text())
+    new_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     expected = set(diff_briefs(old_raw, new_raw)["rerun"])
     for c in plan_checks(load(case.brief)):
         if set(c.geometry_of) & set(changed_files):
@@ -58,16 +58,16 @@ def _before_after_picture(case, pid):
 
 def _edit_part_file(case, name, old, new):
     f = case.parts / name
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert text.count(old) >= 1
-    f.write_text(text.replace(old, new))
+    f.write_text(text.replace(old, new), encoding="utf-8")
 
 
 def test_lengthen_the_fin(make_case, audit_calls):
     case = make_case("transfer-fin")
     first = case.run(stop_on_fail=False)
     assert first["status"] == "pass"
-    old_raw = json.loads(case.brief.read_text())
+    old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     n0 = len(audit_calls)
 
     def longer(raw):
@@ -106,7 +106,7 @@ def test_lengthen_the_fin(make_case, audit_calls):
     _before_after_picture(case, "fin")
 
     # 3 mm more takes the tip within 3 mm of the deck: the same edit path reports the failure
-    old_raw = json.loads(case.brief.read_text())
+    old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     n1 = len(audit_calls)
     case.edit_brief(lambda raw: (next(p for p in raw["parts"] if p["id"] == "fin")["params"].update(fin_len=41.5),
                                  next(r for r in raw["requirements"] if r["id"] == "R1").update(size_mm=[6, 3, 41.5])))
@@ -123,7 +123,7 @@ def test_move_a_hole(make_case, audit_calls):
     case = make_case("rail-sensor-mount")
     first = case.run(stop_on_fail=False)
     assert first["status"] == "pass"
-    old_raw = json.loads(case.brief.read_text())
+    old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     n0 = len(audit_calls)
 
     # the strip's two holes move one grid pitch inward, 112 -> 104 mm from its centre
@@ -163,7 +163,7 @@ def test_change_the_material(make_case, audit_calls):
     case = make_case("transfer-fin")
     first = case.run(stop_on_fail=False)
     assert first["status"] == "pass"
-    old_raw = json.loads(case.brief.read_text())
+    old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     n0 = len(audit_calls)
 
     _edit_part_file(case, "fin.yaml", "material: PETG", "material: TPU")

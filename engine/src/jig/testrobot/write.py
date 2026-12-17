@@ -60,7 +60,7 @@ def write_robot(robot: RobotDef, root: Path, *, imported_at: str, shapes: dict |
 
     root = Path(root)
     if root.exists():
-        known = {store.MANIFEST, store.STRUCTURE, store.MOTION, store.NOTES, store.NOTES_DIR, store.PARTS_DIR, store.CACHE_DIR, store.MESH_DIR}
+        known = {store.MANIFEST, store.STRUCTURE, store.MOTION, store.NOTES, store.TEAM, store.NOTES_DIR, store.PARTS_DIR, store.CACHE_DIR, store.MESH_DIR}
         if any(p.name not in known for p in root.iterdir()):
             raise JigError("output_not_empty", "output folder holds files that are not part of a snapshot; refusing to delete them", path=str(root))
         shutil.rmtree(root)
@@ -136,18 +136,25 @@ def write_robot(robot: RobotDef, root: Path, *, imported_at: str, shapes: dict |
     store.write_json(root / store.STRUCTURE, structure)
     store.write_json(root / store.MOTION, motion)
     store.write_json(root / store.NOTES, notes)
+    if robot.poses:
+        from jig.snapshot.models import Team
+
+        store.write_json(root / store.TEAM, Team(poses=robot.poses))
     return prepare(root, shapes=shapes)
 
 
-def make_snapshot(out: str | Path, *, faults: set[str] | None = None, scale: int | None = None, unique: int = 150) -> dict:
-    """Generate the test robot into out/ (snapshot, ground truth, definition). faults=None plants all."""
-    from jig.testrobot.robot import FAULTS, IMPORTED_AT, make_robot
+def make_snapshot(out: str | Path, *, faults: set[str] | None = None, scale: int | None = None, unique: int = 150,
+                  revision: int | None = None) -> dict:
+    """Generate the test robot into out/ (snapshot, ground truth, definition). faults=None plants all.
+    revision: the robot's geometry revision (default robot.REVISION; 1 is the robot built in the
+    sandbox Fusion)."""
+    from jig.testrobot.robot import FAULTS, IMPORTED_AT, REVISION, make_robot
     from jig.testrobot.scale import add_filler
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     chosen = set(FAULTS) if faults is None else set(faults)
-    robot, truth, _ = make_robot(chosen)
+    robot, truth, _ = make_robot(chosen, revision=REVISION if revision is None else revision)
     if scale:
         robot, filler = add_filler(robot, target_occurrences=scale, target_unique=unique)
         truth = truth.model_copy(update={"notes": [*truth.notes, f"Scale variant: {filler['occurrences']} filler occurrences of {filler['unique']} filler parts tagged 'reference', beside the robot."]})
@@ -159,6 +166,7 @@ def make_snapshot(out: str | Path, *, faults: set[str] | None = None, scale: int
         "ground_truth": str(out / "ground-truth.json"),
         "definition": str(out / "robot-definition.json"),
         "variant": truth.variant,
+        "revision": truth.revision,
         "faults": truth.faults_enabled,
         "occurrences": len(robot.occurrences),
         "unique_parts": sum(1 for p in robot.parts if p.bodies),

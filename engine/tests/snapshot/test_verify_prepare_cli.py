@@ -58,11 +58,11 @@ def test_prepare_from_step_only(clean_dir, tmp_path):
 def test_not_a_snapshot(tmp_path):
     with pytest.raises(JigError) as e:
         load(tmp_path)
-    assert e.value.code == "snapshot_file_missing"
+    assert e.value.code == "not_a_snapshot"
     with pytest.raises(JigError) as e:
         load(tmp_path / "nowhere")
     assert e.value.code == "snapshot_not_found"
-    (tmp_path / "manifest.json").write_text('{"format": "something-else"}')
+    (tmp_path / "manifest.json").write_text('{"format": "something-else"}', encoding="utf-8")
     with pytest.raises(JigError) as e:
         load(tmp_path)
     assert e.value.code == "not_a_snapshot"

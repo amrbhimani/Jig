@@ -101,3 +101,50 @@ def test_unknown_argument_message():
     with pytest.raises(JigError) as e:
         tool.argv({"snapshot": "s", "limit": 1, "nope": 2})
     assert e.value.code == "bad_arguments"
+
+
+# jig.fusion's commands are another owner's: their arguments without help text are printed (and
+# named in the integration report), not failed. Every other argument must say what it is.
+OTHER_OWNER_PREFIX = "fusion_"
+
+
+def _leaf_commands(parser, path=()):
+    import argparse
+
+    subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+    if not subs:
+        yield path
+        return
+    seen = set()
+    for name, child in subs[0].choices.items():
+        if id(child) not in seen:
+            seen.add(id(child))
+            yield from _leaf_commands(child, (*path, name))
+
+
+def test_every_command_nested_ones_included_is_a_described_tool():
+    """Walk the real `jig` parser on its own (not through discover_tools): every leaf command
+    except the server itself is a tool, its description says what it does and what it returns,
+    and every argument has a description an agent can act on."""
+    from jig.cli import _build_parser
+
+    parser = _build_parser()
+    leaves = {p for p in _leaf_commands(parser) if p and p != ("mcp",)}
+    tools = {t.path: t for t in discover_tools(parser)}
+    assert set(tools) == leaves
+    assert any(len(p) == 2 for p in leaves) and ("snapshot", "measure") in leaves and ("brief", "validate") in leaves
+    undescribed = set()
+    for t in tools.values():
+        first = t.description.split(". ")[0]
+        assert len(first) >= 15 and not first.lower().startswith("jig "), (t.name, first)  # not just the command's name
+        assert "Returns one compact JSON object" in t.description, t.name
+        schema = t.input_schema()
+        for dest, prop in schema["properties"].items():
+            if not prop.get("description") or len(prop["description"]) < 8:
+                undescribed.add((t.name, dest))
+            if "enum" in prop:
+                assert prop["enum"], (t.name, dest)
+    elsewhere = sorted(u for u in undescribed if u[0].startswith(OTHER_OWNER_PREFIX))
+    if elsewhere:
+        print("\njig.fusion arguments with no help text:", elsewhere)
+    assert sorted(undescribed - set(elsewhere)) == []

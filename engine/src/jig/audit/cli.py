@@ -1,6 +1,7 @@
 """`jig audit ...` commands. Standard library and jig.core only at the top.
 
     jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--pictures DIR] [--out report.json]
+    jig audit <snapshot-dir> --since <old-snapshot-dir or old report.json>
     jig audit score <report.json> <ground-truth.json>
 """
 
@@ -31,6 +32,9 @@ def register(subparsers) -> None:
     p.add_argument("--rules", default=None, help="rules JSON file (default: FTC 2026-2027)")
     p.add_argument("--workers", type=int, default=None, help="processes for exact geometry (default: from the machine)")
     p.add_argument("--include-reference", action="store_true", help="audit parts tagged 'reference' too")
+    p.add_argument("--since", default=None, metavar="OLD",
+                   help="rerun only what changed since an earlier audit: the old snapshot folder (its audit-report.json beside it) "
+                        "or the old report; the rest is carried over, marked carried_over")
     p.set_defaults(func=_main)
 
 
@@ -67,20 +71,36 @@ def _main(args: argparse.Namespace) -> dict:
     if not snap_dir.is_dir():
         raise JigError("snapshot_not_found", f"no snapshot folder {snap_dir}", path=str(snap_dir), fix=NEXT["snapshot_not_found"])
     snap = load(snap_dir)
+    from jig.audit import CHECKS, incremental
+
     checks = [c.strip() for c in args.checks.split(",") if c.strip()] if args.checks else None
-    report = run(
-        snap,
-        checks=checks,
-        focus=_focus_ids(snap, args.focus),
-        floor_mm=args.floor_mm,
-        preferred_mm=args.preferred_mm,
-        pictures_dir=args.pictures,
-        rules=args.rules,
-        workers=args.workers,
-        exclude_tags=() if args.include_reference else ("reference",),
-    )
+    excl = ("removed",) if args.include_reference else ("reference", "removed")
     out = Path(args.out) if args.out else snap_dir.resolve().parent / "audit-report.json"
+    if args.since:
+        if args.focus:
+            raise JigError("bad_arguments", "--since and --focus do not go together",
+                           fix="use --since for a whole-robot audit after an edit, or --focus for some parts")
+        since = Path(args.since)
+        # the old report is read before the new one is written over it
+        report = incremental.audit_since(snap, since, checks=checks, floor_mm=args.floor_mm, preferred_mm=args.preferred_mm,
+                                         rules=args.rules, workers=args.workers, exclude_tags=excl, pictures_dir=args.pictures)
+    else:
+        focus = _focus_ids(snap, args.focus)
+        report = run(
+            snap,
+            checks=checks,
+            focus=focus,
+            floor_mm=args.floor_mm,
+            preferred_mm=args.preferred_mm,
+            pictures_dir=args.pictures,
+            rules=args.rules,
+            workers=args.workers,
+            exclude_tags=excl,
+        )
+        report.checked["signatures"] = incremental.signatures(snap)
+        report.checked["settings"] = incremental.settings(checks or list(CHECKS), args.floor_mm, args.preferred_mm, args.rules, excl)
     path = report.write(out)
+    inc = report.checked.get("incremental")
     return {
         "ok": True,
         "counts": report.counts(),
@@ -93,4 +113,6 @@ def _main(args: argparse.Namespace) -> dict:
         "unknowns": [{"id": u["id"], "summary": u["summary"]} for u in report.unknowns],
         "report": path,
         "time_s": report.checked["run"]["time_s"],
+        **({"incremental": {k: inc[k] for k in ("full", "reason", "added", "removed", "changed", "joints_changed",
+                                                 "rerun_focus", "rerun_checks", "carried_over") if k in inc}} if inc else {}),
     }

@@ -18,14 +18,41 @@ snap.near_point(p, d, pose); snap.near_box(lo, hi, d, pose); snap.near_occurrenc
 snap.candidate_pairs(d, pose)            # broad phase from the BVH (box distance <= d)
 ```
 
-Errors are JigError: joint_value_out_of_limits, closed_loop, unknown_joint, unknown_occurrence,
-snapshot_not_prepared, joint_needs_named_values.
+Format 1.1 (FORMAT.md has the version notes; 1.0 snapshots still load):
 
-Occurrence tags: "field" = tiles, "reference" = scale filler. Hidden parts are included by default.
+```python
+snap.local_box(comp_id)                  # exact part box (Geometry.box_min_mm/box_max_mm); 1.0: mesh box grown by mesh_pad_mm
+snap.box_sources                         # {"exact": n, "mesh_grown": n}
+snap.kinematic_roots(); snap.joint_tree()   # public: grounded roots and TreeEdge(joint, parent, child, ...)
+snap.poses; snap.starting_pose(); snap.named_pose("Intake deployed")   # team.json named poses
+snap.differs                             # {occ_id: reason}: parts the team says differ from the real robot
+```
+
+`team.json` (optional) holds named poses (`kind` starting, deployed or other; `modelled: false`
+for a pose the CAD cannot reach) and the parts that differ from the real robot, with a reason.
+`jig snapshot poses DIR [list|set NAME J=v ...|remove NAME]`, `jig snapshot differs DIR`,
+`jig snapshot tree DIR`, `jig snapshot pose DIR --name NAME`.
+
+`jig snapshot measure DIR {find,joints,box,axes,planes,distance,near} ARGS` (jig.measure.robot):
+find occurrences by name, a joint's axis, origin and limits, a part's box in a pose, its round
+faces (shaft or bore, diameter, length), its planar faces, the exact distance between two parts,
+and what is near a part. It replaces the plugin's robot_measure.py.
+
+Errors are JigError, each with `fix`: joint_value_out_of_limits, closed_loop, unknown_joint,
+unknown_occurrence, snapshot_not_prepared, joint_needs_named_values, not_a_snapshot (a folder
+with no manifest.json, or a file).
+
+Occurrence tags: "field" = tiles, "reference" = scale filler, "removed" = taken out by a brief
+(overlay). Hidden parts are included by default.
 
 ## Test robot
 
-`jig testrobot make <dir> [--clean | --faults a,b] [--scale N]` writes `<dir>/snapshot`,
+Revision 2 (default; `--revision 1` is the robot built in the sandbox Fusion): REX transfer shafts
+(7 mm across flats, corners on the 8 mm circle), whips on shafts A and B trimmed to 36.5 mm,
+named poses Starting, Lift up and Intake deployed. The clean robot audits to zero findings and
+zero unknowns; the faulty one scores 13/13 with numbers and nothing extra.
+
+`jig testrobot make <dir> [--clean | --faults a,b] [--scale N] [--revision N]` writes `<dir>/snapshot`,
 `<dir>/ground-truth.json` (13 faults with exact numbers, contact rules, clean claims) and
 `<dir>/robot-definition.json` (neutral recipe data: box, cylinder, prism, union, cut).
 A stand-in audit used by the tests is in engine/tests/testrobot/geomcheck.py.

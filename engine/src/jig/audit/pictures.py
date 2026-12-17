@@ -1,7 +1,9 @@
 """One picture per finding with jig.render: a close-up on the problem in the finding's pose, the
 parts involved in colour (exact shape), neighbours in grey and ghosted where they hide it. A
 clearance or depth is drawn as a dimension; an overlap is drawn as a red solid with the parts
-around it see-through, since it lies inside both. The caption is the finding, cut to fit."""
+around it see-through, since it lies inside both. The parts involved are labelled, parts nearer
+the camera than the problem are cut away when they would hide it, a small picture of the whole
+robot in the same pose marks where it is, and the caption is the whole finding, wrapped."""
 
 from __future__ import annotations
 
@@ -20,7 +22,6 @@ def _pose(f: dict) -> dict | None:
 OVERLAP_RGB = "#e01b24"
 SEE_THROUGH = 0.3
 MAX_OVERLAP_PARTS = 6
-CAPTION_PX = 1000  # the closeup is 1024 px wide; its caption is one line at 20 px
 
 
 def _item(ctx: Ctx, o: str, pose, *, exact: bool, color=None, opacity: float = 1.0):
@@ -34,18 +35,6 @@ def _item(ctx: Ctx, o: str, pose, *, exact: bool, color=None, opacity: float = 1
         return {"shape": Shape.cast(ctx.shape(o, placement=pl)), "name": name, "color": color, "opacity": opacity}
     v, t = ctx.snap.local_mesh(ctx.occ[o].component)
     return {"mesh": Mesh(np.asarray(v, dtype=np.float64), np.asarray(t)), "placement": pl, "name": name}
-
-
-def _fit(s: str, px: int = CAPTION_PX, size: int = 20) -> str:
-    """Cut a caption at a word so it fits `px` wide (the full text is in the report)."""
-    from jig.render import annotate as an
-
-    if an.text_size(s, size)[0] <= px:
-        return s
-    words = s.split(" ")
-    while len(words) > 1 and an.text_size(" ".join(words) + " ...", size)[0] > px:
-        words.pop()
-    return " ".join(words) + " ..."
 
 
 def _overlaps(ctx: Ctx, parts: list[str], pose) -> list:
@@ -90,12 +79,13 @@ def draw(ctx: Ctx, f: dict, out_dir: Path) -> str | None:
         if centre is None:
             centre = ((np.asarray(seg[0]) + np.asarray(seg[1])) / 2).tolist()
     big = d.get("kind") in ("part", "parts", "envelope")
-    caption = f"{f['severity'].upper()} {f['id']}: {f['summary']}"
+    # jig.render's caption font has no superscript three (the report keeps mm³)
+    caption = f"{f['severity'].upper()} {f['id']}: {f['summary']}".replace("³", "3").replace("²", "2")
     if big:
         ctx_ids = [o for o in ctx.robot_ids if o not in set(focus)]
         items_f = [_item(ctx, o, pose, exact=True) for o in focus]
         items_c = [_item(ctx, o, pose, exact=False) for o in ctx_ids]
-        scene_view(items_f, items_c, path, context_style="ghost", zoom="focus" if d.get("kind") != "envelope" else "all", title=_fit(caption))
+        scene_view(items_f, items_c, path, context_style="ghost", zoom="focus" if d.get("kind") != "envelope" else "all", title=caption)
         return str(path)
     radius = d.get("radius") or float(np.clip(2.0 * span + 40.0, 40.0, 220.0))
     near = set(ctx.snap.near_point(centre, radius, pose))
@@ -105,7 +95,8 @@ def draw(ctx: Ctx, f: dict, out_dir: Path) -> str | None:
     items = red + [_item(ctx, o, pose, exact=True, opacity=see) for o in focus] + [_item(ctx, o, pose, exact=False) for o in sorted(near)]
     names = [it["name"] for it in red] + [ctx.label(o) for o in focus]
     clearance = (seg[0], seg[1]) if seg and np.linalg.norm(np.subtract(seg[1], seg[0])) > 1e-6 else None
-    closeup(items, centre, radius, path, view=d.get("view", "auto"), focus=names, clearance=clearance, caption=_fit(caption))
+    closeup(items, centre, radius, path, view=d.get("view", "auto"), focus=names, clearance=clearance, caption=caption,
+            labels=True, cut="auto", inset=ctx.snap, inset_pose=pose or None)
     return str(path)
 
 

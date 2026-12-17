@@ -27,7 +27,7 @@ def test_grid_comes_from_geometry_not_names(snapshot_dir, tmp_path):
     dst = tmp_path / "anon"
     shutil.copytree(snapshot_dir, dst)
     sp = dst / "structure.json"
-    s = json.loads(sp.read_text())
+    s = json.loads(sp.read_text(encoding="utf-8"))
     for i, c in enumerate(s["components"]):
         c["name"] = f"thing {i}"
         c["part_number"] = None
@@ -36,7 +36,7 @@ def test_grid_comes_from_geometry_not_names(snapshot_dir, tmp_path):
             b["name"] = f"body {k}"
     for o in s["occurrences"]:
         o["name"] = f"thing {o['id']}"
-    sp.write_text(json.dumps(s))
+    sp.write_text(json.dumps(s), encoding="utf-8")
     p = style.extract(load(dst))
     assert p["hole_grid"]["pitch_mm"] == 8.0
     assert p["fasteners"]["from_part_names"] == {}

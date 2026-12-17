@@ -8,6 +8,8 @@ Public API:
 - CHECKS: the check names, in the order they run.
 - score(report, ground_truth) -> found / missed / extra against a test robot's ground truth.
 - load_rules(rules=None): the league rules as data (default: FTC 2026-2027).
+- incremental.audit_since(snap, since, ...): rerun only what changed since an earlier audit
+  (`jig audit DIR --since OLD`).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ def run(
     preferred_mm: float = 5.0,
     rules=None,
     workers: int | None = None,
-    exclude_tags=("reference",),
+    exclude_tags=("reference", "removed"),
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -78,11 +80,17 @@ def run(
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
             times[name] = time.perf_counter() - t
-        if poses:
+        # the caller's poses, then the snapshot's named poses (starting, deployed) the CAD can reach
+        all_poses = [dict(p) for p in (poses or [])]
+        if enabled & {"interference", "motion", "clearance"}:
+            for p in ctx.named_poses()[0]:
+                if p["values"] and p["values"] not in all_poses:
+                    all_poses.append(dict(p["values"]))
+        if all_poses:
             from jig.audit.checks import poses as extra
 
             t = time.perf_counter()
-            extra.run(ctx, report, enabled, poses)
+            extra.run(ctx, report, enabled, all_poses)
             times["poses"] = time.perf_counter() - t
         rank(report.findings)
         number_unknowns(report.unknowns)
@@ -103,6 +111,8 @@ def run(
     if "motion" in enabled or poses:
         report.checked["closest"] = sorted(ctx.closest.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
         report.checked["closest_search_mm"] = max(opt.floor_mm, opt.preferred_mm)
+    # ranking sizes, kept so an incremental audit (`--since`) can rank merged findings the same way
+    report.checked["finding_sizes"] = {f["id"]: f.get("_size", 0.0) for f in report.findings}
     for f in report.findings:
         f.pop("_size", None)
         f.pop("_draw", None)

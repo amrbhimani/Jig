@@ -135,9 +135,9 @@ def _share(fault: dict, item: dict) -> int:
 
 def score(report, ground_truth) -> dict:
     if not isinstance(report, dict):
-        report = report.to_dict() if hasattr(report, "to_dict") else json.loads(Path(report).read_text())
+        report = report.to_dict() if hasattr(report, "to_dict") else json.loads(Path(report).read_text(encoding="utf-8"))
     if not isinstance(ground_truth, dict):
-        ground_truth = json.loads(Path(ground_truth).read_text())
+        ground_truth = json.loads(Path(ground_truth).read_text(encoding="utf-8"))
     findings = report["findings"]
     unknowns = report["unknowns"]
     used_f, used_u = set(), set()

@@ -49,6 +49,24 @@ def build_part(part, parts_dir: Path, cache=None):
     return None
 
 
+def effective_orientation(part, build_result=None):
+    """(orientation, where from): the brief part's print_orientation, else the part file's
+    (`print_orientation` at the top of the .yaml), else (None, None). Both have bed_normal and
+    bed_x. The brief's wins: it is the approved contract."""
+    if part.print_orientation is not None:
+        return part.print_orientation, "brief"
+    po = getattr(getattr(build_result, "part", None), "print_orientation", None)
+    if po is not None:
+        return po, "part file"
+    return None, None
+
+
+def _no_orientation(r, part, limit):
+    return _res(r, part, "unknown", {"orientation_from": None}, limit,
+                f"{r.id} {part.name}: no print orientation in the brief or the part file, so how it sits on the bed is not known.",
+                fix=f"give parts[{part.id}].print_orientation in the brief, or print_orientation: {{bed_normal: [0, 0, -1]}} in the part file")
+
+
 def axis_offset(point, center, axis) -> float:
     w = _sub(point, center)
     t = _dot(w, axis)
@@ -208,14 +226,20 @@ def overlap_volume(a, b) -> float:
 
 
 def check_keep_out_part(r, part, shape, ctx):
-    zone = box_solid(r.box.min_mm, r.box.max_mm)
-    v = overlap_volume(shape, zone)
     from jig import measure
 
+    zone = box_solid(r.box.min_mm, r.box.max_mm)
+    v = overlap_volume(shape, zone)
     d = measure.min_distance(shape, zone)["distance_mm"]
-    ok = v <= EPS_MM3
-    msg = None if ok else f"{r.id} {part.name}: {v:.1f} mm³ of the part is inside the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm (part frame); none is allowed."
-    return _res(r, part, "pass" if ok else "fail", {"overlap_volume_mm3": v, "distance_mm": d}, {"overlap_volume_mm3": 0.0}, msg)
+    limit = {"overlap_volume_mm3": 0.0, "min_mm": r.min_mm}
+    box = f"the keep-out box {_fmt(r.box.min_mm)} to {_fmt(r.box.max_mm)} mm (part frame)"
+    if v > EPS_MM3:
+        return _res(r, part, "fail", {"overlap_volume_mm3": v, "distance_mm": 0.0}, limit,
+                    f"{r.id} {part.name}: {v:.1f} mm³ of the part is inside {box}; none is allowed.")
+    if d < r.min_mm - 1e-9:
+        return _res(r, part, "fail", {"overlap_volume_mm3": v, "distance_mm": d}, limit,
+                    f"{r.id} {part.name}: the part comes {d:.2f} mm from {box}; it must stay {r.min_mm:g} mm away.")
+    return _res(r, part, "pass", {"overlap_volume_mm3": v, "distance_mm": d}, limit)
 
 
 def orient_matrix(orient):
@@ -245,7 +269,15 @@ def _part_points(shape):
 def check_bed_fit(r, part, shape, ctx):
 
     bed = r.bed_mm or ctx.brief.team.printer.bed_mm
-    R = orient_matrix(part.print_orientation)
+    limit0 = {"bed_mm": list(bed), "margin_mm": r.margin_mm, "allow_rotation": r.allow_rotation}
+    orient, orient_from = ctx.orientation
+    if orient is None:
+        return _no_orientation(r, part, limit0)
+    if not r.allow_rotation and orient.bed_x is None:
+        return _res(r, part, "unknown", {"orientation_from": orient_from}, limit0,
+                    f"{r.id} {part.name}: the layout on the bed is fixed (allow_rotation false) but the print orientation has no bed_x, so which way the part lies is not known.",
+                    fix="give print_orientation.bed_x, or allow rotation on the bed")
+    R = orient_matrix(orient)
     pts = _part_points(shape) @ R.T
     height = float(pts[:, 2].max() - pts[:, 2].min())
     avail = [bed[0] - 2 * r.margin_mm, bed[1] - 2 * r.margin_mm, bed[2]]
@@ -262,8 +294,8 @@ def check_bed_fit(r, part, shape, ctx):
             best = (over, a, w, h)
     over_xy, ang, w, h = best
     over_z = height - avail[2]
-    measured = {"footprint_mm": [w, h], "height_mm": height, "rotation_on_bed_deg": ang}
-    limit = {"bed_mm": list(bed), "margin_mm": r.margin_mm, "allow_rotation": r.allow_rotation}
+    measured = {"footprint_mm": [w, h], "height_mm": height, "rotation_on_bed_deg": ang, "orientation_from": orient_from}
+    limit = limit0
     if over_xy <= 1e-6 and over_z <= 1e-6:
         return _res(r, part, "pass", measured, limit)
     parts_ = []
@@ -330,17 +362,55 @@ def check_mass_limit(r, part, shape, ctx):
     return _res(r, part, "pass" if ok else "fail", {"mass_g": m, "volume_mm3": v, "density_source": src}, {"max_g": r.max_g, "density_g_cm3": rho}, msg)
 
 
+def material_family(name: str | None) -> tuple[str | None, str | None]:
+    """(family, the data entry's key or None) for a material name: a key of the printed or TPU
+    data (bambu_petg_basic), its display name (Bambu PETG Basic), or a family itself (PETG)."""
+    if name is None or not name.strip():
+        return None, None
+    from jig.physics._base import data
+
+    n = name.strip()
+    pm = data("printed_materials")["materials"]
+    tpu = data("tpu")["grades"]
+    for key, e in pm.items():
+        if n.lower() in (key.lower(), str(e.get("name", "")).lower()):
+            return e["family"].upper(), key
+    for key, e in tpu.items():
+        if n.lower() in (key.lower(), str(e.get("name", "")).lower()):
+            return "TPU", key
+    families = {e["family"].upper() for e in pm.values()} | {"TPU"}
+    if n.upper() in families:
+        return n.upper(), None
+    first = n.split()[0].upper()  # "TPU 95A" is TPU; "PETG-CF" is not PETG
+    return (first if first in families else n.upper()), None
+
+
 def check_material(r, part, shape, ctx):
+    """The part file's material against the brief's: a family (PETG) accepts any material of
+    that family; a specific material (bambu_petg_basic) needs that material."""
     got = ctx.build_result.part.material if ctx.build_result is not None else None
-    ok = got is not None and got.strip().lower() == r.material.strip().lower()
-    msg = None if ok else f"{r.id} {part.name}: the part file says material {got!r}; the brief fixes {r.material!r}."
-    return _res(r, part, "pass" if ok else "fail", {"material": got}, {"material": r.material}, msg)
+    want_fam, want_key = material_family(r.material)
+    got_fam, got_key = material_family(got)
+    if want_key is not None:  # a specific filament
+        ok = got_key == want_key
+        rule = "the same material"
+    else:
+        ok = got_fam is not None and got_fam == want_fam
+        rule = f"any {want_fam}"
+    msg = None if ok else (f"{r.id} {part.name}: the part file says material {got!r}"
+                           + (f" ({got_fam})" if got_fam and got_fam != (got or "").upper() else "")
+                           + f"; the brief needs {rule} ({r.material!r}).")
+    return _res(r, part, "pass" if ok else "fail", {"material": got, "family": got_fam},
+                {"material": r.material, "family": want_fam, "match": "material" if want_key else "family"}, msg)
 
 
 def check_print_orientation(r, part, shape, ctx):
     from jig.part.selectors import face_normal, face_type
 
-    n = part.print_orientation.bed_normal
+    orient, orient_from = ctx.orientation
+    if orient is None:
+        return _no_orientation(r, part, {"min_contact_area_mm2": r.min_contact_area_mm2})
+    n = tuple(orient.bed_normal)
     pts = _part_points(shape)
     extreme = float((pts @ __import__("numpy").asarray(n)).max())
     area = 0.0
@@ -356,7 +426,8 @@ def check_print_orientation(r, part, shape, ctx):
     ok = area >= r.min_contact_area_mm2
     msg = None if ok else (f"{r.id} {part.name}: only {area:.0f} mm² of flat face sits on the bed facing {list(n)}; "
                            f"the brief needs at least {r.min_contact_area_mm2:g} mm².")
-    return _res(r, part, "pass" if ok else "fail", {"bed_contact_area_mm2": area}, {"min_contact_area_mm2": r.min_contact_area_mm2}, msg)
+    return _res(r, part, "pass" if ok else "fail", {"bed_contact_area_mm2": area, "orientation_from": orient_from},
+                {"min_contact_area_mm2": r.min_contact_area_mm2}, msg)
 
 
 def check_min_wall(r, part, shape, ctx):
@@ -368,7 +439,7 @@ def check_min_wall(r, part, shape, ctx):
         return _res(r, part, "unknown", {"min_wall_mm": None}, {"min_mm": r.min_mm}, f"{r.id} {part.name}: wall could not be measured ({mw.get('reason')}).")
     ok = w >= r.min_mm
     msg = None if ok else f"{r.id} {part.name}: thinnest wall found is {w:.2f} mm (from {_fmt(mw['from_mm'])}), below the {r.min_mm:g} mm minimum."
-    return _res(r, part, "pass" if ok else "fail", {"min_wall_mm": w, "method": "approximate, an upper bound"}, {"min_mm": r.min_mm}, msg)
+    return _res(r, part, "pass" if ok else "fail", {"min_wall_mm": w, "method": mw["method"], "exact": mw["refined"]}, {"min_mm": r.min_mm}, msg)
 
 
 CHECKS = {
@@ -392,6 +463,11 @@ class PartContext:
         self.brief, self.part, self.part_path = brief, part, part_path
         self.build_result, self.shape, self.cache = build_result, shape, cache
         self._holes = None
+
+    @property
+    def orientation(self):
+        """(print orientation, "brief" | "part file" | None): see effective_orientation."""
+        return effective_orientation(self.part, self.build_result)
 
     def holes(self):
         if self._holes is None:

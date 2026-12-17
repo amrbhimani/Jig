@@ -15,7 +15,7 @@ from pipeline.defects import EXAMPLES
 
 
 def raw(name="rail-sensor-mount"):
-    return json.loads((EXAMPLES / name / "brief.json").read_text())
+    return json.loads((EXAMPLES / name / "brief.json").read_text(encoding="utf-8"))
 
 
 def problems(data) -> list[dict]:
@@ -102,7 +102,7 @@ def test_mass_needs_density():
 
 def test_not_json(tmp_path):
     p = tmp_path / "brief.json"
-    p.write_text("{nope")
+    p.write_text("{nope", encoding="utf-8")
     with pytest.raises(JigError) as e:
         B.load(p)
     assert e.value.code == "brief_invalid"
@@ -122,12 +122,12 @@ def test_freeze_hash_versions_and_refusal(tmp_path):
     assert r1["version"] == 1 and r1["changed"]
     assert B.freeze(bp, approved_by="user", approved_on="2026-12-16")["changed"] is False
     # whitespace and key order do not change the hash
-    data = json.loads(bp.read_text())
-    bp.write_text(json.dumps(data, indent=4, sort_keys=True))
+    data = json.loads(bp.read_text(encoding="utf-8"))
+    bp.write_text(json.dumps(data, indent=4, sort_keys=True), encoding="utf-8")
     B.require_frozen(bp)
     # a content change without approval is refused, with what changed
     data["requirements"][0]["size_mm"] = [6, 3, 40]
-    bp.write_text(json.dumps(data))
+    bp.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(JigError) as e:
         B.require_frozen(bp)
     assert e.value.code == "brief_changed_without_approval"

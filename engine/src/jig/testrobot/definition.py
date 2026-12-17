@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from jig.snapshot.models import Claim, Joint, RigidGroup, SourceDocument
+from jig.snapshot.models import Claim, Joint, NamedPose, RigidGroup, SourceDocument
 from jig.testrobot.recipes import Recipe
 
 
@@ -70,6 +70,7 @@ class RobotDef(_M):
     joints: list[Joint] = []
     rigid_groups: list[RigidGroup] = []
     notes: list[NoteDef] = []
+    poses: list[NamedPose] = []  # written to the snapshot's team.json (format 1.1)
 
     def material(self, name: str) -> MaterialDef:
         for m in self.materials:
@@ -103,6 +104,7 @@ class ContactRule(_M):
 
 class GroundTruth(_M):
     robot: str
+    revision: int = 1  # the robot's geometry revision (robot.REVISION); files written before revisions existed are 1
     variant: str  # "faulty", "clean", or "custom"
     faults_enabled: list[str]
     faults: list[FaultTruth]

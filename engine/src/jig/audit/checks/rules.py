@@ -88,15 +88,19 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     rules = load_rules(ctx.opt.rules)
     checked = {"rules_source": rules.get("source"), "league": rules.get("league"), "season": rules.get("season"), "manual": rules.get("manual")}
     fz = floor_z(ctx)
-    # ---- starting size (saved pose)
-    env = envelope(ctx)
+    # ---- starting size: in the snapshot's starting pose, or the saved pose when it names none
+    start = next((p for p in ctx.named_poses()[0] if p["kind"] == "starting"), None)
+    start_bad = next((p for p in ctx.named_poses()[1] if p["kind"] == "starting"), None)
+    start_pose = dict(start["values"]) if start else {}
+    env = envelope(ctx, start_pose or None)
     lo = np.array([env[(k, -1)][0] for k in range(3)])
     hi = np.array([env[(k, 1)][0] for k in range(3)])
     base = fz if fz is not None else lo[2]
     size = hi - lo
     size[2] = hi[2] - base
     checked["starting"] = {
-        "pose": "saved pose (the snapshot has no named starting pose)",
+        "pose": f"the starting pose {start['name']!r}" if start else "saved pose (the snapshot names no starting pose)",
+        "pose_values": start_pose,
         "size_mm": size.tolist(),
         "floor_z_mm": float(base),
         "floor_from": "field tiles" if fz is not None else "lowest robot point",
@@ -105,6 +109,14 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "not_in_cad": "wires, zip ties, signs and game pieces are not in the measurement",
     }
     st = rules.get("starting_size_mm")
+    if st and start is None:
+        why = (f"the starting pose {start_bad['name']!r} cannot be set in the CAD ({start_bad['message']})" if start_bad
+               else "the snapshot names no starting pose")
+        report.unknowns.append(unknown(
+            "rules", "starting_pose_not_named",
+            f"The starting size was measured in the saved pose because {why}: if the robot starts in another configuration, its size there is unknown. "
+            "Name it with `jig snapshot poses <dir> set Starting J=v ... --kind starting`.",
+            reason=why))
     if st:
         lim = np.array([st["x"], st["y"], st["z"]])
         for k in range(3):
@@ -126,6 +138,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                         limit={"size_mm": float(lim[k])},
                         hidden_involved=any(ctx.hidden(p) for p in parts),
                         size=over,
+                        pose=start_pose,
                         draw={"focus": parts, "kind": "envelope", "axis": k, "value": float(hi[k] if k < 2 else hi[2]), "limit": float((lo[k] + lim[k]) if k < 2 else base + lim[k]), "label": f"{over:.1f} mm over"},
                     )
                 )

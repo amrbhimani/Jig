@@ -47,6 +47,20 @@ jig = "jig.cli:main"
 requires = ["uv_build>=0.12.21,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.uv]
+# `uvx --from engine jig ...` (the plugin's MCP server) caches the built package; by default uv
+# rebuilds it only when pyproject.toml changes, so edited sources would be served stale. Rebuild
+# when any packaged file changes (not __pycache__, which changes on every run).
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*.py" },
+    { file = "src/**/*.json" },
+    { file = "src/**/*.md" },
+    { file = "src/**/*.html" },
+    { file = "src/**/*.js" },
+    { file = "src/**/*.css" },
+]
+
 [tool.uv.build-backend]
 # The distribution is jig-cad; the package it installs is jig (engine/src/jig).
 module-name = "jig"

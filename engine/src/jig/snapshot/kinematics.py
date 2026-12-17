@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Mapping
+from typing import NamedTuple
 
 import numpy as np
 
@@ -64,12 +65,14 @@ def joint_delta(joint: Joint, values: Mapping[str, float] | float | None) -> np.
                 f"joint {joint.name!r} has {len(joint.dofs)} degrees of freedom; give name.dof=value",
                 joint=joint.name,
                 dofs=[d.name for d in joint.dofs],
+                fix="give each degree of freedom by name: {joint: {dof: value}} (or joint.dof=value on the command line)",
             )
         values = {joint.dofs[0].name: float(values)}
     known = {d.name for d in joint.dofs}
     unknown = sorted(set(values) - known)
     if unknown:
-        raise JigError("unknown_dof", f"joint {joint.name!r} has no dof {unknown}", joint=joint.name, dofs=sorted(known))
+        raise JigError("unknown_dof", f"joint {joint.name!r} has no dof {unknown}", joint=joint.name, dofs=sorted(known),
+                       fix="use one of the dof names in dofs")
     slides = np.eye(4)
     rots = np.eye(4)
     for d in joint.dofs:
@@ -88,6 +91,7 @@ def joint_delta(joint: Joint, values: Mapping[str, float] | float | None) -> np.
                 joint=joint.name,
                 dof=d.name,
                 **{f"value_{unit}": v, f"min_{unit}": lo, f"max_{unit}": hi},
+                fix="give a value inside the joint's limits, or fix the limits in the CAD if they are wrong (a locked joint, min = max, cannot move at all)",
             )
         delta = v - cur
         if delta == 0:
@@ -97,6 +101,17 @@ def joint_delta(joint: Joint, values: Mapping[str, float] | float | None) -> np.
         else:
             rots = rots @ tf.rotation(d.axis, delta, d.origin_mm)
     return slides @ rots
+
+
+class TreeEdge(NamedTuple):
+    """One joint in the tree that forward kinematics walks: the child link's motion is the
+    parent's motion times the joint's motion (or its inverse when the joint's moving side,
+    occurrence_one, is the parent's side)."""
+
+    parent: int  # link index
+    child: int  # link index
+    joint: str
+    inverse: bool
 
 
 class KinematicGraph:
@@ -109,11 +124,13 @@ class KinematicGraph:
         for j in self.joints.values():
             for side in (j.occurrence_one, j.occurrence_two):
                 if side not in self.index:
-                    raise JigError("joint_unknown_occurrence", f"joint {j.name!r} names unknown occurrence {side!r}", joint=j.name, occurrence=side)
+                    raise JigError("joint_unknown_occurrence", f"joint {j.name!r} names unknown occurrence {side!r}", joint=j.name, occurrence=side,
+                                   fix="re-import the snapshot: a joint names an occurrence that is not in it")
         for g in rigid_groups:
             for o in g.occurrences:
                 if o not in self.index:
-                    raise JigError("rigid_group_unknown_occurrence", f"rigid group {g.name!r} names unknown occurrence {o!r}", group=g.name, occurrence=o)
+                    raise JigError("rigid_group_unknown_occurrence", f"rigid group {g.name!r} names unknown occurrence {o!r}", group=g.name, occurrence=o,
+                                   fix="re-import the snapshot: a rigid group names an occurrence that is not in it")
         n = len(occurrences)
         uf = _UnionFind(n)
         for j in self.joints.values():
@@ -154,7 +171,41 @@ class KinematicGraph:
             self.edges.setdefault(a, []).append((j.name, b))
             self.edges.setdefault(b, []).append((j.name, a))
         self._roots = self._find_roots()
+        self._tree = self._build_tree()
         self._moves_cache: dict[str, list[str]] = {}
+
+    @property
+    def roots(self) -> list[int]:
+        """Links forward kinematics starts from: grounded links first, then one link per group
+        of jointed links that reaches no ground (its occurrence_two side stays put)."""
+        return list(self._roots)
+
+    def tree(self) -> list[TreeEdge]:
+        """The joints forward kinematics walks, breadth-first from the roots, as
+        (parent link, child link, joint, inverse). Joints not in the tree close loops."""
+        return list(self._tree)
+
+    def _build_tree(self) -> list[TreeEdge]:
+        out: list[TreeEdge] = []
+        done: set[int] = set()
+        used: set[str] = set()
+        for r in self._roots:
+            if r in done:
+                continue
+            done.add(r)
+            q = deque([r])
+            while q:
+                k = q.popleft()
+                for name, other in self.edges.get(k, ()):
+                    if name in used or other in done:
+                        continue
+                    used.add(name)
+                    done.add(other)
+                    j = self.joints[name]
+                    forward = self.link_of[self.index[j.occurrence_one]] == other
+                    out.append(TreeEdge(k, other, name, not forward))
+                    q.append(other)
+        return out
 
     # ------------------------------------------------------------ structure
 
@@ -198,7 +249,8 @@ class KinematicGraph:
         from_a = self._reach([a], skip=j.name)
         roots = set(self._roots)
         if b in from_a:
-            raise JigError("closed_loop", f"joint {j.name!r} is part of a closed loop and cannot move on its own", joint=j.name)
+            raise JigError("closed_loop", f"joint {j.name!r} is part of a closed loop and cannot move on its own", joint=j.name,
+                           fix="move the loop's driving joint instead, or leave this joint at its saved value")
         if roots & from_b and not roots & from_a:
             return from_a
         return from_b
@@ -214,7 +266,8 @@ class KinematicGraph:
         try:
             return self.joints[name]
         except KeyError:
-            raise JigError("unknown_joint", f"no joint named {name!r}", joint=name, joints=sorted(self.joints)) from None
+            raise JigError("unknown_joint", f"no joint named {name!r}", joint=name, joints=sorted(self.joints),
+                           fix="use a joint name from joints (suppressed joints cannot be posed)") from None
 
     # ------------------------------------------------------------ placements
 
@@ -228,25 +281,15 @@ class KinematicGraph:
         T: list[np.ndarray | None] = [None] * n_links
         tree_joints: set[str] = set()
         for r in self._roots:
-            if T[r] is not None:
-                continue
-            T[r] = np.eye(4)
-            q = deque([r])
-            while q:
-                k = q.popleft()
-                for name, other in self.edges.get(k, ()):
-                    if name in tree_joints or T[other] is not None:
-                        continue
-                    tree_joints.add(name)
-                    j = self.joints[name]
-                    d = deltas.get(name)
-                    if d is None:
-                        T[other] = T[k]
-                    elif self.link_of[self.index[j.occurrence_one]] == other:
-                        T[other] = T[k] @ d
-                    else:
-                        T[other] = T[k] @ tf.inverse(d)
-                    q.append(other)
+            if T[r] is None:
+                T[r] = np.eye(4)
+        for e in self._tree:
+            tree_joints.add(e.joint)
+            d = deltas.get(e.joint)
+            if d is None:
+                T[e.child] = T[e.parent]
+            else:
+                T[e.child] = T[e.parent] @ (tf.inverse(d) if e.inverse else d)
         for k in range(n_links):
             if T[k] is None:
                 T[k] = np.eye(4)
@@ -260,7 +303,8 @@ class KinematicGraph:
                 continue
             want = T[a] @ deltas.get(name, np.eye(4))
             if not np.allclose(want, T[b], atol=1e-6):
-                raise JigError("closed_loop", f"joint {name!r} closes a loop; this pose would break it", joint=name)
+                raise JigError("closed_loop", f"joint {name!r} closes a loop; this pose would break it", joint=name,
+                               fix="give the loop's joints values that keep it closed, or move only the driving joint")
         return T  # type: ignore[return-value]
 
     def placements(self, saved: list[np.ndarray], pose: PoseValues | None) -> list[np.ndarray]:

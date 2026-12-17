@@ -60,10 +60,17 @@ def _as_shape(src):
     return load_shape(src)
 
 
-class Overlay(Snapshot):
-    """A loaded snapshot with new parts added. Construct from a loaded ``Snapshot``."""
+REMOVED_TAG = "removed"
 
-    def __init__(self, base: Snapshot, parts: list[NewPart]) -> None:
+
+class Overlay(Snapshot):
+    """A loaded snapshot with new parts added. Construct from a loaded ``Snapshot``.
+
+    removed: {occurrence id: reason} for robot parts that will not be there with the new parts
+    (taken off, or replaced by one). They and their children keep their place in the snapshot
+    but carry the tag ``removed``, which the audit leaves out by default."""
+
+    def __init__(self, base: Snapshot, parts: list[NewPart], removed: dict[str, str] | None = None) -> None:
         self.__dict__.update(copy.copy(base.__dict__))
         self.base = base
         self._new: dict[str, dict] = {}  # component id -> {shape, vertices, triangles}
@@ -77,26 +84,36 @@ class Overlay(Snapshot):
         seen: set[str] = set()
         for p in parts:
             if p.id in seen:
-                raise JigError("duplicate_new_part", f"new part id {p.id!r} is used twice", part=p.id)
+                raise JigError("duplicate_new_part", f"new part id {p.id!r} is used twice", part=p.id,
+                               fix="give each new part its own id")
             seen.add(p.id)
             cid = f"new-{p.id}"
             if cid in comp_ids:
-                raise JigError("duplicate_new_part", f"component id {cid!r} already exists in the snapshot", part=p.id)
+                raise JigError("duplicate_new_part", f"component id {cid!r} already exists in the snapshot", part=p.id,
+                               fix="give the new part an id that is not already a component of the snapshot")
             if p.attach_to is not None and p.attach_to not in base.occurrences:
                 raise JigError("unknown_occurrence", f"new part {p.id!r} is attached to {p.attach_to!r}, which is not in the snapshot",
-                               occurrence=p.attach_to, part=p.id)
+                               occurrence=p.attach_to, part=p.id,
+                               fix="attach it to an occurrence id from the snapshot (`jig snapshot info` lists them), or leave attach_to out to fix it to the robot frame")
             m = np.asarray(p.placement, dtype=float).reshape(4, 4)
             if not tf.is_rigid(m):
-                raise JigError("bad_placement", f"placement of new part {p.id!r} is not a rigid transform", part=p.id)
+                raise JigError("bad_placement", f"placement of new part {p.id!r} is not a rigid transform", part=p.id,
+                               fix="make the placement a rotation and a translation only (no scale or shear), row-major 4x4, mm")
             shape = _as_shape(p.shape)
             verts, tris = self._tessellate(shape, p.mesh_tolerance_mm, p.mesh_angular_tolerance_deg)
             if not len(tris):
-                raise JigError("no_geometry", f"new part {p.id!r} has no solid to place", part=p.id)
+                raise JigError("no_geometry", f"new part {p.id!r} has no solid to place", part=p.id,
+                               fix="build the part first and pass its solid (`jig build` reports its volume)")
             lo, hi = verts.min(axis=0), verts.max(axis=0)
             mesh_ref = MeshRef(vertex_start=0, vertex_count=len(verts), triangle_start=0, triangle_count=len(tris),
                                bbox_min_mm=tuple(map(float, lo)), bbox_max_mm=tuple(map(float, hi)))
+            from jig.snapshot import geometry as geo
+            from jig.snapshot.models import BOX_MARGIN_MM
+
+            blo, bhi = geo.bbox(shape.wrapped)
             body = Body(name="Body1", material=p.material, density_g_per_cm3=p.density_g_per_cm3)
-            comps.append(Component(id=cid, name=p.name, bodies=[body], geometry=Geometry(mesh=mesh_ref),
+            geom = Geometry(mesh=mesh_ref, box_min_mm=tuple(x - BOX_MARGIN_MM for x in blo), box_max_mm=tuple(x + BOX_MARGIN_MM for x in bhi))
+            comps.append(Component(id=cid, name=p.name, bodies=[body], geometry=geom,
                                    description="new part added by the pipeline overlay"))
             n = 1
             oid = f"{p.name}:{n}"
@@ -114,6 +131,24 @@ class Overlay(Snapshot):
                 joints.append(Joint(name=jn, type="rigid", occurrence_one=oid, occurrence_two=p.attach_to))
             self._new[cid] = {"shape": shape, "vertices": verts, "triangles": tris, "part": p}
             self.new_occurrences[p.id] = oid
+        self.removed: dict[str, str] = {}
+        for rid, why in (removed or {}).items():
+            if rid not in base.occurrences:
+                raise JigError("unknown_occurrence", f"{rid!r} is marked removed, but it is not in the snapshot", occurrence=rid,
+                               fix="use an occurrence id from the snapshot (`jig snapshot info` lists them); it may have been renamed since")
+            self.removed[rid] = why
+        if self.removed:
+            gone = set(self.removed)
+            changed = True
+            while changed:  # children go with their parent
+                changed = False
+                for o in occs:
+                    if o.parent in gone and o.id not in gone:
+                        gone.add(o.id)
+                        self.removed.setdefault(o.id, f"inside {o.parent!r}, which is removed")
+                        changed = True
+            occs = [o.model_copy(update={"tags": [*o.tags, REMOVED_TAG]}) if o.id in gone and REMOVED_TAG not in o.tags else o
+                    for o in occs]
         self.structure = Structure(components=comps, occurrences=occs)
         self.motion = Motion(joints=joints, rigid_groups=base.motion.rigid_groups, links=base.motion.links)
         self.components = {c.id: c for c in comps}
@@ -125,8 +160,8 @@ class Overlay(Snapshot):
         self.graph = KinematicGraph(occs, self.motion.joints, self.motion.rigid_groups)
         new_idx = [i for i, o in enumerate(occs) if o.component in self._new]
         self._geom_idx = np.concatenate([base._geom_idx, np.array(new_idx, dtype=np.int64)])
-        nlo = np.array([self.components[occs[i].component].geometry.mesh.bbox_min_mm for i in new_idx], dtype=float).reshape(-1, 3)
-        nhi = np.array([self.components[occs[i].component].geometry.mesh.bbox_max_mm for i in new_idx], dtype=float).reshape(-1, 3)
+        nlo = np.array([self.components[occs[i].component].geometry.box_min_mm for i in new_idx], dtype=float).reshape(-1, 3)
+        nhi = np.array([self.components[occs[i].component].geometry.box_max_mm for i in new_idx], dtype=float).reshape(-1, 3)
         self._local_lo = np.concatenate([base._local_lo, nlo])
         self._local_hi = np.concatenate([base._local_hi, nhi])
         self._placement_cache = {}
@@ -164,9 +199,9 @@ class Overlay(Snapshot):
         return out
 
 
-def overlay(snap: Snapshot, parts: list[NewPart]) -> Overlay:
-    """Snapshot plus new parts (see ``Overlay``)."""
-    return Overlay(snap, parts)
+def overlay(snap: Snapshot, parts: list[NewPart], removed: dict[str, str] | None = None) -> Overlay:
+    """Snapshot plus new parts, less removed ones (see ``Overlay``)."""
+    return Overlay(snap, parts, removed)
 
 
-__all__ = ["NEW_TAG", "NewPart", "Overlay", "overlay"]
+__all__ = ["NEW_TAG", "REMOVED_TAG", "NewPart", "Overlay", "overlay"]

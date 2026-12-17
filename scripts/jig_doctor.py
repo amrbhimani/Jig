@@ -13,8 +13,9 @@ Standard library only, so it runs before anything is installed. It finds the eng
 Python from the `jig` command on PATH (or uses this interpreter if it can import jig). Exit code
 1 when a check fails (warnings do not fail). It changes nothing.
 
-This should become `jig doctor` inside the engine (jig.core / jig.cli owner); see
-docs/guide/troubleshooting.md.
+Inside the engine this is `jig doctor` (engine/src/jig/doctor/checks.py, the canonical copy);
+scripts/jig_doctor.py is the same file, kept for use before Jig is installed (a test keeps them
+equal). See docs/guide/troubleshooting.md.
 """
 
 from __future__ import annotations
@@ -362,25 +363,31 @@ def check_team(r: Report, where: Path) -> None:
 
 # --- main --------------------------------------------------------------------------------------
 
+def run(engine_python: str | None = None, skip_mcp: bool = False, where: Path | None = None) -> Report:
+    """Every check, in order. engine_python: the environment to check (default: found from PATH)."""
+    r = Report()
+    where = where or Path.cwd()
+    r.add("system", OK, f"{platform.system()} {platform.release()} ({platform.machine()})")
+    py, how = find_engine_python(engine_python)
+    check_uv(r)
+    if check_engine(r, py, how):
+        check_python(r, py)
+        check_kernel(r, py)
+        if not skip_mcp:
+            check_mcp(r, py)
+    check_memory(r)
+    check_disk(r, where)
+    check_team(r, where)
+    return r
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--engine-python", help="the Python of the environment Jig is installed in")
     ap.add_argument("--json", action="store_true", help="print one JSON document")
     ap.add_argument("--skip-mcp", action="store_true", help="do not start the MCP server")
     args = ap.parse_args(argv)
-    r = Report()
-    where = Path.cwd()
-    r.add("system", OK, f"{platform.system()} {platform.release()} ({platform.machine()})")
-    py, how = find_engine_python(args.engine_python)
-    check_uv(r)
-    if check_engine(r, py, how):
-        check_python(r, py)
-        check_kernel(r, py)
-        if not args.skip_mcp:
-            check_mcp(r, py)
-    check_memory(r)
-    check_disk(r, where)
-    check_team(r, where)
+    r = run(args.engine_python, args.skip_mcp)
     if args.json:
         print(json.dumps({"ok": not r.failed, "checks": r.items}, indent=1))
     else:

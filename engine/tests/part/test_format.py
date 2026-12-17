@@ -128,3 +128,37 @@ def test_param_expressions_and_overrides():
     with pytest.raises(JigError) as e:
         param_env(p, {"nope": 1})
     assert e.value.code == "unknown_param"
+
+
+def test_print_orientation_is_read_normalised_and_kept():
+    from jig.part import build
+
+    p = load_part(BASE.replace("name: Test plate", "name: Test plate\nprint_orientation: {bed_normal: [0, 0, -2], bed_x: [3, 0, 0], reason: flat face down}"))
+    assert p.print_orientation.bed_normal == (0.0, 0.0, -1.0) and p.print_orientation.bed_x == (1.0, 0.0, 0.0)
+    r = build(p)
+    assert r.print_orientation == {"bed_normal": [0.0, 0.0, -1.0], "bed_x": [1.0, 0.0, 0.0], "reason": "flat face down"}
+    assert r.summary()["print_orientation"] == r.print_orientation
+    assert build(BASE).summary()["print_orientation"] is None
+
+
+@pytest.mark.parametrize("po, says", [
+    ("{bed_normal: [0, 0, 0]}", "zero vector"),
+    ("{bed_normal: [0, 0, -1], bed_x: [0, 0, 1]}", "right angles"),
+    ("{bed_normal: [0, -1]}", "print_orientation"),
+    ("{bed_normal: [0, 0, -1], up: [0, 0, 1]}", "print_orientation"),
+])
+def test_bad_print_orientation(po, says):
+    e = err(BASE.replace("name: Test plate", f"name: Test plate\nprint_orientation: {po}"))
+    assert e.code == "bad_part" and says in e.message
+
+
+def test_jig_build_reports_print_orientation(tmp_path, capsys):
+    import json
+
+    from jig.cli import main
+
+    f = tmp_path / "plate.yaml"
+    f.write_text(BASE.replace("name: Test plate", "name: Test plate\nprint_orientation: {bed_normal: [0, 0, -1]}"), encoding="utf-8")
+    assert main(["build", str(f)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["print_orientation"] == {"bed_normal": [0.0, 0.0, -1.0], "bed_x": None, "reason": ""}

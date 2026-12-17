@@ -57,13 +57,16 @@ def validate_load(r, part) -> list[dict]:
             add(e.message, f"use one of {e.data.get('options')}")
             return out
         params = {i["name"]: i for i in desc["inputs"]}
-        unknown = sorted(set(r.inputs) - set(params))
+        unknown = sorted((set(r.inputs) | set(r.measure)) - set(params))
         if unknown:
             add(f"calc {r.calc!r} has no inputs {unknown}", f"its inputs are {sorted(params)}")
         filled_given = sorted(set(r.inputs) & {"safety_factor"})
         if filled_given:
             add("safety_factor goes on the requirement, not in inputs", "move it to the requirement's safety_factor")
-        missing = sorted(n for n, i in params.items() if i["required"] and n not in r.inputs and n not in FILLED)
+        both = sorted(set(r.inputs) & set(r.measure))
+        if both:
+            add(f"{both} are both typed in inputs and measured", "keep each in one place: measure (from the built part) or inputs")
+        missing = sorted(n for n, i in params.items() if i["required"] and n not in r.inputs and n not in r.measure and n not in FILLED)
         if missing:
             add(f"calc {r.calc!r} needs {missing}; the pipeline never fills in a load or size", "give each one in inputs with its unit suffix")
         if "material" in params and not (OWN_STRENGTH & set(r.inputs)) and part.material not in mats:
@@ -266,13 +269,14 @@ def _compact(res: dict) -> dict:
     return {k: res[k] for k in keep if k in res}
 
 
-def run_load(r, part, brief, shape) -> dict:
-    """One load requirement on the built part (part frame). Returns the check result dict."""
+def run_load(r, part, brief, shape, orientation=None) -> dict:
+    """One load requirement on the built part (part frame). Returns the check result dict.
+    `orientation`: the print orientation to use when the brief part gives none (the part file's)."""
     from jig.core import JigError
     from jig.physics import catalog
 
     settings = brief.team.print_settings
-    orient = part.print_orientation
+    orient = part.print_orientation if part.print_orientation is not None else orientation
     measured: dict[str, Any] = {}
     notes: list[str] = []
     base: dict[str, Any] = {"safety_factor": r.safety_factor}
@@ -334,6 +338,11 @@ def run_load(r, part, brief, shape) -> dict:
         calc = r.calc
         params = {i["name"] for i in catalog.describe(calc)["inputs"]}
         inputs = dict(r.inputs)
+        for name, mspec in r.measure.items():
+            got = _measure(shape, mspec)
+            if got is None:
+                return _unknown(r, part, measured, f"{name}: no {mspec.what.replace('_', ' ')} found at {list(mspec.point_mm)} on the built part")
+            inputs[name] = measured[name] = got
         inputs["safety_factor"] = r.safety_factor
         if "material" in params and not (OWN_STRENGTH & set(inputs)) and part.material in _materials():
             inputs["material"] = part.material
@@ -348,6 +357,13 @@ def run_load(r, part, brief, shape) -> dict:
     except JigError as e:
         return _unknown(r, part, measured, f"{calc}: {e.message}")
     status = res.get("status", "unknown")
+    typed = {}
+    if r.kind == "load_calc" and not r.sizes_from_brief_ok:
+        typed = {k: v for k, v in r.inputs.items() if k.endswith("_mm") and isinstance(v, (int, float))}
+        # a hex engagement measured on the part found a bore of that size across flats
+        seen_af = {m.across_flats_mm for m in r.measure.values() if m.what == "hex_engagement"}
+        if typed.get("across_flats_mm") in seen_af:
+            typed.pop("across_flats_mm")
     out = {
         "id": r.id,
         "kind": r.kind,
@@ -365,15 +381,51 @@ def run_load(r, part, brief, shape) -> dict:
         "result": _compact(res),
         "to_reviewer": status in ("fail", "borderline", "unknown"),
     }
+    if typed and status in ("pass", "borderline"):
+        sizes = ", ".join(f"{k} {v:g}" for k, v in typed.items())
+        out.update(status="unknown", to_reviewer=True, unmeasured_sizes=typed, calc_status=status,
+                   message=(f"{r.id} {part.name}: {calc} gives {status} with sizes typed into the brief ({sizes}), not measured on the "
+                            "built part, so an edit to the part could have changed them unseen."),
+                   fix="measure them with load_calc.measure (hex_engagement, hole_depth, hole_diameter) or use load_hex_bore / "
+                       "load_bolt_bearing / load_beam; if the sizes belong to another part, set sizes_from_brief_ok: true")
+        return out
     if status in ("fail", "borderline"):
         m = out["margin"]
         geo = ", ".join(f"{k} {v:.2f}" for k, v in measured.items() if isinstance(v, float))
         out["message"] = (
             f"{r.id} {part.name}: {m['governing']} {m['value']:.2f} {m['unit']} against {m['limit']:.2f} {m['unit']} allowed "
-            f"gives a safety factor of {m['safety_factor']:.2f}, {'below' if status == 'fail' else 'within 20% of'} the required {m['required_safety_factor']:g}"
+            f"gives a safety factor of {m['safety_factor']:.2f}, {_against(status, m, res)}"
             + (f" (measured {geo})" if geo else "") + "."
         )
     return out
+
+
+def _measure(shape, m) -> float | None:
+    """One load_calc size measured on the built part (see brief.Measure)."""
+    if m.what == "hex_engagement":
+        eng = hex_engagement(shape, m.point_mm, m.axis, m.across_flats_mm)["engagement_mm"]
+        return eng if eng > 1e-6 else None
+    from jig import measure
+
+    best = _nearest_hole(measure.holes(shape)["holes"], m.point_mm)
+    if best is None or best[0] > 0.5:
+        return None
+    return best[1]["depth_mm" if m.what == "hole_depth" else "diameter_mm"]
+
+
+def _against(status: str, m: dict, res: dict) -> str:
+    """How the safety factor stands against the required one, in words that match the numbers:
+    below it (fail), within the borderline band above it, or above it but borderline because of
+    a warning (creep, heat) the numbers do not include."""
+    from jig.physics._base import BORDERLINE_BAND
+
+    sf, req = m["safety_factor"], m["required_safety_factor"]
+    if status == "fail":
+        return f"below the required {req:g}"
+    if sf is not None and req and sf < req * (1 + BORDERLINE_BAND):
+        return f"within {BORDERLINE_BAND:.0%} above the required {req:g}"
+    warn = "; ".join(res.get("warnings") or []) or "a warning in the calculation"
+    return f"above the required {req:g}, but borderline because {warn[0].lower() + warn[1:] if warn else warn}"
 
 
 def _unknown(r, part, measured, reason: str) -> dict:

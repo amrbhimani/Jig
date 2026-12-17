@@ -174,6 +174,12 @@ class Runner:
 
     def run(self, *, stages=STAGE_ORDER, tokens_used: int = 0, token_budget: int | None = None, stop_on_fail: bool = True) -> dict:
         t0 = time.perf_counter()
+        if int(tokens_used) < 0:
+            raise JigError("bad_tokens", f"tokens_used is {tokens_used}; it is the tokens spent since the last run, so 0 or more",
+                           value=tokens_used, fix="pass the tokens this loop spent (added to the run's total), never a negative number")
+        if token_budget is not None and int(token_budget) <= 0:
+            raise JigError("bad_tokens", f"token_budget is {token_budget}; it must be more than 0", value=token_budget,
+                           fix="pass the whole run's budget in tokens, or leave it out")
         brief, _raw, approval = require_frozen(self.brief_path)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         state = _read(self.run_dir / "state.json") or {"loop": 0, "tokens_used": 0, "token_budget": None, "checks": {}, "history": []}
@@ -191,7 +197,8 @@ class Runner:
         state["brief_sha256"] = approval["sha256"]
         state["brief_version"] = approval["version"]
         summary: dict = {"brief": brief.name, "brief_version": approval["version"], "brief_sha256": approval["sha256"],
-                         "loop": state["loop"], "tokens_used": state["tokens_used"], "token_budget": state["token_budget"]}
+                         "loop": state["loop"], "tokens_used": state["tokens_used"], "tokens_added": int(tokens_used),
+                         "token_budget": state["token_budget"]}
         if state["token_budget"] is not None and state["tokens_used"] > state["token_budget"]:
             summary.update(status="over_budget", message=f"{state['tokens_used']} tokens used against a budget of {state['token_budget']}; stopped before loop {state['loop']}.")
             _write(self.run_dir / "state.json", state)
@@ -286,7 +293,7 @@ class Runner:
                     executed.append(c.id)
             ordered = [results[c.id] for c in sp]
             out = {"stage": stage, "status": _stage_status(ordered), "checks": ordered,
-                   "counts": {s: sum(1 for r in ordered if r["status"] == s) for s in ("pass", "fail", "unknown", "borderline")},
+                   "counts": {s: sum(1 for r in ordered if r["status"] == s) for s in ("pass", "fail", "unknown", "borderline", "accepted")},
                    "rerun": [c.id for c in run_now], "time_s": time.perf_counter() - ts}
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
@@ -347,6 +354,10 @@ class Runner:
             summary["message"] = (f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user "
                                   "(change the brief or the plan).")
             summary["stopped_on"] = self._last_failures(stuck)
+        accepted = [{"id": r["id"], "stage": r["stage"], "accepted": r.get("accepted", []), "message": r.get("message")}
+                    for o in stage_out.values() for r in o["checks"] if r["status"] == "accepted"]
+        if accepted:
+            summary["accepted"] = accepted  # risks the user accepted, still present: the planner says so
         if "physics" in stage_out:
             summary["to_reviewer"] = stage_out["physics"].get("to_reviewer", [])
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
@@ -391,7 +402,7 @@ class Runner:
         elif stage == "fit":
             out.update(self._fit_stage(brief, plans, shapes))
         else:
-            out.update(self._physics_stage(brief, plans, shapes))
+            out.update(self._physics_stage(brief, plans, shapes, build_results))
         return out
 
     def _part_stage(self, brief, plans, shapes, build_results) -> dict:
@@ -460,13 +471,16 @@ class Runner:
             out[c.id]["time_s"] = time.perf_counter() - tc
         return out
 
-    def _physics_stage(self, brief, plans, shapes) -> dict:
+    def _physics_stage(self, brief, plans, shapes, build_results=None) -> dict:
+        from jig.pipeline.partcheck import effective_orientation
         from jig.pipeline.physics_map import run_load
 
         def one(c):
             r = brief.requirement(c.id)
+            part = brief.part(r.part)
+            orient, _ = effective_orientation(part, (build_results or {}).get(r.part))
             try:
-                return c.id, run_load(r, brief.part(r.part), brief, shapes[r.part])
+                return c.id, run_load(r, part, brief, shapes[r.part], orientation=orient)
             except JigError as e:
                 return c.id, {"id": c.id, "kind": c.kind, "stage": "physics", "parts": c.parts, "status": "unknown", "measured": {},
                               "message": f"{c.id}: could not compute: {e.message}", "to_reviewer": True}

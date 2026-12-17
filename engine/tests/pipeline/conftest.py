@@ -52,7 +52,7 @@ class Case:
         self.run_dir = root / "run"
         self.snap = snap
         self.run_dir.mkdir(parents=True, exist_ok=True)
-        (self.run_dir / "style-profile.json").write_text(json.dumps(style_profile))
+        (self.run_dir / "style-profile.json").write_text(json.dumps(style_profile), encoding="utf-8")
         self.freeze()
 
     def freeze(self, note=None):
@@ -68,24 +68,24 @@ class Case:
 
     def stage(self, name: str) -> dict:
         """The full stage result (every check); stage-<name>.json is the short one agents read."""
-        return json.loads((self.run_dir / f"stage-{name}.detail.json").read_text())
+        return json.loads((self.run_dir / f"stage-{name}.detail.json").read_text(encoding="utf-8"))
 
     def short(self, name: str) -> dict:
-        return json.loads((self.run_dir / f"stage-{name}.json").read_text())
+        return json.loads((self.run_dir / f"stage-{name}.json").read_text(encoding="utf-8"))
 
     def result(self, check_id: str) -> dict:
         for s in ("part", "fit", "physics"):
             p = self.run_dir / f"stage-{s}.detail.json"
             if p.is_file():
-                for c in json.loads(p.read_text())["checks"]:
+                for c in json.loads(p.read_text(encoding="utf-8"))["checks"]:
                     if c["id"] == check_id:
                         return c
         raise KeyError(check_id)
 
     def edit_brief(self, fn):
-        raw = json.loads(self.brief.read_text())
+        raw = json.loads(self.brief.read_text(encoding="utf-8"))
         fn(raw)
-        self.brief.write_text(json.dumps(raw, indent=1))
+        self.brief.write_text(json.dumps(raw, indent=1), encoding="utf-8")
 
 
 @pytest.fixture

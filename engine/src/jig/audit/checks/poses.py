@@ -14,12 +14,15 @@ from jig.snapshot.bvh import BVH
 
 def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
     from jig.audit import geom
+    from jig.audit.checks.clearance import bridge, pass_through
 
     rows = []
     saved = ctx.pairs()
     for pose in poses:
         ids, lo, hi = ctx.boxes(pose)
         group = motion_groups(ctx, ids, pose)
+        place = ctx.placements_for(ids, pose)
+        bridged = []
         moved = {o for o in ids if group[o] != 0}
         tree = BVH(lo, hi)
         n = 0
@@ -42,18 +45,25 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                 dep = geom.overlap_depth(sa, sb, shp)
                 report.findings.append(
                     finding("interference", "blocker", "measured", [a, b], [ctx.name(a), ctx.name(b)],
-                            f"In the given pose {pose}, {ctx.label(a)} overlaps {ctx.label(b)}: {vol:.1f} mm³, {dep.depth_mm:.2f} mm deep.",
+                            f"In {ctx.pose_label(pose)}, {ctx.label(a)} overlaps {ctx.label(b)}: {vol:.1f} mm³, {dep.depth_mm:.2f} mm deep.",
                             pose=pose, numbers={"overlap_volume_mm3": vol, "overlap_depth_mm": dep.depth_mm}, limit={"overlap_volume_mm3": 0.0},
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=dep.depth_mm,
                             draw={"segment": [dep.point_from.tolist(), dep.point_to.tolist()], "label": f"overlap {dep.depth_mm:.2f} mm", "focus": [a, b], "pose": pose, "overlap": True}))
             elif d.distance_mm < ctx.opt.floor_mm and d.distance_mm > ctx.opt.contact_tol_mm:
+                # a shaft turning in the bore its bearing fills (measured in this pose, as the
+                # clearance check does in the saved pose): the gap is by design, not a clearance
+                pt = pass_through(ctx, a, b, place[a], place[b])
+                br = bridge(ctx, a, b) if pt is not None else None
+                if br is not None:
+                    bridged.append({"parts": [a, b], "bridged_by": br, **pt})
+                    continue
                 report.findings.append(
                     finding("clearance", "warning", "measured", [a, b], [ctx.name(a), ctx.name(b)],
-                            f"In the given pose {pose}, {ctx.label(a)} is {d.distance_mm:.2f} mm from {ctx.label(b)}, under the {ctx.opt.floor_mm:g} mm floor.",
+                            f"In {ctx.pose_label(pose)}, {ctx.label(a)} is {d.distance_mm:.2f} mm from {ctx.label(b)}, under the {ctx.opt.floor_mm:g} mm floor.",
                             pose=pose, numbers={"clearance_mm": d.distance_mm}, limit={"clearance_mm": ctx.opt.floor_mm},
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=ctx.opt.floor_mm - d.distance_mm,
                             draw={"segment": [d.point_a.tolist(), d.point_b.tolist()], "label": f"{d.distance_mm:.2f} mm", "focus": [a, b], "pose": pose}))
-        rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n})
+        rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n, "bridged_pass_through": bridged})
     report.checked["given_poses"] = rows
 
 

@@ -363,43 +363,81 @@ def _face_samples(face, spacing: float, cap: int):
     return out, n
 
 
-def min_wall(shape, spacing_mm: float = 1.0, max_samples_per_face: int = 2500) -> dict:
-    """Thinnest wall found by casting a ray inward along the surface normal from a grid of points
-    on every face (about `spacing_mm` apart, at most `max_samples_per_face` per face).
+def min_wall(shape, spacing_mm: float = 1.0, max_samples_per_face: int = 2500, refine: int = 12) -> dict:
+    """Thinnest wall: rays cast inward along the surface normal from a grid of points on every
+    face (about `spacing_mm` apart, at most `max_samples_per_face` per face) find the thin
+    places; then, for the `refine` thinnest pairs of faces (where the ray starts, where it ends)
+    that do not touch each other, the exact distance between the two faces replaces the ray's
+    length. A sample grid alone gives an upper bound (the minimum can sit between samples); the
+    refined value is the exact local wall between those faces.
 
-    Approximate: the true minimum can sit between sample points, so the answer is an upper bound
-    that is close on flat and gently curved walls. Next to an edge where two faces meet at an
-    angle, the ray can cross the neighbouring face: that is a real wedge of thin material and is
-    reported as such.
+    Next to an edge where two faces meet at an angle, the ray can cross the neighbouring face:
+    that is a real wedge of thin material and is reported as such (those faces touch, so that
+    value is not refined).
     """
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.BRepIntCurveSurface import BRepIntCurveSurface_Inter
     from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
 
     best = (math.inf, None, None)
+    pairs: dict[tuple[int, int], tuple[float, object, object]] = {}
+    faces = list(shape.faces())
+    index = {}
     n_samples = 0
     grid = 0.0
-    for f in shape.faces():
+    for fi, f in enumerate(faces):
+        index[f.wrapped.__hash__()] = fi
+    for fi, f in enumerate(faces):
         samples, n = _face_samples(f, spacing_mm, max_samples_per_face)
         grid = max(grid, math.sqrt(max(f.area, 0.0)) / n)
         for p, nv in samples:
             inter = BRepIntCurveSurface_Inter()
             inter.Init(shape.wrapped, gp_Lin(gp_Pnt(*p), gp_Dir(-nv[0], -nv[1], -nv[2])), 1e-7)
             n_samples += 1
+            near = None
             while inter.More():  # hits come unordered and on both sides: keep the nearest ahead
                 w = inter.W()
-                if 1e-5 < w < best[0]:
+                if w > 1e-5 and (near is None or w < near[0]):
                     q = inter.Pnt()
-                    best = (w, p, (q.X(), q.Y(), q.Z()))
+                    near = (w, (q.X(), q.Y(), q.Z()), inter.Face())
                 inter.Next()
+            if near is None:
+                continue
+            w, q, hit = near
+            if w < best[0]:
+                best = (w, p, q)
+            hj = index.get(hit.__hash__())
+            if hj is not None:
+                key = (min(fi, hj), max(fi, hj))
+                if key not in pairs or w < pairs[key][0]:
+                    pairs[key] = (w, p, q)
     if best[1] is None:
         return {"min_wall_mm": None, "reason": "no inward ray hit the far side"}
+    sampled = best[0]
+    refined = False
+    for (i, j), (w, _p, _q) in sorted(pairs.items(), key=lambda kv: kv[1][0])[:max(0, refine)]:
+        if i == j:
+            continue
+        d = BRepExtrema_DistShapeShape(faces[i].wrapped, faces[j].wrapped)
+        if not d.IsDone() or d.NbSolution() == 0:
+            continue
+        v = d.Value()
+        if v <= 1e-5:  # the faces touch: a wedge at an edge, keep the ray's value
+            continue
+        if v < best[0]:
+            a, b = d.PointOnShape1(1), d.PointOnShape2(1)
+            best = (v, (a.X(), a.Y(), a.Z()), (b.X(), b.Y(), b.Z()))
+            refined = True
     return {
         "min_wall_mm": best[0],
         "from_mm": list(best[1]),
         "to_mm": list(best[2]),
         "samples": n_samples,
         "sample_spacing_mm": grid,
-        "method": "inward normal rays from a grid on every face; approximate (upper bound)",
+        "sampled_min_wall_mm": sampled,
+        "refined": refined,
+        "method": ("inward normal rays from a grid on every face, the thinnest face pairs refined by their exact distance"
+                   if refined else "inward normal rays from a grid on every face; approximate (upper bound)"),
     }
 
 

@@ -64,8 +64,10 @@ def unknown(check: str, kind: str, summary: str, *, parts=(), names=(), joints=(
 
 
 def rank(findings: list[dict]) -> list[dict]:
-    """Most serious first: severity, then size, then a stable order; then give ids."""
-    findings.sort(key=lambda f: (SEVERITY_RANK[f["severity"]], -f["_size"], f["check"], f["parts"], json.dumps(f["pose"], sort_keys=True)))
+    """Most serious first: severity, then size, then a stable order; then give ids. Sizes are
+    compared as the report stores them (4 decimals), so an incremental audit that carries findings
+    over from a written report ranks ties the same way."""
+    findings.sort(key=lambda f: (SEVERITY_RANK[f["severity"]], -round(f["_size"], 4), f["check"], f["parts"], json.dumps(f["pose"], sort_keys=True)))
     counts: dict[str, int] = {}
     for f in findings:
         counts[f["check"]] = counts.get(f["check"], 0) + 1

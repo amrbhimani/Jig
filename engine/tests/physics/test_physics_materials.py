@@ -85,7 +85,7 @@ def test_every_data_entry_has_a_source():
     for f in root.iterdir():
         if not f.name.endswith(".json"):
             continue
-        d = json.loads(f.read_text("utf-8"))
+        d = json.loads(f.read_text(encoding="utf-8"))
 
         def walk(node, path, fname=f.name):
             if isinstance(node, dict):

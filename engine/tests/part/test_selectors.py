@@ -7,7 +7,7 @@ import pytest
 from jig.core import JigError
 from jig.part import build, load_part
 
-BRACKET = (Path(__file__).parents[2] / "examples" / "parts" / "motor-bracket.yaml").read_text()
+BRACKET = (Path(__file__).parents[2] / "examples" / "parts" / "motor-bracket.yaml").read_text(encoding="utf-8")
 
 
 def build_err(text):

@@ -94,7 +94,17 @@ def test_min_wall():
     assert w["min_wall_mm"] == pytest.approx(2.6, abs=1e-6)  # grid hole to slot
     w = m.min_wall(m.load_shape(PARTS / "motor-plate.yaml"))
     true = math.hypot(8, 8) - 7 - 3.75  # shaft hole to head pocket
-    assert true <= w["min_wall_mm"] < true + 0.05
+    assert w["min_wall_mm"] == pytest.approx(true, abs=1e-6) and w["refined"]  # exact, not the grid's upper bound
+    assert w["sampled_min_wall_mm"] >= w["min_wall_mm"]
+
+
+def test_min_wall_between_samples():
+    """A thin place between grid samples: the exact face distance finds it."""
+    import build123d as bd
+
+    b = bd.Box(20, 20, 10) - bd.Pos(10 - 2.8 - 4, 0.37, 0) * bd.Cylinder(4, 12)
+    w = m.min_wall(b, spacing_mm=3.0)
+    assert w["sampled_min_wall_mm"] > 2.81 and w["min_wall_mm"] == pytest.approx(2.8, abs=1e-6)
 
 
 def test_section(plate):

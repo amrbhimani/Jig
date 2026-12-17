@@ -25,7 +25,16 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PrivateAttr, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from jig.core import JigError
 from jig.part import expr as ex
@@ -312,11 +321,40 @@ FEATURE_KINDS = (
 )
 
 
+class PrintOrientation(_M):
+    """How the part sits on the printer bed, in the part frame: `bed_normal` points down into
+    the bed; `bed_x` (optional, at right angles to it) fixes the part's direction along the
+    bed's x axis, for a part whose layer lines must run one way. Directions need not be unit
+    length; they are normalised when read. The same convention as a brief's print_orientation
+    and jig.export's plate."""
+
+    bed_normal: tuple[float, float, float]
+    bed_x: tuple[float, float, float] | None = None
+    reason: str = ""
+
+    @field_validator("bed_normal", "bed_x")
+    @classmethod
+    def _unit(cls, v, info):
+        if v is None:
+            return None
+        n = sum(c * c for c in v) ** 0.5
+        if n < 1e-9:
+            raise ValueError(f"{info.field_name} must not be the zero vector")
+        return tuple(float(c) / n for c in v)
+
+    @model_validator(mode="after")
+    def _square(self):
+        if self.bed_x is not None and abs(sum(a * b for a, b in zip(self.bed_normal, self.bed_x))) > 1e-6:
+            raise ValueError("bed_x must be at right angles to bed_normal")
+        return self
+
+
 class PartFile(_M):
     jig_part: int = FORMAT_VERSION
     name: str
     description: str = ""
     material: str | None = None
+    print_orientation: PrintOrientation | None = None
     params: list[Param] = []
     features: list[Feature]
 

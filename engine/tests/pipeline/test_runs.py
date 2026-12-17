@@ -85,7 +85,7 @@ def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
     case = make_case("transfer-fin")
     first = case.run()
     assert first["status"] == "pass"
-    old_raw = json.loads(case.brief.read_text())
+    old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     calls_before = len(calls)
 
     case.edit_brief(BY_NAME["fin_hits_deck"].brief_edit)
@@ -93,7 +93,7 @@ def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
         case.run()
     assert e.value.code == "brief_changed_without_approval"
     case.freeze(note="fins longer")
-    new_raw = json.loads(case.brief.read_text())
+    new_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     expected = diff_briefs(old_raw, new_raw)
 
     s = case.run(stop_on_fail=False)
@@ -153,7 +153,7 @@ def test_two_failed_loops_stop_and_go_back_to_planner(make_case):
     assert "R4 failed in 2 loops" in s2["message"]
     s3 = case.run(stages=("part",))  # nothing more runs until the brief or plan changes
     assert s3["status"] == "stopped" and "rerun" not in s3 and s3["stopped_on"] == s2["stopped_on"]
-    assert json.loads((case.run_dir / "summary.json").read_text())["stopped_on"] == s2["stopped_on"]
+    assert json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8"))["stopped_on"] == s2["stopped_on"]
     # a new contract for R4 (brief edit + approval) starts its loops again
     case.edit_brief(lambda raw: next(r for r in raw["requirements"] if r["id"] == "R4").update(test_value=5.2))
     case.freeze()
@@ -170,7 +170,7 @@ def test_token_budget_stops_the_run(make_case):
     assert s["message"] == "110000 tokens used against a budget of 100000; stopped before loop 2."
     # it stopped: nothing was checked, and the stage results on disk are the first loop's
     assert "rerun" not in s and "stages" not in s
-    assert json.loads((case.run_dir / "summary.json").read_text())["status"] == "over_budget"
+    assert json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8"))["status"] == "over_budget"
     # and it stays stopped until the budget is raised
     assert case.run(stages=("part",))["status"] == "over_budget"
     assert case.run(stages=("part",), token_budget=200_000)["status"] == "pass"
