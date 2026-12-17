@@ -115,3 +115,56 @@ def test_prepare_in_worker_processes_matches_one_process(clean_dir, tmp_path, mo
                   store.read_structure(root).model_dump(), [i.model_dump() for i in store.read_manifest(root).issues])
     assert np.array_equal(out[1][0], out[3][0]) and np.array_equal(out[1][1], out[3][1])
     assert out[1][2] == out[3][2] and out[1][3] == out[3][3]
+
+
+def _raw(clean_dir, dst, drop_steps):
+    """A raw copy of the clean robot with some parts' geometry files removed (all: drop_steps=None)."""
+    root = _copy(clean_dir, dst)
+    shutil.rmtree(root / store.CACHE_DIR)
+    shutil.rmtree(root / store.MESH_DIR)
+    store.write_json(root / store.MANIFEST, store.read_manifest(root).model_copy(update={"stage": "raw"}))
+    comps = [c for c in store.read_structure(root).components if c.geometry and c.geometry.step]
+    for c in comps if drop_steps is None else comps[:drop_steps]:
+        (root / c.geometry.step).unlink()
+    return root, comps
+
+
+def test_prepare_without_any_geometry_is_incomplete_not_ready(clean_dir, tmp_path, capsys):
+    """An import whose parts were never exported: prepare fails with a fix, info says incomplete,
+    nothing loads it."""
+    root, comps = _raw(clean_dir, tmp_path / "raw", None)
+    with pytest.raises(JigError) as e:
+        prepare(root)
+    assert e.value.code == "no_geometry" and e.value.data["stage"] == "incomplete"
+    assert e.value.data["components_without_geometry"] == len(comps) and "prepare" in e.value.data["fix"]
+    assert main(["snapshot", "info", str(root)]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["stage"] == "incomplete" and info["counts"]["components_meshed"] == 0 and info["fix"]
+    with pytest.raises(JigError) as e:
+        load(root)
+    assert e.value.code == "snapshot_incomplete" and e.value.data["fix"]
+
+
+def test_prepare_with_some_parts_missing_counts_them(clean_dir, tmp_path, capsys):
+    root, comps = _raw(clean_dir, tmp_path / "raw", 2)
+    r = prepare(root)
+    assert r["components_without_geometry"] == 2 and set(r["without_geometry"]) == {c.id for c in comps[:2]} and r["fix"]
+    assert main(["snapshot", "info", str(root)]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["stage"] == "ready" and info["without_geometry"] == 2 and info["fix"]
+    load(root)
+
+
+def test_fusion_scan_without_parts_is_not_ready(tmp_path, capsys):
+    """The dry walk's case: a Fusion scan.json alone (no parts exported)."""
+    from pathlib import Path
+
+    root = tmp_path / "x"
+    (root / "fusion").mkdir(parents=True)
+    rec = Path(__file__).resolve().parents[1] / "fusion" / "recorded" / "testrobot-import" / "scan-v2.json"
+    shutil.copy(rec, root / "fusion" / "scan.json")
+    assert main(["snapshot", "prepare", str(root)]) != 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and out["error"]["code"] == "no_geometry" and "import script" in out["error"]["fix"]
+    assert main(["snapshot", "info", str(root)]) == 0
+    assert json.loads(capsys.readouterr().out)["stage"] == "incomplete"

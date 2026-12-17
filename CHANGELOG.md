@@ -10,6 +10,14 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Fixed: a snapshot with no geometry is never called ready (2026-12-17)
+- `jig snapshot prepare` on an import whose parts were never exported fails with `no_geometry`
+  and marks the snapshot `incomplete` (a new stage), with a fix line; `jig snapshot info` shows
+  that stage and the fix, and loading it fails with `snapshot_incomplete`. A snapshot where only
+  some parts lack geometry is ready, and both commands count those parts and give the fix.
+- A re-prepare no longer keeps the mesh of a part whose file has gone (it crashed the picture
+  meshes).
+
 ### Changed: load_calc sizes measured on the built part (2026-12-17)
 - A `load_calc` can measure any size from a named feature of the part file (`measure` kind
   `feature_size`, with a direction, and the free part only by default), including nested inputs
