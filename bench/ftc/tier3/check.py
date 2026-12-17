@@ -14,7 +14,8 @@ CASE_DIR/case.json names the checks and the expected result. Checks find the par
 name patterns and positions, never by exact ids, so a Fusion re-import scores like a Jig run:
 
 - holes_on_pattern: at least N round holes of the new parts (diameter in range) are coaxial with
-  round holes of an existing mount occurrence (name pattern, on the given side), within tolerance.
+  holes of the mount whose diameter is in the mount range (mount_d_min_mm..mount_d_max_mm), so a
+  screw over a large clearance hole does not count. The mount is found by name pattern and side.
 - bed_fit: each new part fits the bed in some axis-aligned orientation of its own frame.
 - reach: a new part reaches at least min_mm from a joint's axis (it does its job), or at most max_mm.
 - height: the top of the new parts is at least min_z_mm (robot frame, saved pose).
@@ -78,6 +79,14 @@ def _coaxial(a, b, tol_mm, tol_deg=1.0) -> bool:
     return off <= tol_mm
 
 
+def _fits_mount(m, c) -> bool:
+    """The mount's hole is one the screw is fastened through: its diameter is in the mount range
+    (a 4 mm pattern hole, not a 14 mm clearance hole on the same axis)."""
+    d = m.get("diameter_mm")
+    lo, hi = c.get("mount_d_min_mm", 0.0), c.get("mount_d_max_mm", float("inf"))
+    return d is not None and lo <= d <= hi
+
+
 def check_holes_on_pattern(c, snap, new) -> tuple[bool, str]:
     from build123d import Shape
 
@@ -107,7 +116,7 @@ def check_holes_on_pattern(c, snap, new) -> tuple[bool, str]:
             if d is None or not (c["d_min_mm"] <= d <= c["d_max_mm"]):
                 continue
             w = {**h, "center_mm": _xf(p["M"], h["center_mm"]), "axis": _xd(p["M"], h["axis"])}
-            m = next((m for m in mh if _coaxial(w, m, c.get("tol_mm", 0.2))), None)
+            m = next((m for m in mh if _coaxial(w, m, c.get("tol_mm", 0.2)) and _fits_mount(m, c)), None)
             if m is not None:
                 hits.append((p["name"], [round(float(x), 2) for x in w["center_mm"]], m["occ"]))
     ok = len(hits) >= c["min_holes"]

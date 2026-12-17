@@ -364,16 +364,21 @@ options:
 Write the Fusion script that copies the robot into a named copy (sandbox only).
 
 ```text
-usage: jig fusion-copy-script [-h] -o OUTPUT --source SOURCE --copy-name COPY_NAME
-                              [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
+usage: jig fusion-copy-script [-h] -o OUTPUT [--source SOURCE] --copy-name COPY_NAME
+                              [--action {copy,open,close}] [--team-config TEAM_CONFIG]
+                              [--local-config LOCAL_CONFIG]
 
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
                         where to write the script (.py); the folder must exist
-  --source SOURCE       the robot document to copy (in the sandbox robot folder)
+  --source SOURCE       the robot document to copy (in the sandbox robot folder); required with
+                        --action copy
   --copy-name COPY_NAME
                         name of the copy; must contain 'Jig copy'
+  --action {copy,open,close}
+                        copy (default); open or close the copy unchanged, the steps around a read-
+                        only re-import
   --team-config TEAM_CONFIG
                         path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG

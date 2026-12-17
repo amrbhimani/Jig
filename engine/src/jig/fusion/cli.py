@@ -112,9 +112,16 @@ def _kv(items) -> dict:
 
 
 def _copy_script(args) -> dict:
+    from jig.core import JigError
     from jig.fusion import config
-    from jig.fusion.place import write_copy_script
+    from jig.fusion.place import write_copy_doc_script, write_copy_script
 
+    if args.action != "copy":
+        res = write_copy_doc_script(_out(args), args.action, copy_name=args.copy_name,
+                                    local_config=args.local_config, team_config=args.team_config)
+        return {**res, "config": config.load(args.team_config, args.local_config).source()}
+    if not args.source:
+        raise JigError("bad_option", "--source is required to make a copy")
     res = write_copy_script(_out(args), source_name=args.source, copy_name=args.copy_name,
                             local_config=args.local_config, team_config=args.team_config)
     return {**res, "config": config.load(args.team_config, args.local_config).source()}
@@ -237,8 +244,10 @@ def register(sub) -> None:
     p = sub.add_parser("fusion-copy-script",
                        help="write the Fusion script that copies the robot into a named copy (sandbox only)")
     p.add_argument("-o", "--output", required=True, help="where to write the script (.py); the folder must exist")
-    p.add_argument("--source", required=True, help="the robot document to copy (in the sandbox robot folder)")
+    p.add_argument("--source", help="the robot document to copy (in the sandbox robot folder); required with --action copy")
     p.add_argument("--copy-name", required=True, help="name of the copy; must contain 'Jig copy'")
+    p.add_argument("--action", default="copy", choices=["copy", "open", "close"],
+                   help="copy (default); open or close the copy unchanged, the steps around a read-only re-import")
     p.add_argument("--team-config", help="path to jig-team.json (default: found in a parent folder)")
     p.add_argument("--local-config", help="path to jig-local.json, which pins writes to the sandbox (default: found in a parent folder)")
     p.set_defaults(func=_copy_script)

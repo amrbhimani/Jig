@@ -313,6 +313,43 @@ class Placer(object):
                               'total': time.time() - t0}
 
 
+def _copy_folder(app, plan):
+    t = load_target(plan)
+    proj = target_project(app, t)
+    try:
+        folder_path, name = robot_copy(t, plan['copy_name'])
+    except TargetError as e:
+        raise refuse(e)
+    return t, proj, folder_path, name
+
+
+def open_copy(plan):
+    """Open the robot copy unmodified, so a read-only import can read it; nothing is changed.
+    close_copy closes it again, in its own step."""
+    t0 = time.time()
+    app = adsk.core.Application.get()
+    t, proj, folder_path, name = _copy_folder(app, plan)
+    no_modified_open(app)
+    doc, df, opened = open_doc(app, proj, folder_path, name, t)
+    print('JIG_OPEN ' + json.dumps({'ok': True, 'document': df.name, 'version': df.latestVersionNumber,
+                                    'opened': opened, 'time_s': time.time() - t0}, separators=(',', ':')))
+
+
+def close_copy(plan):
+    """Close the robot copy if it is open. A read-only step leaves it unmodified; if it is modified,
+    something else changed it: it is closed unsaved anyway and the report says so."""
+    app = adsk.core.Application.get()
+    t, proj, folder_path, name = _copy_folder(app, plan)
+    folder = folder_at(proj, folder_path)
+    hits = [d for d in app.documents if d.dataFile is not None and d.dataFile.name == name
+            and d.dataFile.parentProject.id == proj.id and d.dataFile.parentFolder.id == folder.id]
+    dirty = [d.isModified for d in hits]
+    for d in hits:
+        close_doc(d)
+    print('JIG_CLOSE ' + json.dumps({'ok': not any(dirty), 'closed': len(hits), 'had_unsaved_changes': any(dirty)},
+                                    separators=(',', ':')))
+
+
 def copy_robot(plan):
     """Copy the robot document into a plainly named copy beside it (part 1). Sandbox only: in a
     team's project the team makes the copy and records it in jig-team.json. Never opens, saves or
@@ -322,11 +359,7 @@ def copy_robot(plan):
     t = load_target(plan)
     if t['mode'] != 'sandbox':
         raise refuse("Jig copies the robot only in the sandbox; in a team's project the team makes the copy")
-    proj = target_project(app, t)
-    try:
-        folder_path, copy_name = robot_copy(t, plan['copy_name'])
-    except TargetError as e:
-        raise refuse(e)
+    t, proj, folder_path, copy_name = _copy_folder(app, plan)
     if t['copy_mark'] in plan['source_name']:
         raise refuse('the source %r already carries the copy mark' % plan['source_name'])
     folder = folder_at(proj, folder_path)

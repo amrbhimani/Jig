@@ -489,3 +489,34 @@ def test_open_and_close_around_a_reimport(monkeypatch, files, modified):
     assert app.documents.count == 0 and app.closed == [("Jig suite - x", modified)]
     with pytest.raises(Exception, match="0 found"):
         g["open_saved"](_plan(t_path, l_path, folder="export-checks", doc_name="missing"))
+
+
+@pytest.mark.parametrize("modified", [False, True])
+def test_open_and_close_the_robot_copy_around_a_reimport(monkeypatch, files, tmp_path, modified):
+    """The copy is opened unchanged for a read-only import, then closed; the original is never opened."""
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj])
+    g = ff.load_runtime(monkeypatch, place.RUNTIME, app)
+    g["open_copy"](_plan(t_path, l_path, copy_name=COPY))
+    assert app.opened == [COPY] and not app.activeDocument.isModified
+    app.activeDocument.isModified = modified
+    g["close_copy"](_plan(t_path, l_path, copy_name=COPY))
+    assert app.documents.count == 0 and app.closed == [(COPY, modified)]
+    assert "jig-test-robot" not in app.opened
+    with pytest.raises(Exception, match="not a named robot copy"):
+        g["open_copy"](_plan(t_path, l_path, copy_name="jig-test-robot"))
+    for action in ("open", "close"):
+        out = place.write_copy_doc_script(tmp_path / f"{action}.py", action, copy_name=COPY, local_config=l_path)
+        text = (tmp_path / f"{action}.py").read_text(encoding="utf-8")
+        assert out["folder"] == "test-robot" and f"{action}_copy(PLAN)" in text
+
+
+def test_open_copy_refuses_while_a_modified_document_is_open(monkeypatch, files):
+    t_path, l_path = files(local=LOCAL)
+    proj = sandbox_project()
+    app = ff.app(projects=[proj], also_open=[(proj, "parts", "Bench part", True)])
+    g = ff.load_runtime(monkeypatch, place.RUNTIME, app)
+    with pytest.raises(Exception, match="unsaved changes"):
+        g["open_copy"](_plan(t_path, l_path, copy_name=COPY))
+    assert COPY not in app.opened

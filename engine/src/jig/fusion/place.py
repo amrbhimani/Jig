@@ -291,7 +291,8 @@ def script_text(plan: dict, entry: str = "place") -> str:
 
     runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()
     data = json.dumps(plan, separators=(",", ":"))
-    call = "Placer(PLAN).run()" if entry == "place" else "copy_robot(PLAN)"
+    call = {"place": "Placer(PLAN).run()", "copy": "copy_robot(PLAN)", "open": "open_copy(PLAN)",
+            "close": "close_copy(PLAN)"}[entry]
     return (f"{runtime}\n\n# ---- plan written by `jig fusion-{entry}-script` ----\n"
             f"PLAN = json.loads({data!r})\n\n\n"
             f"def run(_context: str):\n    {call}\n")
@@ -328,6 +329,18 @@ def write_copy_script(out_path, *, source_name: str, copy_name: str, local_confi
     plan = {"source_name": source_name, "copy_name": copy_name, **t.plan_fields()}
     Path(out_path).write_text(script_text(plan, entry="copy"), encoding="utf-8")
     return {"ok": True, "script": str(out_path), "source": source_name, "copy": copy_name, "folder": "/".join(folder)}
+
+
+def write_copy_doc_script(out_path, action: str, *, copy_name: str, local_config=None, team_config=None) -> dict:
+    """The script that opens ("open") or closes ("close") the robot copy, changing nothing: the steps
+    around a read-only re-import of the copy. Works in the sandbox and on a team's recorded copy."""
+    if action not in ("open", "close"):
+        raise JigError("bad_option", f"action must be open or close, not {action!r}")
+    t = config.load(team_config, local_config)
+    folder, copy_name = t.robot_copy(copy_name)
+    plan = {"copy_name": copy_name, **t.plan_fields()}
+    Path(out_path).write_text(script_text(plan, entry=action), encoding="utf-8")
+    return {"ok": True, "script": str(out_path), "copy": copy_name, "folder": "/".join(folder), "action": action}
 
 
 # ---------------------------------------------------------------- reading results
