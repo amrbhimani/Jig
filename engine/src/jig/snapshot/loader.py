@@ -128,6 +128,11 @@ class Snapshot:
     ) -> None:
         self.root = Path(root)
         self.manifest: Manifest = store.read_manifest(self.root)
+        if self.manifest.stage == "incomplete":
+            from jig.snapshot.summary import missing_geometry_fix
+
+            raise JigError("snapshot_incomplete", "snapshot has no part geometry (prepare marked it incomplete)",
+                           path=str(self.root), fix=missing_geometry_fix(self.root))
         if self.manifest.stage != "ready":
             raise JigError("snapshot_not_prepared", "snapshot is raw; run `jig snapshot prepare` first", path=str(self.root),
                            fix=f"run `jig snapshot prepare {self.root}` first")

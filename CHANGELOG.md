@@ -19,6 +19,14 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a snapshot with no geometry is never called ready (2026-12-17)
+- `jig snapshot prepare` on an import whose parts were never exported fails with `no_geometry`
+  and marks the snapshot `incomplete` (a new stage), with a fix line; `jig snapshot info` shows
+  that stage and the fix, and loading it fails with `snapshot_incomplete`. A snapshot where only
+  some parts lack geometry is ready, and both commands count those parts and give the fix.
+- A re-prepare no longer keeps the mesh of a part whose file has gone (it crashed the picture
+  meshes).
+
 ### Changed: load_calc sizes measured on the built part (2026-12-17)
 - A `load_calc` can measure any size from a named feature of the part file (`measure` kind
   `feature_size`, with a direction, and the free part only by default), including nested inputs

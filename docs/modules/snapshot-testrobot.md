@@ -39,7 +39,8 @@ faces (shaft or bore, diameter, length), its planar faces, the exact distance be
 and what is near a part. It replaces the plugin's robot_measure.py.
 
 Errors are JigError, each with `fix`: joint_value_out_of_limits, closed_loop, unknown_joint,
-unknown_occurrence, snapshot_not_prepared, joint_needs_named_values, not_a_snapshot (a folder
+unknown_occurrence, snapshot_not_prepared, snapshot_incomplete and no_geometry (prepare found no part
+geometry: stage `incomplete`), joint_needs_named_values, not_a_snapshot (a folder
 with no manifest.json, or a file).
 
 Occurrence tags: "field" = tiles, "reference" = scale filler, "removed" = taken out by a brief

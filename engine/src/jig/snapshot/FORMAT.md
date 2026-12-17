@@ -50,6 +50,10 @@ STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says wha
 - `ready`: `prepare` has written the BREP cache, the meshes, the links and each joint's
   `moves`, and recorded any problems in `manifest.issues`. The loader refuses a raw snapshot
   (`snapshot_not_prepared`).
+- `incomplete`: `prepare` ran but no component that has bodies has readable geometry (a Fusion
+  import whose parts were never exported). `prepare` reports it as the error `no_geometry`, `info`
+  shows the stage with a `fix`, and the loader refuses it (`snapshot_incomplete`). A snapshot
+  where only some parts lack geometry is `ready`; `prepare` and `info` count them and give the fix.
 
 ## manifest.json
 
