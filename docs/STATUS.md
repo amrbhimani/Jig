@@ -15,7 +15,7 @@ Default test run: 698 tests in about three minutes on an idle machine, and a slo
 | Snapshot format, lazy loader, overlay | `jig.snapshot` | G2, G9 | Done |
 | Synthetic test robot with planted faults | `jig.testrobot` | G3 | Done at revision 2: the clean variant audits to 0 findings and 0 unknowns. Revision 2 is built in the sandbox (20 joints, 100 placements checked) |
 | Audit (nine checks), incremental audit, accepted risks | `jig.audit` | G3 | Done on the test robot: 13 of 13 planted faults found with correct numbers, nothing extra; 990 parts in 38 s. On a real robot the contact stage now finishes (staged mesh then exact distance, identical pairs once, a time limit per pair that gives an unknown), but far over the time target (see known issues) |
-| Brief contract, part, fit, style and physics stages, edits | `jig.pipeline` | G5, G6, G7 | Done: nine planted defects caught by the intended stage |
+| Brief contract, part, fit, style and physics stages, edits | `jig.pipeline` | G5, G6, G7 | Done: ten planted defects caught by the intended stage; load_calc sizes measured on the built part (named features, or a fin's typed sizes found on it) |
 | Physics calculations | `jig.physics` | G4, G6 | Done: 39 calculations, sourced data |
 | Pictures, print plate, viewer | `jig.render`, `jig.export`, `jig.viewer` | G7 | Done. Lighter picture meshes: three views of a real robot in 6.3 s at 2.3 GB (was about 25 s at 5.4 GB) |
 | MCP server | `jig.mcp` | G1, G9 | Done |

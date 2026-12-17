@@ -541,15 +541,33 @@ class Measure(_M):
     """A size for a load_calc measured on the built part (part frame), not typed in, so an
     edit that changes the part (a counterbore that shortens a bore) changes the number.
     hex_engagement: grip length of a hex bore (point_mm on its axis, axis, across_flats_mm);
-    hole_depth, hole_diameter: of the round hole whose axis passes nearest point_mm."""
+    hole_depth, hole_diameter: of the round hole whose axis passes nearest point_mm;
+    feature_size: how far the material a named feature of the part file made reaches along
+    `direction` (a fin's thickness, width or length). With free (the default) only the part of
+    it that no other feature's material covers counts, so a fin's length is its free length
+    from the hub face to the tip."""
 
-    what: Literal["hex_engagement", "hole_depth", "hole_diameter"]
-    point_mm: Vec3
+    what: Literal["hex_engagement", "hole_depth", "hole_diameter", "feature_size"]
+    point_mm: Vec3 | None = None
     axis: Vec3 | None = None
     across_flats_mm: float | None = None
+    feature: str | None = None
+    direction: Vec3 | None = None
+    free: bool = True
+
+    @field_validator("axis", "direction")
+    @classmethod
+    def _dir(cls, v, info):
+        return None if v is None else _unit(v, info.field_name)
 
     @model_validator(mode="after")
-    def _hex(self) -> Measure:
+    def _needs(self) -> Measure:
+        if self.what == "feature_size":
+            if not self.feature or self.direction is None:
+                raise ValueError("feature_size needs feature (a feature name in the part file) and direction")
+            return self
+        if self.point_mm is None:
+            raise ValueError(f"{self.what} needs point_mm")
         if self.what == "hex_engagement" and (self.axis is None or self.across_flats_mm is None):
             raise ValueError("hex_engagement needs axis and across_flats_mm")
         return self
@@ -558,13 +576,14 @@ class Measure(_M):
 class LoadCalc(_Load):
     """Any jig.physics calculation; every load and size is given here, nothing is filled in
     except the part's material, the print direction and the team's print settings. A size
-    named in `measure` is measured on the built part instead; a size (an input in mm) typed
-    into `inputs` is not checked against the part, so a pass with one is reported as unknown."""
+    named in `measure` is measured on the built part instead. A size (an input in mm) typed
+    into `inputs` is looked for on the built part among its features' sizes; one that is not
+    there makes a pass unknown, unless sizes_from_brief_ok says the sizes are not the part's."""
 
     kind: Literal["load_calc"]
     calc: str
     inputs: dict[str, Any]
-    measure: dict[str, Measure] = {}
+    measure: dict[str, Measure] = {}  # input name (a dotted path into a nested input: section.height_mm) -> where to measure it
     sizes_from_brief_ok: bool = False  # the typed sizes are not on the part (a mating part's), so they need no measuring
 
 

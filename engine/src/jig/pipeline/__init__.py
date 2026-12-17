@@ -21,8 +21,8 @@ Public API (import from the submodules; nothing heavy is imported here):
 - jig.pipeline.style: extract(snap) -> style profile, compare(profile, shape, ...) ->
   {differences, info}, round_holes(shape) (measure.holes without the
   through/blind tests).
-- jig.pipeline.physics_map: run_load(req, part, brief, shape) (stage 3), validate_load(req,
-  part), hex_engagement(...), root_section(...).
+- jig.pipeline.physics_map: run_load(req, part, brief, shape, build=) (stage 3), validate_load(req,
+  part), hex_engagement(...), root_section(...), feature_size(build, feature, direction).
 - jig.pipeline.present: present(run_dir, brief_path, snapshot=) -> picture set + summary
   (presentation.json).
 - CLI (jig.pipeline.cli): jig brief validate|freeze|diff, jig check, jig style.

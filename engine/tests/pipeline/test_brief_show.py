@@ -23,7 +23,7 @@ def test_one_part_at_the_part_stage():
     assert ids == {"R1", "R4", "R5", "R10"}  # the fin's part-stage requirements, not the hub's
     assert all("source" not in r and "part" not in r for r in v["requirements"])
     assert v["printer"]["bed_mm"] == [256.0, 256.0, 256.0]  # a bed-fit requirement needs it
-    assert v["other_stages"] == {"fit": 1, "physics": 1}
+    assert v["other_stages"] == {"fit": 1, "physics": 2}
     assert "placement" not in json.dumps(v) and "sources" not in v
 
 
@@ -37,7 +37,7 @@ def test_stage_all_and_other_stages():
     v = part_view(load(FIN), "fin", "all")
     assert {r["kind"] for r in v["requirements"]} >= {"clearance", "load_beam"} and "other_stages" not in v
     phys = part_view(load(FIN), "fin", "physics")
-    assert [r["kind"] for r in phys["requirements"]] == ["load_beam"]
+    assert [r["kind"] for r in phys["requirements"]] == ["load_beam", "load_calc"]
 
 
 def test_holes_shared_with_other_parts_come_in_the_parts_frame():

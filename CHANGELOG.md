@@ -10,6 +10,15 @@ change how things work).
 Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
 below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
 
+### Changed: load_calc sizes measured on the built part (2026-12-17)
+- A `load_calc` can measure any size from a named feature of the part file (`measure` kind
+  `feature_size`, with a direction, and the free part only by default), including nested inputs
+  such as `section.height_mm`. A fin's typed length, thickness and width count as measured when
+  they are one feature's sizes along three axes; a fin's bending check is no longer always sent to
+  the reviewer. A size that cannot be measured stays `unknown` and the result says which, with the
+  nearest feature sizes.
+- A tenth planted defect: a fin thinned to 2 mm fails the physics stage with measured numbers.
+
 ### Added: the builder's view of one part (2026-12-17)
 - `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's
   material (the engine's name and family), fixed parameters, print orientation, the requirements of
