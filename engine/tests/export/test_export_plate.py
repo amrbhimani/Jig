@@ -78,9 +78,9 @@ def test_quarter_turn_when_it_fits(bracket):
 def test_part_file_on_plate(tmp_path):
     from jig.export.plate import _entries
 
-    src = (EXAMPLES / "spacer.yaml").read_text()
+    src = (EXAMPLES / "spacer.yaml").read_text(encoding="utf-8")
     f = tmp_path / "spacer.yaml"
-    f.write_text(src + "\nprint_orientation: {bed_normal: [0, 0, 1]}\n")
+    f.write_text(src + "\nprint_orientation: {bed_normal: [0, 0, 1]}\n", encoding="utf-8")
     e = _entries([str(f)])
     assert list(e[0]["bed_normal"]) == [0, 0, 1]
     r = export_plate([str(f)], tmp_path / "p.3mf", (100, 100, 100))

@@ -55,6 +55,16 @@ class Target:
         call(tg.new_doc_folder, self.data, sub)
         return sub
 
+    def source(self) -> dict:
+        """Which file decided the write target, and why: a jig-local.json that names a sandbox pins
+        every write there; otherwise jig-team.json's work folder."""
+        if self.mode == "sandbox":
+            return {"decided_by": str(self.local_config), "why": "jig-local.json names a sandbox project, so every "
+                    "write goes to the sandbox", "team_config": str(self.team_config) if self.team_config else None}
+        why = "jig-team.json's work folder" + (" (jig-local.json names no sandbox)" if self.local_config else "")
+        return {"decided_by": str(self.team_config), "why": why,
+                "local_config": str(self.local_config) if self.local_config else None}
+
     def robot_copy(self, copy_name: str | None) -> tuple[list[str], str]:
         return call(tg.robot_copy, self.data, copy_name)
 

@@ -35,12 +35,12 @@ def local_config(tmp_path):
     p.write_text(json.dumps({"fusion": {
         "sandbox_hub": "HUB_SECRET_1", "sandbox_project": "PROJECT_SECRET_2", "sandbox_project_id": "ID_3",
         "sandbox_folders": ["parts", "test-robot", "export-checks"],
-        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}))
+        "team_hub_read_only": "TEAM_SECRET_4", "team_project_read_only": "TEAM_SECRET_5"}}), encoding="utf-8")
     return p
 
 
 def test_runtime_is_valid_python_using_only_fusion_and_stdlib():
-    tree = ast.parse(RUNTIME.read_text())
+    tree = ast.parse(RUNTIME.read_text(encoding="utf-8"))
     mods = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -51,7 +51,7 @@ def test_runtime_is_valid_python_using_only_fusion_and_stdlib():
 
 
 def test_runtime_guards_before_creating_a_document():
-    text = RUNTIME.read_text()
+    text = RUNTIME.read_text(encoding="utf-8")
     run = text[text.index("    def run(self):"):]
     assert run.index("self.guard()") < run.index("documents.add(")
     guard = text[text.index("    def guard(self"):text.index("    # ----- measuring")]
@@ -61,7 +61,7 @@ def test_runtime_guards_before_creating_a_document():
 def test_script_compiles_and_holds_no_sandbox_names(tmp_path, local_config):
     out = tmp_path / "bracket.py"
     info = write_script(PARTS / "motor-bracket.yaml", out, local_config=local_config)
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     compile(text, str(out), "exec")
     for secret in ("HUB_SECRET_1", "PROJECT_SECRET_2", "ID_3", "TEAM_SECRET_4", "TEAM_SECRET_5"):
         assert secret not in text
@@ -107,7 +107,7 @@ def test_unsupported_feature_writes_fallback_step(tmp_path, local_config):
     info = write_script(PARTS / "loft-fallback.yaml", out, local_config=local_config)
     assert info["fallback_from"] == "Neck"
     assert Path(info["fallback_step"]).is_file()
-    assert Path(info["fallback_step"]).read_text()[:13] == "ISO-10303-21;"
+    assert Path(info["fallback_step"]).read_text(encoding="utf-8")[:13] == "ISO-10303-21;"
 
 
 def test_params_script_rejects_unknown_parameter(tmp_path, local_config):
@@ -117,7 +117,7 @@ def test_params_script_rejects_unknown_parameter(tmp_path, local_config):
     assert e.value.code == "unknown_param"
     ok = write_params_script(PARTS / "motor-bracket.yaml", tmp_path / "p.py", {"corner_r": "3"},
                              doc_name="x", local_config=local_config)
-    compile((tmp_path / "p.py").read_text(), "p.py", "exec")
+    compile((tmp_path / "p.py").read_text(encoding="utf-8"), "p.py", "exec")
     assert ok["set"] == {"corner_r": "3"}
 
 
@@ -139,7 +139,7 @@ def test_compare_metrics_tolerances():
 
 def test_compare_names_the_first_diverging_feature():
     result = build(PARTS / "motor-bracket.yaml")
-    report = parse_output((RECORDED / "motor-bracket.txt").read_text())
+    report = parse_output((RECORDED / "motor-bracket.txt").read_text(encoding="utf-8"))
     rows = report["features"]
     i = [r["name"] for r in rows].index("Slots")
     rows[i] = {**rows[i], "faces": rows[i]["faces"] + 1}
@@ -149,7 +149,7 @@ def test_compare_names_the_first_diverging_feature():
 @pytest.mark.slow
 @pytest.mark.parametrize("name", EXPORTED)
 def test_native_build_matches_recorded_fusion_run(name):
-    report = parse_output((RECORDED / f"{name}.txt").read_text())
+    report = parse_output((RECORDED / f"{name}.txt").read_text(encoding="utf-8"))
     assert report["ok"] and report["saved"] and report["unhealthy"] == []
     assert all(r["fully_constrained"] for r in report["features"] if r["kind"] == "sketch")
     c = compare(build(PARTS / f"{name}.yaml"), report)
@@ -158,7 +158,7 @@ def test_native_build_matches_recorded_fusion_run(name):
 
 
 def test_live_parameter_check_matches_native_rebuild():
-    live = parse_output((RECORDED / "motor-bracket.live-params.txt").read_text(), tag="JIG_LIVE_PARAMS")
+    live = parse_output((RECORDED / "motor-bracket.live-params.txt").read_text(encoding="utf-8"), tag="JIG_LIVE_PARAMS")
     assert live["unhealthy_after_change"] == []
     native = build(PARTS / "motor-bracket.yaml", {k: float(v) for k, v in live["set"].items()})
     c = compare_metrics(native.features[-1].metrics, live["changed"])

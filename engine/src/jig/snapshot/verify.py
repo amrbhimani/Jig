@@ -5,7 +5,13 @@ A mesh-only part (geometry.mesh_only: a hidden part that came across as triangle
 with tolerances sized by its mesh deviation d: volume within 2 d x area, box and centre of mass
 within the usual tolerance plus d, body count exactly; its face count cannot be compared and is
 listed under `approximate`, never as a pass. More faces than the source, with everything else
-matching, is a translation splitting closed faces at a seam: listed under `faces_split`."""
+matching, is a translation splitting closed faces at a seam: listed under `faces_split`.
+
+A part translated from another kernel (any source application but Jig's own) whose volume differs
+by more than 0.01 % but at most 0.1 % is a kernel difference (decision 012): listed under
+`kernel_difference`, not a mismatch, unless its stored solid is invalid. Two kernels integrate the
+same solid differently by about that much; Fusion's own accuracy levels spread as far on one part.
+Jig's own geometry keeps the 0.01 % of spec G8."""
 
 from __future__ import annotations
 
@@ -15,6 +21,8 @@ from jig.core import JigError
 from jig.snapshot import store
 
 VOLUME_REL_TOL = 1e-4  # 0.01 %, as in spec 12 G8
+KERNEL_VOLUME_REL_TOL = 1e-3  # 0.1 %: a translated part's volume up to this is a kernel difference (decision 012)
+SAME_KERNEL = {"jig.testrobot"}  # source applications whose geometry Jig's own kernel (OCC) made
 MESH_BBOX_MM = 0.002  # chord deviation of the mesh a failing bounding box is checked on
 ADAPTIVE_EPS = 1e-6  # relative accuracy of the second, adaptive volume measurement
 VOLUME_ABS_TOL_MM3 = 1e-3
@@ -29,6 +37,7 @@ def verify(
     volume_rel_tol: float = VOLUME_REL_TOL,
     bbox_tol_mm: float = BBOX_TOL_MM,
     com_tol_mm: float = COM_TOL_MM,
+    kernel_volume_rel_tol: float = KERNEL_VOLUME_REL_TOL,
 ) -> dict:
     """Recompute each part's numbers from its stored geometry and list every disagreement.
 
@@ -39,13 +48,15 @@ def verify(
     root = Path(root)
     if source not in ("brep", "step", "both"):
         raise JigError("bad_option", "source must be brep, step or both", source=source)
-    store.read_manifest(root)
+    manifest = store.read_manifest(root)
+    translated = manifest.source_application not in SAME_KERNEL
     structure = store.read_structure(root)
     kinds = ["brep", "step"] if source == "both" else [source]
     mismatches: list[dict] = []
     unchecked: list[dict] = []
     approximate: list[dict] = []
     split: list[dict] = []
+    kernel: list[dict] = []
     checked = 0
     for comp in structure.components:
         if comp.geometry is None:
@@ -93,6 +104,14 @@ def verify(
             if bad and not geo.is_valid(shape):
                 bad.append({"what": "valid", "measured": False,
                             "note": "the stored solid fails OCC's validity check: the translation broke it"})
+            elif translated and mesh_dev is None:
+                small = [b for b in bad if b["what"] == "volume_mm3"
+                         and b["diff"] <= kernel_volume_rel_tol * abs(b["source"])]
+                for b in small:
+                    bad.remove(b)
+                    kernel.append({"component": comp.id, "name": comp.name, "source": kind,
+                                   "volume_source_mm3": b["source"], "volume_measured_mm3": b["measured"],
+                                   "volume_rel_diff": b["diff"] / abs(b["source"])})
             if mesh_dev is None and m["face_count"] > comp.source.face_count and kind == kinds[0]:
                 # More faces than the source with the shape otherwise matching: the file format split
                 # faces (closed and periodic surfaces are cut at a seam). Noted, not a mismatch;
@@ -108,8 +127,11 @@ def verify(
         "unchecked": unchecked,
         "approximate": approximate,
         "faces_split": split,
+        "kernel_difference": kernel,
+        "translated": translated,
         "tolerances": {
             "volume_rel_ratio": volume_rel_tol,
+            "kernel_volume_rel_ratio": kernel_volume_rel_tol if translated else None,
             "volume_abs_mm3": VOLUME_ABS_TOL_MM3,
             "bbox_mm": bbox_tol_mm,
             "com_mm": com_tol_mm,
