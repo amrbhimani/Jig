@@ -8,7 +8,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@9d661ddb23feb2b235b7759d7c43983b40a24e1a#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@2772633911f16cf662a386ce38306afbfbc3aedb#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
@@ -22,18 +22,26 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `snapshot_info` | `jig snapshot info DIR` | robot name, document versions and save dates, counts, joints, unknowns |
 | `snapshot_pose` | `jig snapshot pose DIR --joint NAME=VALUE` | placements that change when joints move |
 | `snapshot_verify`, `snapshot_prepare` | | check / prepare an imported snapshot |
-| `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE]` | findings, unknowns, what was checked |
+| `snapshot_measure` | `jig snapshot measure DIR WHAT ...` | exact numbers between robot parts at any pose (below) |
+| `snapshot_poses` | `jig snapshot poses DIR [list / set NAME J=V ... / remove NAME]` | the poses the team named (team.json); `set` and `remove` only when the user asks |
+| `snapshot_tree`, `snapshot_differs` | `jig snapshot tree DIR`, `jig snapshot differs DIR [OCC --reason ...]` | the joint tree; parts the team says differ from the real robot (setting one only on the user's words) |
+| `parts_lookup` | `jig parts lookup PART_NUMBER` | a goBILDA or REV part's published dimensions, each with its source; `part_not_in_library` means unknown |
+| `parts_check` | `jig parts check SNAPSHOT [--holes] [--all]` | every part-numbered component's modelled size against the library: `mismatch`, `unknown` (not a pass), `no_part_number` |
+| `doctor` | `jig doctor [--skip-mcp]` | what is installed and what is missing, each with a `fix`: run it first when the tools fail to start |
+| `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE] [--since OLD]` | findings, unknowns, what was checked; `--since` (the old snapshot folder or its report) reruns only what changed and marks the rest `carried_over` |
 | `physics_list`, `physics_describe`, `physics_run` | `jig physics list / describe CALC / run CALC --json '{...}'` | closed-form calculations with stated assumptions |
 | `brief_validate`, `brief_freeze`, `brief_diff` | `jig brief validate / freeze --by user / diff` | the contract |
 | `build` | `jig build PART.yaml [--set n=v] [--brep OUT]` | build one part file |
 | `measure` | `jig measure FILE [--holes] [--min-wall] [--point x,y,z] [--distance FILE] [--section z=5]` | exact numbers of one part |
-| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call |
+| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N] [--full]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call. The reply is short (status, stages, failures, `next_failure`, `back_to_planner`, `to_reviewer`, `accepted`, the tightest margin, unknown counts, reruns); the whole summary is in `run/summary.json` (`--full` prints it). The CLI exits 1 when the status is not `pass`, with the JSON still printed; through MCP it is a normal result, so read `status`, not the exit |
 | `style` | `jig style SNAPSHOT [--part FILE --placement JSON --attach-to OCC]` | the robot's style profile, and how a part differs |
 | `render` | `jig render FILE [--views iso front top right sheet drawing] [--out DIR]` | pictures of one part |
 | `export` | `jig export FILE --to 3mf/stl/step/brep` | print and CAD files, re-imported and compared |
 | `fusion_script`, `fusion_params`, `fusion_compare` | | send-to-Fusion only (`/jig:send-to-fusion`) |
 | `testrobot_make`, `testrobot_faults`, `testrobot_roundtrip`, `testrobot_fusion_scripts`, `testrobot_fusion_motion_script` | | the synthetic test robot with planted faults (development only) |
 | `snapshot_bench` | | timing of a snapshot load (development only) |
+
+`snapshot_measure` replaces the plugin's own measuring script (the same seven measurements, which the rehearsal used as that script). `snapshot_poses`, `snapshot_tree`, `snapshot_differs`, `parts_lookup`, `parts_check`, `doctor`, `audit --since` and the short `check` reply are new with this pin and not yet rehearsed with the plugin.
 
 Newer engine tools (in the pinned engine and checked against its help text, but **not yet rehearsed** with the plugin: the rehearsal ran on an older engine). If one fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
 
@@ -50,23 +58,18 @@ The engine's `check --pictures` draws the spec's picture set (`picture_set` in t
 
 Errors come back as `{"ok": false, "error": {"code", "message", ...}}` with the numbers needed to fix them. Never retry an error unchanged.
 
-## Measuring the robot: `robot_measure.py`
+## Measuring the robot: `snapshot_measure`
 
-The engine has no tool yet for arbitrary measurements between robot parts, so this skill ships a read-only script that uses the engine's snapshot loader and exact distance. Run it with the engine's Python (same source as the server):
-
-```bash
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@9d661ddb23feb2b235b7759d7c43983b40a24e1a#subdirectory=engine}" \
-  python "<this skill's folder>/scripts/robot_measure.py" <snapshot> <what> ...
-```
+`jig snapshot measure <snapshot> <what> [args] [--joint NAME=VALUE ...] [--name POSE] [--normal x|y|z|any]`, read-only:
 
 | what | prints |
 |---|---|
 | `find TEXT` | occurrence ids and names containing TEXT, and whether hidden |
 | `joints` | each joint: type, axis, origin, value, limits, what it moves |
-| `box OCC [--pose JSON]` | exact bounding box in the robot frame |
+| `box OCC` | exact bounding box in the robot frame |
 | `axes OCC` | round faces: diameter, axis direction, a point on the axis (shaft and bore positions) |
 | `planes OCC [--normal z]` | flat faces: normal, position along it (e.g. a deck's underside z), area |
-| `distance A B [--pose JSON]` | exact closest distance, the two points, overlap volume when they clash |
-| `near OCC MM [--pose JSON]` | every part within MM with its exact distance |
+| `distance A B` | exact closest distance, the two points, overlap volume when they clash |
+| `near OCC MM` | every part within MM with its exact distance |
 
-OCC is an id or text that matches exactly one occurrence. A pose is absolute joint values: `--pose '{"Transfer C": 274}'`. These are static measurements at one pose; for "through the whole motion" use the audit (motion and clearance checks), which sweeps every joint.
+OCC is an id or text that matches exactly one occurrence; anything else is an `unknown_occurrence` error listing the matches. A pose is absolute joint values, one `--joint` per joint (`--joint "Transfer C=274"`), or `--name` for a pose the team named (`snapshot_poses` lists them), with `--joint` values on top. Every reply echoes the pose it measured in. These are static measurements at one pose; for "through the whole motion" use the audit (motion and clearance checks), which sweeps every joint.
