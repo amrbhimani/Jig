@@ -28,7 +28,7 @@ Set `JIG_ENGINE_SOURCE` to a local `engine/` folder to run a development checkou
 | Role | Where | Default model | Sees |
 |---|---|---|---|
 | Planner | your main conversation (`jig-planner` skill) | the model you chose; the strongest is best | everything |
-| Builder | `agents/builder.md` | opus, medium effort, 40 turns | the frozen brief, the part format, the parts library, the team config |
+| Builder (one per part, in parallel) | `agents/builder.md` | opus, medium effort, 40 turns | its own part's view of the frozen brief, `brief.md`, the part format, the team config's fits |
 | Fit checker | `agents/fit-checker.md` | opus, 25 turns, fresh context | brief, parts, snapshot, engine output; never the builder's reasoning |
 | Physics checker | `agents/physics-checker.md` | haiku, 15 turns, fresh context | brief, parts, engine output |
 | Reviewer | `agents/reviewer.md` | fable, 15 turns, only for failures and borderline margins | brief, engine output, pictures |
@@ -49,6 +49,7 @@ Enforced by code:
 | Subagents never call Fusion | hook `fusion-pre` |
 | A brief is frozen only when your last message approves (go, yes, approve, build it) | hook `freeze` |
 | Approval records (`*.lock.json`, `versions/`) are never edited; subagents never edit a brief; checkers write only their reports | hook `files` |
+| Each builder writes only the one part it owns (its first write claims it) and its own report; a part another running builder owns is refused | hooks `files` / `agent-stop` |
 | The pipeline refuses an unapproved brief, or one changed since approval | engine (`jig check`) |
 | A check failing in two loops stops the pipeline and goes back to you | engine (`jig check`) |
 | Each agent's tools and turn limit | agent definitions (`tools`, `maxTurns`) |
