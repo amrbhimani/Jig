@@ -46,7 +46,7 @@ def local_config(tmp_path_factory):
     p.write_text(json.dumps({"fusion": {
         "sandbox_hub": "HUB_1", "sandbox_project": "PROJECT_2", "sandbox_project_id": "ID_3",
         "sandbox_folders": ["parts", "test-robot", "export-checks"],
-        "team_hub_read_only": "TEAM_4", "team_project_read_only": "TEAM_5"}}))
+        "team_hub_read_only": "TEAM_4", "team_project_read_only": "TEAM_5"}}), encoding="utf-8")
     return p
 
 
@@ -141,17 +141,17 @@ def test_script_and_expectation_files(tmp_path, snapshot_dir, local_config):
     out = tmp_path / "place.py"
     r = write_place_script(FIN, snapshot_dir, out, copy_name=COPY, source_up="+y", local_config=local_config, audit=False)
     assert r["ok"] and r["motion_tests"] == [{"part": "fin", "joint": "Transfer A", "delta": 90.0}]
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     ast.parse(text)
     assert "Placer(PLAN).run()" in text and "HUB_1" not in text  # names are read in Fusion, never written
-    assert json.loads((tmp_path / "place.expect.json").read_text())["copy_name"] == COPY
+    assert json.loads((tmp_path / "place.expect.json").read_text(encoding="utf-8"))["copy_name"] == COPY
 
 
 def test_copy_script(tmp_path, local_config):
     out = tmp_path / "copy.py"
     r = write_copy_script(out, source_name="jig-test-robot", copy_name=COPY, local_config=local_config)
-    assert r["ok"] and r["folder"] == "test-robot" and "copy_robot(PLAN)" in out.read_text()
-    ast.parse(out.read_text())
+    assert r["ok"] and r["folder"] == "test-robot" and "copy_robot(PLAN)" in out.read_text(encoding="utf-8")
+    ast.parse(out.read_text(encoding="utf-8"))
     for kw, code in [({"source_name": "x", "copy_name": "x copy"}, "not_a_copy"),
                      ({"source_name": "a Jig copy", "copy_name": "b Jig copy"}, "not_a_copy")]:
         with pytest.raises(JigError) as e:
@@ -232,7 +232,7 @@ def test_mat_diff():
 # ---------------------------------------------------------------- the runtime (guards: test_target.py)
 
 def test_runtime_checks_before_any_write():
-    src = place.RUNTIME.read_text()
+    src = place.RUNTIME.read_text(encoding="utf-8")
     run = src[src.index("    def run(self):"):src.index("def copy_robot")]
     assert run.index("self.guard()") < run.index("self.place()") < run.index("self.doc.save(")
     assert run.index("JIG_PLACE_FAILED") < run.index("self.doc.save(")

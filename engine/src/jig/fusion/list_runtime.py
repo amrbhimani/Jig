@@ -3,10 +3,12 @@
 pick which robot to import; it opens nothing. `jig fusion-candidates-script` appends a PLAN and a
 run() entry point to this file's text.
 
-Hub and project names come from the git-ignored local config at run time, never from this file.
-The run starts on the sandbox hub, switches to the team hub only to read the project's folder tree,
-and switches back in a `finally` (the switch back is asserted). It writes <out> (JSON) and prints
-only counts: JIG_CANDIDATES {json}. Run it again until it says complete.
+Hub and project names come from the config files at run time, never from this file. On a
+developer machine (a git-ignored jig-local.json): the run starts on the sandbox hub, switches to the
+team hub only to read the project's folder tree, and switches back in a `finally` (the switch back is
+asserted). On a team machine (jig-team.json only): it reads the project jig-team.json names on the
+active hub and switches nothing. It writes <out> (JSON) and prints only counts: JIG_CANDIDATES {json}.
+Run it again until it says complete.
 """
 import adsk.core, json, os, time
 
@@ -28,12 +30,20 @@ def find_hub(data, name):
 def run_listing(plan):
     t0 = time.time()
     app = adsk.core.Application.get()
-    cfg = json.load(open(plan['local_config'], 'r', encoding='utf-8'))['fusion']
     data = app.data
     home = data.activeHub
-    if home is None or home.name != cfg['sandbox_hub']:
-        raise Exception('Refusing to run: start on the sandbox hub')
-    team = find_hub(data, cfg['team_hub_read_only'])
+    if plan.get('local_config'):  # developer machine: from the sandbox hub to the team hub and back
+        cfg = json.load(open(plan['local_config'], 'r', encoding='utf-8'))['fusion']
+        sandbox_hub, project_name = cfg['sandbox_hub'], cfg['team_project_read_only']
+        if home is None or home.name != sandbox_hub:
+            raise Exception('Refusing to run: start on the sandbox hub')
+        team = find_hub(data, cfg['team_hub_read_only'])
+    else:  # team machine: the project jig-team.json names, on the hub already active
+        cfg = json.load(open(plan['team_config'], 'r', encoding='utf-8'))['fusion']
+        sandbox_hub, project_name = None, cfg['project']
+        if home is None:
+            raise Exception('Refusing to run: no active hub')
+        team = home
     # Resumable: the out file keeps the files listed so far and the folders still to read (path, the
     # index of the next file in it, whether its sub-folders are queued already). Run again until 'complete' is true.
     prev = json.load(open(plan['out'], encoding='utf-8')) if os.path.isfile(plan['out']) else None
@@ -45,14 +55,15 @@ def run_listing(plan):
     timing = {}
     cache = {}  # folder path -> DataFolder, for this run
     try:
-        data.activeHub = team
+        if team is not home:
+            data.activeHub = team
         proj = None
         for i in range(team.dataProjects.count):
             p = team.dataProjects.item(i)
-            if p.name == cfg['team_project_read_only']:
+            if p.name == project_name:
                 proj = p
         if proj is None:
-            raise Exception('team project named in the local config not found')
+            raise Exception('team project named in the config not found')
         while pending and time.time() - t0 < budget:
             path, start, queued = pending[0]
             folder = cache.get(path)
@@ -94,8 +105,9 @@ def run_listing(plan):
             else:
                 pending[0] = [path, i, True]  # sub-folders already queued
     finally:
-        data.activeHub = home
-    if data.activeHub is None or data.activeHub.name != cfg['sandbox_hub']:
+        if team is not home:
+            data.activeHub = home
+    if sandbox_hub is not None and (data.activeHub is None or data.activeHub.name != sandbox_hub):
         raise Exception('the active hub is not the sandbox hub after the listing; switch back by hand')
     truncated = bool(pending)
     designs = [f for f in files if f['extension'] == 'f3d']
@@ -105,6 +117,6 @@ def run_listing(plan):
     with open(plan['out'], 'w', encoding='utf-8') as fh:
         json.dump(out, fh, indent=1)
     summary = {'ok': True, 'documents': len(files), 'designs': len(designs), 'candidates': len(candidates),
-               'complete': not truncated, 'folders_left': len(pending), 'back_on_sandbox_hub': True, 'time_s': time.time() - t0,
+               'complete': not truncated, 'folders_left': len(pending), 'back_on_sandbox_hub': sandbox_hub is not None, 'time_s': time.time() - t0,
                'property_time_s': dict((k, round(v, 2)) for k, v in timing.items())}
     print('JIG_CANDIDATES ' + json.dumps(summary, separators=(',', ':')))

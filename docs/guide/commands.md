@@ -245,11 +245,15 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
-  --set NAME=VALUE
+                        where to write the script (.py); the folder must exist
+  --set NAME=VALUE      a parameter's new value
   --doc-name DOC_NAME   the document the export made
   --folder FOLDER       the work subfolder it is in
   --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
 ```
 
 ## `jig fusion-compare`
@@ -265,7 +269,7 @@ positional arguments:
 
 options:
   -h, --help        show this help message and exit
-  --set NAME=VALUE
+  --set NAME=VALUE  a parameter override the script was written with
 ```
 
 ## `jig fusion-import-script`
@@ -277,7 +281,7 @@ usage: jig fusion-import-script [-h] -o OUTPUT --doc-name DOC_NAME [--out OUT] [
                                 [--folder FOLDER] [--previous PREVIOUS] [--budget-s BUDGET_S]
                                 [--read-properties] [--hidden-parts {mesh,skip}]
                                 [--mesh-deviation-mm MESH_DEVIATION_MM] [--hidden-pass]
-                                [--local-config LOCAL_CONFIG]
+                                [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
 
 options:
   -h, --help            show this help message and exit
@@ -301,7 +305,12 @@ options:
   --hidden-pass         SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly,
                         by temporary copies; not read-only, ends in a deliberate rollback error,
                         never saves, leaves the document marked modified
+  --team-config TEAM_CONFIG
+                        path to jig-team.json; on a team machine the default import folder is
+                        robots/ beside it (default: found in a parent folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json; on a developer machine the default import folder
+                        is robots/ beside it (default: found in a parent folder)
 ```
 
 ## `jig fusion-import-changes`
@@ -312,8 +321,8 @@ What changed between two imports of the same robot.
 usage: jig fusion-import-changes [-h] previous current
 
 positional arguments:
-  previous
-  current
+  previous    the earlier import folder (holds fusion/scan.json)
+  current     the newer import folder of the same robot
 
 options:
   -h, --help  show this help message and exit
@@ -325,14 +334,23 @@ Write the read-only script that lists the team project's documents.
 
 ```text
 usage: jig fusion-candidates-script [-h] -o OUTPUT [--out OUT] [--budget-s BUDGET_S]
-                                    [--local-config LOCAL_CONFIG]
+                                    [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
 
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
-  --out OUT             JSON to write (default: robots/candidates.json next to jig-local.json)
+                        where to write the script (.py); the folder must exist
+  --out OUT             JSON to write (default: robots/candidates.json next to jig-local.json,
+                        else jig-team.json)
   --budget-s BUDGET_S   seconds per run (default 38; one MCP call times out at about 60)
+  --team-config TEAM_CONFIG
+                        path to jig-team.json: on a team machine (no jig-local.json) the script
+                        lists the project it names on the active hub (default: found in a parent
+                        folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json: on a developer machine the script reads the team
+                        hub it names and returns to the sandbox hub (default: found in a parent
+                        folder)
 ```
 
 ## `jig fusion-copy-script`
@@ -346,11 +364,15 @@ usage: jig fusion-copy-script [-h] -o OUTPUT --source SOURCE --copy-name COPY_NA
 options:
   -h, --help            show this help message and exit
   -o OUTPUT, --output OUTPUT
+                        where to write the script (.py); the folder must exist
   --source SOURCE       the robot document to copy (in the sandbox robot folder)
   --copy-name COPY_NAME
                         name of the copy; must contain 'Jig copy'
   --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
 ```
 
 ## `jig fusion-place-script`
@@ -394,7 +416,10 @@ options:
                         how far to move each mount's joint (default 90 deg or 10 mm)
   --no-audit            skip the jig.audit run on the same overlay
   --team-config TEAM_CONFIG
+                        path to jig-team.json (default: found in a parent folder)
   --local-config LOCAL_CONFIG
+                        path to jig-local.json, which pins writes to the sandbox (default: found
+                        in a parent folder)
 ```
 
 ## `jig fusion-place-compare`
@@ -420,11 +445,11 @@ Check a fresh import of the copy holds the placed parts where the brief put them
 usage: jig fusion-place-verify [-h] --snapshot SNAPSHOT expect
 
 positional arguments:
-  expect
+  expect               the .expect.json written beside the placement script
 
 options:
   -h, --help           show this help message and exit
-  --snapshot SNAPSHOT
+  --snapshot SNAPSHOT  a fresh import of the robot copy after the placement
 ```
 
 ## `jig mcp`
