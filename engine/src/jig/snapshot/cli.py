@@ -8,7 +8,7 @@ from jig.core import JigError
 
 
 def register(subparsers) -> None:
-    p = subparsers.add_parser("snapshot", help="robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench")
+    p = subparsers.add_parser("snapshot", help="robot snapshot: info, verify, pose, poses, differs, field, tree, measure, prepare, bench")
     sub = p.add_subparsers(dest="snapshot_command", required=True)
 
     s = sub.add_parser("info", help="counts, joints, unknowns and sizes")
@@ -43,6 +43,14 @@ def register(subparsers) -> None:
     s.add_argument("--date", default=None, help="when (ISO date)")
     s.add_argument("--clear", action="store_true", help="remove the mark")
     s.set_defaults(func=_differs)
+
+    s = sub.add_parser("field", help="field components (floor tiles: not the robot): list, --add, --remove, --propose")
+    s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
+    s.add_argument("--add", action="append", default=[], metavar="NAME|ID",
+                   help="mark as field: an occurrence id, a name, or a base name (every instance); its children follow")
+    s.add_argument("--remove", action="append", default=[], metavar="NAME|ID", help="mark as robot again (also a part tagged or proposed as field)")
+    s.add_argument("--propose", action="store_true", help="list what the proposal rules would add, changing nothing")
+    s.set_defaults(func=_field)
 
     s = sub.add_parser("tree", help="the kinematic roots and the joint tree forward kinematics walks")
     s.add_argument("dir", help="robot snapshot folder (the one holding manifest.json)")
@@ -143,6 +151,18 @@ def _differs(args: argparse.Namespace) -> dict:
     if args.clear:
         return {"ok": True, **team.clear_differs(args.dir, args.occurrence)}
     return {"ok": True, **team.set_differs(args.dir, args.occurrence, args.reason or "", noted_by=args.by, noted_at=args.date)}
+
+
+def _field(args: argparse.Namespace) -> dict:
+    from jig.snapshot import field
+
+    if args.propose:
+        from jig.snapshot.loader import load
+
+        return {"ok": True, "proposed": field.propose(load(args.dir)), **field.listing(args.dir)}
+    if args.add or args.remove:
+        return {"ok": True, **field.set_field(args.dir, args.add, args.remove)}
+    return {"ok": True, **field.listing(args.dir)}
 
 
 def _tree(args: argparse.Namespace) -> dict:

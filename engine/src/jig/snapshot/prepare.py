@@ -143,6 +143,9 @@ def prepare(
                        "readable geometry file, so the snapshot is marked incomplete, not ready",
                        path=str(root), stage="incomplete", components_without_geometry=len(no_mesh),
                        fix=missing_geometry_fix(root))
+    from jig.snapshot.field import mark_proposals
+
+    field = mark_proposals(root)  # a Fusion import has no field: propose tiles by rule, say so
     from jig.render import lod  # lighter meshes for whole-robot pictures (needs the files above)
 
     pictures = lod.write(root)
@@ -157,6 +160,7 @@ def prepare(
         **({"components_without_geometry": len(no_mesh), "without_geometry": no_mesh[:10],
             "fix": missing_geometry_fix(root)} if no_mesh else {}),
         **({"converted_from_fusion": converted} if converted else {}),
+        **({"field": field} if field is not None else {}),
     }
 
 
