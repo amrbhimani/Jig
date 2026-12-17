@@ -79,8 +79,8 @@ def mesh_import(tmp_path_factory, fusion_built_dir) -> Path:
     (root / "fusion").mkdir()
     (root / "parts").mkdir()
     shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
-    (root / "fusion" / "plan.json").write_text(json.dumps({"mesh_deviation_mm": 0.005}))
-    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    (root / "fusion" / "plan.json").write_text(json.dumps({"mesh_deviation_mm": 0.005}), encoding="utf-8")
+    scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
     ncomp = {c.id: c for c in nstruct.components}
     nocc = {o.id: o.component for o in nstruct.occurrences}
@@ -151,7 +151,7 @@ def test_ascii_stl(tmp_path):
     lines = ["solid box"]
     for tri in v[t]:
         lines += ["facet normal 0 0 0", "outer loop", *[f"vertex {x} {y} {z}" for x, y, z in tri], "endloop", "endfacet"]
-    (tmp_path / "a.stl").write_text("\n".join(lines + ["endsolid box"]))
+    (tmp_path / "a.stl").write_text("\n".join(lines + ["endsolid box"]), encoding="utf-8")
     assert geo.measure(geo.read_stl_solid(tmp_path / "a.stl"), [1.0])["volume_mm3"] == pytest.approx(24)
 
 

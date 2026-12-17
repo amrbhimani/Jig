@@ -112,7 +112,7 @@ class _Svg:
         body = "\n".join(self.parts)
         path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" '
                         f'height="{self.h}" viewBox="0 0 {self.w} {self.h}">\n'
-                        f'<rect width="100%" height="100%" fill="#ffffff"/>\n{body}\n</svg>\n')
+                        f'<rect width="100%" height="100%" fill="#ffffff"/>\n{body}\n</svg>\n', encoding="utf-8")
         return str(path)
 
 
