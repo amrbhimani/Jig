@@ -156,6 +156,8 @@ class Builder(object):
             n = math.sqrt(sum(x * x for x in a))
             e = [b[k] + a[k] / n * L for k in range(3)]
             return tb.createCylinderOrCone(P(b), r['radius_mm'] * CM, P(e), r['radius_mm'] * CM)
+        if op == 'prism':
+            return self.rect_prism(r)
         if op == 'union':
             out = self.solid(r['items'][0])
             for it in r['items'][1:]:
@@ -169,6 +171,21 @@ class Builder(object):
                     raise Exception('cut failed')
             return out
         raise Exception('recipe %r is not supported by the Fusion builder' % op)
+
+    def rect_prism(self, r):
+        """A prism whose outline is a rectangle (the only kind the plan allows; checked in Python):
+        an oriented box, since the temporary B-Rep manager cannot extrude a face."""
+        w, d = r['from_mm'], r['to_mm'] - r['from_mm']
+        pl = r['plane']
+        pts = [(u, v, w) if pl == 'xy' else (w, u, v) if pl == 'yz' else (u, w, v) for u, v in r['points_mm']]
+        n = (0, 0, 1) if pl == 'xy' else (1, 0, 0) if pl == 'yz' else (0, 1, 0)
+        a = [pts[1][k] - pts[0][k] for k in range(3)]
+        b = [pts[2][k] - pts[1][k] for k in range(3)]
+        la, lb = math.sqrt(sum(x * x for x in a)), math.sqrt(sum(x * x for x in b))
+        c = [sum(p[k] for p in pts) / 4.0 + n[k] * d / 2.0 for k in range(3)]
+        ob = adsk.core.OrientedBoundingBox3D.create(P(c), V([x / la for x in a]), V([x / lb for x in b]),
+                                                   la * CM, lb * CM, abs(d) * CM)
+        return self.tb.createBox(ob)
 
     def fill_component(self, comp, part):
         comp.name = part['name']
