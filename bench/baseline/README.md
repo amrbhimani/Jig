@@ -27,7 +27,7 @@ The fence and pulley checks were copied from `bench/ftc/checks`, where they had 
 
 Both Jig fence builders found this on their own; I confirmed it from the brief's numbers. `cases/fence/checks.py` now tests pockets at Z 15.5, 29.3 and 65.3 only. The Z 85.5 through hole is still checked. No arm had been scored on the fence check before the change.
 
-The original in `bench/ftc/checks/fence_checks.py` still has the error. Its owner should fix it too.
+`bench/ftc/checks/fence_checks.py` has the same correction (2026-12-16).
 
 The brief has a smaller slip as well: it says "four M4 clearance holes" but lists five heights.
 

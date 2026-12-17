@@ -1,7 +1,10 @@
 # Read-only Fusion check for the build-fence-from-spec case (LEFT fence).
 # Run through the Fusion MCP with readOnly: true after the build. Prints PASS/FAIL per check.
 # Expected values come from the real build of this part (2026-11-11), reproduced in fixtures/approved-plan-fence.md.
-# Untested as of 2026-12-15 (Fusion was not connected when it was written).
+# Corrected 2026-12-16: no head pocket is expected at Z 85.5. That pocket (u 126 to 152, Z 81.1 to 89.9)
+# lies wholly in material the top relief already removes (the relief line from (99, 92) to (136, 66) is at
+# Z 73 or lower from u 126 on), so it leaves no face. The Z 85.5 through hole in the end plate is still checked.
+# bench/baseline/cases/fence/checks.py has the same correction.
 import adsk.core, adsk.fusion
 
 NAME = 'Funnel fence - robot LEFT (+x) - PETG - print 1'
@@ -12,6 +15,7 @@ OUTSIDE = [(120, 14, 80), (140, 7.3, 70), (154, 5, 29.3), (140, 5, 29.3), (53.8,
            (100, 10, 50), (100, 30, 50), (60, 45, 50), (53.8, 46, 30)]
 HOLES_END = [(5, z) for z in (15.5, 29.3, 65.3, 85.5)]
 HOLES_TAB = [(44, 40), (44, 76)]
+POCKETS_END = [(5, z) for z in (15.5, 29.3, 65.3)]  # not 85.5: see the note above
 
 
 def check(name, ok, detail=''):
@@ -50,7 +54,7 @@ def run(_context: str):
     for y, z in HOLES_END + HOLES_TAB:
         hit = any(abs(r - 2.2) < 0.01 and abs(cy - y) < TOL and abs(cz - z) < TOL for r, cy, cz in cyl)
         all_ok &= check(f'M4 clearance hole r 2.2 at Y {y} Z {z}', hit)
-    for y, z in HOLES_END:
+    for y, z in POCKETS_END:
         hit = any(abs(r - 4.4) < 0.01 and abs(cy - y) < TOL and abs(cz - z) < TOL for r, cy, cz in cyl)
         all_ok &= check(f'head pocket r 4.4 at Y {y} Z {z}', hit)
     corner = any(isinstance(f.geometry, adsk.core.Cylinder) and abs(f.geometry.radius * 10 - 4.0) < 0.01
