@@ -95,6 +95,15 @@ def test_motion_by_the_mesh_path_matches(bench, monkeypatch):
             assert c["clearance_mm"] == pytest.approx(near[tuple(c["parts"])], abs=1e-4)
 
 
+def test_motion_budget_spent_leaves_unknowns(bench):
+    """With no CPU to spare, the cheapest sweep runs and the rest are one unknown for the joint,
+    never a pass."""
+    r = audit.run(bench, checks=["motion"], workers=1, motion_budget_s=1e-9)
+    (u,) = [u for u in r.unknowns if u["kind"] == "sweeps_not_run"]
+    swing = r.checked["motion"]["joints"]["Swing"]
+    assert u["joints"] == ["Swing"] and u["numbers"]["pairs"] == swing["sweeps_not_run"] == swing["pairs"] - 1
+
+
 def test_drivetrain(bench):
     r = audit.run(bench, checks=["drivetrain"], workers=1)
     f = only(r, "drivetrain")

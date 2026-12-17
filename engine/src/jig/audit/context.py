@@ -29,6 +29,7 @@ class Options:
     exclude_tags: tuple[str, ...] = ("reference", "removed")  # removed: taken off in an overlay
     workers: int = 1
     rules: dict | None = None
+    motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
 
 

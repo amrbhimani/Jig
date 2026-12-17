@@ -210,6 +210,21 @@ def test_a_task_past_its_cap_is_stopped(contacts_dir):
 
 
 @pytest.mark.slow
+def test_tasks_past_the_cpu_budget_are_not_run(contacts_dir):
+    """Once the tasks have used the budget between them, the rest are NotRun (never a result)."""
+    from jig.audit import parallel
+
+    ctx = _ctx(contacts_dir, workers=2)
+    out = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.4] * 10, cap_s=30.0, budget_cpu_s=1.0)
+    done = [r for r in out if not isinstance(r, parallel.NotRun)]
+    assert 2 <= len(done) <= 6 and all(r == 0.4 for r in done)
+    assert all(isinstance(r, parallel.NotRun) for r in out[len(done):])  # in order: the first tasks ran
+    ctx1 = _ctx(contacts_dir, workers=1)  # in this process too
+    out = parallel.run_capped(ctx1, "jig.audit.parallel.spin_task", [0.3] * 6, cap_s=30.0, budget_cpu_s=0.5)
+    assert [isinstance(r, parallel.NotRun) for r in out] == [False, False, True, True, True, True]
+
+
+@pytest.mark.slow
 def test_a_worker_over_its_memory_share_is_replaced(contacts_dir, monkeypatch):
     """Each task keeps 200 MB that no cache drop frees; with a share far below that, every worker
     retires after its task and a fresh one takes the next: all results still arrive, in order."""

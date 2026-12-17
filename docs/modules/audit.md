@@ -23,6 +23,7 @@ report = audit.run(
     workers=None,             # processes for exact geometry; default from CPUs and memory; 1 = in-process
     exclude_tags=("reference", "removed"),   # scale filler, and parts a brief removes or replaces
     exact_cap_s=20.0,         # CPU seconds for the exact check of one part pair (needs workers > 1)
+    motion_budget_s=600.0,    # CPU seconds per worker for all motion sweeps (and for all combined searches)
 )
 report.findings   # ranked: severity, then size; ids "<check>-NNNN"
 report.unknowns   # ids "unknown-<kind>-NNNN"; never mixed into findings
@@ -40,7 +41,7 @@ CLI:
 ```
 jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--preferred-mm 5]
           [--pictures DIR] [--out report.json] [--rules FILE] [--workers N] [--include-reference]
-          [--exact-cap-s 20]
+          [--exact-cap-s 20] [--motion-budget-s 600]
 jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
@@ -149,7 +150,7 @@ From the exact distance, the shared volume and the round faces of the two parts:
      tolerances). No chunk within the window: the parts do not touch. The window allows each
      mesh 1.5 times its tolerance from its surface.
   2. Faces: when the faces whose boxes meet a near chunk are all planes, cylinders, cones,
-     spheres or tori and their box-near pairs number at most 500, each pair is measured exactly
+     spheres or tori and their box-near pairs number at most 50, each pair is measured exactly
      (OpenCascade) in order of box distance. Otherwise those faces are meshed finely (0.03 mm, once per face)
      and their triangles measured in numpy (`trimesh.py`: box trees walked together, then exact
      triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation
@@ -186,6 +187,14 @@ From the exact distance, the shared volume and the round faces of the two parts:
   `exact_cap_s` (200 s by default). One stopped there, or a combined search that used its
   4,000 distance evaluations without settling, is an unknown (`sweep_not_finished`,
   `combined_search_not_finished`, grouped by joint(s) and the two components), never a pass.
+- The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
+  on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit).
+  Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
+  path length of the fastest point); those not started when the budget is spent are one unknown
+  per joint (`sweeps_not_run`, with the count), and combined searches likewise
+  (`combined_search_not_finished`). On the owner's real robot (6,186 sweeps, two joints turned a
+  full turn for want of limits) more than half the sweeps hold a sliding contact or a clash for
+  most of a turn, sampled every 1 mm of travel: 35 s to several minutes each.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.

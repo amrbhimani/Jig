@@ -38,7 +38,7 @@ MESH_SAFETY = 1.5  # the window allows each mesh to stray 1.5 times its toleranc
 FINE_MM = 0.03  # second stage: the candidate faces alone, meshed this finely
 CHUNK_TRIANGLES = 128
 TOUCH_MM = 1e-7  # a distance this small is zero: the parts touch or overlap
-DIRECT_PAIRS = 500  # analytic faces only, and at most this many face pairs: measure them directly
+DIRECT_PAIRS = 50  # analytic faces only, and at most this many face pairs: measure them directly (above it the fine meshes were faster on a real robot)
 
 
 # ---------------------------------------------------------------- per-process caches

@@ -123,7 +123,7 @@ def _key(d: dict) -> str:
 
 
 def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rules=None, workers=None,
-                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0):
+                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0, motion_budget_s=600.0):
     """Audit `snap` (loaded) incrementally from an earlier audit. Returns the merged Report."""
     from jig.audit import CHECKS, run
     from jig.audit.report import Report, number_unknowns, rank
@@ -132,7 +132,7 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     t0 = time.perf_counter()
     wanted = list(CHECKS) if checks is None else [c.strip() for c in checks]
     opts = {"floor_mm": floor_mm, "preferred_mm": preferred_mm, "rules": rules, "workers": workers, "exclude_tags": exclude_tags,
-            "exact_cap_s": exact_cap_s}
+            "exact_cap_s": exact_cap_s, "motion_budget_s": motion_budget_s}
     new_sig = signatures(snap)
     new_set = settings(wanted, floor_mm, preferred_mm, rules, exclude_tags)
     old_rep, old_path = _old(since)

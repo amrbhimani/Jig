@@ -60,6 +60,13 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
     return list(pool.imap(_call, [(fn_path, t) for t in tasks], chunksize=chunk))
 
 
+class NotRun:
+    """The result of a task never started: the run's CPU budget was spent."""
+
+    def __repr__(self) -> str:
+        return "NotRun()"
+
+
 class TimedOut:
     """The result of a task that ran past its time cap (its worker was stopped)."""
 
@@ -79,6 +86,12 @@ def sweep_cap(ctx) -> float | None:
     return None if c is None else SWEEP_CAP_FACTOR * c
 
 
+def sweep_budget(ctx) -> float | None:
+    """CPU all motion sweeps (or all combined searches) may use between them."""
+    b = ctx.opt.motion_budget_s
+    return None if b is None else b * max(1, ctx.opt.workers)
+
+
 WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time
 MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec: under 4 GB)
 WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
@@ -90,18 +103,30 @@ def _cpu_s(proc) -> float:
     return t.user + t.system
 
 
-def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None) -> list:
+def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None,
+               budget_cpu_s: float | None = None) -> list:
     """Like run(), but a task that has used cap_s seconds of CPU is stopped: its worker process is
     killed and replaced, and its result is TimedOut. A worker past its share of MEMORY_BUDGET_MB
     after a task drops its caches, and is replaced if that does not bring it under. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1, an overlay snapshot, or fewer
-    than min_tasks tasks) every task runs to its end. progress(done, total) is called as tasks end."""
+    than min_tasks tasks) every task runs to its end. progress(done, total) is called as tasks end.
+    Once the tasks have used budget_cpu_s of CPU between them, no further task is started: the rest
+    are NotRun (tasks in order; put the cheap ones first)."""
     if not tasks:
         return []
     if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
-        return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
+        if budget_cpu_s is None:
+            return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
+        import importlib
+
+        mod, name = fn_path.rsplit(".", 1)
+        fn = getattr(importlib.import_module(mod), name)
+        out, t0 = [], time.process_time()
+        for t in tasks:
+            out.append(NotRun() if out and time.process_time() - t0 >= budget_cpu_s else fn(ctx, t))
+        return out
     import dataclasses
 
     import psutil
@@ -138,9 +163,16 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     for _ in range(n):
         start()
     left = len(tasks)
+    spent = 0.0  # CPU of the tasks ended so far
     finished = False
     try:
         while left:
+            if budget_cpu_s is not None and spent >= budget_cpu_s:
+                while todo:
+                    results[todo.popleft()] = NotRun()
+                    left -= 1
+                if not left:
+                    break
             for w in workers:
                 if w["ready"] and w["task"] is None and todo:
                     i = todo.popleft()
@@ -159,6 +191,10 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 elif kind == "error":
                     raise RuntimeError(f"audit worker task failed:\n{value}")
                 else:
+                    try:
+                        spent += _cpu_s(w["ps"]) - w["cpu0"]
+                    except psutil.Error:
+                        pass
                     results[w["task"]] = value
                     w["task"] = None
                     left -= 1
@@ -182,6 +218,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     used = cap_s
                 if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
                     results[w["task"]] = TimedOut(used)
+                    spent += used
                     left -= 1
                     if progress:
                         progress(len(tasks) - left, len(tasks))

@@ -32,6 +32,7 @@ def run(
     workers: int | None = None,
     exclude_tags=("reference", "removed"),
     exact_cap_s: float | None = 20.0,
+    motion_budget_s: float | None = 600.0,
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -39,7 +40,9 @@ def run(
     own sampling (each is checked like the saved pose).
     workers: processes for the exact-geometry work (default: from the machine; 1 = this process).
     exact_cap_s: longest exact check of one part pair in the saved pose; a pair that runs past it
-    is reported as an unknown (needs workers > 1; None: no limit)."""
+    is reported as an unknown (needs workers > 1; None: no limit).
+    motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
+    again); sweeps not started when it is spent are unknowns (None: no limit)."""
     import importlib
 
     from jig.audit import parallel
@@ -71,6 +74,7 @@ def run(
         workers=parallel.default_workers() if workers is None else max(1, int(workers)),
         rules=rules if isinstance(rules, dict) or rules is None else str(rules),
         exact_cap_s=None if exact_cap_s is None or exact_cap_s <= 0 else float(exact_cap_s),
+        motion_budget_s=None if motion_budget_s is None or motion_budget_s <= 0 else float(motion_budget_s),
     )
     ctx = Ctx(snap, opt, focus)
     report = Report()

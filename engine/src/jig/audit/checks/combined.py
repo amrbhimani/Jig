@@ -324,7 +324,12 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
         t = items[0][0]
         more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""
         secs = [r["timed_out_s"] for _t, r in items if r.get("timed_out_s") is not None]
-        why = f"ran past its {max(secs):.0f} s limit" if secs else f"used its {MAX_EVALS_PER_PAIR} distance evaluations"
+        if all(r.get("not_run") for _t, r in items):
+            why = "was not run: the combined check's time budget was spent first"
+        elif secs:
+            why = f"ran past its {max(secs):.0f} s limit"
+        else:
+            why = f"used its {MAX_EVALS_PER_PAIR} distance evaluations"
         report.unknowns.append(unknown(
             "combined", "combined_search_not_finished",
             f"Whether {l1} and {l2} moving together drive {ctx.label(t[2])} into {ctx.label(t[3])}{more} was not fully checked: "
@@ -365,9 +370,13 @@ def _box(boxes, static_box, d1, d2, o, m1, m2):
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
     tasks, info = plan(ctx)
     results = parallel.run_capped(ctx, "jig.audit.checks.combined.search_task", tasks, parallel.sweep_cap(ctx), min_tasks=2,
-                                  progress=_log_progress("combined searches"))
+                                  progress=_log_progress("combined searches"), budget_cpu_s=parallel.sweep_budget(ctx))
     for k, (t, r) in enumerate(zip(tasks, results)):
-        if isinstance(r, parallel.TimedOut):  # an unknown, never a pass
+        if isinstance(r, parallel.NotRun):
+            results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
+                          "exhausted_budget": True, "clash": None, "floor_mm": t[6],
+                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "not_run": True}
+        elif isinstance(r, parallel.TimedOut):  # an unknown, never a pass
             results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
                           "exhausted_budget": True, "clash": None, "floor_mm": t[6],
                           "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "timed_out_s": r.seconds}
@@ -475,7 +484,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     info["clearance_findings"] = len(near)
     info["closest_without_clash"] = sorted(
         ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"],
-          **({} if r["closest"].get("exact", True) else {"at_least": True})} for r in results if r["clash"] is None and r.get("timed_out_s") is None),
+          **({} if r["closest"].get("exact", True) else {"at_least": True})} for r in results
+         if r["clash"] is None and r.get("timed_out_s") is None and not r.get("not_run")),
         key=lambda x: x["distance_mm"],
     )[:10]
     report.checked["combined"] = info
