@@ -225,7 +225,7 @@ class Scanner(object):
                     rec['nested'] = nested
                     docs.append(rec)
                     if out_of_date:
-                        issues.append({'code': 'linked_out_of_date', 'message': 'linked document %r: v%s used, v%s is the latest' % (rdf.name, version, rdf.latestVersionNumber), 'occurrence': oid})
+                        issues.append({'code': 'linked_out_of_date', 'message': out_of_date_message(rdf.name, version, rdf.latestVersionNumber), 'occurrence': oid})
                 doc_key = k
             comp = occ.component
             ck = comp_key(comp)
@@ -682,6 +682,14 @@ def part_files(parts, c, as_mesh):
     if as_mesh:
         return [os.path.join(parts, '%s.b%d.stl' % (c['id'], i)) for i in range(len(c['bodies']))]
     return [os.path.join(parts, c['id'] + '.step')]
+
+
+def out_of_date_message(name, used, latest):
+    """Fusion marks a link out of date also when it is at its latest version but a document it
+    links in turn is not."""
+    if used == latest:
+        return 'linked document %r is at its latest version (v%s), but Fusion marks it out of date: a document it links is out of date' % (name, used)
+    return 'linked document %r: v%s used, v%s is the latest' % (name, used, latest)
 
 
 def linked_document(occ):

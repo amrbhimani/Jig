@@ -327,3 +327,9 @@ def test_body_with_failed_physical_properties_is_flagged(tmp_path):
     assert body.com_mm is None
     text = script_text(import_plan("/x", "Robot"))
     assert "if pp.volume <= 0 and b.volume > 0:" in text and "'physical_properties_failed': True" in text
+
+
+def test_out_of_date_message_when_only_a_nested_link_is_behind():
+    (msg,) = runtime_functions("out_of_date_message")
+    assert msg("Arm", 4, 6) == "linked document 'Arm': v4 used, v6 is the latest"
+    assert "is at its latest version (v6)" in msg("Arm", 6, 6) and "a document it links is out of date" in msg("Arm", 6, 6)
