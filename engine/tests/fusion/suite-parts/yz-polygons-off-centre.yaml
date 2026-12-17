@@ -1,0 +1,38 @@
+jig_part: 0
+name: YZ polygons off centre
+material: petg
+params:
+  - {name: bar_len, value: 60, unit: mm, comment: Bar length along X (symmetric about the YZ plane)}
+  - {name: bar_side, value: 16, unit: mm, comment: Bar square side (Y and Z)}
+  - {name: hex_af, value: 8.15, unit: mm, comment: Hex across flats}
+  - {name: hex_y, value: 1.5, unit: mm, comment: Hex centre Y offset from the bar axis}
+  - {name: pent_af, value: 5, unit: mm, comment: Pentagon across flats}
+  - {name: pent_depth, value: 12, unit: mm, comment: Pentagon pocket depth from the YZ plane}
+features:
+  # A bar along X standing on Z = 0, built symmetric from the YZ plane, so the YZ plane is its middle
+  - sketch: Bar profile
+    plane: YZ
+    entities:
+      - rect: {center: [0, bar_side / 2], size: [bar_side, bar_side]}
+  - extrude: Bar
+    sketch: Bar profile
+    distance: bar_len
+    direction: symmetric
+  # The fault this case pins down (finger rotor A): a polygon on YZ whose centre is off the origin in
+  # both directions, cut symmetric through all from the middle plane. Half a cut is half the volume.
+  - sketch: Hex profile
+    plane: YZ
+    entities:
+      - polygon: {center: [hex_y, bar_side / 2], sides: 6, across_flats: hex_af, angle: 0}
+  - cut: Hex bore
+    sketch: Hex profile
+    through_all: true
+    direction: symmetric
+  # An odd polygon, turned, off centre the other way, cut one side only to a depth
+  - sketch: Pentagon profile
+    plane: YZ
+    entities:
+      - polygon: {center: [0 - 4, bar_side - 3.5], sides: 5, across_flats: pent_af, angle: 15}
+  - cut: Pentagon pocket
+    sketch: Pentagon profile
+    distance: pent_depth
