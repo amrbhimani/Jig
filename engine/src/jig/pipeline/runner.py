@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -500,12 +501,32 @@ class Runner:
         from jig.pipeline.partcheck import effective_orientation
         from jig.pipeline.physics_map import run_load
 
+        builds = dict(build_results or {})
+        lock = threading.Lock()
+
+        def build_of(part):
+            """The part file's build (feature sizes for load_calc); rebuilt when the shape was reused."""
+            with lock:
+                if part.id not in builds:
+                    path = self.parts_dir / part.filename
+                    br = None
+                    if path.suffix.lower() in (".yaml", ".yml"):
+                        from jig.part import Cache, build
+
+                        try:
+                            br = build(path, {k: str(v) for k, v in part.params.items()} or None, cache=Cache())
+                        except JigError:
+                            br = None
+                    builds[part.id] = br
+                return builds[part.id]
+
         def one(c):
             r = brief.requirement(c.id)
             part = brief.part(r.part)
             orient, _ = effective_orientation(part, (build_results or {}).get(r.part))
             try:
-                return c.id, run_load(r, part, brief, shapes[r.part], orientation=orient)
+                br = build_of(part) if r.kind == "load_calc" else None
+                return c.id, run_load(r, part, brief, shapes[r.part], orientation=orient, build=br)
             except JigError as e:
                 return c.id, {"id": c.id, "kind": c.kind, "stage": "physics", "parts": c.parts, "status": "unknown", "measured": {},
                               "message": f"{c.id}: could not compute: {e.message}", "to_reviewer": True}

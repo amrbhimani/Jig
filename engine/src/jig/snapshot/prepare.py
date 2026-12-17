@@ -12,6 +12,7 @@ from jig.snapshot import geometry as geo
 from jig.snapshot import store
 from jig.snapshot.kinematics import KinematicGraph
 from jig.snapshot.models import BOX_MARGIN_MM, FORMAT_VERSION, ImportIssue, Link, MeshRef
+from jig.snapshot.summary import missing_geometry_fix, needs_geometry
 
 DEFAULT_EXACT_SUFFIX = ".brep"  # see docs/decisions/004-snapshot-geometry.md
 DEFAULT_MESH_TOLERANCE_MM = 0.5
@@ -52,6 +53,8 @@ def prepare(
     jobs = []
     for comp in structure.components:
         g = comp.geometry
+        if g is not None:  # a re-prepare: what an earlier one wrote is valid only if this one writes it again
+            g.mesh = g.brep = g.box_min_mm = g.box_max_mm = None
         if g is None or (g.step is None and not g.stl):
             if comp.bodies:
                 issues.append(ImportIssue(code="geometry_missing", message="component has bodies but no geometry file", component=comp.id))
@@ -125,13 +128,21 @@ def prepare(
             issues.append(ImportIssue(code="joint_moves_nothing", message="no occurrence moves with this joint", joint=j.name))
 
     manifest.issues = issues
-    manifest.stage = "ready"
+    with_bodies = [c.id for c in structure.components if needs_geometry(c)]
+    no_mesh = [c.id for c in structure.components if needs_geometry(c) and (c.geometry is None or c.geometry.mesh is None)]
+    complete = not with_bodies or len(no_mesh) < len(with_bodies)
+    manifest.stage = "ready" if complete else "incomplete"
     manifest.format_version = FORMAT_VERSION
     manifest.mesh_tolerance_mm = mesh_tolerance_mm
     manifest.mesh_angular_tolerance_deg = mesh_angular_tolerance_deg
     store.write_json(root / store.STRUCTURE, structure)
     store.write_json(root / store.MOTION, motion)
     store.write_json(root / store.MANIFEST, manifest)
+    if not complete:
+        raise JigError("no_geometry", f"no part has geometry: none of the {len(with_bodies)} components with bodies or files has a "
+                       "readable geometry file, so the snapshot is marked incomplete, not ready",
+                       path=str(root), stage="incomplete", components_without_geometry=len(no_mesh),
+                       fix=missing_geometry_fix(root))
     from jig.render import lod  # lighter meshes for whole-robot pictures (needs the files above)
 
     pictures = lod.write(root)
@@ -143,6 +154,8 @@ def prepare(
         "links": len(links),
         "issues": len(issues),
         "picture_meshes": pictures,
+        **({"components_without_geometry": len(no_mesh), "without_geometry": no_mesh[:10],
+            "fix": missing_geometry_fix(root)} if no_mesh else {}),
         **({"converted_from_fusion": converted} if converted else {}),
     }
 

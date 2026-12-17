@@ -55,7 +55,9 @@ class Units(_Model):
 class Manifest(_Model):
     format: Literal["jig-robot-snapshot"] = FORMAT_NAME
     format_version: str = FORMAT_VERSION
-    stage: Literal["raw", "ready"] = "raw"  # raw: STEP + JSON only; ready: BREP cache, meshes, links
+    # raw: STEP + JSON only; ready: BREP cache, meshes, links; incomplete: prepared, but no part
+    # that has bodies has geometry (an import whose parts were not exported), not loadable
+    stage: Literal["raw", "incomplete", "ready"] = "raw"
     robot_name: str
     units: Units = Units()
     up_axis: Literal["+x", "-x", "+y", "-y", "+z", "-z"] = "+z"

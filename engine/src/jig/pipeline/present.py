@@ -140,6 +140,8 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
                    "governing": c["margin"].get("governing"), "status": c["status"]}
         point = next((getattr(r, k) for k in ("axis_point_mm", "root_point_mm", "hole_point_mm") if hasattr(r, k)), None)
         part = brief.part(r.part)
+        if point is None and r.part in shapes:  # a load_calc names no point: the part's centre
+            point = tuple(shapes[r.part].bounding_box().center())
         if pictures and point is not None and r.part in shapes:
             item = {"geom": shapes[r.part], "name": part.name}
             res = render.closeup([item], list(point), max(12.0, 0.6 * max(parts_out[[q["part"] for q in parts_out].index(r.part)]["bbox_mm"])),

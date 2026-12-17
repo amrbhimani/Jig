@@ -28,7 +28,7 @@ The 711 and 719 come from different trees: the default run is on the merged bran
 | Part format, native build, per-feature cache | `jig.part` | Done. Rebuild after one parameter change: 0.03 to 0.6 s |
 | Exact measurement | `jig.measure` | Done |
 | Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions |
-| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Nine planted defects are each caught by the intended stage |
+| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Ten planted defects are each caught by the intended stage; the sizes a load calculation needs are measured on the built part |
 | Physics | `jig.physics` | Done: 39 calculations, all on sourced data |
 | Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 13 of 13 planted faults found with the right numbers, and nothing extra |
 | Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail |

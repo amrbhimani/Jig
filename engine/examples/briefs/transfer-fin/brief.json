@@ -11,7 +11,7 @@
  "sources": [
   {"id": "S1", "kind": "snapshot", "ref": "shaft A axis at y -60, z 70; whip hub radius 7.5; deck underside z 120 (hidden, on the robot); Transfer A spins 0-360"},
   {"id": "S2", "kind": "vendor", "ref": "goBILDA 2106 8 mm REX shaft: 8 mm across the flats"},
-  {"id": "S3", "kind": "user", "ref": "fin 36.5 mm long, 6 wide, 3 thick, at x 15-21 between the whips; ball pushes 2 N at the tip; hub 24 mm round, 15 mm long"},
+  {"id": "S3", "kind": "user", "ref": "fin 36.5 mm long, 6 wide, 3 thick, at x 15-21 between the whips; ball pushes 2 N at the tip, a jammed ball 4 N; hub 24 mm round, 15 mm long"},
   {"id": "S4", "kind": "derived", "ref": "torque at the hub: 2.0 N m (motor stall through the 24T:16T stage, rounded up)"},
   {"id": "S5", "kind": "team_config", "ref": "jig-team.json printer and print settings"},
   {"id": "S6", "kind": "derived", "ref": "hub volume from the design, about 5950 mm3, +-10%"}
@@ -42,6 +42,12 @@
    "torque_Nm": 2.0, "safety_factor": 2, "source": "S4",
    "text": "The hex bore carries 2.0 N m with a safety factor of 2."},
   {"id": "R9", "kind": "print_orientation", "part": "drive-hub", "min_contact_area_mm2": 350, "source": "S3"},
-  {"id": "R10", "kind": "bed_fit", "part": "fin", "source": "S5"}
+  {"id": "R10", "kind": "bed_fit", "part": "fin", "source": "S5"},
+  {"id": "R11", "kind": "load_calc", "part": "fin", "calc": "beam", "safety_factor": 2, "source": "S3",
+   "inputs": {"support": "cantilever", "load_type": "point", "load_N": 4, "direction": "along", "section": {"shape": "rectangle"}},
+   "measure": {"length_mm": {"what": "feature_size", "feature": "Fin", "direction": [0, 0, 1]},
+               "section.width_mm": {"what": "feature_size", "feature": "Fin", "direction": [1, 0, 0]},
+               "section.height_mm": {"what": "feature_size", "feature": "Fin", "direction": [0, 1, 0]}},
+   "text": "A jammed ball pushes 4 N at the fin tip; the fin's measured length and section carry it with a factor of 2 (printed on its side, so the bending runs along the layers)."}
  ]
 }
