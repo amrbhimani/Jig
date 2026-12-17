@@ -313,7 +313,7 @@ options:
                         how far a hidden part's mesh may lie from its surface
   --hidden-pass         SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly,
                         by temporary copies; not read-only, ends in a deliberate rollback error,
-                        never saves, leaves the document marked modified
+                        never saves, and closes the document without saving
   --team-config TEAM_CONFIG
                         path to jig-team.json; on a team machine the default import folder is
                         robots/ beside it (default: found in a parent folder)

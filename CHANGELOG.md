@@ -26,6 +26,21 @@ below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/re
   write.
 - A re-import keeps `team.json` (named poses, parts that differ from the real robot).
 
+### Changed: picture speed and prepare memory (2026-12-16)
+- Whole-robot pictures draw lighter picture meshes that `jig snapshot prepare` writes beside the
+  coarse meshes, chosen by on-screen size (decision 013).
+  - On a 365-part robot the three views went from 20 to 27 s at 5.4 GB to about 5 s at under 3 GB.
+  - Framing, labels and captions are unchanged. Close-ups keep full detail.
+  - Re-run `jig snapshot prepare` on an existing robot to get the speed-up; until then it draws as
+    before.
+- `jig snapshot prepare` reads parts in worker processes capped by memory, and takes an STL part's
+  mesh straight from its triangles. On the same robot it went from 7 to 10 min at 4 to 6 GB to
+  about 4 min at 2.3 GB.
+- `jig fusion-import-script --hidden-pass` (sandbox or copies only) closes the document without
+  saving when it ends, and refuses to start while any open document has unsaved changes. Before,
+  it left the document marked modified, and Fusion's autosave recovery dialog then blocked every
+  MCP call.
+
 ### Changed (2026-12-16)
 - `jig check` prints a short reply by default (statuses, counts, failures, the tightest margin);
   `--full` prints the whole summary, which is always in `run/summary.json`. It exits with status 1

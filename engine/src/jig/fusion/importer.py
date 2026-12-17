@@ -55,7 +55,9 @@ def import_plan(out_dir: str | Path, doc_name: str, *, project: str | None = Non
 
 
 def script_text(plan: dict) -> str:
-    runtime = RUNTIME.read_text(encoding="utf-8")
+    from jig.fusion.writer import guard_text
+
+    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()  # the hidden pass uses its document rules
     data = json.dumps(plan, separators=(",", ":"))
     return (
         f"{runtime}\n\n# ---- plan written by `jig fusion-import-script` ----\n"
@@ -75,7 +77,8 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     hidden_pass=True writes the old exact pass for hidden parts, for the sandbox or a copy only, never
     a team's own document: run once with readOnly: false; it copies each hidden component's bodies
     into a temporary component, exports it as STEP and ends in a deliberate error (JIG_ROLLBACK) that
-    undoes the changes. It never saves, but Fusion leaves the document marked modified."""
+    undoes the changes, and closes the document without saving (so no modified document is left
+    open for Fusion's autosave). It refuses to start while any open document has unsaved changes."""
     if previous is not None and not (Path(previous) / SCAN).is_file():
         raise JigError("previous_not_an_import", "the previous folder holds no fusion/scan.json from an earlier import",
                        path=str(previous))
@@ -85,8 +88,8 @@ def write_import_script(out_script: str | Path, out_dir: str | Path, doc_name: s
     Path(out_script).write_text(script_text(plan), encoding="utf-8")
     if hidden_pass:
         run = ("sandbox or copies only, never a team's own document: readOnly: false, once, after the read pass; it ends "
-               "with a JIG_ROLLBACK error on purpose, which removes its temporary components; then close the document "
-               "without saving and reopen it")
+               "with a JIG_ROLLBACK error on purpose, which removes its temporary components, and closes the "
+               "document without saving; reopen it to carry on")
     else:
         run = "readOnly: true; repeat until the JIG_IMPORT line says remaining 0"
     return {"ok": True, "script": str(out_script), "out_dir": plan["out_dir"], "document": doc_name,

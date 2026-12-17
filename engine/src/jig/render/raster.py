@@ -320,7 +320,7 @@ def dilate(mask: np.ndarray, width_px: float) -> np.ndarray:
     return out
 
 
-def _merge(layers: list[Layer], camera: Camera):
+def _merge(layers: list[Layer]):
     verts, tris, normals, colors, owner = [], [], [], [], []
     off = 0
     for i, layer in enumerate(layers):
@@ -344,15 +344,34 @@ def _hatch(img: np.ndarray, mask: np.ndarray, period: float, width: float) -> No
     img[yy, xx] = img[yy, xx] * 0.35 + 0.65
 
 
+def merge_layers(layers: list[Layer]) -> dict:
+    """The layers' meshes joined once, for drawing several views of the same layers (pass as
+    `render(merged=)`; read only, so views drawn in parallel can share it)."""
+    opaque = [ly for ly in layers if ly.opacity >= 0.999]
+    ghosts = [ly for ly in layers if ly.opacity < 0.999]
+    styles: dict[tuple, list[np.ndarray]] = {}
+    for ly in layers:  # one edge mask per edge style, not per layer
+        if ly.edge_color is None or len(ly.mesh.triangles) == 0:
+            continue
+        a = ly.edge_opacity * (ly.opacity if ly.opacity < 0.999 else 1.0)
+        styles.setdefault((tuple(ly.edge_color), round(a, 3)), []).append(ly.mesh.feature_edges())
+    return {"opaque": _merge(opaque) if opaque else None,
+            "ghosts": _merge(ghosts) if ghosts else None,
+            "edges": {k: np.concatenate(v) for k, v in styles.items()}}
+
+
 def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
            background=(1.0, 1.0, 1.0), edge_width_px: float = 1.6, clip=None,
-           back_color=None) -> Raster:
+           back_color=None, merged: dict | None = None) -> Raster:
     """Draw layers into an RGB float image of frame.width x frame.height.
 
     clip: optional (point, normal) in world mm; geometry on the normal's side is cut away.
     back_color: RGB for faces seen from behind (inside of a cut), "layer" for a darker shade
         of each part's own colour, or None for normal shading.
+    merged: `merge_layers(layers)`, when the same layers are drawn in several views.
     """
+    if merged is None:
+        merged = merge_layers(layers)
     hf = frame.scaled(ssaa)
     w, h = hf.width, hf.height
     bg = np.asarray(background, dtype=np.float64)
@@ -378,7 +397,7 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
     zbuf = np.full((h, w), np.inf, dtype=np.float32)
     owner_px = np.full((h, w), -1, dtype=np.int32)
     if opaque:
-        v, t, n, col, own = _merge(opaque, camera)
+        v, t, n, col, own = merged["opaque"]
         cam = camera.project(v)
         sv = np.column_stack([hf.to_px(cam[:, :2]), cam[:, 2]])
         cull = np.array([ly.cull_back for ly in opaque], dtype=bool)
@@ -397,7 +416,7 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
         if hatched:
             _hatch(img, np.isin(owner_px, hatched), 7 * ssaa, 2.2 * ssaa)
     if ghosts:
-        v, t, n, col, owner = _merge(ghosts, camera)
+        v, t, n, col, owner = merged["ghosts"]
         cam = camera.project(v)
         sv = np.column_stack([hf.to_px(cam[:, :2]), cam[:, 2]])
         tid_g, z_g = _rasterize(sv, t, w, h, keep)
@@ -410,15 +429,9 @@ def render(layers: list[Layer], camera: Camera, frame: Frame, *, ssaa: int = 2,
     # Edges: depth-tested against opaque surfaces; ghost edges drawn fainter.
     span = float(np.ptp(zbuf[np.isfinite(zbuf)])) if np.isfinite(zbuf).any() else 1.0
     tol = 2.0 / hf.scale + 1e-4 * span
-    styles: dict[tuple, list[np.ndarray]] = {}
-    for ly in layers:  # one mask per edge style, not per layer
-        if ly.edge_color is None or len(ly.mesh.triangles) == 0:
-            continue
-        a = ly.edge_opacity * (ly.opacity if ly.opacity < 0.999 else 1.0)
-        styles.setdefault((tuple(ly.edge_color), round(a, 3)), []).append(ly.mesh.feature_edges())
     ink = np.zeros((h, w), dtype=bool)
-    for (ecol, a), segs in styles.items():
-        segs_cam = camera.project(np.concatenate(segs))
+    for (ecol, a), segs in merged["edges"].items():
+        segs_cam = camera.project(segs)
         mask = _edge_mask(segs_cam, hf, zbuf, edge_width_px * ssaa, tol)
         img[mask] = img[mask] * (1 - a) + np.asarray(ecol, np.float32) * a
         ink |= mask

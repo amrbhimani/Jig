@@ -96,6 +96,21 @@ def feature_edges(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     return mesh.vertices[feature_edge_indices(mesh, angle_deg)]
 
 
+def unique_rows(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Like np.unique(a, axis=0, return_index=True, return_inverse=True)[1:] for an integer
+    (N, k) array, sorted the same way, but by lexsort on the columns (many times faster)."""
+    a = np.asarray(a)
+    if len(a) == 0:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    order = np.lexsort(a.T[::-1])
+    s = a[order]
+    new = np.ones(len(a), bool)
+    new[1:] = (s[1:] != s[:-1]).any(axis=1)
+    inv = np.empty(len(a), np.int64)
+    inv[order] = np.cumsum(new) - 1
+    return order[new], inv
+
+
 def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     """Edges worth drawing, as (K, 2) vertex index pairs.
 
@@ -110,8 +125,7 @@ def feature_edge_indices(mesh: Mesh, angle_deg: float = 30.0) -> np.ndarray:
     verts = mesh.vertices
     scale = float(np.ptp(verts, axis=0).max()) or 1.0
     q = np.round(verts / (scale * 1e-7)).astype(np.int64)
-    _, weld = np.unique(q, axis=0, return_inverse=True)
-    weld = weld.reshape(-1)
+    _, weld = unique_rows(q)
     wt = weld[tris]
     e = np.concatenate([wt[:, [0, 1]], wt[:, [1, 2]], wt[:, [2, 0]]])
     raw = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
@@ -154,9 +168,8 @@ def simplify(mesh: Mesh, cell_mm: float) -> Mesh:
     if len(t) == 0 or cell_mm <= 0:
         return mesh
     cell_key = np.floor(v / cell_mm).astype(np.int64)
-    cells, cell_of = np.unique(cell_key, axis=0, return_inverse=True)
-    cell_of = cell_of.reshape(-1)
-    ncell = len(cells)
+    first, cell_of = unique_rows(cell_key)
+    ncell = len(first)
     cnt = np.bincount(cell_of, minlength=ncell).astype(np.float64)
     pos = np.stack([np.bincount(cell_of, v[:, k], ncell) for k in range(3)], axis=1) / cnt[:, None]
     bucket = np.rint(mesh.normals * 1.5).astype(np.int64) + 2  # 0..4 per axis, about 40 degrees
@@ -182,7 +195,8 @@ def simplify(mesh: Mesh, cell_mm: float) -> Mesh:
         idx = feature_edge_indices(mesh) if mesh._edge_idx is None else mesh._edge_idx
         ec = cell_of[idx]
         ec = ec[ec[:, 0] != ec[:, 1]]
-        ec = np.unique(np.sort(ec, axis=1), axis=0)
+        ec = np.sort(ec, axis=1)
+        ec = ec[unique_rows(ec)[0]]
         out._edges = pos[ec]
     else:
         out._edges = np.zeros((0, 2, 3))

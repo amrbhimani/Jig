@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from jig.render.mesh import Mesh, simplify
+from jig.render.mesh import Mesh, simplify, unique_rows
 
 FORMAT = 1
 INDEX = "meshes/picture-index.json"
@@ -54,7 +54,7 @@ def is_closed(mesh: Mesh) -> bool:
         return False
     v = mesh.vertices
     scale = float(np.ptp(v, axis=0).max()) or 1.0
-    _, weld = np.unique(np.round(v / (scale * 1e-7)).astype(np.int64), axis=0, return_inverse=True)
+    _, weld = unique_rows(np.round(v / (scale * 1e-7)).astype(np.int64))
     wt = weld.reshape(-1)[t]
     d = np.concatenate([wt[:, [0, 1]], wt[:, [1, 2]], wt[:, [2, 0]]])
     d = d[d[:, 0] != d[:, 1]]
@@ -74,7 +74,7 @@ def is_closed(mesh: Mesh) -> bool:
 
 def hull_points(v: np.ndarray) -> np.ndarray:
     """The vertices on the convex hull (all of them when the hull cannot be made: flat parts)."""
-    v = np.unique(np.asarray(v), axis=0)
+    v = np.asarray(v)
     if len(v) <= 8:
         return v
     try:
@@ -95,11 +95,9 @@ def robot_size_mm(snap) -> float:
     return float((hi.max(axis=0) - lo.min(axis=0)).max()) or 1.0
 
 
-def build(snap) -> dict:
-    """{levels_mm, components: {id: {closed, levels: [Mesh, ...]}}} for every component with a mesh."""
-    size = robot_size_mm(snap)
-    cells = [size / d for d in LEVEL_DIVISORS]
-    comps = {}
+def build(snap, cells: list[float]):
+    """Per component with a mesh, one at a time (so only one part's meshes are held):
+    (id, closed, [Mesh per level], hull points)."""
     for cid, comp in snap.components.items():
         if comp.geometry is None or comp.geometry.mesh is None:
             continue
@@ -113,8 +111,7 @@ def build(snap) -> dict:
                 m = prev
             levels.append(m)
             prev = m
-        comps[cid] = {"closed": is_closed(full), "levels": levels, "hull": hull_points(v)}
-    return {"levels_mm": cells, "components": comps}
+        yield cid, is_closed(full), levels, hull_points(v)
 
 
 def write(root, snap=None) -> dict:
@@ -125,12 +122,12 @@ def write(root, snap=None) -> dict:
         from jig.snapshot.loader import load
 
         snap = load(root)
-    built = build(snap)
+    cells = [robot_size_mm(snap) / d for d in LEVEL_DIVISORS]
     vs, ns, ts, es, hs, index = [], [], [], [], [], {}
     nv = nt = ne = nh = 0
-    for cid, c in built["components"].items():
+    for cid, closed, levels, hull in build(snap, cells):
         rows = []
-        for m in c["levels"]:
+        for m in levels:
             e = m.feature_edges()
             rows.append([nv, len(m.vertices), nt, len(m.triangles), ne, len(e)])
             vs.append(m.vertices.astype(np.float32))
@@ -140,9 +137,9 @@ def write(root, snap=None) -> dict:
             nv += len(m.vertices)
             nt += len(m.triangles)
             ne += len(e)
-        hs.append(np.asarray(c["hull"], np.float32))
-        index[cid] = {"closed": bool(c["closed"]), "hull": [nh, len(c["hull"])], "levels": rows}
-        nh += len(c["hull"])
+        hs.append(np.asarray(hull, np.float32))
+        index[cid] = {"closed": bool(closed), "hull": [nh, len(hull)], "levels": rows}
+        nh += len(hull)
     cat = (lambda xs, shape, dt: np.concatenate(xs).astype(dt) if xs else np.zeros(shape, dt))
     np.save(root / VERTICES, cat(vs, (0, 3), np.float32), allow_pickle=False)
     np.save(root / NORMALS, cat(ns, (0, 3), np.int8), allow_pickle=False)
@@ -150,10 +147,10 @@ def write(root, snap=None) -> dict:
     np.save(root / EDGES, cat(es, (0, 2, 3), np.float32), allow_pickle=False)
     np.save(root / HULLS, cat(hs, (0, 3), np.float32), allow_pickle=False)
     coarse = int(np.load(root / "meshes" / "triangles.npy", mmap_mode="r").shape[0])
-    (root / INDEX).write_text(json.dumps({"format": FORMAT, "levels_mm": built["levels_mm"],
+    (root / INDEX).write_text(json.dumps({"format": FORMAT, "levels_mm": cells,
                                           "coarse_triangles": coarse, "components": index}, separators=(",", ":")), encoding="utf-8")
     _CACHE.pop(snap, None)
-    return {"levels_mm": [round(c, 4) for c in built["levels_mm"]], "components": len(index),
+    return {"levels_mm": [round(c, 4) for c in cells], "components": len(index),
             "triangles_per_level": [int(sum(index[c]["levels"][k][3] for c in index))
                                     for k in range(len(LEVEL_DIVISORS))],
             "closed": sum(1 for c in index.values() if c["closed"]), "time_s": round(time.perf_counter() - t0, 2)}
