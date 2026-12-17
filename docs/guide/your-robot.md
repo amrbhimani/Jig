@@ -7,7 +7,8 @@ to keep its copy of the robot current.
 > Fusion open with a real robot, and this guide's author was not allowed to use Fusion. They are
 > written from the engine's own notes (`docs/modules/snapshot-testrobot.md`) and the import's
 > decision record (`docs/decisions/007-fusion-import.md`), where the import was tested on a
-> 100-part test robot built in Fusion. **No team's real robot has been imported yet.** The
+> 100-part test robot built in Fusion, and since then on one team's real robot (365 parts, read-only;
+> nothing from it is in the repository). The
 > commands that do not need Fusion (`jig snapshot info`, `jig snapshot verify`, the doctor) were
 > run on the test robot, and their output is shown.
 
@@ -94,7 +95,8 @@ of the motor bracket next to it:
 ```
 $ jig fusion-script parts/motor-bracket.yaml -o out/bracket.py
 {"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
- "target":"team","features":11,"fallback_from":null,"fallback_step":null,
+ "target":"team","config":{"decided_by":".../jig-team.json","why":"jig-team.json's work folder",...},
+ "features":11,"fallback_from":null,"fallback_step":null,
  "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
 
 $ jig fusion-script parts/motor-bracket.yaml -o out/b2.py --folder prints
@@ -102,12 +104,14 @@ $ jig fusion-script parts/motor-bracket.yaml -o out/b2.py --folder prints
 ```
 
 The script carries only the paths of your config files, not your project's names, and checks the
-project, folder and document again inside Fusion before it creates anything.
+project, folder and document again inside Fusion before it creates anything. `config.decided_by`
+in the reply names the file that decided where it writes.
 
-**Importing the robot still needs a second small file**, `jig-local.json`, in your folder or a
-folder above it. The import commands (`jig fusion-import-script`, `jig fusion-candidates-script`)
-read it to know where to keep imported robots, and stop with `no_local_config` without it
-([troubleshooting](troubleshooting.md#no_local_config)):
+**Importing needs only `jig-team.json`.** Reading the robot writes nothing in Fusion, so it needs
+no write target: imported robots go into `robots/` next to `jig-team.json`, and the document list
+(`jig fusion-candidates-script`) reads the project `jig-team.json` names on the hub you have open.
+
+People developing Jig also keep a second file, `jig-local.json`, which names a sandbox:
 
 ```json
 {"fusion": {"sandbox_hub": "<a hub Jig may write in>", "sandbox_project": "<a project in it>",
@@ -116,10 +120,9 @@ read it to know where to keep imported robots, and stop with `no_local_config` w
 ```
 
 Be careful: **when `jig-local.json` names a `sandbox_project`, every Fusion write goes to that
-sandbox instead of your team's work folder.** That is meant for people developing Jig. The engine
-looks for both files upward from your current folder *and* from the part file's folder. Keep
-`jig-local.json` out of git (it names your hubs). Letting the import read `jig-team.json` alone is
-on the engine's to-do list.
+sandbox instead of your team's work folder**, and imports go into `robots/` next to it. A team
+does not need it. The engine looks for both files upward from your current folder *and* from the
+part file's folder. Keep `jig-local.json` out of git (it names your hubs).
 
 ## What Jig promises about your Fusion files
 
@@ -140,11 +143,11 @@ hold even if a model makes a mistake.
 What it does *not* promise: that a part it made is right on the real robot. The checks are only as
 good as the CAD; see [limits](limits.md).
 
-One step is not read-only: Fusion's STEP export leaves out hidden parts, so to get them the import
-runs a separate **hidden pass** that copies hidden bodies into a temporary component, exports
-them, and then deliberately fails so Fusion undoes the change. It never saves, but Fusion still
-marks the document as modified: **close it without saving and reopen it** afterwards. Claude asks
-before running this pass.
+**The whole import is read-only.** Fusion's STEP export leaves out hidden parts, so the import
+writes each hidden part as a triangle mesh instead, within 0.02 mm of its surface. Clearances
+against a hidden part are good to that 0.02 mm, but it has no exact holes or faces, and
+`jig snapshot verify` lists it as approximate. (An older exact pass, `--hidden-pass`, changes the
+document and is for Jig's own sandbox only, never a team's document.)
 
 ## Importing the robot from Fusion
 
@@ -160,19 +163,11 @@ type them.
    jig fusion-import-script --doc-name "<robot document>" -o import.py
    ```
 
-   The import goes into `robots/<document name>/`, next to `jig-local.json`.
+   The import goes into `robots/<document name>/`, next to `jig-team.json`.
 3. **Run it read-only** through the Fusion MCP, again and again until its `JIG_IMPORT` line says
    `remaining 0`. Each run exports parts for up to 40 seconds and then stops, because the Fusion
    MCP gives up after about a minute; the next run carries on.
-4. **If it says `hidden_remaining` is more than 0**, the hidden pass:
-
-   ```bash
-   jig fusion-import-script --doc-name "<robot document>" --hidden-pass -o hidden.py
-   ```
-
-   Run `hidden.py` once (not read-only; it ends in a `JIG_ROLLBACK` error on purpose), then close
-   the document without saving and reopen it.
-5. **Prepare and check** the snapshot:
+4. **Prepare and check** the snapshot:
 
    ```bash
    jig snapshot prepare robots/<name>
@@ -180,9 +175,11 @@ type them.
    ```
 
    `verify` compares every part's volume, bounding box and face count with Fusion's own numbers.
-   A mismatch fails that part, by name.
+   A mismatch fails that part, by name. Two kernels measure the same solid a little differently:
+   a part whose volume is between 0.01 % and 0.1 % off Fusion's is listed under
+   `kernel_difference`, not as a mismatch (decision 012). More than 0.1 % is a mismatch.
 
-On the test robot in Fusion, steps 2 to 5 took 17 to 20 seconds in all (decision 007).
+On the test robot in Fusion, steps 2 to 4 took 17 to 20 seconds in all (decision 007).
 
 ### What a good snapshot looks like
 
@@ -230,8 +227,18 @@ the old robot.
   jig fusion-import-script --doc-name "<robot document>" --previous robots/<name> -o import.py
   ```
 
+  The new import keeps what the team said about the robot: `team.json` (named poses, parts that
+  differ from the real robot) is copied from the earlier import.
 - **See what changed** between two imports: `jig fusion-import-changes robots/<old> robots/<new>`.
-- **Then re-run the audit.** Claude does this after `/jig:import-robot`.
+- **Then re-run the audit, on what changed only.** Claude does this after `/jig:import-robot`:
+
+  ```bash
+  jig audit robots/<new> --since robots/<old>
+  ```
+
+  It reruns the checks on the parts that changed and everything near them, carries the other
+  findings over (marked `carried_over`), and gives the same report a full audit would. It runs a
+  full audit instead, and says why, when the settings, the team file or the rigid groups changed.
 - **The doctor tells you the snapshot's age** and warns after two weeks:
 
   ```

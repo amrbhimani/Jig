@@ -77,7 +77,11 @@ jobs:
 
       # Whole-robot audits and end-to-end pipeline runs: too long for every system on every push.
       - name: Slow tests
-        run: uv run pytest -q -m "slow and not fusion" --durations=15
+        run: uv run pytest -q -m "slow and not fusion" --durations=15 --ignore=tests/test_spec_conformance.py
+
+      # Run with -s so each measured target prints one "SPEC ..." line into the log.
+      - name: Spec conformance (measured numbers in the log)
+        run: uv run pytest -q -s -m "slow and not fusion" tests/test_spec_conformance.py
 
   package:
     name: "package (${{ matrix.os }}): installed wheel and install size"

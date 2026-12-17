@@ -22,18 +22,60 @@ def to_image(color: np.ndarray) -> Image.Image:
     return Image.fromarray((np.clip(color, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
 
 
+# The bundled font has no superscript digits: they are drawn as small raised digits instead.
+SUPERSCRIPT = {"\u00b9": "1", "\u00b2": "2", "\u00b3": "3"}
+SUP_SCALE = 0.62  # superscript size, as a fraction of the text size
+SUP_RAISE = 0.40  # how far its baseline sits above the text's, as a fraction of the text size
+
+
+def _runs(s: str) -> list[tuple[str, bool]]:
+    """[(text, is_superscript), ...] in order, superscript characters replaced by plain digits."""
+    out: list[tuple[str, bool]] = []
+    for ch in s:
+        sup = ch in SUPERSCRIPT
+        c = SUPERSCRIPT.get(ch, ch)
+        if out and out[-1][1] == sup:
+            out[-1] = (out[-1][0] + c, sup)
+        else:
+            out.append((c, sup))
+    return out
+
+
+def _sup_size(size: int) -> int:
+    return max(6, round(size * SUP_SCALE))
+
+
 def text_size(text: str, size: int) -> tuple[int, int]:
-    l, t, r, b = font(size).getbbox(text)
-    return r - l, b - t
+    if not any(ch in SUPERSCRIPT for ch in text):
+        l, t, r, b = font(size).getbbox(text)
+        return r - l, b - t
+    width = sum(font(_sup_size(size) if sup else size).getlength(t) for t, sup in _runs(text))
+    plain = "".join(t for t, sup in _runs(text) if not sup) or "0"
+    _l, t, _r, b = font(size).getbbox(plain)
+    return round(width), b - t
 
 
 def text(draw: ImageDraw.ImageDraw, xy, s: str, size: int = 16, fill=INK, anchor="la",
          halo: bool = True) -> None:
-    """Text with a white halo so it stays readable over lines and shading."""
-    kw = {"font": font(size), "anchor": anchor, "fill": fill}
+    """Text with a white halo so it stays readable over lines and shading. Superscript digits
+    (mm³, mm²) are drawn as small raised digits, which the bundled font lacks."""
+    kw = {"fill": fill}
     if halo:
         kw.update(stroke_width=max(2, size // 7), stroke_fill=(255, 255, 255))
-    draw.text(xy, s, **kw)
+    if not any(ch in SUPERSCRIPT for ch in s):
+        draw.text(xy, s, font=font(size), anchor=anchor, **kw)
+        return
+    runs = _runs(s)
+    f = font(size)
+    width = sum(font(_sup_size(size) if sup else size).getlength(t) for t, sup in runs)
+    x = xy[0] - {"l": 0.0, "m": width / 2, "r": width}[anchor[0]]
+    # The baseline that the given vertical anchor puts the plain text on.
+    baseline = xy[1] + f.getbbox("Hg", anchor="l" + anchor[1])[1] - f.getbbox("Hg", anchor="ls")[1]
+    for t, sup in runs:
+        fs = font(_sup_size(size)) if sup else f
+        y = baseline - SUP_RAISE * size if sup else baseline
+        draw.text((x, y), t, font=fs, anchor="ls", **kw)
+        x += fs.getlength(t)
 
 
 def arrow_head(draw, tip, tail, size=9.0, fill=INK) -> None:
@@ -228,7 +270,7 @@ def callout(draw, placer: LabelPlacer, anchor, label: str, size: int = 15, fill=
         draw.line([(ax, ay), (ex, ey)], fill=fill, width=2)
     draw.ellipse([ax - 3.5, ay - 3.5, ax + 3.5, ay + 3.5], fill=fill)
     draw.rounded_rectangle(box, radius=4, fill=(255, 255, 255), outline=fill, width=2)
-    draw.text((cx, cy), label, font=font(size), fill=fill, anchor="mm")
+    text(draw, (cx, cy), label, size, fill, anchor="mm", halo=False)
 
 
 def _dashed(draw, p, q, fill, dash=6.0, gap=4.0, width=2) -> None:

@@ -75,6 +75,8 @@ def snapshot_items(snap, pose=None, *, only=None, show_hidden: bool = True,
                    color_by: str | None = None, exclude_tags=("field", "reference"),
                    color=None) -> tuple[list[Item], dict]:
     """Items for every occurrence with geometry (or only the ids in `only`), placed for `pose`.
+    Occurrences tagged "removed" (a brief's removed or replaced parts) are always left out, as
+    the audit leaves them out.
 
     color_by: None (one neutral colour, or `color`), "subsystem" or "material".
     Returns (items, info) where info has the legend entries, the hidden parts left out and
@@ -84,7 +86,7 @@ def snapshot_items(snap, pose=None, *, only=None, show_hidden: bool = True,
     only_set = set(only) if only is not None else None
     items, hidden_left_out, groups = [], [], {}
     for p in snap.iter_occurrences(pose, geometry_only=True, include_hidden=True,
-                                   exclude_tags=tuple(exclude_tags or ())):
+                                   exclude_tags=(*(exclude_tags or ()), "removed")):
         if only_set is not None and p.id not in only_set:
             continue
         if p.hidden and not show_hidden:
