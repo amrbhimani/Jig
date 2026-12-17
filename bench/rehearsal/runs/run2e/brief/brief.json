@@ -66,7 +66,7 @@
     {"name": "finger 2 side", "point_mm": [1, -25, 3], "normal": [-1, 0, 0]},
     {"name": "finger 2 other side", "point_mm": [11, -25, 3], "normal": [1, 0, 0]}
    ]},
-  {"id": "R5", "kind": "material", "part": "finger-rotor-a", "material": "TPU", "source": "S5"},
+  {"id": "R5", "kind": "material", "part": "finger-rotor-a", "material": "bambu_tpu_95a", "source": "S5"},
   {"id": "R6", "kind": "bed_fit", "part": "finger-rotor-a", "margin_mm": 5, "source": "S6"},
   {"id": "R7", "kind": "print_orientation", "part": "finger-rotor-a", "min_contact_area_mm2": 1600, "source": "S8",
    "text": "Hub face and both fingers lie on the bed: no supports."},

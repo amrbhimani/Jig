@@ -24,6 +24,14 @@
    "approved_on": "2026-12-16",
    "note": null,
    "file": "versions/brief-v3.json"
+  },
+  {
+   "version": 4,
+   "sha256": "2013ace5ab63f7e0018e76341127d3993dba271bd408986728c61ad9cd4b01ed",
+   "approved_by": "director",
+   "approved_on": "2026-12-17",
+   "note": "R5 names the engine material bambu_tpu_95a, as the part does",
+   "file": "versions/brief-v4.json"
   }
  ]
 }
