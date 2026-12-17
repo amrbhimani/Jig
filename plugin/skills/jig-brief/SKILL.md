@@ -42,6 +42,7 @@ run/              the pipeline's run folder (engine output; git-ignore it)
 3. **Validate**: `brief_validate` (`jig brief validate <brief.json>`). Every problem comes back as `{where, problem, fix}`; fix all and validate again until `ok: true`. `by_stage` says how many tests each stage will run; a part with no part-stage test, or a moving part with no clearance test, is a hole in the contract: add one.
 4. **Show the user what changed from the plan they saw**, in one short list (or "nothing"). If anything changed that they have not approved, ask again. Never change shape, orientation, material, plate layout, bore type or part count silently.
 5. **Freeze**: `brief_freeze` with `by: "user"` (`jig brief freeze <brief.json> --by user`). It hashes the brief, keeps a copy in `versions/`, and appends to `brief.lock.json`. From then on `jig check` refuses to run if the brief changes until it is frozen again. A hook refuses a freeze unless the user's last message approves, and nobody edits `*.lock.json` or `versions/`.
+6. **Commit the version** (spec 6.3, versioned in git), at once, for every freeze that made a new version (`changed: true`): `uv run --quiet --no-project --python 3.12 <this skill's folder>/scripts/commit_brief.py <brief.json>`. It commits only `brief.json`, `brief.md`, `brief.lock.json` and `versions/`, one commit per version with the message `Jig brief <name>: version <n>`, and leaves the user's other changes, staged or not, as they are. It never pushes, and neither do you. It prints one JSON line: on `committed: true` tell the user the version and the commit; on `committed: false` say its `say` line as it is (not a git repository, the folder is git-ignored, already committed, or git's own error) and go on. Never work around a refusal (no `--no-verify`, no editing `.gitignore`).
 
 ## Edits after approval
 
@@ -49,7 +50,7 @@ An edit is a change to the brief, never to a part file alone:
 
 1. Restate the edit and check it with numbers first (`jig-show` skill, "Edits").
 2. On the user's yes: change `brief.json` (and `brief.md`), `brief_validate`, then `brief_diff` (`jig brief diff <brief.json>`): it lists the checks and stages the edit reaches.
-3. `brief_freeze` again, then rerun the pipeline: `jig check` reruns only what the diff reaches and reuses the rest.
+3. `brief_freeze` again, commit the new version (step 6 above), then rerun the pipeline: `jig check` reruns only what the diff reaches and reuses the rest.
 
 ## What the planner must not do
 
