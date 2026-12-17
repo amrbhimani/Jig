@@ -10,6 +10,7 @@ validation error, never a default.
 from __future__ import annotations
 
 import itertools
+import json
 import math
 from typing import Any
 
@@ -57,21 +58,44 @@ def validate_load(r, part) -> list[dict]:
             add(e.message, f"use one of {e.data.get('options')}")
             return out
         params = {i["name"]: i for i in desc["inputs"]}
-        unknown = sorted((set(r.inputs) | set(r.measure)) - set(params))
+        measured_top = {k.split(".")[0] for k in r.measure}
+        unknown = sorted((set(r.inputs) | measured_top) - set(params))
         if unknown:
             add(f"calc {r.calc!r} has no inputs {unknown}", f"its inputs are {sorted(params)}")
         filled_given = sorted(set(r.inputs) & {"safety_factor"})
         if filled_given:
             add("safety_factor goes on the requirement, not in inputs", "move it to the requirement's safety_factor")
-        both = sorted(set(r.inputs) & set(r.measure))
+        both = sorted(set(flat_inputs(r.inputs)) & set(r.measure))
         if both:
             add(f"{both} are both typed in inputs and measured", "keep each in one place: measure (from the built part) or inputs")
-        missing = sorted(n for n, i in params.items() if i["required"] and n not in r.inputs and n not in r.measure and n not in FILLED)
+        missing = sorted(n for n, i in params.items() if i["required"] and n not in r.inputs and n not in measured_top and n not in FILLED)
         if missing:
             add(f"calc {r.calc!r} needs {missing}; the pipeline never fills in a load or size", "give each one in inputs with its unit suffix")
         if "material" in params and not (OWN_STRENGTH & set(r.inputs)) and part.material not in mats:
             add(f"part {part.id!r} material {part.material!r} is not a jig.physics material", f"use one of {sorted(mats)} or give allowable_MPa")
     return out
+
+
+def flat_inputs(inputs: dict, prefix: str = "") -> dict:
+    """Inputs as dotted paths to their leaves: {"section": {"height_mm": 3}} -> {"section.height_mm": 3}."""
+    out = {}
+    for k, v in inputs.items():
+        path = f"{prefix}{k}"
+        if isinstance(v, dict):
+            out.update(flat_inputs(v, path + "."))
+        else:
+            out[path] = v
+    return out
+
+
+def set_input(inputs: dict, path: str, value) -> None:
+    """Set a dotted path in nested inputs, making the dicts on the way (copies, not the brief's)."""
+    keys = path.split(".")
+    node = inputs
+    for k in keys[:-1]:
+        node[k] = dict(node.get(k) or {})
+        node = node[k]
+    node[keys[-1]] = value
 
 
 # ---------------------------------------------------------------- geometry helpers
@@ -269,15 +293,18 @@ def _compact(res: dict) -> dict:
     return {k: res[k] for k in keep if k in res}
 
 
-def run_load(r, part, brief, shape, orientation=None) -> dict:
+def run_load(r, part, brief, shape, orientation=None, build=None) -> dict:
     """One load requirement on the built part (part frame). Returns the check result dict.
-    `orientation`: the print orientation to use when the brief part gives none (the part file's)."""
+    `orientation`: the print orientation to use when the brief part gives none (the part file's).
+    `build`: the part file's BuildResult, for sizes of named features (load_calc)."""
     from jig.core import JigError
     from jig.physics import catalog
 
     settings = brief.team.print_settings
     orient = part.print_orientation if part.print_orientation is not None else orientation
     measured: dict[str, Any] = {}
+    matched: dict[str, dict] = {}
+    unmeasured: dict[str, dict] = {}
     notes: list[str] = []
     base: dict[str, Any] = {"safety_factor": r.safety_factor}
     if r.sustained_load:
@@ -337,12 +364,30 @@ def run_load(r, part, brief, shape, orientation=None) -> dict:
     else:  # load_calc
         calc = r.calc
         params = {i["name"] for i in catalog.describe(calc)["inputs"]}
-        inputs = dict(r.inputs)
+        inputs = json.loads(json.dumps(r.inputs))
         for name, mspec in r.measure.items():
-            got = _measure(shape, mspec)
+            got, why = _measure(shape, mspec, build)
             if got is None:
-                return _unknown(r, part, measured, f"{name}: no {mspec.what.replace('_', ' ')} found at {list(mspec.point_mm)} on the built part")
-            inputs[name] = measured[name] = got
+                return _unknown(r, part, measured, f"{name}: {why}")
+            set_input(inputs, name, got)
+            measured[name] = got
+        if not r.sizes_from_brief_ok:
+            typed = {k: float(v) for k, v in flat_inputs(r.inputs).items()
+                     if k.endswith("_mm") and isinstance(v, (int, float)) and not isinstance(v, bool)
+                     and k.split(".")[-1] not in NOT_PART_SIZES}
+            # a hex engagement measured on the part found a bore of that size across flats
+            seen_af = {m.across_flats_mm for m in r.measure.values() if m.what == "hex_engagement"}
+            if typed.get("across_flats_mm") in seen_af:
+                typed.pop("across_flats_mm")
+            if typed and build is not None:
+                found, missing = match_typed_sizes(build, typed, r.calc)
+                for name, f in found.items():
+                    set_input(inputs, name, f["value"])
+                    measured[name] = f["value"]
+                matched = found
+                unmeasured = missing
+            else:
+                unmeasured = {k: {"typed": v, "nearest": []} for k, v in typed.items()}
         inputs["safety_factor"] = r.safety_factor
         if "material" in params and not (OWN_STRENGTH & set(inputs)) and part.material in _materials():
             inputs["material"] = part.material
@@ -357,13 +402,6 @@ def run_load(r, part, brief, shape, orientation=None) -> dict:
     except JigError as e:
         return _unknown(r, part, measured, f"{calc}: {e.message}")
     status = res.get("status", "unknown")
-    typed = {}
-    if r.kind == "load_calc" and not r.sizes_from_brief_ok:
-        typed = {k: v for k, v in r.inputs.items() if k.endswith("_mm") and isinstance(v, (int, float))}
-        # a hex engagement measured on the part found a bore of that size across flats
-        seen_af = {m.across_flats_mm for m in r.measure.values() if m.what == "hex_engagement"}
-        if typed.get("across_flats_mm") in seen_af:
-            typed.pop("across_flats_mm")
     out = {
         "id": r.id,
         "kind": r.kind,
@@ -381,13 +419,31 @@ def run_load(r, part, brief, shape, orientation=None) -> dict:
         "result": _compact(res),
         "to_reviewer": status in ("fail", "borderline", "unknown"),
     }
-    if typed and status in ("pass", "borderline"):
-        sizes = ", ".join(f"{k} {v:g}" for k, v in typed.items())
-        out.update(status="unknown", to_reviewer=True, unmeasured_sizes=typed, calc_status=status,
-                   message=(f"{r.id} {part.name}: {calc} gives {status} with sizes typed into the brief ({sizes}), not measured on the "
-                            "built part, so an edit to the part could have changed them unseen."),
-                   fix="measure them with load_calc.measure (hex_engagement, hole_depth, hole_diameter) or use load_hex_bore / "
-                       "load_bolt_bearing / load_beam; if the sizes belong to another part, set sizes_from_brief_ok: true")
+    if matched:
+        out["matched_sizes"] = matched
+        out["assumptions"].insert(0, "typed sizes found on the built part: " + ", ".join(
+            f"{k} {f['value']:.2f} ({f['feature']} along {f['along']}{', free' if f['free'] else ''})" for k, f in matched.items()))
+    if unmeasured and status in ("pass", "borderline"):
+        extent = EXTENT_INPUTS.get(r.calc, ())
+
+        def one(k, u):
+            if build is None:
+                why = "the part file could not be rebuilt to measure it"
+            elif k in extent:
+                why = "no feature of the built part has these sizes together, each along its own axis"
+            else:
+                why = "not the size of a piece of material, so only load_calc.measure can measure it"
+            near = "; nearest feature sizes " + ", ".join(f"{n['feature']} {n['size_mm']:.2f} along {n['along']}" for n in u["nearest"]) if u["nearest"] else ""
+            return f"{k} {u['typed']:g} ({why}{near})"
+
+        sizes = "; ".join(one(k, u) for k, u in unmeasured.items())
+        out.update(status="unknown", to_reviewer=True, unmeasured_sizes={k: u["typed"] for k, u in unmeasured.items()},
+                   calc_status=status,
+                   message=(f"{r.id} {part.name}: {calc} gives {status}, but these sizes typed into the brief could not be measured "
+                            f"on the built part: {sizes}."),
+                   fix="name where to measure each with load_calc.measure (feature_size of a part feature, hex_engagement, "
+                       "hole_depth, hole_diameter) or correct the typed size; if a size belongs to another part, set "
+                       "sizes_from_brief_ok: true")
         return out
     if status in ("fail", "borderline"):
         m = out["margin"]
@@ -400,17 +456,155 @@ def run_load(r, part, brief, shape, orientation=None) -> dict:
     return out
 
 
-def _measure(shape, m) -> float | None:
-    """One load_calc size measured on the built part (see brief.Measure)."""
+def _measure(shape, m, build=None) -> tuple[float | None, str | None]:
+    """One load_calc size measured on the built part (see brief.Measure): (value, why not)."""
+    if m.what == "feature_size":
+        if build is None:
+            return None, f"feature {m.feature!r} cannot be measured: the part file could not be rebuilt (not a part file?)"
+        if m.feature not in build.state.tools:
+            names = [f.name for f in build.features if f.name in build.state.tools]
+            return None, f"the part file has no solid feature named {m.feature!r} (it has {names})"
+        v = feature_size(build, m.feature, m.direction, m.free)
+        if v is None or v <= 1e-6:
+            return None, f"feature {m.feature!r} leaves no material{' of its own' if m.free else ''} on the built part"
+        return v, None
     if m.what == "hex_engagement":
         eng = hex_engagement(shape, m.point_mm, m.axis, m.across_flats_mm)["engagement_mm"]
-        return eng if eng > 1e-6 else None
+        return (eng, None) if eng > 1e-6 else (None, f"no hex bore of {m.across_flats_mm} mm across flats on the axis through {list(m.point_mm)}")
     from jig import measure
 
     best = _nearest_hole(measure.holes(shape)["holes"], m.point_mm)
     if best is None or best[0] > 0.5:
+        return None, f"no round hole passes within 0.5 mm of {list(m.point_mm)}"
+    return best[1]["depth_mm" if m.what == "hole_depth" else "diameter_mm"], None
+
+
+# mm inputs that describe the load, the motion or a standard profile, not a size of the part
+NOT_PART_SIZES = {"deflection_mm", "max_deflection_mm", "load_position_mm", "distance_mm", "stretched_length_mm",
+                  "pitch_mm", "module_mm", "force_point_mm", "offset_mm"}
+MATCH_TOL_MM = 0.05  # a typed size this close to a measured feature size is that size
+# load_calc inputs that are the extent of a piece of material, which can be found on the built
+# part from the brief's typed value (see match_typed_sizes); flat input paths
+EXTENT_INPUTS = {
+    "fin_bending": ("length_mm", "thickness_mm", "width_mm"),
+    "beam": ("length_mm", "section.width_mm", "section.height_mm", "section.diameter_mm"),
+    "section_rectangle": ("width_mm", "height_mm"),
+}
+AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+ADDITIVE = ("new", "join")
+
+
+def extent_along(shape, direction) -> float | None:
+    """How far a shape reaches along a direction (max - min of the projection), from a tight
+    bounding box of the shape turned so the direction is z."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
+
+    if shape is None or not shape.solids():
         return None
-    return best[1]["depth_mm" if m.what == "hole_depth" else "diameter_mm"]
+    d = _norm(direction)
+    t = gp_Trsf()
+    t.SetTransformation(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(*d)))  # world -> frame whose z is d
+    moved = BRepBuilderAPI_Transform(shape.wrapped, t, True).Shape()
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(moved, box, False, False)
+    if box.IsVoid():
+        return None
+    z0, z1 = box.CornerMin().Z(), box.CornerMax().Z()
+    return z1 - z0
+
+
+def feature_material(build, feature: str, free: bool = True):
+    """The material of the built part that a feature made: its tool solid(s) common with the
+    finished part (cut features: the tool clipped to the part's box). free: minus every other
+    additive feature's tool, leaving the part of it that sticks out on its own."""
+    import build123d as bd
+
+    tools = build.state.tools.get(feature)
+    if not tools:
+        return None
+    final = build.shape()
+    add = [t for op, _, t in tools if op in ADDITIVE]
+    if add:
+        mat = final & _fuse(add)
+        if free:
+            others = [t for name, tl in build.state.tools.items() if name != feature for op, _, t in tl if op in ADDITIVE]
+            if others:
+                mat = mat - _fuse(others)
+        return mat
+    bb = final.bounding_box()
+    box = bd.Pos(bb.center()) * bd.Box(bb.size.X + 1e-3, bb.size.Y + 1e-3, bb.size.Z + 1e-3)
+    return _fuse([t for _, _, t in tools]) & box
+
+
+def _fuse(shapes):
+    out = shapes[0]
+    for s in shapes[1:]:
+        out = out + s
+    return out
+
+
+def feature_size(build, feature: str, direction, free: bool = True) -> float | None:
+    mat = feature_material(build, feature, free)
+    return extent_along(mat, direction)
+
+
+def feature_sizes(build) -> list[dict]:
+    """Every feature's size along the part axes: the material it made on its own (free) and
+    all of it, for additive features; the clipped tool for cuts and holes."""
+    out = []
+    for name, tl in build.state.tools.items():
+        additive = any(op in ADDITIVE for op, _, _ in tl)
+        for free in ((True, False) if additive else (False,)):
+            try:
+                mat = feature_material(build, name, free)
+            except Exception:  # noqa: BLE001, S112 - a boolean that fails just gives no size
+                continue
+            for ax, d in AXES.items():
+                v = extent_along(mat, d)
+                if v is not None and v > 1e-6:
+                    out.append({"feature": name, "along": ax, "free": free, "size_mm": v})
+    return out
+
+
+def match_typed_sizes(build, typed: dict[str, float], calc: str) -> tuple[dict, dict]:
+    """Look for typed sizes on the built part. Only inputs that are the extent of a piece of
+    material (EXTENT_INPUTS: a fin's length, thickness and width; a beam's length and section)
+    can be found this way, and only together: every one of them must be the free size of one
+    feature, each along a different part axis. Anything else (a bore's grip, a hole) is never
+    confirmed by a size that merely has the same value. Returns (found: input -> {value,
+    feature, along, free}, missing: input -> {typed, nearest: [...]})."""
+    sizes = feature_sizes(build)
+    extent = [k for k in typed if k in EXTENT_INPUTS.get(calc, ())]
+    found: dict[str, dict] = {}
+    if extent:
+        by_feature: dict[str, list] = {}
+        for s in sizes:
+            if s["free"]:
+                by_feature.setdefault(s["feature"], []).append(s)
+        for name, fs in by_feature.items():
+            for axes in itertools.permutations(AXES, len(extent)):
+                pick = {}
+                for k, ax in zip(extent, axes):
+                    s = next((s for s in fs if s["along"] == ax and abs(s["size_mm"] - typed[k]) <= MATCH_TOL_MM), None)
+                    if s is None:
+                        break
+                    pick[k] = {"value": s["size_mm"], "feature": name, "along": ax, "free": True}
+                if len(pick) == len(extent):
+                    found = pick
+                    break
+            if found:
+                break
+    missing = {}
+    for name, v in typed.items():
+        if name in found:
+            continue
+        near = sorted((s for s in sizes if s["free"] or not any(t["feature"] == s["feature"] and t["free"] for t in sizes)),
+                      key=lambda s: abs(s["size_mm"] - v))[:2]
+        missing[name] = {"typed": v, "nearest": [{k: s[k] for k in ("feature", "along", "size_mm")} for s in near]}
+    return found, missing
 
 
 def _against(status: str, m: dict, res: dict) -> str:

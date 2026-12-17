@@ -51,6 +51,12 @@ def test_planted_defect_caught_by_intended_stage(make_case, defect):
     assert any(f["id"] == defect.fails[0] and f["message"] == msg for f in short["not_passed"])
     if defect.audit_only:
         _closed_form(defect.name, case.result(defect.fails[0]))
+    if defect.name == "fin_too_thin":
+        # measured on the built fin, not typed: 4 N at the tip of 36.5 mm, 6 x 2 section,
+        # sigma = F L (t/2) / (w t^3 / 12) = 36.5 MPa against PETG's 51
+        res = case.result("R11")
+        assert res["measured"] == pytest.approx({"length_mm": 36.5, "section.width_mm": 6.0, "section.height_mm": 2.0}, abs=1e-3)
+        assert res["margin"]["safety_factor"] == pytest.approx(51 / 36.5, abs=0.01)
 
 
 def _closed_form(name, res):
@@ -124,7 +130,7 @@ def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
     for p in doc["pictures"]:
         for f in p["files"]:
             assert (case.run_dir / "pictures").exists() and f and __import__("pathlib").Path(f).is_file()
-    assert doc["lowest_margin"]["check"] in ("R3", "R8")
+    assert doc["lowest_margin"]["check"] in ("R3", "R8", "R11")
     assert doc["tightest_clearance"]["clearance_mm"] > 0
     assert (case.run_dir / "presentation.json").is_file()
 

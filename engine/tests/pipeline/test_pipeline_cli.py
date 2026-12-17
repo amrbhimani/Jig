@@ -23,7 +23,7 @@ def test_brief_commands(tmp_path, capsys):
     shutil.copytree(EXAMPLES / "transfer-fin", tmp_path / "tf")
     bp = tmp_path / "tf" / "brief.json"
     code, doc = _run(capsys, "brief", "validate", str(bp))
-    assert code == 0 and doc["requirements"] == 10 and doc["by_stage"] == {"part": 7, "fit": 1, "physics": 2}
+    assert code == 0 and doc["requirements"] == 11 and doc["by_stage"] == {"part": 7, "fit": 1, "physics": 3}
 
     code, doc = _run(capsys, "brief", "freeze", str(bp), "--by", "user", "--on", "2026-12-15")
     assert code == 0 and doc["version"] == 1 and doc["changed"]
