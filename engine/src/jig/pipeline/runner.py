@@ -8,7 +8,9 @@ Run folder (stages exchange these files, never conversation):
     stage-<stage>.json    short: status, failures with their numbers, tightest margins, unknowns
     stage-<stage>.detail.json   every check's full result (stage-part, stage-fit, stage-physics)
     style-profile.json    the robot's style profile, keyed by snapshot
-    summary.json          the run's outcome: status, next failure for the builder, reruns
+    summary.json          the run's outcome: status, next failure for the builder, reruns. It holds
+                          every stage run on this frozen brief: a stage this call did not run keeps
+                          its last result (marked from_loop) while its checks' inputs are unchanged
 
 One call is one loop. A check that fails in two loops (with its part of the approved brief
 unchanged) stops the pipeline: it goes back to the planner and the user (spec 6.4).
@@ -298,7 +300,7 @@ class Runner:
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
             stage_out[stage] = out
-            _write(self.run_dir / f"stage-{stage}.detail.json", out)
+            _write(self.run_dir / f"stage-{stage}.detail.json", {**out, "brief_sha256": approval["sha256"], "loop": state["loop"]})
             short = stage_summary(stage, ordered, status=out["status"], counts=out["counts"], rerun=out["rerun"],
                                   time_s=out["time_s"], to_reviewer=out.get("to_reviewer"))
             stage_short[stage] = short
@@ -316,6 +318,12 @@ class Runner:
                     rec["failed_loops"] += 1
                     failed_now.append(r)
         stuck = sorted(r["id"] for r in failed_now if state["checks"][r["id"]]["failed_loops"] >= MAX_FAILED_LOOPS)
+        # stages this call did not run keep their last result while its inputs are unchanged
+        earlier = self._earlier_stages([s for s in STAGE_ORDER if s not in stage_out], plans, cached, approval["sha256"])
+        this_call = stage_out
+        stage_out = {s: this_call.get(s) or earlier[s][0] for s in STAGE_ORDER if s in this_call or s in earlier}
+        stage_short = {s: stage_short.get(s) or earlier[s][1] for s in stage_out}
+        failed_all = failed_now + [r for s, (d, _) in earlier.items() for r in d["checks"] if r["status"] == "fail"]
         statuses = [st["status"] for st in stage_out.values()]
         if stuck:
             status = "stopped"
@@ -329,9 +337,10 @@ class Runner:
         unknowns = list(dict.fromkeys(u for o in stage_short.values() for u in o.get("unknowns", [])))
         summary.update(
             status=status,
-            stages={s: {"status": o["status"], **({"counts": o["counts"]} if "counts" in o else {})} for s, o in stage_out.items()},
+            stages={s: {"status": o["status"], **({"counts": o["counts"]} if "counts" in o else {}),
+                        **({"from_loop": o["loop"]} if s in earlier else {})} for s, o in stage_out.items()},
             rerun=sorted(executed), reused=sorted(reused), rebuilt=self._rebuilt,
-            failures=[{"id": r["id"], "stage": r["stage"], "message": r.get("message")} for r in failed_now],
+            failures=[{"id": r["id"], "stage": r["stage"], "message": r.get("message")} for r in failed_all],
             loops={cid: rec["failed_loops"] for cid, rec in sorted(state["checks"].items()) if rec.get("failed_loops")},
             time_s=time.perf_counter() - t0,
         )
@@ -347,8 +356,8 @@ class Runner:
                       for o in stage_out.values() for r in o["checks"] if r["status"] in ("unknown", "borderline")]
         if not_passed:
             summary["to_check"] = not_passed
-        if failed_now:
-            summary["next_failure"] = failed_now[0].get("message")
+        if failed_all:
+            summary["next_failure"] = failed_all[0].get("message")
         if stuck:
             summary["back_to_planner"] = stuck
             summary["message"] = (f"{', '.join(stuck)} failed in {MAX_FAILED_LOOPS} loops; the planner must bring it to the user "
@@ -365,6 +374,22 @@ class Runner:
         _write(self.run_dir / "state.json", state)
         _write(self.run_dir / "summary.json", summary)
         return summary
+
+    def _earlier_stages(self, stages, plans, cached, brief_sha) -> dict[str, tuple[dict, dict]]:
+        """{stage: (detail, short)} for each of these stages whose last run, in an earlier call, was
+        on this frozen brief and whose every check is still current (same requirement, part
+        files and snapshot). A stage whose inputs changed since is left out."""
+        out = {}
+        for stage in stages:
+            detail = _read(self.run_dir / f"stage-{stage}.detail.json")
+            short = _read(self.run_dir / f"stage-{stage}.json")
+            if not detail or not short or detail.get("brief_sha256") != brief_sha or detail.get("status") == "not_run":
+                continue
+            ids = [c.id for c in plans if c.stage == stage]
+            if sorted(ids) != sorted(r["id"] for r in detail["checks"]) or any(cached(cid) is None for cid in ids):
+                continue
+            out[stage] = (detail, short)
+        return out
 
     def _last_failures(self, ids) -> list[dict]:
         """The last failing result of each check, with its numbers, for the planner."""
