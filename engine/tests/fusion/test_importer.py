@@ -66,8 +66,9 @@ def test_import_script_is_valid_python_and_names_only_the_document(tmp_path):
     assert plan["out_dir"] == str((tmp_path / "robot").resolve())
 
 
-def test_hidden_pass_script_says_it_is_not_read_only(tmp_path):
-    r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True)
+def test_hidden_pass_script_says_it_is_not_read_only(tmp_path, local_config):
+    r = write_import_script(tmp_path / "hidden.py", tmp_path / "robot", "My Robot", hidden_pass=True,
+                            local_config=local_config)
     assert r["read_only"] is False and r["mode"] == "hidden"
     assert "JIG_ROLLBACK" in r["run"]
     text = (tmp_path / "hidden.py").read_text(encoding="utf-8")
