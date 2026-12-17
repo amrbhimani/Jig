@@ -12,6 +12,13 @@ from jig.audit.report import unknown
 
 DIFFERS_TAGS = ("differs", "not_as_built", "not-as-built", "differs_from_robot")
 
+# Import issues that are facts about the CAD, read in full (worded "From the import"), and ones the
+# import or prepare already dealt with (not unknowns at all). Any other code is a read failure.
+IMPORT_NOTES = {"linked_out_of_date", "occurrence_name_repeated", "joint_name_repeated", "joint_no_limits", "joint_locked",
+                "joint_moves_nothing", "closed_loop", "occurrence_suppressed", "rigid_group_suppressed"}
+IMPORT_RESOLVED = {"child_geometry_removed"}
+JOINT_CHECK_COVERS = {"joint_no_limits", "closed_loop"}  # reported above, per joint, already
+
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
     checked = {"joints": [], "notes": []}
@@ -88,8 +95,11 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             reason=p["error"]))
     checked["named_poses"] = {"checked": [p["name"] for p in ctx.named_poses()[0]], "not_modelled": [p["name"] for p in ctx.named_poses()[1]]}
     for iss in ctx.snap.manifest.issues:
+        if iss.code in IMPORT_RESOLVED or (iss.code in JOINT_CHECK_COVERS and iss.joint):
+            continue
         parts = [p for p in (iss.occurrence,) if p]
-        report.unknowns.append(unknown("unknowns", "import_issue", f"The import could not read everything: {iss.message}", parts=parts, joints=[iss.joint] if iss.joint else [], reason=iss.code))
+        lead = "From the import" if iss.code in IMPORT_NOTES else "The import could not read everything"
+        report.unknowns.append(unknown("unknowns", "import_issue", f"{lead}: {iss.message}", parts=parts, joints=[iss.joint] if iss.joint else [], reason=iss.code))
     _notes(ctx, report, checked)
     report.checked["unknowns"] = checked
 

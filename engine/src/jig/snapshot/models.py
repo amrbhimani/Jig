@@ -92,6 +92,7 @@ class Body(_Model):
     density_g_per_cm3: float | None = None
     mass_g: float | None = None  # as the source CAD reports it
     volume_mm3: float | None = None  # as the source CAD reports it
+    com_mm: tuple[float, float, float] | None = None  # centre of mass, part frame, as the source CAD reports it
     hidden: bool = False  # body light bulb off in the saved view (still present)
 
 
@@ -120,6 +121,11 @@ class MeshRef(_Model):
 
 class Geometry(_Model):
     step: str | None = None  # relative path, STEP as it arrived
+    # A mesh-only part: one STL per solid body, as it arrived (a hidden part Fusion's STEP export
+    # leaves out). prepare sews each into a closed polyhedral solid for the BREP cache.
+    stl: list[str] = []
+    mesh_only: bool = False
+    mesh_deviation_mm: float | None = None  # how far the triangles may lie from the true surface
     brep: str | None = None  # relative path, OpenCascade BREP cache
     mesh: MeshRef | None = None
     # 1.1: the exact geometry's box in the part frame, enlarged by BOX_MARGIN_MM so it contains

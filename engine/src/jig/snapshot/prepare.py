@@ -49,23 +49,33 @@ def prepare(
     t_off = 0
     for comp in structure.components:
         g = comp.geometry
-        if g is None or g.step is None:
+        if g is None or (g.step is None and not g.stl):
             if comp.bodies:
                 issues.append(ImportIssue(code="geometry_missing", message="component has bodies but no geometry file", component=comp.id))
             continue
         shape = shapes.get(comp.id)
         if shape is None:
-            step_path = root / g.step
-            if not step_path.is_file():
-                issues.append(ImportIssue(code="geometry_missing", message=f"{g.step} not found", component=comp.id))
+            files = [g.step] if g.step is not None else list(g.stl)
+            missing = [f for f in files if not (root / f).is_file()]
+            if missing:
+                issues.append(ImportIssue(code="geometry_missing", message=f"{', '.join(missing)} not found", component=comp.id))
                 continue
             try:
-                shape = geo.read_step(step_path)
+                shape = geo.read_step(root / g.step) if g.step is not None else geo.read_stl_solids([root / f for f in g.stl])
             except JigError as err:
                 issues.append(ImportIssue(code="geometry_unreadable", message=err.message, component=comp.id))
                 continue
         shape = geo.unwrap(shape)
         n_solids = len(geo.solids(shape))
+        if n_solids > len(comp.bodies) > 0:
+            own = geo.own_solids(shape, comp.bodies)
+            if own is not None:
+                issues.append(ImportIssue(code="child_geometry_removed", component=comp.id, message=(
+                    f"the geometry file held {n_solids} solids; kept the {len(comp.bodies)} that are this component's own "
+                    "bodies (the others are its sub-components', imported with them)")))
+                shape, n_solids = own, len(comp.bodies)
+                # the import's warning that the file holds the children's solids too is dealt with
+                issues = [i for i in issues if not (i.code == "bodies_and_children" and i.component == comp.id)]
         if n_solids != len(comp.bodies):
             issues.append(
                 ImportIssue(
@@ -141,4 +151,4 @@ def prepare(
     }
 
 
-_PREPARE_CODES = {"geometry_missing", "geometry_unreadable", "body_count_mismatch", "mesh_empty", "closed_loop", "joint_moves_nothing"}
+_PREPARE_CODES = {"child_geometry_removed", "geometry_missing", "geometry_unreadable", "body_count_mismatch", "mesh_empty", "closed_loop", "joint_moves_nothing"}

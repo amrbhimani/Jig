@@ -17,13 +17,15 @@ Each run:
 4. prints one line: JIG_IMPORT {json}.
 
 Fusion's STEP export leaves out hidden geometry: a component none of whose occurrences is visible
-(or whose own bodies are hidden) exports an empty or partial file. The read-only runs skip those
-components and report them as `hidden_remaining`. They are exported by the hidden pass, a plan
-with mode 'hidden' run with readOnly: false, last. For each such component it adds a temporary
-component under the root holding copies of the component's solid bodies (in the component's own
-frame), exports that, and at the end raises JIG_ROLLBACK so Fusion undoes every one of those
-changes. Nothing else is touched, and it never saves. Fusion still marks the document modified
-afterwards (the content is the saved version's); close it without saving and reopen it before the next import.
+(or whose own bodies are hidden) exports an empty or partial file. The read-only runs write those
+components as triangle meshes instead: one binary STL per solid body (STL export takes a single
+body and writes it whether shown or not), within the plan's mesh_deviation_mm (default 0.02) of
+the true surface. `prepare` makes a closed solid of each and marks the part mesh-only.
+
+The hidden pass (mode 'hidden', readOnly: false) is for the sandbox or copies only, never for a
+team's own document: for each hidden component it adds a temporary component under the root
+holding copies of the bodies, exports that as STEP, and raises JIG_ROLLBACK so Fusion undoes the
+changes. It never saves, but Fusion marks the document modified afterwards.
 
 Fusion works in cm and radians; everything written here is mm and degrees except the placements,
 which stay in Fusion's frame (mm): `jig snapshot prepare` turns them into the robot frame.
@@ -87,7 +89,7 @@ class Scanner(object):
         time limit still shows how far it got."""
         if self.log_path is None:
             return
-        with open(self.log_path, 'a') as f:
+        with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write('%8.3f %s\n' % (time.time() - self.t0, msg))
 
     # ---------- guard ----------
@@ -102,6 +104,14 @@ class Scanner(object):
             raise Exception('Refusing to run: the active document has never been saved')
         if self.plan.get('project') and df.parentProject.name != self.plan['project']:
             raise Exception('Refusing to run: the active document is not in project %r' % self.plan['project'])
+        if self.plan.get('folder'):
+            parts, f = [], df.parentFolder
+            while f is not None and not f.isRoot:
+                parts.append(f.name)
+                f = f.parentFolder
+            path = '/'.join(reversed(parts))
+            if path != self.plan['folder']:
+                raise Exception('Refusing to run: the active document is in folder %r, not %r' % (path, self.plan['folder']))
         design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         if design is None:
             raise Exception('Refusing to run: the active document has no design')
@@ -110,9 +120,11 @@ class Scanner(object):
 
     # ---------- scan ----------
     def body_info(self, b):
-        pp = b.physicalProperties
+        # BRepBody.physicalProperties is low accuracy (0.1 % off on freeform parts, centres of mass
+        # 0.3 mm off on screws); very high matches an exact recomputation.
+        pp = b.getPhysicalProperties(adsk.fusion.CalculationAccuracy.VeryHighCalculationAccuracy)
         mat = b.material
-        return {
+        info = {
             'name': b.name,
             'material': mat.name if mat else None,
             'density_g_per_cm3': pp.density * 1000.0,
@@ -123,6 +135,13 @@ class Scanner(object):
             'faces': b.faces.count,
             'hidden': not b.isLightBulbOn,
         }
+        if pp.volume <= 0 and b.volume > 0:
+            # Seen in Fusion 2707: physical properties of a closed solid give volume, mass and area 0
+            # at every accuracy while BRepBody.volume is right. Use that, and mark the body: Fusion's
+            # own mass totals leave it out, and its centre of mass is unknown.
+            info.update({'volume_mm3': b.volume * 1000.0, 'mass_g': pp.density * b.volume * 1000.0,
+                         'area_mm2': b.area * 100.0, 'com_mm': None, 'physical_properties_failed': True})
+        return info
 
     def comp_numbers(self, comp, solids):
         mm = self.app.measureManager
@@ -145,8 +164,9 @@ class Scanner(object):
             area += info['area_mm2']
             faces += info['faces']
             w = info['mass_g'] if info['mass_g'] > 0 else info['volume_mm3']
+            bc = info['com_mm'] if info['com_mm'] is not None else c  # unknown: its box centre
             for k in range(3):
-                com[k] += info['com_mm'][k] * w
+                com[k] += bc[k] * w
         wsum = mass if mass > 0 else vol
         com = [c / wsum for c in com] if wsum > 0 else [0.0, 0.0, 0.0]
         src = {'volume_mm3': vol, 'bbox_min_mm': lo, 'bbox_max_mm': hi, 'face_count': faces, 'com_mm': com,
@@ -174,26 +194,38 @@ class Scanner(object):
         comp_order = []
         occs = []
         by_path = {}  # Fusion fullPathName -> our occurrence id
+        seen_ids = set()
+        self.ambiguous_paths = set()  # full paths two occurrences share (same name, different documents)
 
-        def comp_key(comp):
-            return comp.id
+        comp_key = component_key
 
         self.log('scan: start')
 
         def visit(occ, parent_id, parent_doc):
             name = strip_version(occ.name)
             oid = name if parent_id is None else parent_id + '+' + name
+            if oid in seen_ids:
+                # Fusion lets two siblings share a name when they come from different documents
+                # that share a name; the second (third, ...) gets ~2 (~3, ...).
+                k = 2
+                while '%s~%d' % (oid, k) in seen_ids:
+                    k += 1
+                issues.append({'code': 'occurrence_name_repeated', 'message': 'two sibling occurrences are both named %r in Fusion; this one is %r here' % (occ.name, '%s~%d' % (name, k)), 'occurrence': '%s~%d' % (oid, k)})
+                oid = '%s~%d' % (oid, k)
+            seen_ids.add(oid)
             doc_key = parent_doc
             if occ.isReferencedComponent:
-                ref = occ.documentReference
-                rdf = ref.dataFile
+                rdf, version, out_of_date, nested = linked_document(occ)
                 k = doc_keys.get(rdf.id)
                 if k is None:
                     k = 'doc%d' % len(docs)
                     doc_keys[rdf.id] = k
-                    docs.append(self.doc_record(k, rdf, ref.version, False, ref))
-                    if ref.isOutOfDate:
-                        issues.append({'code': 'linked_out_of_date', 'message': 'linked document %r: v%s used, v%s is the latest' % (rdf.name, ref.version, rdf.latestVersionNumber), 'occurrence': oid})
+                    rec = self.doc_record(k, rdf, version, False)
+                    rec['out_of_date'] = out_of_date
+                    rec['nested'] = nested
+                    docs.append(rec)
+                    if out_of_date:
+                        issues.append({'code': 'linked_out_of_date', 'message': out_of_date_message(rdf.name, version, rdf.latestVersionNumber), 'occurrence': oid})
                 doc_key = k
             comp = occ.component
             ck = comp_key(comp)
@@ -222,7 +254,10 @@ class Scanner(object):
                          'placement_fusion_mm': mat_mm(occ.transform2), 'light_bulb_on': occ.isLightBulbOn,
                          'visible': occ.isVisible, 'grounded': occ.isGrounded, 'referenced': occ.isReferencedComponent,
                          'suppressed': bool(getattr(occ, 'isSuppressed', False))})
-            by_path[occ.fullPathName] = oid
+            if occ.fullPathName in by_path:
+                self.ambiguous_paths.add(occ.fullPathName)
+            else:
+                by_path[occ.fullPathName] = oid
             for i in range(occ.childOccurrences.count):
                 visit(occ.childOccurrences.item(i), oid, doc_key)
 
@@ -233,12 +268,8 @@ class Scanner(object):
             issues.append({'code': 'root_bodies', 'message': '%d solid bodies sit in the root component and are not imported' % len(root_solids)})
 
         # ids: slug of the name, made unique in order of first use
-        used = {}
-        for ck in comp_order:
-            base = slug(comps[ck]['name'])
-            n = used.get(base, 0)
-            used[base] = n + 1
-            comps[ck]['id'] = base if n == 0 else '%s-%d' % (base, n + 1)
+        for ck, cid in zip(comp_order, unique_ids([comps[ck]['name'] for ck in comp_order])):
+            comps[ck]['id'] = cid
 
         self.log('scan: %d occurrences, %d components' % (len(occs), len(comps)))
         joints = []
@@ -336,6 +367,8 @@ class Scanner(object):
             path = o.fullPathName
             if native and o.assemblyContext is None:
                 path = ctx.fullPathName + '+' + path
+            if path in self.ambiguous_paths:
+                issues.append({'code': 'joint_side_ambiguous', 'message': 'joint %r names %r, which two occurrences share in Fusion; the first was taken' % (j.name, path), 'joint': j.name})
             return by_path.get(path, '?' + path)
 
         def lim(l, scale):
@@ -390,7 +423,7 @@ class Scanner(object):
     def components_by_key(self):
         out = {}
         for c in self.design.allComponents:
-            out[c.id] = c
+            out[component_key(c)] = c
         return out
 
     def export(self, scan, t_start):
@@ -398,11 +431,11 @@ class Scanner(object):
         parts = os.path.join(out, 'parts')
         os.makedirs(parts, exist_ok=True)
         state_path = os.path.join(out, 'fusion', 'export-state.json')
-        state = json.load(open(state_path)) if os.path.isfile(state_path) else {}
+        state = json.load(open(state_path, encoding='utf-8')) if os.path.isfile(state_path) else {}
         prev = self.previous_index()
         cmap = None
         em = self.design.exportManager
-        done = exported = reused = 0
+        done = exported = reused = meshed = 0
         reused_names, exported_names = [], []
         remaining = []
         budget = self.plan.get('budget_s', 40.0)
@@ -414,25 +447,37 @@ class Scanner(object):
         for c in scan['components']:
             if not c['bodies']:
                 continue
-            path = os.path.join(parts, c['id'] + '.step')
-            if state.get(c['id']) == c['fingerprint'] and os.path.isfile(path):
+            is_hidden = c['key'] in hidden
+            if hidden_mode and not is_hidden:
+                continue
+            # Hidden parts: Fusion's STEP export leaves hidden geometry out, so the read pass writes
+            # each solid body as an STL instead (exports a body as it is, hidden or not, and changes
+            # nothing). The hidden pass (sandbox or copies only) writes them exactly instead.
+            as_mesh = is_hidden and not hidden_mode
+            if as_mesh and self.plan.get('hidden_parts', 'mesh') == 'skip':
+                hidden_remaining.append(c['id'])
+                continue
+            files = part_files(parts, c, as_mesh)
+            tag = ('mesh:' if as_mesh else '') + c['fingerprint']
+            if state.get(c['id']) == tag and all(os.path.isfile(f) for f in files):
                 done += 1
+                continue
+            mesh_files = part_files(parts, c, True)
+            if not as_mesh and state.get(c['id']) == 'mesh:' + c['fingerprint'] and all(os.path.isfile(f) for f in mesh_files):
+                done += 1  # an earlier run fell back to a mesh (its STEP came out empty)
                 continue
             # Unchanged since the previous import: same document version, or the same numbers
             # (fingerprint) when the document was saved again for another part's sake.
             p = prev.get(c['key'])
-            if p is not None:
+            if p is not None and p['as_mesh'] == as_mesh:
                 same_version = p['doc_name'] == doc_names[c['document']] and p['doc_version'] == doc_versions[c['document']]
-                if (same_version or p['fingerprint'] == c['fingerprint']) and os.path.isfile(p['step']):
-                    shutil.copyfile(p['step'], path)
-                    state[c['id']] = c['fingerprint']
+                if (same_version or p['fingerprint'] == c['fingerprint']) and all(os.path.isfile(f) for f in p['files']):
+                    for src, dst in zip(p['files'], files):
+                        shutil.copyfile(src, dst)
+                    state[c['id']] = tag
                     reused += 1
                     reused_names.append(c['id'])
                     continue
-            if (c['key'] in hidden) != hidden_mode:
-                if c['key'] in hidden:
-                    hidden_remaining.append(c['id'])
-                continue
             if time.time() - t_start > budget:
                 remaining.append(c['id'])
                 continue
@@ -442,22 +487,59 @@ class Scanner(object):
             comp = cmap.get(c['key'])
             if comp is None:
                 raise Exception('component %r disappeared since the scan' % c['name'])
-            tmp = os.path.join(parts, c['id'] + '.partial.step')  # Fusion adds .stp to any other extension
-            if hidden_mode:
-                self.export_copy(c, comp, em, tmp)
+            if as_mesh:
+                self.export_mesh(c, comp, em, files)
+                meshed += 1
             else:
-                opts = em.createSTEPExportOptions(tmp, comp)
-                if not em.execute(opts):
-                    raise Exception('STEP export failed for component %r' % c['name'])
-            os.replace(tmp, path)
-            state[c['id']] = c['fingerprint']
+                path = files[0]
+                tmp = os.path.join(parts, c['id'] + '.partial.step')  # Fusion adds .stp to any other extension
+                if hidden_mode:
+                    self.export_copy(c, comp, em, tmp)
+                else:
+                    opts = em.createSTEPExportOptions(tmp, comp)
+                    if not em.execute(opts):
+                        raise Exception('STEP export failed for component %r' % c['name'])
+                if step_has_solid(tmp):
+                    os.replace(tmp, path)
+                else:
+                    # Fusion wrote a STEP with no solid in it (seen for some mirrored components):
+                    # fall back to the bodies as meshes, which STL export does write.
+                    os.remove(tmp)
+                    self.log('step empty, meshing ' + c['id'])
+                    as_mesh = True
+                    files = part_files(parts, c, True)
+                    tag = 'mesh:' + c['fingerprint']
+                    self.export_mesh(c, comp, em, files)
+                    meshed += 1
+            state[c['id']] = tag
             exported += 1
             exported_names.append(c['id'])
-            json.dump(state, open(state_path, 'w'))
-        json.dump(state, open(state_path, 'w'))
-        return {'exported': exported, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
+            json.dump(state, open(state_path, 'w', encoding='utf-8'))
+        json.dump(state, open(state_path, 'w', encoding='utf-8'))
+        return {'exported': exported, 'meshed': meshed, 'reused': reused, 'already_done': done, 'remaining': len(remaining),
                 'exported_ids': exported_names, 'reused_ids': reused_names, 'remaining_ids': remaining[:20],
-                'hidden_remaining': len(hidden_remaining), 'hidden_remaining_ids': hidden_remaining[:20]}
+                'hidden_total': len(hidden), 'hidden_remaining': len(hidden_remaining),
+                'hidden_remaining_ids': hidden_remaining[:20]}
+
+    def export_mesh(self, c, comp, em, files):
+        """A hidden part, read-only: one binary STL per solid body, in the component's frame, mm,
+        within plan['mesh_deviation_mm'] of the true surface. STL export takes a single body and
+        writes it whether or not it is shown; nothing in the document changes."""
+        solids = [b for b in comp.bRepBodies if b.isSolid]
+        if len(solids) != len(files):
+            raise Exception('component %r has %d solid bodies, the scan saw %d' % (c['name'], len(solids), len(files)))
+        dev_cm = self.plan.get('mesh_deviation_mm', 0.02) / 10.0
+        for b, path in zip(solids, files):
+            tmp = path[:-4] + '.partial.stl'
+            o = em.createSTLExportOptions(b, tmp)
+            o.isBinaryFormat = True
+            o.unitType = adsk.fusion.DistanceUnits.MillimeterDistanceUnits
+            o.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementCustom
+            o.surfaceDeviation = dev_cm
+            o.normalDeviation = 10.0  # degrees, unlike the rest of the API (radians(10) gave 26x the triangles)
+            if not em.execute(o):
+                raise Exception('STL export failed for body %r of component %r' % (b.name, c['name']))
+            os.replace(tmp, path)
 
     def export_copy(self, c, comp, em, tmp):
         """Hidden pass only. Fusion's STEP export leaves hidden geometry out, and a hide set inside a
@@ -488,22 +570,25 @@ class Scanner(object):
             raise Exception('STEP export failed for the copy of component %r' % c['name'])
 
     def previous_index(self):
-        """{fusion component key: {fingerprint, doc_name, doc_version, step}} from a previous import."""
+        """{fusion component key: {fingerprint, doc_name, doc_version, as_mesh, files}} from a previous import."""
         pdir = self.plan.get('previous')
         if not pdir:
             return {}
         sp = os.path.join(pdir, 'fusion', 'scan.json')
         if not os.path.isfile(sp):
             raise Exception('previous import has no fusion/scan.json: %s' % pdir)
-        ps = json.load(open(sp))
+        ps = json.load(open(sp, encoding='utf-8'))
+        pst = os.path.join(pdir, 'fusion', 'export-state.json')
+        pstate = json.load(open(pst, encoding='utf-8')) if os.path.isfile(pst) else {}
         dn = {d['key']: (d['name'], d['version']) for d in ps['documents']}
         out = {}
         for c in ps['components']:
             if not c['bodies']:
                 continue
             name, ver = dn[c['document']]
-            out[c['key']] = {'fingerprint': c['fingerprint'], 'doc_name': name, 'doc_version': ver,
-                             'step': os.path.join(pdir, 'parts', c['id'] + '.step')}
+            as_mesh = str(pstate.get(c['id'], '')).startswith('mesh:')
+            out[c['key']] = {'fingerprint': c['fingerprint'], 'doc_name': name, 'doc_version': ver, 'as_mesh': as_mesh,
+                             'files': part_files(os.path.join(pdir, 'parts'), c, as_mesh)}
         return out
 
     # ---------- main ----------
@@ -514,11 +599,13 @@ class Scanner(object):
         fdir = os.path.join(out, 'fusion')
         os.makedirs(fdir, exist_ok=True)
         self.log_path = os.path.join(fdir, 'progress.log')
+        with open(os.path.join(fdir, 'plan.json'), 'w', encoding='utf-8') as f:
+            json.dump(self.plan, f, indent=1)
         self.log('run: start, document v%s' % self.df.versionNumber)
         scan_path = os.path.join(fdir, 'scan.json')
         fresh = False
         if os.path.isfile(scan_path):
-            scan = json.load(open(scan_path))
+            scan = json.load(open(scan_path, encoding='utf-8'))
             d = scan['document']
             if d['version'] != self.df.versionNumber:
                 raise Exception('Refusing to continue: the document changed since the scan in %s (v%s then, v%s now); '
@@ -533,7 +620,7 @@ class Scanner(object):
                 raise Exception('Refusing to run: the document has unsaved changes; the import reads the saved state')
             scan = self.scan()
             tmp = scan_path + '.part'
-            json.dump(scan, open(tmp, 'w'), indent=1)
+            json.dump(scan, open(tmp, 'w', encoding='utf-8'), indent=1)
             os.replace(tmp, scan_path)
             fresh = True
         t_scan = time.time() - t0
@@ -545,10 +632,12 @@ class Scanner(object):
                     'issues': len(scan['issues']), 'time_s': {'scan': t_scan, 'total': time.time() - t0}}
         out_json.update(res)
         line = json.dumps(out_json, separators=(',', ':'))
+        # A run longer than the MCP call's timeout keeps going in Fusion; this line says it finished.
+        self.log('run: done ' + line)
         if self.plan.get('mode') == 'hidden':
             out_json['changes_rolled_back'] = self.changes
             line = json.dumps(out_json, separators=(',', ':'))
-            with open(os.path.join(fdir, 'hidden-pass.json'), 'w') as f:
+            with open(os.path.join(fdir, 'hidden-pass.json'), 'w', encoding='utf-8') as f:
                 f.write(line)
             self.log('hidden pass: %d changes, rolling back' % len(self.changes))
             print('JIG_IMPORT ' + line)
@@ -556,6 +645,66 @@ class Scanner(object):
             raise Exception('JIG_ROLLBACK: the hidden pass is done; this error undoes its %d changes. JIG_IMPORT %s'
                             % (len(self.changes), line))
         print('JIG_IMPORT ' + line)
+
+
+def component_key(comp):
+    """A component's key: its document's id and its own id. Component.id alone is not unique:
+    Fusion keeps component ids when a document is copied, so a robot linking a document and its
+    copies holds several different components with one id."""
+    df = comp.parentDesign.parentDocument.dataFile
+    return '%s#%s' % (df.id if df is not None else 'unsaved', comp.id)
+
+
+def unique_ids(names):
+    """Component ids: the slug of each name, with -2, -3 ... added on repeats, never equal to an id
+    already given (a second "Roller" and a part named "Roller 2" must not both be roller-2)."""
+    taken, out = set(), []
+    for name in names:
+        base = slug(name)
+        cand, n = base, 1
+        while cand in taken:
+            n += 1
+            cand = '%s-%d' % (base, n)
+        taken.add(cand)
+        out.append(cand)
+    return out
+
+
+def step_has_solid(path):
+    """Whether a STEP file holds any solid (Fusion writes an empty one for geometry it skips)."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    return b'MANIFOLD_SOLID_BREP' in data or b'BREP_WITH_VOIDS' in data
+
+
+def part_files(parts, c, as_mesh):
+    """Where a part's geometry goes: <id>.step, or for a mesh-only part one STL per solid body."""
+    if as_mesh:
+        return [os.path.join(parts, '%s.b%d.stl' % (c['id'], i)) for i in range(len(c['bodies']))]
+    return [os.path.join(parts, c['id'] + '.step')]
+
+
+def out_of_date_message(name, used, latest):
+    """Fusion marks a link out of date also when it is at its latest version but a document it
+    links in turn is not."""
+    if used == latest:
+        return 'linked document %r is at its latest version (v%s), but Fusion marks it out of date: a document it links is out of date' % (name, used)
+    return 'linked document %r: v%s used, v%s is the latest' % (name, used, latest)
+
+
+def linked_document(occ):
+    """The linked document an occurrence comes from: (data file, version used, out of date, nested).
+    A link inside a linked document has no readable documentReference ("Cannot get
+    allDocumentReferences of a non-top-level document", Fusion 2707); its component's design
+    belongs to the linked document as loaded, whose data file is the version in use."""
+    try:
+        ref = occ.documentReference
+    except RuntimeError:
+        ref = None
+    if ref is not None:
+        return ref.dataFile, ref.version, bool(ref.isOutOfDate), False
+    df = occ.component.parentDesign.parentDocument.dataFile
+    return df, df.versionNumber, df.versionNumber != df.latestVersionNumber, True
 
 
 def needs_unhide(scan):

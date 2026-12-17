@@ -62,11 +62,8 @@ A stand-in audit used by the tests is in engine/tests/testrobot/geomcheck.py.
 The import is a script you run in Fusion through the MCP, then `jig snapshot prepare`:
 
 ```
-jig fusion-import-script --doc-name "<robot document>" -o import.py   # writes into robots/<name>/ (git-ignored)
+jig fusion-import-script --doc-name "<robot document>" [--folder a/b] -o import.py   # into robots/<name>/ (git-ignored)
 # run import.py with readOnly: true until its JIG_IMPORT line says remaining 0
-# if it says hidden_remaining > 0:
-jig fusion-import-script --doc-name "<robot document>" --hidden-pass -o hidden.py
-# run hidden.py once with readOnly: false; it ends in a JIG_ROLLBACK error on purpose
 jig snapshot prepare robots/<name>
 jig snapshot verify robots/<name> --source both
 ```
@@ -74,10 +71,12 @@ jig snapshot verify robots/<name> --source both
 - The read pass asserts the active document is the named, saved one and modifies nothing. The
   first run scans (about 0.1 s for 100 occurrences); each run then exports STEP files until its
   time budget (40 s) is spent. Runs resume from `fusion/export-state.json`.
-- Fusion's STEP export leaves hidden geometry out. The hidden pass copies each hidden part's
-  bodies into a temporary component, exports it, and raises JIG_ROLLBACK so Fusion removes the
-  temporary components again; it never saves. Fusion still marks the document modified, so
-  close it without saving and reopen it before the next import.
+- Fusion's STEP export leaves hidden geometry out, so the read pass writes hidden parts as STL,
+  one file per body, within 0.02 mm (`--mesh-deviation-mm`); `prepare` sews them into solids and
+  marks the parts `mesh_only` (`--hidden-parts skip` leaves them out instead). Nothing changes in
+  the document. `--hidden-pass` (exact, by temporary copies, ends in JIG_ROLLBACK and leaves the
+  document marked modified) is for the sandbox or copies only, never a team's own document.
+- Keep the robot's hub active during the import: switching hubs closes its documents.
 - Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
   document version or fingerprint is unchanged are copied, not exported; `jig
   fusion-import-changes OLD NEW` lists changed documents and parts and what was fetched.

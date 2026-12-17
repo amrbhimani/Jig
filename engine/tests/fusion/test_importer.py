@@ -164,11 +164,11 @@ def test_convert_recorded_scan(tmp_path):
     codes = {}
     for i in m.issues:
         codes.setdefault(i.code, []).append(i)
-    # no STEP files here: every part with bodies is reported, hidden ones with the hidden-pass hint
+    # no STEP files here: every part with bodies is reported, hidden ones say so
     missing = {i.component: i.message for i in codes["geometry_not_exported"]}
     assert len(missing) == 34
-    assert "hidden pass" in missing["deck-plate"] and "hidden pass" in missing["turret-cover"]
-    assert "hidden pass" not in missing["flywheel"]
+    assert "hidden in Fusion" in missing["deck-plate"] and "hidden in Fusion" in missing["turret-cover"]
+    assert "hidden in Fusion" not in missing["flywheel"]
     assert [i.joint for i in codes["joint_no_limits"]] == ["Turret"]
     assert set(codes) == {"geometry_not_exported", "joint_no_limits"}
 
@@ -243,3 +243,93 @@ def test_cli_import_changes(tmp_path, capsys):
     assert main(["fusion-import-changes", str(prev), str(cur)]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["parts_changed"] == ["flywheel"]
+
+
+def test_folder_check_in_the_plan_and_runtime(tmp_path):
+    plan = import_plan(tmp_path, "Robot", folder="/robot/assemblies/")
+    assert plan["folder"] == "robot/assemblies"
+    text = script_text(plan)
+    assert "is in folder %r, not %r" in text
+    # a link inside a linked document has no readable documentReference; the scan falls back
+    assert "def linked_document(occ)" in text and "parentDesign.parentDocument.dataFile" in text
+
+
+def runtime_functions(*names):
+    """Pure helper functions from the Fusion-side runtime, without Fusion."""
+    from jig.fusion.importer import RUNTIME
+
+    tree = ast.parse(RUNTIME.read_text(encoding="utf-8"))
+    ns: dict = {"re": __import__("re")}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            code = compile(ast.Module(body=[node], type_ignores=[]), "import_runtime", "exec")
+            eval(code, ns)
+    return [ns[n] for n in names]
+
+
+def test_component_ids_never_collide():
+    _, unique_ids = runtime_functions("slug", "unique_ids")
+    assert unique_ids(["Roller", "Roller", "Roller 2", "roller-2", "Roller"]) == ["roller", "roller-2", "roller-2-2", "roller-2-3", "roller-3"]
+    ids = unique_ids(["A b", "a-b", "A B", "", "?"])
+    assert len(set(ids)) == 5 and ids[3] == "part" and ids[4] == "part-2"
+
+
+def test_convert_refuses_colliding_ids(tmp_path):
+    root = import_folder(tmp_path)
+    scan = json.loads((root / "fusion" / "scan.json").read_text())
+    scan["components"][1]["id"] = scan["components"][0]["id"]
+    (root / "fusion" / "scan.json").write_text(json.dumps(scan))
+    with pytest.raises(JigError) as e:
+        convert(root)
+    assert e.value.code == "duplicate_component_ids"
+
+
+def test_runtime_files_are_utf8():
+    """Part names carry characters such as the degree sign; Fusion's Python may default to ASCII."""
+    import re
+
+    from jig.fusion.importer import RUNTIME
+
+    opens = re.findall(r"open\([^\n]*", RUNTIME.read_text(encoding="utf-8"))
+    assert opens and all("encoding='utf-8'" in o for o in opens if "'rb'" not in o)
+
+
+def test_component_key_includes_the_document():
+    """Fusion keeps Component.id when a document is copied; a robot linking a document and its copies
+    must not merge their components."""
+    from jig.fusion.importer import RUNTIME
+
+    text = RUNTIME.read_text(encoding="utf-8")
+    assert "def component_key(comp)" in text and "comp_key = component_key" in text
+    assert "out[component_key(c)] = c" in text and "out[c.id] = c" not in text
+
+
+def test_mesh_fallback_counts_as_done():
+    text = script_text(import_plan("/x", "Robot"))
+    assert "an earlier run fell back to a mesh" in text
+
+
+def test_body_with_failed_physical_properties_is_flagged(tmp_path):
+    """Fusion can report volume and mass 0 for a closed solid (seen in a real robot); the scan
+    falls back to BRepBody.volume and marks the body, and the import says Fusion's mass leaves it out."""
+    from jig.snapshot import store
+
+    root = import_folder(tmp_path)
+    p = root / "fusion" / "scan.json"
+    scan = json.loads(p.read_text())
+    c = next(c for c in scan["components"] if c["bodies"])
+    c["bodies"][0].update({"physical_properties_failed": True, "com_mm": None})
+    p.write_text(json.dumps(scan))
+    convert(root)
+    issues = [i for i in store.read_manifest(root).issues if i.code == "source_mass_missing"]
+    assert [i.component for i in issues] == [c["id"]] and "mass totals leave it out" in issues[0].message
+    body = next(x for x in store.read_structure(root).components if x.id == c["id"]).bodies[0]
+    assert body.com_mm is None
+    text = script_text(import_plan("/x", "Robot"))
+    assert "if pp.volume <= 0 and b.volume > 0:" in text and "'physical_properties_failed': True" in text
+
+
+def test_out_of_date_message_when_only_a_nested_link_is_behind():
+    (msg,) = runtime_functions("out_of_date_message")
+    assert msg("Arm", 4, 6) == "linked document 'Arm': v4 used, v6 is the latest"
+    assert "is at its latest version (v6)" in msg("Arm", 6, 6) and "a document it links is out of date" in msg("Arm", 6, 6)

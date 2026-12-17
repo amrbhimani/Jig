@@ -130,3 +130,27 @@ def test_rules_are_read_from_the_rules_file():
     assert r["expansion_mm"]["height"] == pytest.approx(29 * 25.4)
     assert r["motors_max"]["value"] == 8 and r["servos_max"]["value"] == 8
     assert "ftc-rules" in r["source"]
+
+
+def test_a_motor_counts_once_with_its_own_parts():
+    """A motor modelled as "motor shaft" + "motor shield" under one assembly is one motor; two motors
+    side by side in one assembly stay two (seen counted double on a real robot)."""
+    from jig.audit.checks.rules import actuator_units
+
+    names = {
+        "Lift:1+Gearmotor A:1+motor shaft:1": "motor shaft:1",
+        "Lift:1+Gearmotor A:1+motor shield:1": "motor shield:1",
+        "Lift:1+Gearmotor B:1+motor shaft:1": "motor shaft:1",
+        "Lift:1+Gearmotor B:1+motor shield:1": "motor shield:1",
+        "Drive:1+Motor L:1": "Motor L:1",
+        "Drive:1+Motor R:1": "Motor R:1",
+        "Shooter:1+Motor:1": "Motor:1",
+        "Shooter:1+Motor:1+motor shaft:1": "motor shaft:1",
+    }
+
+    def parent(o):
+        return o.rsplit("+", 1)[0] if "+" in o else None
+
+    units = actuator_units(sorted(names), names.get, parent)
+    assert sorted(units) == ["Drive:1+Motor L:1", "Drive:1+Motor R:1", "Lift:1+Gearmotor A:1", "Lift:1+Gearmotor B:1", "Shooter:1+Motor:1"]
+    assert sorted(units["Shooter:1+Motor:1"]) == ["Shooter:1+Motor:1", "Shooter:1+Motor:1+motor shaft:1"]
