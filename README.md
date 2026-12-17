@@ -57,8 +57,12 @@ the test robot:
   calculations, pictures, a 3D viewer, print plates, and STEP, STL and 3MF export.
 - **Fusion scripts** that rebuild a part with a real, parameter-driven timeline. 8 example parts
   match Fusion at every feature.
-- **The Claude Code plugin**: planner, builder and checker agents, five commands and safety hooks.
-- **Tests**: 729 in the default set and about 80 slow ones, run on macOS, Linux and Windows on
+- **The Claude Code plugin**: planner, one builder per part working in parallel, checker agents,
+  five commands, and safety hooks (Fusion reads and writes ask first, web tools ask while a real
+  robot is in the project, each approved brief version is committed to git).
+- **Ten planted design defects** are each caught by the right check stage, and the 13 planted
+  faults in the test robot are all found by the audit with their numbers.
+- **Tests**: 753 in the default set and about 80 slow ones, run on macOS, Linux and Windows on
   every change. The default set also passes against the installed wheel.
 - **Install**: one command; about 0.7 GB on disk.
 

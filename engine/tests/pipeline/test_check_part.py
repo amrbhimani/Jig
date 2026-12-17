@@ -12,12 +12,12 @@ from jig.core import JigError
 from jig.pipeline.brief import freeze, load
 from jig.pipeline.impact import plan_checks
 from jig.pipeline.runner import run
-from pipeline.defects import make_case
+from pipeline.defects import make_case as copy_example
 
 
 @pytest.fixture
 def case(tmp_path):
-    b = make_case("transfer-fin", tmp_path / "case")
+    b = copy_example("transfer-fin", tmp_path / "case")
     freeze(b, approved_by="user", approved_on="2026-12-17")
     return b
 
@@ -87,3 +87,39 @@ def test_cli(case, capsys):
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["ok"] and out["part"] == "fin" and out["summary"].endswith("summary.fin.json")
     assert out["stages"]["part"]["counts"]["pass"] == len(_part_checks(case, "fin"))
+
+
+@pytest.mark.slow
+def test_summary_after_one_part_checks_and_a_whole_fit_call(make_case):
+    """Two builders check their own parts in parallel, then the planner runs the fit stage:
+    summary.json shows the part stage (marked as met by one-part calls) and fit. A part file
+    changed since drops the part stage until that part is checked again; then its newer result,
+    not an older whole-stage file, is what the summary shows."""
+    case = make_case("transfer-fin")
+    loops = {}
+
+    def one(pid):
+        loops[pid] = case.run(stages=("part",), part=pid, workers=1)["loop"]
+
+    threads = [threading.Thread(target=one, args=(pid,)) for pid in ("fin", "drive-hub")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    s = case.run(stages=("fit",))
+    assert s["status"] == "pass" and set(s["stages"]) == {"part", "fit"}
+    assert s["stages"]["part"]["from_parts"] == loops and s["stages"]["part"]["from_loop"] == max(loops.values())
+    assert "from_loop" not in s["stages"]["fit"]
+    assert json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8"))["stages"] == s["stages"]
+
+    # a whole part-stage call, then the fin changes and only its builder rechecks it
+    case.run(stages=("part",))
+    f = case.parts / "fin.yaml"
+    f.write_text(f.read_text(encoding="utf-8").replace("{name: fin_w, value: 6,", "{name: fin_w, value: 7,"), encoding="utf-8")
+    s = case.run(stages=("fit",), stop_on_fail=False)
+    assert "part" not in s["stages"]  # the fin's part checks are out of date
+    fin_loop = case.run(stages=("part",), part="fin", stop_on_fail=False)["loop"]
+    s = case.run(stages=("fit",), stop_on_fail=False)
+    assert s["stages"]["part"]["from_parts"] == {"fin": fin_loop}  # drive-hub's from the whole call
+    assert s["stages"]["part"]["status"] == "fail"  # R1's box is now 7 wide: the newer result, not the old pass
+    assert any(f["id"] == "R1" for f in s["failures"])

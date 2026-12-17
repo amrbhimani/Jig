@@ -1,7 +1,7 @@
 """The picture set of spec 6.5 in one call: the new parts alone with labelled features, the
 parts in place in the robot with neighbours shown, a close-up of the tightest clearance (or
-the lowest margin), and before and after for an edit. Plus one sheet of the three, small
-enough to send to a phone."""
+the lowest margin), and before and after for an edit. Plus one sheet of them (every new part's
+drawing, in place, close-up), small enough to send to a phone."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def picture_set(parts, out_dir, *, robot=None, pose=None, context=None, tightest
         pics.append({"kind": "parts", "part": it.name, "path": r["pictures"][0]["path"],
                      "svg": r["pictures"][0].get("svg"), "holes": r["holes"],
                      "hole_groups": r["hole_groups"]})
-        keys.setdefault("parts", r["pictures"][0]["path"])
+        keys.setdefault("parts", []).append((it.short_name, r["pictures"][0]["path"]))
 
     # 2. in place among the neighbours
     neighbours = list(as_items(context)) if context is not None else []
@@ -151,21 +151,33 @@ def _slug(s: str) -> str:
 
 
 def _sheet(keys: dict, path: Path) -> str | None:
-    """The three pictures side by side, 512 px each, with a caption over each."""
-    order = [("parts", "1. The new parts, features labelled"),
-             ("in_place", "2. In place in the robot"),
-             ("closeup", "3. Close-up of the tightest spot")]
+    """The pictures side by side, 640 px tiles with a caption over each: every new part's drawing,
+    then the parts in place, then the close-up. Up to three tiles a row (two rows of two for four),
+    so a phone shows each tile large enough to read."""
+    return sheet(keys, path)
+
+
+def sheet(keys: dict, path) -> str | None:
+    """keys: {"parts": [(name, png), ...], "in_place": png, "closeup": png}; any may be missing."""
+    order: list[tuple[str, str]] = []
+    parts = keys.get("parts") or []
+    for i, (pname, png) in enumerate(parts):
+        order.append((png, f"1. {pname}, features labelled" if len(parts) > 1 else "1. The new part, features labelled"))
+    if keys.get("in_place"):
+        order.append((keys["in_place"], "2. In place in the robot"))
+    if keys.get("closeup"):
+        order.append((keys["closeup"], "3. Close-up of the tightest spot"))
     tiles, caps = [], []
-    for k, cap in order:
-        if k in keys:
-            im = Image.open(keys[k]).convert("RGB")
-            im.thumbnail((640, 640), Image.LANCZOS)
-            canvas = Image.new("RGB", (640, 640), (255, 255, 255))
-            canvas.paste(im, ((640 - im.width) // 2, (640 - im.height) // 2))
-            tiles.append(canvas)
-            caps.append(cap)
+    for png, cap in order:
+        im = Image.open(png).convert("RGB")
+        im.thumbnail((640, 640), Image.LANCZOS)
+        canvas = Image.new("RGB", (640, 640), (255, 255, 255))
+        canvas.paste(im, ((640 - im.width) // 2, (640 - im.height) // 2))
+        tiles.append(canvas)
+        caps.append(cap)
     if not tiles:
         return None
-    img = an.grid(tiles, len(tiles), caps)
+    cols = 2 if len(tiles) == 4 else min(3, len(tiles))
+    img = an.grid(tiles, cols, caps)
     img.save(path, compress_level=3)
     return str(path)

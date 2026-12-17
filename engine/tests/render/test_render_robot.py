@@ -187,6 +187,40 @@ def test_picture_set(bench, tmp_path):
         picture_set([], tmp_path)
 
 
+def test_sheet_shows_every_new_part(bench, tmp_path):
+    """Two new parts: the phone sheet has each one's drawing, then in place (three tiles)."""
+    import build123d as bd
+    from PIL import Image
+
+    P = np.eye(4)
+    P[:3, 3] = (-60, -60, 10)
+    Q = np.eye(4)
+    Q[:3, 3] = (-60, 60, 10)
+    r = picture_set([{"shape": samples.bracket(), "name": "Sensor bracket", "placement": P},
+                     {"shape": bd.Box(30, 20, 3), "name": "Sensor plate", "placement": Q}],
+                    tmp_path, robot=bench, size_px=256)
+    assert [p["kind"] for p in r["pictures"]] == ["parts", "parts", "in_place"]
+    w, h = Image.open(r["sheet"]).size
+    assert (w // 640, h // 640) == (3, 1)
+
+
+def test_sheet_layout(tmp_path):
+    from PIL import Image
+
+    from jig.render.present import sheet
+
+    pngs = []
+    for i in range(5):
+        p = tmp_path / f"{i}.png"
+        Image.new("RGB", (100, 80), (200, 30 * i, 0)).save(p)
+        pngs.append(str(p))
+    for n_parts, cols, rows in ((1, 3, 1), (2, 2, 2), (3, 3, 2)):
+        keys = {"parts": [(f"P{i}", pngs[i]) for i in range(n_parts)], "in_place": pngs[3], "closeup": pngs[4]}
+        w, h = Image.open(sheet(keys, tmp_path / f"s{n_parts}.png")).size
+        assert (w // 640, h // 640) == (cols, rows), (n_parts, w, h)
+    assert sheet({}, tmp_path / "none.png") is None
+
+
 def test_drawing_groups_a_hole_grid(tmp_path):
     import build123d as bd
 

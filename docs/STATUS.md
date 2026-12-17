@@ -14,12 +14,12 @@ The finish line for 0.1.0 is that every part of Jig works end to end. The spec's
 
 | Run | Result | Where it runs |
 |---|---|---|
-| Default set | 729 tests: 719 passed, 10 skipped, in about 5 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
+| Default set | 753 tests: 743 passed, 10 skipped, in about 6 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
 | Installed wheel | Default set: 711 passed, plus smoke checks of every data file | macOS by hand (`scripts/test_wheel.py`); the release workflow repeats it on all three systems |
 | Slow set | About 80 tests | CI, Linux, in three parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
-The 711 and 719 come from different trees: the default run is on the merged branch, the wheel run on the wheel built just before it.
+The wheel run is older than the default run (711 against 719 on that day); the default set has grown since. Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work: 46 tools.
 
 ## What works (0.1.0)
 
@@ -28,17 +28,17 @@ The 711 and 719 come from different trees: the default run is on the merged bran
 | Part format, native build, per-feature cache | `jig.part` | Done. Rebuild after one parameter change: 0.03 to 0.6 s |
 | Exact measurement | `jig.measure` | Done |
 | Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions |
-| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Ten planted defects are each caught by the intended stage; the sizes a load calculation needs are measured on the built part |
+| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Ten planted defects are each caught by the intended stage; the sizes a load calculation needs are measured on the built part. `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged |
 | Physics | `jig.physics` | Done: 39 calculations, all on sourced data |
 | Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 13 of 13 planted faults found with the right numbers, and nothing extra |
-| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail |
+| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail. A snapshot with no part geometry is `incomplete`, never ready, and says how to fix it |
 | Test robot with planted faults (revision 2) | `jig.testrobot` | Done. The clean variant audits to 0 findings and 0 unknowns |
-| Pictures, drawings, print plate with time estimate, 3D viewer | `jig.render`, `jig.export`, `jig.viewer` | Done |
+| Pictures, drawings, print plate with time estimate, 3D viewer | `jig.render`, `jig.export`, `jig.viewer` | Done. The phone sheet has every new part's drawing; with nothing near the new parts, the clearance check names the nearest moving part and the close-up shows it |
 | Export: STEP, STL, 3MF | `jig.export` | Done |
-| Fusion scripts: part with timeline and self-check, robot import, placement in the robot copy | `jig.fusion` | Writing the scripts: done and tested offline. In Fusion: see below |
+| Fusion scripts: part with timeline and self-check, robot import, placement in the robot copy | `jig.fusion` | Writing the scripts: done and tested offline. Each export writes a record of its document name, which placement reads. In Fusion: see below |
 | MCP server (one tool per command) and `jig doctor` | `jig.mcp`, `jig.doctor` | Done |
 | Parts library: 129 goBILDA and REV parts, with sourced dimensions | `jig.parts` | Done. Not yet a check inside `jig audit` |
-| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | Rehearsed on the test robot (`bench/rehearsal/`). A dry walk of the five commands is done offline |
+| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | One builder per part, in parallel (each owns its part; hook-enforced); builder and fit checker on Sonnet. Fusion reads ask once per document, writes every time; web tools ask while a real robot is in the project; each brief version is committed to git. Rehearsed on the test robot: the two-part brief passed every stage on the first loop, 120,783 agent tokens (`bench/rehearsal/`). A dry walk of the five commands is done offline |
 | Packaging and release workflow | `engine/`, `scripts/`, `.github/workflows/release.yml` | The wheel and sdist build. The wheel was installed in a clean environment and passed its tests. No release has been tagged, and nothing is published |
 
 ## What was measured

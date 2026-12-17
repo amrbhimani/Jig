@@ -196,7 +196,61 @@ def check_clearance(r, ctx: FitContext) -> dict:
             return _res(r.id, r.kind, parts, "unknown", measured, limit,
                         f"{r.id}: the audit reported no closest clearance, so there is no measured number.", unknowns=rep["unknowns"])
         measured["clearance_at_least_mm"] = rep["search_mm"]
+        near = nearest_beyond(ctx, focus, poses, NEAREST_REACH_MM)
+        measured["nearest"] = near
+        measured["nearest_reach_mm"] = NEAREST_REACH_MM
+        if near is not None:
+            note = (f"{r.id}: nothing comes within {rep['search_mm']:g} mm through the motions. The nearest part found is "
+                    f"{near['names'][1]}, {near['clearance_mm']:.2f} mm from {near['names'][0]} at "
+                    f"{pose_text(ctx.ov, near['pose'], sorted(named_joints))} (exact distance at the {len(poses)} poses checked).")
+        else:
+            note = (f"{r.id}: nothing comes within {rep['search_mm']:g} mm through the motions, and no robot part is within "
+                    f"{NEAREST_REACH_MM:g} mm of the new parts at the {len(poses)} poses checked.")
+        return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"], note=note)
     return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"])
+
+
+NEAREST_REACH_MM = 50.0  # how far nearest_beyond looks for a neighbour when the audit found none in its search
+
+
+def nearest_beyond(ctx: FitContext, focus: list[str], poses: list[dict], reach_mm: float) -> dict | None:
+    """The robot part nearest the new parts, and the pose, when the audit found nothing within its
+    search distance: exact distance at each given pose to every part that moves relative to a new
+    part (another link) and whose box is within reach_mm. None when nothing is within reach_mm."""
+    from jig.audit.geom import distance
+
+    focus_set = set(focus)
+    g = ctx.ov.graph
+    best = None
+    for pose in poses:
+        ids, tree = ctx.ov.bvh(pose or None)
+        row = {o: i for i, o in enumerate(ids)}
+        for f in focus:
+            if f not in row:
+                continue
+            k = row[f]
+            cands = []
+            for i in tree.query_box(tree.lo[k], tree.hi[k], reach_mm):
+                o = ids[i]
+                occ = ctx.ov.occurrences[o]
+                if o == f or (o in focus_set and o < f) or {"field", "removed", "reference"} & set(occ.tags):
+                    continue
+                if g.link_index(o) == g.link_index(f):  # fixed to it (what it is bolted to): no clearance to keep
+                    continue
+                gap = float(np.linalg.norm(np.maximum(0.0, np.maximum(tree.lo[i] - tree.hi[k], tree.lo[k] - tree.hi[i]))))
+                cands.append((gap, o))
+            shf = None
+            for gap, o in sorted(cands):
+                if best is not None and gap >= best["clearance_mm"]:
+                    break  # boxes are conservative: nothing further can be nearer
+                shf = shf if shf is not None else ctx.ov.shape(f, pose or None)
+                d = distance(shf, ctx.ov.shape(o, pose or None))
+                if d.distance_mm > reach_mm or (best is not None and d.distance_mm >= best["clearance_mm"]):
+                    continue
+                best = {"clearance_mm": d.distance_mm, "parts": [f, o],
+                        "names": [ctx.ov.occurrences[f].name, ctx.ov.occurrences[o].name], "pose": dict(pose),
+                        "points_mm": [d.point_a.tolist(), d.point_b.tolist()]}
+    return best
 
 
 ACCEPT_TOL = {"overlap_depth_mm": 0.05, "clearance_mm": 0.05}  # mm; volumes: 2% or 1 mm3

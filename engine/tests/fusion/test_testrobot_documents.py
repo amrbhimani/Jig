@@ -86,3 +86,28 @@ def test_existing_doc_never_opens_outside_the_folder(monkeypatch):
     with pytest.raises(Exception, match="0 found in the sandbox test-robot folder"):
         b.build()
     assert app.opened == []
+
+
+@pytest.mark.parametrize("modified", [False, True])
+def test_open_and_close_around_a_read_only_import(monkeypatch, tmp_path, modified):
+    """Stage 'open' leaves the robot open, active and unchanged for the importer; stage 'close'
+    closes it again (unsaved if anything modified it, and says so)."""
+    _proj, app = _app(active=None)
+    _builder(monkeypatch, app, {"stage": "open", "doc_name": "jig-test-robot"}).build()
+    assert app.opened == ["jig-test-robot"] and app.documents.count == 1 and app.closed == []
+    assert app.activeDocument.name == "jig-test-robot" and not app.activeDocument.isModified
+    app.activeDocument.isModified = modified
+    _builder(monkeypatch, app, {"stage": "close", "doc_name": "jig-test-robot"}).build()
+    assert app.documents.count == 0 and app.closed == [("jig-test-robot", modified)]
+    plan = tfusion.doc_plan("jig-test-robot", "open", local_config=tmp_path / "jig-local.json")
+    assert plan["stage"] == "open" and "Builder(PLAN).build()" in tfusion.script_text(plan)
+    with pytest.raises(Exception, match="open or close"):
+        tfusion.doc_plan("jig-test-robot", "save", local_config=tmp_path / "jig-local.json")
+
+
+def test_open_refuses_while_a_modified_document_is_open(monkeypatch):
+    _proj, app = _app()
+    app.documents.add(1)
+    with pytest.raises(Exception, match="unsaved changes"):
+        _builder(monkeypatch, app, {"stage": "open", "doc_name": "jig-test-robot"}).build()
+    assert app.opened == []
