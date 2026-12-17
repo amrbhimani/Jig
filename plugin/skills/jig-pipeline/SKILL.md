@@ -54,7 +54,7 @@ Builders do not run `check`. When every builder has returned (each reports `read
 
 When the part stage passes, start both checkers in the same message so they run side by side:
 
-- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config. It reads the whole `brief.json`: the fit view of `brief_show` has no placements, motions or interfaces.
+- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config, and the part ids (it reads `brief_show --stage fit` per part: placement, `attach_to`, replaces, robot-frame holes, motions, removed occurrences, interfaces and accepted risks).
 - `jig:physics-checker` with: brief path, parts folder, run folder, team config, and the part ids (it reads `brief_show --stage physics` per part).
 
 Each gets a fresh context: never paste a builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
