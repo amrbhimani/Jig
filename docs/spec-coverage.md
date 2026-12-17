@@ -1,6 +1,6 @@
-# Spec coverage: sections 5 to 8
+# Spec coverage: sections 5 to 12
 
-One row per requirement sentence of `docs/SPEC.md` sections 5 to 8. Each row gives where the
+One row per requirement sentence of `docs/SPEC.md` sections 5 to 8, one per line of sections 9 to 12. Each row gives where the
 sentence is implemented and how it is tested, or says **missing** or **partial**. Checked against
 the code on 2026-12-17 (version 0.1.0, not yet tagged). Paths under `src/` and `tests/` are in
 `engine/`. Where the spec is out of date, `docs/spec-errata.md` says so and this table links it.
@@ -218,3 +218,85 @@ These are the work items. The full table follows.
 | Pictures | 6.5 rows | done |
 | Multi-part briefs with shared interfaces | 6.4 rows | done |
 | FTC parts library and skills | `src/jig/parts/`, `plugin/skills/ftc-*` | done |
+
+## 9. Non-goals
+
+Each non-goal was checked against the code. Nothing in the engine or the plugin does any of
+these.
+
+| Non-goal | What Jig does instead | Status |
+|---|---|---|
+| Manual geometry editing | Parts are edited as text (the part file) or by changing the brief; the viewer is read-only (`src/jig/viewer/`) | kept out |
+| Writing a geometry kernel | OpenCascade through build123d (`engine/pyproject.toml`) | kept out |
+| Freeform surfacing | No spline or surface features; loft comes across as a STEP body in Fusion (`examples/parts/loft-fallback.yaml`) | kept out |
+| Sheet metal | none | kept out |
+| CAM | none; print plates and 3MF only (`jig plate`, `jig export`) | kept out |
+| Real-time collaborative editing | none; files in git | kept out |
+| Reading `.f3d` files without Fusion | The import runs inside Fusion (`jig fusion-import-script`) | kept out |
+| Full robot dynamics simulation | Closed-form calculations only (`src/jig/physics/`) | kept out |
+
+## 10. Performance and cost targets
+
+**Where these were measured.** The spec's reference machine (8 GB, no discrete GPU) has not been
+measured. Every number here comes from the build machine, a Mac with 10 cores and 16 GB. The
+synthetic robots are made by `jig testrobot make --scale`. The tests are in
+`tests/test_spec_conformance.py`, one per line, and print their numbers with `pytest -s`. A miss
+is recorded as a miss.
+
+| Measure | Target | Measured | Where measured | Status |
+|---|---|---|---|---|
+| "Go" to a checked part with pictures, typical bracket | under 5 min | About 6 min from "go" (132 s of it writing and freezing the brief); about 4 min from the frozen brief. The engine's share (`jig check` through every stage, with pictures) is 15 to 17 s | Rehearsal on the test robot (`bench/rehearsal/results.md`); engine share: `test_s10_go_to_checked_part_with_pictures_engine_share` | **missed** |
+| Builder and checker tokens per typical part | half the Fusion-MCP baseline (about 135k builder tokens), so about 68k or less | Builder 79.7k to 81.1k in the rehearsal harness, whose empty agent alone starts at 49.7k. 30.9k and 33.6k in a narrow stand-in agent. One build plus both checkers is about 240k | `bench/rehearsal/clean-install.md`; agents session | **missed** in the harness; met in the stand-in only; a clean install is not measured |
+| Rebuild after one parameter change | under 1 s | 0.026 to 0.35 s on the bracket (warm process), depending on how many features rerun | `docs/decisions/001-part-format.md`; `test_s10_rebuild_after_one_parameter_change` | **met** |
+| Full static audit, 1,000-occurrence robot | under 2 min | Synthetic scale robot: 44 s on 6 workers, 57 s in 1 process. Real robot (about 2,000 occurrences): contact and overlap stage 48 min on 6 workers, with 417 pairs unknown at the 20 s limit | Scale robot: `docs/decisions/006-audit-sampling-and-contacts.md`, `test_s10_full_static_audit_of_a_1000_occurrence_robot`. Real robot: audit session, `docs/STATUS.md` | **met** on the synthetic robot; **badly missed** on the real robot |
+| Motion audit, all joints | under 10 min | Synthetic scale robot: 18 s on 6 workers, 43 s in 1 process. Real robot: not finished | `docs/decisions/006-...`; `test_s10_motion_audit_all_joints` | **met** on the synthetic robot; real robot not measured |
+| Snapshot load | under 10 s | Scale robot about 0.12 s. Real robot 0.39 s, 67 MB | `docs/modules/snapshot-testrobot.md`; real-robot measurement; `test_s10_snapshot_load` | **met** |
+| Peak memory with the whole robot loaded | under 4 GB (whole process) | Scale robot audit 2.1 GB (6 workers); render 1.5 GB. Real robot: three views 3.5 GB; prepare 2.3 GB (3 workers); audit contact stage 6.0 GB | `docs/decisions/006-...`, `docs/modules/render-export.md`, `docs/STATUS.md`; `test_s10_peak_memory_whole_robot_loaded` | **met** on the scale robot and for pictures and prepare on the real robot; **missed** by the real-robot audit |
+| Three-view picture set | under 2 s | Test robot 1.7 s; scale robot 2.7 s (with the sheet); real robot 3.3 to 3.9 s on an idle machine | `docs/modules/render-export.md`; `test_s10_three_view_picture_set` | **met** on the test robot; **missed** at scale |
+| Install size | under 1 GB including the kernel | 692 MB (about 620 MB environment plus 71 MB Python), macOS | `docs/guide/limits.md`; `scripts/install_size.py` (CI on three systems, written but not yet run by GitHub); `test_s10_install_size` | **met** |
+| Fusion export of a 20-feature part, with self-check | under 60 s | 12.6 s for the 21-feature coverage block, mostly the cloud save | In Fusion, `docs/decisions/001-part-format.md` | **met** (one run) |
+
+## 11. Model tiers and cost
+
+| Role | Spec tier | Default in the plugin | Status |
+|---|---|---|---|
+| Planner | strongest | The main session's model (`plugin/skills/jig-planner/`); the user picks it | done |
+| Builder | mid-tier, medium effort | `opus`, medium effort (`plugin/agents/builder.md`, `jig-team.json` `agents.builder`) | **differs** (M8, in progress: agents session) |
+| Fit checker | mid-tier, fresh context | `opus`, fresh context (`fit-checker.md`) | **differs** (M8) |
+| Physics checklist | small model | `haiku` (`physics-checker.md`) | done |
+| Physics review | strongest, only on failures or near-limit margins | `fable` (`reviewer.md`), started only for failures and borderline margins (`plugin/skills/jig-pipeline/SKILL.md`) | done |
+
+| Cost lever | Where | How tested | Status |
+|---|---|---|---|
+| Engine tools return short JSON | every command; `jig check` returns a short reply by default (`pipeline/cli.py` `compact`); `jig brief show` gives one part's view | `tests/pipeline/test_pipeline_cli.py`, `tests/pipeline/test_brief_show.py` | done |
+| Pictures only when they help | MCP `include_images` is off by default; the builder does not render | `tests/mcp/test_tools.py` | done |
+| Checks rerun only where an edit reaches | `pipeline/impact.py`, runner reuse | `tests/pipeline/test_edits.py` | done |
+| A token budget per run | `jig check --tokens-used/--token-budget`; pipeline skill | `tests/pipeline/test_runs.py` | done |
+
+## 12. How we know it works
+
+The spec says all of these tests run on every change. The ones that the engine can run do run
+in CI, as `tests/test_spec_conformance.py` (the slow set). The ones that need Fusion, an agent
+run, a real team robot or the 8 GB machine are skipped there, and each skip names its reason.
+
+| Goal | Test | Pass condition | Result | Status |
+|---|---|---|---|---|
+| G1 | Benchmark build cases through Jig and through the Fusion MCP | Jig faster and cheaper on every case, no less correct | Tier 3 cases (`bench/ftc/tier3/`): Jig arm 8 of 9 runs correct. The Fusion arm is a dry run only | **not shown** (needs Fusion) |
+| G2 | Import the test robot and a real team robot | Every part's volume and box match; joints and limits present; re-import after one change under a minute | Test robot in the sandbox: every part, joint and placement matches; re-import 9.8 s (`test_s12_g2_test_robot_import_matches_fusion`, recorded import). Real robot: imported, but at the last report 53 of 365 parts still disagreed with Fusion (most within Fusion's own spread: decision 012's kernel-difference band); its re-import after one change was not timed | **met** on the test robot; **not met** on the real robot |
+| G3 | Test robot with planted faults | All found with correct numbers; on a real robot every finding the team checks is real | 13 of 13 with numbers, nothing extra (`test_s12_g3_planted_faults_all_found_with_numbers`). Real robot: see M4 | **met** on the test robot; real robot **not shown** (M4) |
+| G4 | Planning cases against plain Claude with the Fusion MCP | Beats it on every case | Ahead on three of four cases, level on push-back (`bench/g4/`) | **not met** |
+| G5, G6 | Briefs with planted defects | Each caught by the right stage | Nine planted defects, each caught by its stage (`tests/pipeline/defects.py`, `test_s12_g5_g6_planted_defects_caught_by_the_right_stage`) | **met** |
+| G7 | Edit cases | Restated with consequences, only affected checks rerun, before and after pictures | Engine: reruns and before-and-after pictures (`test_s12_g7_edit_cases`, `tests/pipeline/test_edits.py`). Restating is the planner skill's rule; the rehearsals show it | **met** (engine); skill for restating |
+| G8 | Export suite, every benchmark part | Volume within 0.01 %, same box and faces, parameters drive features | 8 example parts matched in Fusion at every feature (decision 001). The 23-part suite is scored offline only (`jig fusion-suite-score`) | **partial** (the suite needs Fusion) |
+| G9 | Measure on an 8 GB machine | Section 10 targets met | Not measured; section 10 above is from the 16 GB machine | **not shown** |
+| Real world | A team prints and mounts a Jig part | It fits and works without rework | Not done | **not shown** |
+| (all) | All run on every change to skills, agents or engine | | The engine's share runs in CI on every push. Skills and agents are tested by the plugin's hook tests and `claude plugin validate`, plus bench runs by hand | **partial** |
+
+## 6.8, checked again (2026-12-17)
+
+The 6.8 rows above still hold after the merges of 2026-12-17:
+- The plugin's five commands are in `plugin/commands/`.
+- The four agents are in `plugin/agents/`.
+- The skills include the stage checklists.
+- `plugin/.mcp.json` starts the engine pinned to a commit. `docs/guide/releasing.md` moves the pin to the tag when a release is made.
+- The team config, `jig-team.json` version 2, has `fits_mm` and `lessons_log`. The planner skill reads the lessons log every time.
