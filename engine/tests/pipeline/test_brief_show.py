@@ -52,6 +52,27 @@ def test_holes_shared_with_other_parts_come_in_the_parts_frame():
     assert all("robot_point_mm" not in h and "part_point_mm" in h for h in robot["holes"])
 
 
+@pytest.mark.parametrize("stage", ["part", "physics", "all"])
+def test_both_parts_of_a_shared_interface_get_its_holes_marked_fit(stage):
+    """Two new parts that bolt together: each part's view gives the shared holes in its own frame
+    (placing both views' points gives the same robot point), marked as checked at the fit stage, at
+    every stage the builder may ask for; the robot hole pattern (R9) likewise."""
+    import numpy as np
+
+    b = load(RAIL)
+    robot_pts = {}
+    for pid in ("sensor-bracket", "sensor-plate"):
+        v = part_view(b, pid, stage)
+        (shared,) = [i for i in v["interfaces"] if i["interface"] == "IF1"]
+        assert shared["stage"] == "fit" and shared["checked_by"] == "IF1" and shared["frame"] == "part" and "fit stage" in shared["build"]
+        m = np.asarray(next(p for p in b.parts if p.id == pid).placement.matrix, float).reshape(4, 4)
+        robot_pts[pid] = np.array([(m @ [*p["point_mm"], 1.0])[:3] for p in shared["points"]])
+    assert np.allclose(robot_pts["sensor-bracket"], robot_pts["sensor-plate"])
+    assert np.allclose(robot_pts["sensor-plate"], [p.position_mm for p in b.interfaces[0].points])
+    r9 = next(i for i in part_view(b, "sensor-bracket", stage)["interfaces"] if i["interface"] == "R9")
+    assert r9["stage"] == "fit" and r9["checked_by"] == "R9" and len(r9["holes"]) == 4
+
+
 def test_unknown_part_and_cli(capsys):
     with pytest.raises(JigError) as e:
         part_view(load(FIN), "nope")

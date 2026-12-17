@@ -10,7 +10,10 @@ Run folder (stages exchange these files, never conversation):
     style-profile.json    the robot's style profile, keyed by snapshot
     summary.json          the run's outcome: status, next failure for the builder, reruns. It holds
                           every stage run on this frozen brief: a stage this call did not run keeps
-                          its last result (marked from_loop) while its checks' inputs are unchanged
+                          its last result (marked from_loop) while its checks' inputs are unchanged;
+                          a part stage met only by one-part calls is marked from_parts
+    stage-part.<id>.json, stage-part.<id>.detail.json, summary.<id>.json
+                          the same for a one-part call (`check --part`)
 
 One call is one loop. A check that fails in two loops (with its part of the approved brief
 unchanged) stops the pipeline: it goes back to the planner and the user (spec 6.4).
@@ -18,6 +21,7 @@ unchanged) stops the pipeline: it goes back to the planner and the user (spec 6.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import threading
@@ -105,9 +109,13 @@ class Runner:
 
     # ------------------------------------------------------------ helpers
 
-    def _file_hashes(self, brief) -> dict[str, str | None]:
+    def _file_hashes(self, brief, only: set[str] | None = None) -> dict[str, str | None]:
+        """sha256 of each part file (None when missing); with only, those parts' files and no others
+        (a builder checking its own part never reads another builder's half-written file)."""
         out = {}
         for p in brief.parts:
+            if only is not None and p.id not in only:
+                continue
             f = self.parts_dir / p.filename
             out[p.id] = _sha(f.read_bytes()) if f.is_file() else None
         return out
@@ -175,7 +183,18 @@ class Runner:
 
     # ------------------------------------------------------------ the run
 
-    def run(self, *, stages=STAGE_ORDER, tokens_used: int = 0, token_budget: int | None = None, stop_on_fail: bool = True) -> dict:
+    def run(self, *, stages=STAGE_ORDER, tokens_used: int = 0, token_budget: int | None = None, stop_on_fail: bool = True,
+            part: str | None = None) -> dict:
+        """One `jig check` call. part: only the part stage's checks of that one part, reading only its
+        file, written to stage-part.<id>.json and summary.<id>.json (the run's own stage-part.json and
+        summary.json are left to whole-stage calls). Calls on one run folder take turns (a lock), so
+        builders checking their own parts in parallel never read each other's half-written state."""
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        with _dir_lock(self.run_dir / ".lock"):
+            return self._run(stages=stages, tokens_used=tokens_used, token_budget=token_budget, stop_on_fail=stop_on_fail,
+                             part=part)
+
+    def _run(self, *, stages, tokens_used, token_budget, stop_on_fail, part) -> dict:
         t0 = time.perf_counter()
         if int(tokens_used) < 0:
             raise JigError("bad_tokens", f"tokens_used is {tokens_used}; it is the tokens spent since the last run, so 0 or more",
@@ -184,13 +203,25 @@ class Runner:
             raise JigError("bad_tokens", f"token_budget is {token_budget}; it must be more than 0", value=token_budget,
                            fix="pass the whole run's budget in tokens, or leave it out")
         brief, _raw, approval = require_frozen(self.brief_path)
-        self.run_dir.mkdir(parents=True, exist_ok=True)
+        if part is not None:
+            if tuple(stages) != ("part",):
+                raise JigError("bad_option", "--part checks one part's own requirements, which are the part stage's",
+                               part=part, stages=list(stages), fix="pass --stage part with --part, or leave --part out")
+            if part not in {p.id for p in brief.parts}:
+                raise JigError("unknown_part", f"the brief has no part {part!r}", part=part,
+                               fix=f"use one of {sorted(p.id for p in brief.parts)}")
+        sfx = "" if part is None else f".{_safe(part)}"
         state = _read(self.run_dir / "state.json") or {"loop": 0, "tokens_used": 0, "token_budget": None, "checks": {}, "history": []}
         state["loop"] += 1
         state["tokens_used"] += int(tokens_used)
         if token_budget is not None:
             state["token_budget"] = int(token_budget)
         plans = plan_checks(brief)
+        left_out = []
+        if part is not None:
+            mine = [c for c in plans if c.stage == "part" and part in c.parts]
+            left_out = [c.id for c in mine if not set(c.geometry_of) <= {part}]  # they need another part built
+            plans = [c for c in mine if c.id not in left_out]
         by_id = {c.id: c for c in plans}
         # loops restart for a check whose requirement changed (a new contract)
         for cid, c in by_id.items():
@@ -202,10 +233,14 @@ class Runner:
         summary: dict = {"brief": brief.name, "brief_version": approval["version"], "brief_sha256": approval["sha256"],
                          "loop": state["loop"], "tokens_used": state["tokens_used"], "tokens_added": int(tokens_used),
                          "token_budget": state["token_budget"]}
+        if part is not None:
+            summary["part"] = part
+            if left_out:
+                summary["left_out"] = left_out
         if state["token_budget"] is not None and state["tokens_used"] > state["token_budget"]:
             summary.update(status="over_budget", message=f"{state['tokens_used']} tokens used against a budget of {state['token_budget']}; stopped before loop {state['loop']}.")
             _write(self.run_dir / "state.json", state)
-            _write(self.run_dir / "summary.json", summary)
+            _write(self.run_dir / f"summary{sfx}.json", summary)
             return summary
         stuck = sorted(cid for cid, rec in state["checks"].items() if cid in by_id and rec.get("failed_loops", 0) >= MAX_FAILED_LOOPS)
         if stuck:
@@ -214,17 +249,19 @@ class Runner:
                            stopped_on=self._last_failures(stuck))
             state["loop"] -= 1
             _write(self.run_dir / "state.json", state)
-            _write(self.run_dir / "summary.json", summary)
+            _write(self.run_dir / f"summary{sfx}.json", summary)
             return summary
 
         # the approved edit since the last run, restated value by value (its consequences in
         # numbers follow, from the checks it reran)
-        last = _read(self.run_dir / "brief.last.json")
-        if last is not None and last.get("sha256") != approval["sha256"]:
-            summary["restated"] = restate(last["raw"], _raw)
-        _write(self.run_dir / "brief.last.json", {"sha256": approval["sha256"], "raw": _raw})
+        # (a one-part call leaves it to the next whole-stage call)
+        if part is None:
+            last = _read(self.run_dir / "brief.last.json")
+            if last is not None and last.get("sha256") != approval["sha256"]:
+                summary["restated"] = restate(last["raw"], _raw)
+            _write(self.run_dir / "brief.last.json", {"sha256": approval["sha256"], "raw": _raw})
 
-        hashes = self._file_hashes(brief)
+        hashes = self._file_hashes(brief, None if part is None else {part})
         snap_id = snapshot_id(self.snapshot_dir)
         fps = {c.id: fingerprint(c, hashes, snap_id) for c in plans}
         cdir = self.run_dir / "checks"
@@ -271,8 +308,8 @@ class Runner:
             sp = [c for c in plans if c.stage == stage]
             if blocked:
                 stage_out[stage] = {"stage": stage, "status": "not_run", "reason": "an earlier stage failed", "checks": []}
-                _write(self.run_dir / f"stage-{stage}.json", {k: v for k, v in stage_out[stage].items() if k != "checks"})
-                _write(self.run_dir / f"stage-{stage}.detail.json", stage_out[stage])
+                _write(self.run_dir / f"stage-{stage}{sfx}.json", {k: v for k, v in stage_out[stage].items() if k != "checks"})
+                _write(self.run_dir / f"stage-{stage}{sfx}.detail.json", stage_out[stage])
                 continue
             ts = time.perf_counter()
             results: dict[str, dict] = {}
@@ -298,14 +335,16 @@ class Runner:
             out = {"stage": stage, "status": _stage_status(ordered), "checks": ordered,
                    "counts": {s: sum(1 for r in ordered if r["status"] == s) for s in ("pass", "fail", "unknown", "borderline", "accepted")},
                    "rerun": [c.id for c in run_now], "time_s": time.perf_counter() - ts}
+            if part is not None:
+                out["part"] = part
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
             stage_out[stage] = out
-            _write(self.run_dir / f"stage-{stage}.detail.json", {**out, "brief_sha256": approval["sha256"], "loop": state["loop"]})
+            _write(self.run_dir / f"stage-{stage}{sfx}.detail.json", {**out, "brief_sha256": approval["sha256"], "loop": state["loop"]})
             short = stage_summary(stage, ordered, status=out["status"], counts=out["counts"], rerun=out["rerun"],
                                   time_s=out["time_s"], to_reviewer=out.get("to_reviewer"))
             stage_short[stage] = short
-            _write(self.run_dir / f"stage-{stage}.json", short)
+            _write(self.run_dir / f"stage-{stage}{sfx}.json", short)
             if out["status"] == "fail" and stop_on_fail:
                 blocked = True
         # loops
@@ -320,7 +359,9 @@ class Runner:
                     failed_now.append(r)
         stuck = sorted(r["id"] for r in failed_now if state["checks"][r["id"]]["failed_loops"] >= MAX_FAILED_LOOPS)
         # stages this call did not run keep their last result while its inputs are unchanged
-        earlier = self._earlier_stages([s for s in STAGE_ORDER if s not in stage_out], plans, cached, approval["sha256"])
+        # (a one-part call reports its own checks only)
+        earlier = {} if part is not None else self._earlier_stages([s for s in STAGE_ORDER if s not in stage_out], plans, cached,
+                                                                    approval["sha256"])
         this_call = stage_out
         stage_out = {s: this_call.get(s) or earlier[s][0] for s in STAGE_ORDER if s in this_call or s in earlier}
         stage_short = {s: stage_short.get(s) or earlier[s][1] for s in stage_out}
@@ -339,7 +380,9 @@ class Runner:
         summary.update(
             status=status,
             stages={s: {"status": o["status"], **({"counts": o["counts"]} if "counts" in o else {}),
-                        **({"from_loop": o["loop"]} if s in earlier else {})} for s, o in stage_out.items()},
+                        **({"from_loop": o["loop"]} if s in earlier else {}),
+                        **({"from_parts": o["from_parts"]} if s in earlier and o.get("from_parts") else {})}
+                    for s, o in stage_out.items()},
             rerun=sorted(executed), reused=sorted(reused), rebuilt=self._rebuilt,
             failures=[{"id": r["id"], "stage": r["stage"], "message": r.get("message")} for r in failed_all],
             loops={cid: rec["failed_loops"] for cid, rec in sorted(state["checks"].items()) if rec.get("failed_loops")},
@@ -371,25 +414,51 @@ class Runner:
         if "physics" in stage_out:
             summary["to_reviewer"] = stage_out["physics"].get("to_reviewer", [])
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
-                                 "rerun": len(executed), "reused": len(reused), "failed": [r["id"] for r in failed_now]})
+                                 "rerun": len(executed), "reused": len(reused), "failed": [r["id"] for r in failed_now],
+                                 **({"part": part} if part is not None else {})})
         _write(self.run_dir / "state.json", state)
-        _write(self.run_dir / "summary.json", summary)
+        _write(self.run_dir / f"summary{sfx}.json", summary)
         return summary
 
     def _earlier_stages(self, stages, plans, cached, brief_sha) -> dict[str, tuple[dict, dict]]:
-        """{stage: (detail, short)} for each of these stages whose last run, in an earlier call, was
-        on this frozen brief and whose every check is still current (same requirement, part
-        files and snapshot). A stage whose inputs changed since is left out."""
+        """{stage: (detail, short)} for each of these stages whose checks all ran in earlier calls on
+        this frozen brief and are still current (same requirement, part files and snapshot). The
+        results are the checks' current ones (run/checks/), so a later one-part call's result is
+        never hidden behind an older whole-stage file; `loop` is the newest call that ran any of
+        them. A part stage met only by one-part calls (stage-part.<id>.detail.json) carries
+        from_parts: {part: loop}. A stage whose inputs changed since is left out."""
         out = {}
         for stage in stages:
-            detail = _read(self.run_dir / f"stage-{stage}.detail.json")
-            short = _read(self.run_dir / f"stage-{stage}.json")
-            if not detail or not short or detail.get("brief_sha256") != brief_sha or detail.get("status") == "not_run":
-                continue
             ids = [c.id for c in plans if c.stage == stage]
-            if sorted(ids) != sorted(r["id"] for r in detail["checks"]) or any(cached(cid) is None for cid in ids):
+            if not ids or any(cached(cid) is None for cid in ids):
                 continue
-            out[stage] = (detail, short)
+            sources = []  # (loop, part or None, ids in it)
+            whole = _read(self.run_dir / f"stage-{stage}.detail.json")
+            if whole and whole.get("brief_sha256") == brief_sha and whole.get("status") != "not_run":
+                sources.append((whole.get("loop", 0), None, {r["id"] for r in whole["checks"]}))
+            for f in sorted(self.run_dir.glob(f"stage-{stage}.*.detail.json")):
+                d = _read(f)
+                if d and d.get("brief_sha256") == brief_sha and d.get("status") != "not_run" and d.get("part"):
+                    sources.append((d.get("loop", 0), d["part"], {r["id"] for r in d["checks"]}))
+            newest = {}
+            for cid in ids:
+                having = [src for src in sources if cid in src[2]]
+                if not having:
+                    break
+                newest[cid] = max(having, key=lambda src: src[0])
+            else:
+                ordered = [{**cached(cid), "reused": True} for cid in ids]
+                counts = {k: sum(1 for r in ordered if r["status"] == k) for k in ("pass", "fail", "unknown", "borderline", "accepted")}
+                detail = {"stage": stage, "status": _stage_status(ordered), "checks": ordered, "counts": counts,
+                          "loop": max(src[0] for src in newest.values())}
+                parts = {src[1]: src[0] for src in newest.values() if src[1] is not None}
+                if parts:
+                    detail["from_parts"] = dict(sorted(parts.items()))
+                if stage == "physics":
+                    detail["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
+                short = stage_summary(stage, ordered, status=detail["status"], counts=counts, rerun=[], time_s=0.0,
+                                      to_reviewer=detail.get("to_reviewer"))
+                out[stage] = (detail, short)
         return out
 
     def _last_failures(self, ids) -> list[dict]:
@@ -536,7 +605,40 @@ class Runner:
 
 
 def run(brief_path, parts_dir, *, run_dir, snapshot=None, stages=STAGE_ORDER, tokens_used: int = 0,
-        token_budget: int | None = None, stop_on_fail: bool = True, workers: int = 4) -> dict:
-    """Run (or rerun) the pipeline for a frozen brief. Returns the summary (also in summary.json)."""
+        token_budget: int | None = None, stop_on_fail: bool = True, workers: int = 4, part: str | None = None) -> dict:
+    """Run (or rerun) the pipeline for a frozen brief. Returns the summary (also in summary.json, or
+    summary.<part>.json for a one-part call)."""
     return Runner(brief_path, parts_dir, run_dir=run_dir, snapshot=snapshot, workers=workers).run(
-        stages=stages, tokens_used=tokens_used, token_budget=token_budget, stop_on_fail=stop_on_fail)
+        stages=stages, tokens_used=tokens_used, token_budget=token_budget, stop_on_fail=stop_on_fail, part=part)
+
+
+def summary_file(run_dir, part: str | None = None) -> Path:
+    return Path(run_dir) / ("summary.json" if part is None else f"summary.{_safe(part)}.json")
+
+
+@contextlib.contextmanager
+def _dir_lock(path: Path):
+    """An exclusive lock on a file, held for the block: calls on one run folder take turns."""
+    with open(path, "a+b") as f:
+        try:
+            import fcntl
+        except ImportError:  # Windows
+            import msvcrt
+
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)

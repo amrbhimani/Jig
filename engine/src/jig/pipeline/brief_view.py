@@ -4,7 +4,8 @@ The whole brief is the builder's largest read (measured: 10.9 KB of JSON plus 5.
 two-part brief), and most of it is for the other parts and the later stages. This gives one part:
 its spec (material by the engine's material name, fixed parameters, print orientation), the
 requirements of the chosen stage that name it, the holes it shares with other parts or must line
-up with on the robot (in the part's own frame where the brief places it), and the printer when a
+up with on the robot (`interfaces`, at every stage: in the part's own frame where the brief places
+it, each marked `stage: fit` with the check that tests it), and the printer when a
 bed-fit requirement needs it. At the fit stage (and `all`) it also gives what the fit checker
 places and moves: the part's placement and attach_to, what it replaces, the robot-frame hole
 positions, the motions its requirements sweep through, the occurrences the brief removes and the
@@ -57,6 +58,12 @@ def _material(name: str) -> dict:
     return {"material": name, "material_kind": m["kind"], **({"material_family": m["family"]} if m.get("family") else {})}
 
 
+# Interface holes are checked at the fit stage (against the robot or the other new part), but they
+# fix where this part's own holes go, so the builder gets them at every stage, in the part's frame.
+HOLES_NOTE = ("make these holes at these points (part frame) and diameters; the fit stage checks them, so a part-stage "
+              "pass does not cover them")
+
+
 def _to_part(placement, p_robot) -> list[float] | None:
     if placement is None:
         return None
@@ -105,7 +112,8 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
     holes = []
     for r in b.requirements:  # holes to line up with the robot: given in the part frame
         if r.kind == "interface" and r.part == part_id:
-            holes.append({"interface": r.id, "with": r.occurrence, "position_tolerance_mm": r.position_tolerance_mm,
+            holes.append({"interface": r.id, "stage": "fit", "checked_by": r.id, "frame": "part", "build": HOLES_NOTE,
+                          "with": r.occurrence, "position_tolerance_mm": r.position_tolerance_mm,
                           "holes": [h.model_dump(exclude_none=True, exclude=None if fit else {"robot_point_mm"})
                                     for h in r.holes]})
     for si in b.interfaces:  # holes shared with the other new parts
@@ -123,7 +131,9 @@ def part_view(b: Brief, part_id: str, stage: str = "part") -> dict[str, Any]:
             if p.keepout is not None:
                 d["keepout"] = p.keepout.model_dump()
             pts.append(d)
-        holes.append({"interface": si.id, "name": si.name, "with": [x for x in si.parts if x != part_id],
+        holes.append({"interface": si.id, "stage": "fit", "checked_by": si.id,
+                      "frame": "part" if spec.placement is not None else "robot (the brief does not place this part)",
+                      "build": HOLES_NOTE, "name": si.name, "with": [x for x in si.parts if x != part_id],
                       "position_tolerance_mm": si.position_tolerance_mm, "diameter_tolerance_mm": si.diameter_tolerance_mm,
                       "points": pts})
     out: dict[str, Any] = {"ok": True, "brief": b.name, "stage": stage, "part": part, "requirements": reqs}
