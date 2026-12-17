@@ -61,18 +61,20 @@ def prepare(
     to_read = [c for c in jobs if c.id not in shapes]
     n_workers = prepare_workers(len(to_read)) if workers is None else max(1, min(int(workers), len(to_read) or 1))
     pool = None
-    futures = {}
+    results = {}
     if n_workers > 1:
         import multiprocessing
-        from concurrent.futures import ProcessPoolExecutor
 
         # Fresh processes, each replaced after a few parts: the kernel does not give memory back.
-        pool = ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context("spawn"), max_tasks_per_child=12)
-        futures = {c.id: pool.submit(_part, _job(c), None, *opts) for c in to_read}
+        # (multiprocessing.Pool, not ProcessPoolExecutor: the latter hangs on Python 3.12 when it
+        # replaces a worker.)
+        pool = multiprocessing.get_context("spawn").Pool(n_workers, maxtasksperchild=PARTS_PER_WORKER)
+        results = {c.id: pool.apply_async(_part, (_job(c), None, *opts)) for c in to_read}
+        pool.close()
     try:
         for comp in jobs:
             g = comp.geometry
-            r = futures[comp.id].result() if comp.id in futures else _part(_job(comp), shapes.get(comp.id), *opts)
+            r = results[comp.id].get() if comp.id in results else _part(_job(comp), shapes.get(comp.id), *opts)
             issues += r["issues"]
             if r["drop_bodies_and_children"]:  # the import's warning that the file holds the children's solids too is dealt with
                 issues = [i for i in issues if not (i.code == "bodies_and_children" and i.component == comp.id)]
@@ -96,7 +98,8 @@ def prepare(
             t_off += len(t)
     finally:
         if pool is not None:
-            pool.shutdown(cancel_futures=True)
+            pool.terminate()
+            pool.join()
     verts = np.concatenate(all_v) if all_v else np.zeros((0, 3), np.float32)
     tris = np.concatenate(all_t) if all_t else np.zeros((0, 3), np.uint32)
     np.save(root / store.MESH_VERTICES, verts.astype(np.float32), allow_pickle=False)
@@ -147,6 +150,7 @@ def prepare(
 PART_WORKER_GB = 1.0  # one process preparing one part at a time (measured: under 0.8 GB on a 365-part robot)
 PREPARE_MEMORY_GB = 3.0  # for all of them at once, so a whole prepare stays under 4 GB
 MIN_PARTS_FOR_WORKERS = 8  # fewer: starting processes costs more than it saves
+PARTS_PER_WORKER = 12  # then the process is replaced, giving its memory back
 
 
 def prepare_workers(n_parts: int) -> int:

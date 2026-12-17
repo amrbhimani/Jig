@@ -96,10 +96,13 @@ def test_cli_errors_are_json(faulty_dir, capsys):
     assert r["error"]["code"] == "bad_joint_value"
 
 
-def test_prepare_in_worker_processes_matches_one_process(clean_dir, tmp_path):
+def test_prepare_in_worker_processes_matches_one_process(clean_dir, tmp_path, monkeypatch):
     import numpy as np
 
+    from jig.snapshot import prepare as prep
     from jig.snapshot.prepare import prepare_workers
+
+    monkeypatch.setattr(prep, "PARTS_PER_WORKER", 2)  # workers are replaced many times (this hung once)
 
     assert prepare_workers(3) == 1  # a few parts: no processes started
     out = {}
