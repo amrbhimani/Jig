@@ -85,20 +85,30 @@ def source_to_robot(snap, source_up: str | None = None) -> np.ndarray:
     return np.asarray(s, dtype=float).reshape(4, 4)
 
 
-def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target) -> dict[str, str]:
-    """The Fusion document each part was exported to: given, or the name `jig fusion-script` gives it."""
-    from jig.fusion.writer import make_plan
+def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target, exports=None) -> tuple[dict[str, str], dict[str, str]]:
+    """The Fusion document each part was exported to, and where that name came from: given
+    (--doc), else the export record of the same build (the name Fusion saved it under when
+    fusion-compare has recorded it), else the name `jig fusion-script` gives it."""
+    from jig.fusion.writer import export_name, export_names, make_plan
     from jig.part import build
 
-    out = {}
+    records = export_names(exports) if exports else {}
+    out, source = {}, {}
     for pid in ids:
         if documents and pid in documents:
-            out[pid] = documents[pid]
+            out[pid], source[pid] = documents[pid], "given (--doc)"
             continue
         spec = brief.part(pid)
         r = build(parts_dir / spec.filename, dict(spec.params) or None)
-        out[pid] = make_plan(r, overrides=dict(spec.params) or None, target=target)["doc_name"]
-    return out
+        plan = make_plan(r, overrides=dict(spec.params) or None, target=target)
+        rec = export_name(records, plan["digest"])
+        if rec:
+            out[pid] = rec["document"]
+            source[pid] = f"export record {rec['record']}" + ("" if rec["saved"] else " (not yet compared: the planned name)")
+        else:
+            out[pid] = plan["doc_name"]
+            source[pid] = "the engine's default name (no export record of this build" + (f" in {exports})" if exports else ")")
+    return out, source
 
 
 def _check_snapshot(snap, copy_name: str) -> None:
@@ -143,7 +153,7 @@ def _moving_joints(ov, occ_id: str, prefer: list[str]) -> list[str]:
 # ---------------------------------------------------------------- the plan
 
 def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, parts_folder: str = "parts",
-                    parts: list[str] | None = None, documents: dict | None = None,
+                    parts: list[str] | None = None, documents: dict | None = None, exports=None,
                     mode: str = "place", source_up: str | None = None, neighbour_mm: float = NEIGHBOUR_MM,
                     motion_step: float | None = None, audit: bool = True, local_config=None,
                     team_config=None) -> tuple[dict, dict]:
@@ -182,7 +192,7 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
         if p.placement.attach_to is not None and p.placement.attach_to not in snap.occurrences:
             raise JigError("unknown_occurrence", f"part {p.id!r} mounts on {p.placement.attach_to!r}, which is not in the snapshot",
                            part=p.id, occurrence=p.placement.attach_to)
-    docs = _doc_names(brief, [p.id for p in placed], parts_dir, documents, tgt)
+    docs, doc_from = _doc_names(brief, [p.id for p in placed], parts_dir, documents, tgt, exports)
     S = source_to_robot(snap, source_up)
     Sinv = np.linalg.inv(S)
 
@@ -211,7 +221,8 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
     for p in placed:
         mount = p.placement.attach_to
         plan_parts.append({
-            "id": p.id, "name": p.name, "document": docs[p.id], "occurrence": fusion_id[p.id], "attach_to": mount,
+            "id": p.id, "name": p.name, "document": docs[p.id], "document_from": doc_from[p.id],
+            "occurrence": fusion_id[p.id], "attach_to": mount,
             "joint_name": None if mount is None else f"Jig: {p.name} to {snap.occurrences[mount].name}",
             "placement_robot_mm": _clean(list(map(float, p.placement.matrix))),
             "placement_fusion_mm": fz(p.placement.matrix),
@@ -300,13 +311,16 @@ def script_text(plan: dict, entry: str = "place") -> str:
 
 def write_place_script(brief_path, snapshot_dir, out_path, *, copy_name: str | None = None, **kw) -> dict:
     out = Path(out_path)
+    if kw.get("exports") is None:
+        kw["exports"] = out.parent  # the export scripts and their records usually sit beside the placement script
     plan, expect = make_place_plan(brief_path, snapshot_dir, copy_name=copy_name, **kw)
     out.write_text(script_text(plan), encoding="utf-8")
     exp = out.with_suffix(".expect.json")
     exp.write_text(json.dumps(expect, indent=1), encoding="utf-8")
     return {"ok": True, "script": str(out), "expect": str(exp), "copy": plan["copy_name"], "target": plan["target_mode"],
             "mode": plan["mode"],
-            "parts": [{"id": p["id"], "document": p["document"], "occurrence": p["occurrence"], "attach_to": p["attach_to"]}
+            "parts": [{"id": p["id"], "document": p["document"], "document_from": p["document_from"],
+                       "occurrence": p["occurrence"], "attach_to": p["attach_to"]}
                       for p in plan["parts"]],
             "motion_tests": [{"part": m["part"], "joint": m["joint"], "delta": m["delta"]} for m in plan["motion_tests"]],
             "motion_notes": expect["motion_notes"],
