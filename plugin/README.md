@@ -54,6 +54,7 @@ Enforced by code:
 | While the project holds a snapshot of a real robot (any `robots/*` or `jig.snapshot` import that is not the synthetic test robot), every web fetch, web search and browser action from your conversation asks first, saying team data must not go into the request | hook `web` |
 | Each builder writes only the one part it owns (its first write claims it) and its own report; a part another running builder owns is refused | hooks `files` / `agent-stop` |
 | The pipeline refuses an unapproved brief, or one changed since approval | engine (`jig check`) |
+| Each frozen brief version is committed on its own (only the brief, its lock and `versions/`; message `Jig brief <name>: version <n>`), skipped with a line outside a git repository; never pushed | `skills/jig-brief/scripts/commit_brief.py`, run by the planner after each freeze |
 | A check failing in two loops stops the pipeline and goes back to you | engine (`jig check`) |
 | Each agent's tools and turn limit | agent definitions (`tools`, `maxTurns`) |
 | The engine's Fusion scripts assert the hub, project and active document, create only new documents and save only into allowed folders | engine (`jig fusion-script` runtime) |
