@@ -24,7 +24,7 @@ Robot frame (snapshot S1): mm, z up, origin on the tile top under the robot cent
 | volume range | planned +-10% | S6 derived |
 | PETG density | 1.27 g/cm3 | S7 datasheet |
 | sensor holes, 30 N knock | 16 mm apart | S8 sensor datasheet |
-| shared holes in each part's frame | bracket (-14, +-8, 28), plate (0, +-8, 0), axis x: each builder's view gives them under `interfaces` | S9 derived from IF1 |
+| shared holes in each part's frame | bracket (-16, +-8, 28) on the tab's outer face, plate (0, +-8, 0) on its tab-side face, axis x, through: each builder's view gives them under `interfaces` | S9 derived from IF1 |
 
 ## Shared interface
 IF1, plate to bracket tab: M1 at robot (128, -8, 100) and M2 at (128, 8, 100), axis +x, 3.4 mm in both parts. Each builder's view of the brief gives these holes in its own part's frame (`interfaces`); the fit stage checks that they line up. No part-stage requirement repeats them, nor the four rail holes of R9.
