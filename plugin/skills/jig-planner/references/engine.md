@@ -8,10 +8,12 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@f48b56f80c2265ca2644ad723bdae43dce90b402#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@3ae1042c5e9cbd6b6e1dc898e85d5c50a94e92e4#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
+
+**Install check.** Tools that start and list do not prove the engine works: the server lists every tool even when the geometry kernel cannot import. Before saying the engine is installed, call `doctor` (its `kernel` check builds a 10 mm cube) and `build` on one part file. Both must answer `ok: true`. If `build` fails with `No module named 'OCP'` or another import error, the engine's dependencies resolved to a kernel it cannot use: report it as an engine fault, with the `doctor` output.
 
 `JIG_ENGINE_SOURCE` overrides where the engine comes from: a local checkout's `engine/` folder for development (set it in the environment Claude Code starts in).
 
