@@ -186,6 +186,10 @@ def _reimport(e: dict, results: Path) -> dict | None:
     d = results / f"{e['stem']}.import"
     steps = sorted(d.rglob("*.step")) + sorted(d.rglob("*.stp")) if d.is_dir() else []
     if not steps:
+        if (results / f"{e['stem']}.import.txt").is_file() or d.is_dir():
+            # the re-import ran but brought back no part: a fail, never a silent skip
+            return {"ok": False, "note": "the re-import ran but wrote no part geometry", "volume_rel_diff": None,
+                    "extents_max_diff_mm": None, "faces": None, "file": None}
         return None
     from build123d import import_step
 

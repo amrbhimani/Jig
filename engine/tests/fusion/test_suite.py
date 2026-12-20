@@ -93,3 +93,21 @@ def test_score_part_without_parameters_passes_on_its_export(small, tmp_path):
     (out / "results" / "format-trial--05-fence-wall.export.txt").write_text("JIG_SELF_CHECK " + json.dumps(report))
     row = next(x for x in suite.score(out)["parts"] if x["id"] == "format-trial/05-fence-wall")
     assert row["status"] == "pass" and row["params"]["ok"] is None
+
+
+def test_score_an_empty_reimport_fails_the_part(small, tmp_path):
+    """A re-import that ran but wrote no STEP (single-part documents before the importer took root
+    bodies) is a fail, not a skipped check."""
+    out, _ = small
+    e = next(e for e in json.loads((out / "suite.json").read_text())["parts"] if e["id"] == "format-trial/05-fence-wall")
+    from jig.part import build
+
+    r = build(suite.REPO / e["part"])
+    report = {"ok": True, "saved": True, "unhealthy": [], "time_s": {"total": 3.0},
+              "features": [{"name": f.name, "kind": "x", **f.metrics} for f in r.features]}
+    res = out / "results"
+    (res / "format-trial--05-fence-wall.export.txt").write_text("JIG_SELF_CHECK " + json.dumps(report))
+    (res / "format-trial--05-fence-wall.import.txt").write_text('JIG_IMPORT {"ok":true,"components":0,"remaining":0}')
+    (res / "format-trial--05-fence-wall.import" / "fusion").mkdir(parents=True)
+    row = next(x for x in suite.score(out)["parts"] if x["id"] == "format-trial/05-fence-wall")
+    assert row["status"] == "fail" and row["reimport"]["ok"] is False
