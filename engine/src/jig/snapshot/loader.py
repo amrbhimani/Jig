@@ -140,6 +140,10 @@ class Snapshot:
         self.motion: Motion = store.read_motion(self.root)
         self.notes: Notes = store.read_notes(self.root)
         self.team: Team = store.read_team(self.root)
+        if self.team.field or self.team.not_field:  # field marks from team.json, as the tag "field"
+            from jig.snapshot.field import apply_tags
+
+            self.structure = self.structure.model_copy(update={"occurrences": apply_tags(self.structure.occurrences, self.team)})
         self.components: dict[str, Component] = {c.id: c for c in self.structure.components}
         self.occurrences: dict[str, Occurrence] = {o.id: o for o in self.structure.occurrences}
         self.joints: dict[str, Joint] = {j.name: j for j in self.motion.joints}

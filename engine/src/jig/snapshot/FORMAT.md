@@ -133,13 +133,15 @@ compares claims with the CAD.
 
 ## team.json (1.1, optional)
 
-What the team knows that the CAD does not show. Written by `jig snapshot poses` and
-`jig snapshot differs`, never by an import; a re-import should copy it from the previous one.
+What the team knows that the CAD does not show. Written by `jig snapshot poses`,
+`jig snapshot differs` and `jig snapshot field` (and by `prepare`, for proposed field components), never by the import script; a re-import should copy it from the previous one.
 
 | Field | Meaning |
 |---|---|
 | `poses[]` | Named poses: `name` (unique), `kind` (`starting`, `deployed` or `other`; at most one `starting`), `values` (joint values, the same form as a pose), `description`, `source`. The audit checks each pose the CAD can reach, measures the starting size in the `starting` pose, and reports a named pose it cannot reach (an unknown joint, a value outside the limits) as the unknown `named_pose_not_modelled`. With rules that limit the starting size and no `starting` pose, it says so (`starting_pose_not_named`). |
 | `differs[]` | Parts known to differ from the real robot: `occurrence`, `reason` (free text), `noted_by`, `noted_at`. The audit reports every finding on such a part with the reason, and an entry naming an occurrence that is not in the snapshot as `differs_unknown_occurrence`. |
+| `field[]` | Field components, not the robot (floor tiles): `occurrence`, `rule` (`by hand`, or the proposal rule that fired), `marked_by` (`user`, or `proposed` when `prepare` marked it and nobody has confirmed). The loader tags these occurrences and everything inside them `field`; the audit leaves field parts out of the robot's size, mass and rules and takes their top as the floor. `prepare` proposes them for an import only while `field` and `not_field` are both empty: grounded and named field or tile, or grounded and wider than 1.25 x the starting-size limit. Written by `jig snapshot field`. |
+| `not_field[]` | Occurrence ids the team says are robot, though tagged or proposed as field (`jig snapshot field --remove`); a re-prepare never proposes them again. |
 
 ## Version history
 
