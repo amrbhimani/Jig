@@ -465,7 +465,7 @@ class MassLimit(_Req):
 class Material(_Req):
     kind: Literal["material"]
     part: str
-    material: str  # what the part file's `material` must say (family, e.g. PETG)
+    material: str  # what the part file's `material` must say: the part's engine material (bambu_petg_basic); a family (PETG) only for a part named by family
 
 
 class PrintOrientationReq(_Req):
@@ -867,6 +867,18 @@ def _semantic_problems(b: Brief) -> list[dict]:
                 add(w, "no bed size: neither bed_mm nor team.printer is given", "give team.printer.bed_mm (the team's printer) or bed_mm")
             if q is not None and not r.allow_rotation and q.print_orientation is not None and q.print_orientation.bed_x is None:
                 add(w, "allow_rotation is false but the part's print_orientation has no bed_x", "give print_orientation.bed_x, or allow rotation on the bed")
+        if r.kind == "material" and q is not None:
+            from jig.pipeline.partcheck import material_family
+
+            _, want_key = material_family(r.material)
+            _, got_key = material_family(q.material)
+            if got_key is not None and want_key is None:
+                add(f"{w}.material", f"names the family {r.material!r}, but part {q.id!r} is the specific material {q.material!r}; "
+                    "the part file must name the engine material, and a family here lets any material of that family pass",
+                    f"set it to {q.material!r}, as parts[{q.id}].material says")
+            elif got_key is not None and want_key is not None and want_key != got_key:
+                add(f"{w}.material", f"says {r.material!r}, but parts[{q.id}].material is {q.material!r}",
+                    "make the two name the same material")
         if r.kind == "mass_limit" and q is not None and q.density()[0] is None:
             add(w, f"part {q.id!r} has no density_g_cm3 and the material data has none for {q.material!r} ({q.density()[1]}), so its mass cannot be computed",
                 f"give parts[{q.id}].density_g_cm3 from the filament's datasheet, or a material name from `jig physics describe`")

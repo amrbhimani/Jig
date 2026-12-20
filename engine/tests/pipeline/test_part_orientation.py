@@ -24,7 +24,7 @@ def _case(tmp_path, part_file_orientation: str | None) -> dict:
     (root / "brief.json").write_text(json.dumps(raw), encoding="utf-8")
     f = root / "parts" / "sensor-bracket.yaml"
     if part_file_orientation:
-        f.write_text(f.read_text(encoding="utf-8").replace("material: PETG", f"material: PETG\nprint_orientation: {part_file_orientation}", 1), encoding="utf-8")
+        f.write_text(f.read_text(encoding="utf-8").replace("material: bambu_petg_basic", f"material: bambu_petg_basic\nprint_orientation: {part_file_orientation}", 1), encoding="utf-8")
     freeze(root / "brief.json", approved_by="user", approved_on="2026-12-15")
     run(root / "brief.json", root / "parts", run_dir=root / "run", stages=("part",))
     checks = json.loads((root / "run" / "stage-part.detail.json").read_text(encoding="utf-8"))["checks"]

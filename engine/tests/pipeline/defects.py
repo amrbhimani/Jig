@@ -65,7 +65,7 @@ BUMPER = """\
 jig_part: 0
 name: Turret bumper
 description: Block on the turret cover. Part frame = robot frame at the saved pose, minus 167 mm in z.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: reach, value: 106, unit: mm, comment: Outer face from the turret axis}
 features:
@@ -93,7 +93,7 @@ GUARD = """\
 jig_part: 0
 name: Belt guard
 description: Plate over the transfer belt. Part frame = robot frame.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: gap, value: 2, unit: mm, comment: Above the belt's upper run}
 features:

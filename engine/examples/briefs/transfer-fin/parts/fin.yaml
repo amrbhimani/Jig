@@ -3,7 +3,7 @@ name: Transfer fin
 description: >
   Stiff PETG fin that pushes the ball, fixed on the shaft A whip hub. Part frame: root on the
   hub surface at the origin, fin along +Z, 6 mm wide in X, 3 mm thick in Y.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: fin_len, value: 36.5, unit: mm, comment: Fin length from the hub surface}
   - {name: fin_w, value: 6, unit: mm, comment: Fin width along X}

@@ -168,3 +168,28 @@ def test_diff_material_change_reaches_material_mass_style_and_physics():
     next(p for p in new["parts"] if p["id"] == "drive-hub")["material"] = "bambu_pla_basic"
     d = diff_briefs(old, new)
     assert "R8" in d["rerun"] and "R6" not in d["rerun"]  # bbox does not depend on material
+
+
+@pytest.mark.parametrize("want, ok", [("bambu_petg_basic", True), ("Bambu PETG Basic", True), ("PETG", False),
+                                      ("bambu_petg_hf", False), ("ABS", False)])
+def test_material_requirement_names_the_parts_engine_material(want, ok):
+    """The rail-sensor-mount example said PETG where the part (and so its file) names
+    bambu_petg_basic: a family there would pass a part file in any PETG."""
+    d = raw("rail-sensor-mount")
+    next(r for r in d["requirements"] if r["kind"] == "material")["material"] = want
+    if ok:
+        B.validate_data(d)
+        return
+    found = [p for p in problems(d) if "(R5, material)" in p["where"]]
+    assert found
+    if want == "PETG":
+        assert "family" in found[0]["problem"] and "'bambu_petg_basic'" in found[0]["fix"]
+
+
+def test_material_requirement_may_name_a_family_for_a_part_named_by_family():
+    d = raw("rail-sensor-mount")
+    part = next(p for p in d["parts"] if p["id"] == "sensor-plate")  # no load on it: any material name will do
+    part["material"] = "PETG"
+    part["density_g_cm3"] = 1.27
+    d["requirements"].append({"id": "R30", "kind": "material", "part": "sensor-plate", "material": "PETG", "source": "S1"})
+    B.validate_data(d)

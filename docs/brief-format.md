@@ -99,7 +99,7 @@ Every requirement has `id` (R1, R12), `kind`, `source`, and optional `text` in p
 | `bed_fit` | part | `part, bed_mm? (default team printer), margin_mm (0), allow_rotation (true)` | the footprint in the print orientation fits the bed (turned on the plate if allowed) and the height fits |
 | `parameter_drives` | part | `part, param, test_value, feature, expect_hole_diameter_mm?` | rebuilding with `param = test_value` changes the named feature (and makes a hole of that size) |
 | `mass_limit` | part | `part, max_g` (part needs `density_g_cm3`) | volume x density at or under the limit |
-| `material` | part | `part, material` | the part file's material matches (family, e.g. PETG) |
+| `material` | part | `part, material` | the part file's material matches. Name the part's engine material (`bambu_petg_basic`, as in `parts[].material`); `jig brief validate` refuses a family (`PETG`) when the part names a specific material, since a family would let any material of it pass, and two different specific materials |
 | `print_orientation` | part | `part, min_contact_area_mm2` (part needs `print_orientation`) | flat area on the bed at least this |
 | `min_wall` | part | `part, min_mm` | thinnest wall at least this |
 | `load_hex_bore` | physics | `part, axis_point_mm, axis, across_flats_mm, torque_Nm, safety_factor` | hex bore contact and corner shear (engagement length measured) |
@@ -244,7 +244,7 @@ Changed from the plan you saw: fins on run A-B only (D-F has 36 mm to the back p
   {"id": "R5", "kind": "parameter_drives", "part": "pulley-a", "param": "teeth", "test_value": 18, "feature": "Teeth", "source": "S2",
    "text": "The tooth count drives the teeth, so a ratio change is one number."},
   {"id": "R6", "kind": "bounding_box", "part": "pulley-b", "size_mm": [24.4, 24.4, 16], "source": "S2"},
-  {"id": "R7", "kind": "material", "part": "pulley-b", "material": "PETG", "source": "S3"},
+  {"id": "R7", "kind": "material", "part": "pulley-b", "material": "bambu_petg_basic", "source": "S3"},
   {"id": "R8", "kind": "load_hex_bore", "part": "pulley-a", "axis_point_mm": [0, 0, 8], "axis": [0, 0, 1],
    "across_flats_mm": 8, "torque_Nm": 0.51, "safety_factor": 2, "source": "S4",
    "text": "Pulley A's hex carries the shaft torque at stall with a factor of 2."},

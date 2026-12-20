@@ -59,7 +59,7 @@
    "text": "Six round holes: four M4 into the rail (positions in R9) and the two M3 tab holes."},
   {"id": "R4", "kind": "parameter_drives", "part": "sensor-bracket", "param": "hole_d", "test_value": 5.0, "feature": "Base holes", "expect_hole_diameter_mm": 5.0, "source": "S3",
    "text": "hole_d drives the four M4 holes, so a fit-test change resizes them."},
-  {"id": "R5", "kind": "material", "part": "sensor-bracket", "material": "PETG", "source": "S4"},
+  {"id": "R5", "kind": "material", "part": "sensor-bracket", "material": "bambu_petg_basic", "source": "S4"},
   {"id": "R6", "kind": "print_orientation", "part": "sensor-bracket", "min_contact_area_mm2": 1000, "source": "S4",
    "text": "Printed base down; at least 1000 mm2 of base on the bed."},
   {"id": "R7", "kind": "bed_fit", "part": "sensor-bracket", "source": "S5"},

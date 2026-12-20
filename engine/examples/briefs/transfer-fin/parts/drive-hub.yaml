@@ -4,7 +4,7 @@ description: >
   Printed hub that takes the drive torque from an 8 mm REX hex shaft (goBILDA, 8 mm across the
   flats) into the transfer pulley. Axis along +Z, bed face Z = 0, hex bore through the full
   length.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: hub_d, value: 24, unit: mm, comment: Hub outside diameter}
   - {name: hub_len, value: 15, unit: mm, comment: Hub length along the axis}
