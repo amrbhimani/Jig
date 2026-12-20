@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 from jig.core import JigError
@@ -36,6 +37,22 @@ def check_output(path) -> Path:
     return out
 
 
+def number_text(value) -> str:
+    """One spelling per number, so the plan's digest is over values, not how they were written:
+    72, 72.0, 72.00 and a brief's float 72.0 all become "72"; 8.15 stays "8.15"; -30.0 becomes
+    "-30". Text that is not a plain number (an expression such as "hub_side / 2") is kept as written."""
+    t = str(value).strip()
+    try:
+        x = float(t)
+    except ValueError:
+        return t
+    if not math.isfinite(x):
+        return t
+    if x == int(x) and abs(x) < 1e15:
+        return str(int(x))
+    return repr(x)
+
+
 def make_plan(result, *, folder: str | None = None, local_config=None, team_config=None, doc_name: str | None = None,
               fallback_step: str | None = None, overrides: dict | None = None, target=None) -> dict:
     """The plan the Fusion script runs. Where it saves comes from jig-team.json (work folder and
@@ -48,7 +65,7 @@ def make_plan(result, *, folder: str | None = None, local_config=None, team_conf
     overrides = overrides or {}
     params = []
     for p in part.params:
-        expr = str(overrides[p.name]) if p.name in overrides else p.value.text
+        expr = number_text(overrides.get(p.name, p.value.text))
         params.append({"name": p.name, "expr": expr, "unit": p.unit, "comment": p.comment})
     feats = [f.fusion for f in result.features]
     unsupported = [f["name"] for f in feats if f.get("fusion_supported", True) is False]

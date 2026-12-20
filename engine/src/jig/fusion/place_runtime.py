@@ -89,6 +89,9 @@ def inv_rigid(a):
             rt[2][0], rt[2][1], rt[2][2], ti[2], 0.0, 0.0, 0.0, 1.0]
 
 
+TOUCH_MM3 = 1e-3  # an interference body this small is faces touching, not a clash (as fusion-place-compare)
+
+
 class Placer(object):
     def __init__(self, plan):
         self.plan = plan
@@ -231,6 +234,38 @@ class Placer(object):
                                and exp_dt <= tol_mm and exp_da <= tol_deg and back_dt <= tol_mm and back_da <= tol_deg})
         return rows
 
+    def remove_occurrences(self):
+        """Delete the occurrences the brief removes or replaces from the copy, before the new parts
+        go in (their children and joints go with them). Only the copy changes: the plan refused any
+        occurrence inside a linked component. A component used more than once loses the occurrence
+        in every use, so the count of occurrences gone is checked against the plan."""
+        rows = []
+        plan = self.plan.get('remove') or []
+        if not plan:
+            return rows
+        occs = self.occurrences_by_id()
+        for r in plan:
+            o = occs.get(r['occurrence'])
+            if o is None:
+                raise Exception('remove: occurrence %r is not in the copy' % r['occurrence'])
+            ctx = o.assemblyContext
+            while ctx is not None:
+                if ctx.isReferencedComponent:
+                    raise Exception('remove: %r is inside the linked component %r; refusing to change another document'
+                                    % (r['occurrence'], ctx.fullPathName))
+                ctx = ctx.assemblyContext
+        before = len(occs)
+        for r in plan:
+            self.occurrences_by_id()[r['occurrence']].deleteMe()
+        after = self.occurrences_by_id()
+        for r in plan:
+            gone = r['occurrence'] not in after and all(w not in after for w in r['with'])
+            rows.append({'occurrence': r['occurrence'], 'reason': r['reason'], 'with': len(r['with']), 'gone': gone})
+        want = sum(1 + len(r['with']) for r in plan)
+        if before - len(after) != want:
+            raise Exception('remove: %d occurrences went from the copy, the plan removes %d' % (before - len(after), want))
+        return rows
+
     def check_interference(self):
         t = time.time()
         occs = self.occurrences_by_id()
@@ -260,8 +295,12 @@ class Placer(object):
                 b = b or self.owner_of(r.entityTwo, ids, occs)
             if a not in new and b not in new:
                 continue
-            vol = r.interferenceBody.volume * 1000.0 if r.interferenceBody is not None else 0.0
-            rows.append({'parts': sorted([a, b]), 'volume_mm3': vol, 'coincident': bool(r.isCoincident)})
+            # An InterferenceResult has entityOne, entityTwo, interferenceBody and isCreateBody only
+            # (Fusion 2707, read with dir() on real results). Touching faces come back as a body of
+            # volume 0 (areCoincidentFacesIncluded), a clash as a body with volume.
+            ib = r.interferenceBody
+            vol = ib.volume * 1000.0 if ib is not None else 0.0
+            rows.append({'parts': sorted([a, b]), 'volume_mm3': vol, 'coincident': vol <= TOUCH_MM3})
         rows.sort(key=lambda r: r['parts'])
         return {'bodies': ents.count, 'results': res.count, 'pairs': rows, 'time_s': time.time() - t}
 
@@ -289,13 +328,15 @@ class Placer(object):
         t0 = time.time()
         self.guard()
         if self.plan['mode'] == 'place':
+            self.out['removed'] = self.remove_occurrences()
             self.place()
         t_place = time.time()
         self.out['placements'] = self.check_placements()
         self.out['motion'] = self.check_motion()
         self.out['interference'] = self.check_interference() if self.plan['interference']['new'] else None
         t_check = time.time()
-        ok = all(r['ok'] for r in self.out['placements']) and all(r['ok'] for r in self.out['motion'])
+        ok = (all(r['ok'] for r in self.out['placements']) and all(r['ok'] for r in self.out['motion'])
+              and all(r['gone'] for r in self.out.get('removed', [])))
         self.out['ok'] = ok
         tag = 'JIG_PLACE ' + json.dumps(self.out, separators=(',', ':'))
         if not ok:
