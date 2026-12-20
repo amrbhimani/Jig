@@ -64,7 +64,10 @@ def test_read_pass_writes_hidden_parts_as_meshes_by_default(tmp_path):
 
 
 def test_hidden_pass_is_marked_sandbox_only(tmp_path):
-    r = write_import_script(tmp_path / "s.py", tmp_path / "out", "Robot", hidden_pass=True)
+    cfg = tmp_path / "jig-local.json"  # the hidden pass needs a config; none is in the repository
+    cfg.write_text(json.dumps({"fusion": {"sandbox_hub": "HUB_1", "sandbox_project": "PROJECT_2",
+                                          "sandbox_folders": ["test-robot"]}}), encoding="utf-8")
+    r = write_import_script(tmp_path / "s.py", tmp_path / "out", "Robot", hidden_pass=True, local_config=cfg)
     assert not r["read_only"] and "never a team's own document" in r["run"]
 
 
@@ -78,7 +81,7 @@ def mesh_import(tmp_path_factory, fusion_built_dir) -> Path:
     root = tmp_path_factory.mktemp("mesh-import")
     (root / "fusion").mkdir()
     (root / "parts").mkdir()
-    shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
+    shutil.copy(RECORDED / "scan-rev2.json", root / "fusion" / "scan.json")
     (root / "fusion" / "plan.json").write_text(json.dumps({"mesh_deviation_mm": 0.005}), encoding="utf-8")
     scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
@@ -114,7 +117,7 @@ def test_mesh_parts_are_prepared_flagged_and_verified(mesh_import):
         assert g.mesh_only and g.step is None and g.stl == [f"parts/{cid}.b0.stl"] and g.brep and g.mesh
     assert not s["flywheel"].geometry.mesh_only
     r = verify(mesh_import, source="both")
-    assert r["ok"] and r["checked"] == 68, r["mismatches"]
+    assert r["ok"] and r["checked"] == 70, r["mismatches"]
     assert sorted(a["component"] for a in r["approximate"]) == sorted(HIDDEN)
 
 

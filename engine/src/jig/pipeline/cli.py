@@ -1,4 +1,4 @@
-"""`jig brief validate|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
+"""`jig brief validate|show|freeze|diff`, `jig check`, `jig style` (spec 6.3-6.5).
 
 Each prints one compact JSON document. An error says what to do next in its `fix` field
 (jig.audit.next_step fills it for errors from the modules these commands call).
@@ -30,6 +30,14 @@ def _validate(args: argparse.Namespace) -> dict:
 
 
 @with_next_step
+def _show(args: argparse.Namespace) -> dict:
+    from jig.pipeline.brief import load
+    from jig.pipeline.brief_view import part_view
+
+    return part_view(load(args.brief), args.part, args.stage)
+
+
+@with_next_step
 def _freeze(args: argparse.Namespace) -> dict:
     from jig.pipeline.brief import freeze
 
@@ -56,15 +64,15 @@ def _diff(args: argparse.Namespace) -> dict:
 
 @with_next_step
 def _check(args: argparse.Namespace) -> dict:
-    from jig.pipeline.runner import STAGE_ORDER, run
+    from jig.pipeline.runner import STAGE_ORDER, run, summary_file
 
     stages = STAGE_ORDER if args.stage == "all" else (args.stage,)
     run_dir = Path(args.run_dir) if args.run_dir else Path(args.brief).parent / "run"
     summary = run(args.brief, args.parts, run_dir=run_dir, snapshot=args.snapshot, stages=stages,
                   tokens_used=args.tokens_used, token_budget=args.token_budget, stop_on_fail=not args.keep_going,
-                  workers=args.workers)
+                  workers=args.workers, part=args.part)
     out = {"ok": summary["status"] == "pass", "run_dir": str(run_dir), **(summary if args.full else compact(summary)),
-           "summary": str(run_dir / "summary.json")}
+           "summary": str(summary_file(run_dir, args.part))}
     if args.pictures:
         from jig.pipeline.present import present
 
@@ -77,7 +85,7 @@ def _check(args: argparse.Namespace) -> dict:
 
 
 # what `jig check` prints by default; the rest is in run/summary.json and the stage files (or --full)
-COMPACT_KEEP = ("status", "message", "stages", "failures", "next_failure", "back_to_planner", "stopped_on", "to_reviewer",
+COMPACT_KEEP = ("status", "message", "part", "left_out", "stages", "failures", "next_failure", "back_to_planner", "stopped_on", "to_reviewer",
                 "rebuilt", "tokens_used", "tokens_added", "token_budget", "time_s")
 
 
@@ -124,11 +132,18 @@ def _style(args: argparse.Namespace) -> dict:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    b = subparsers.add_parser("brief", help="brief contract: validate, freeze (approve), diff")
+    b = subparsers.add_parser("brief", help="brief contract: validate, show one part, freeze (approve), diff")
     sub = b.add_subparsers(dest="brief_command", required=True)
     v = sub.add_parser("validate", help="check a brief.json; every problem with where and how to fix it")
     v.add_argument("brief", help="the brief.json to check")
     v.set_defaults(func=_validate)
+    sh = sub.add_parser("show", help="what the builder needs for one part: its spec, requirements, holes it shares; compact")
+    sh.add_argument("brief", help="the brief.json")
+    sh.add_argument("--part", required=True, help="the part's id in the brief")
+    sh.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="part",
+                    help="requirements of this stage only (default part: what the part check verifies; fit adds placement, "
+                         "motions, robot-frame holes, removed occurrences and accepted risks); the others are counted")
+    sh.set_defaults(func=_show)
     f = sub.add_parser("freeze", help="record the user's approval: hash, keep a version, append to <brief>.lock.json")
     f.add_argument("brief", help="the brief.json to approve (a frozen copy is kept beside it)")
     f.add_argument("--by", required=True, help="who approved (a role or handle, e.g. 'user')")
@@ -145,6 +160,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     c.add_argument("--parts", required=True, help="folder with the part files named in the brief")
     c.add_argument("--snapshot", help="prepared robot snapshot folder (needed by the fit stage)")
     c.add_argument("--stage", choices=("part", "fit", "physics", "all"), default="all", help="run this stage only (default all, in order)")
+    c.add_argument("--part", help="with --stage part: only this part's own requirements, reading only its file (for one "
+                   "builder of several working in parallel); results in run/stage-part.<id>.json and summary.<id>.json")
     c.add_argument("--run-dir", help="run folder (default: run/ next to the brief)")
     c.add_argument("--tokens-used", type=int, default=0, help="tokens spent since the last run (added to the run's running total in state.json; not the total so far)")
     c.add_argument("--token-budget", type=int, help="the whole run's budget: stop when the running total passes it")

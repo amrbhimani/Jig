@@ -23,9 +23,9 @@ def local_config(tmp_path):
 
 def test_every_part_is_in_the_suite():
     ids = [i for i, _ in suite.suite_parts()]
-    assert len(ids) == len(set(ids)) == 23
+    assert len(ids) == len(set(ids)) == 24
     assert {"examples/motor-bracket", "format-trial/10-two-tab-clamp", "briefs/transfer-fin/fin",
-            "briefs/rail-sensor-mount/sensor-bracket"} <= set(ids)
+            "briefs/rail-sensor-mount/sensor-bracket", "fusion-cases/yz-polygons-off-centre"} <= set(ids)
 
 
 @pytest.fixture
@@ -44,12 +44,12 @@ def test_write_suite(small):
     assert mb["document"] == "Jig suite - examples--motor-bracket - t" and mb["folder"] == "export-checks"
     assert mb["change"]["name"] == "plate_w" and mb["change"]["features"] == ["Plate profile", "Tab profile"]
     assert mb["change"]["native"]["volume_mm3"] != mb["native"]["volume_mm3"]
-    for f in (out / "scripts").iterdir():
+    for f in (out / "scripts").glob("*.py"):
         text = f.read_text()
         assert "SECRET" not in text
         if not f.name.endswith(".import.py"):  # the import is read-only; the others never leave a modified document
             assert "no_modified_open(" in text
-    assert {p.name.split(".", 1)[1] for p in (out / "scripts").glob("examples--motor-bracket.*")} == {
+    assert {p.name.split(".", 1)[1] for p in (out / "scripts").glob("examples--motor-bracket.*.py")} == {
         "export.py", "params.py", "open.py", "import.py", "close.py"}
     assert not (out / "scripts" / "format-trial--05-fence-wall.params.py").exists()
     assert (out / "scripts" / "examples--motor-bracket.params.py").exists()

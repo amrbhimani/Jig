@@ -7,8 +7,77 @@ change how things work).
 
 ## [Unreleased]
 
-Nothing has been released yet. The first release is planned as 0.1.0 and will contain everything
-below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/releasing.md).
+Nothing yet after 0.1.0.
+
+## [0.1.0] - not yet tagged
+
+The first release: every part of Jig works end to end on the test robot, from the command line
+and through the MCP server (import from Fusion, prepare and verify, audit, pictures and viewer,
+part builder, briefs and checks, physics, print plates and export, scripts that send parts to
+Fusion), and the import, prepare, verify and pictures have run on one team's real robot (the
+full audit did not finish on it). The spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
+below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
+(docs/guide/releasing.md).
+
+### Changed: the part view marks the holes the fit stage checks (2026-12-17)
+- `jig brief show --part ID` already gave, at every stage, each hole the part shares with another
+  new part or must line up with on the robot, in the part's own frame; each `interfaces` entry
+  now says it is checked at the fit stage (`stage`, `checked_by`, `frame`) and that the builder
+  makes those holes there (`build`), so a builder does not copy them into its own `holes`
+  requirement.
+
+### Added: check one part (2026-12-17)
+- `jig check BRIEF --parts DIR --stage part --part ID` (MCP: `check` with `part`): the part stage
+  for one part's own requirements, reading only that part's file, so builders working on several
+  parts at once each check their own; results in `stage-part.<id>.json` and `summary.<id>.json`.
+  Each call is counted as a loop. Calls on one run folder now take turns, so parallel calls
+  never interleave the run's state.
+
+### Fixed: one exported part, one document name (2026-12-17)
+- `jig fusion-script` writes an export record (`<script>.export.json`) naming the document it
+  makes; `jig fusion-compare` adds the name Fusion saved it under; `jig fusion-place-script` reads
+  the name from there (`--exports`, default the script's folder), so a `--doc-name` export or a
+  `name (2)` save is placed under its real name. `--doc` still wins; each placed part says where
+  its document name came from.
+
+### Fixed: what a run shows after the two-part rehearsal (2026-12-17)
+- The phone sheet has every new part's drawing, not only the first one's, then the parts in
+  place and the close-up (three tiles a row, two rows of two for four). Parts with no placement
+  are on the same sheet as the placed ones.
+- When nothing comes within the clearance search distance (5 mm), the clearance check says which
+  moving part is nearest, how far and at which pose (exact distance at every pose checked, out to
+  50 mm), or plainly that nothing is within 50 mm. Parts fixed to the new part (the same link)
+  do not count. The close-up shows that nearest clearance.
+- `run/summary.json` holds every stage run on the frozen brief, not only the last `check` call's.
+  A stage this call did not run keeps its last result (marked `from_loop`) while its checks'
+  inputs are unchanged, and is dropped when they changed.
+
+### Fixed: a snapshot with no geometry is never called ready (2026-12-17)
+- `jig snapshot prepare` on an import whose parts were never exported fails with `no_geometry`
+  and marks the snapshot `incomplete` (a new stage), with a fix line; `jig snapshot info` shows
+  that stage and the fix, and loading it fails with `snapshot_incomplete`. A snapshot where only
+  some parts lack geometry is ready, and both commands count those parts and give the fix.
+- A re-prepare no longer keeps the mesh of a part whose file has gone (it crashed the picture
+  meshes).
+
+### Changed: load_calc sizes measured on the built part (2026-12-17)
+- A `load_calc` can measure any size from a named feature of the part file (`measure` kind
+  `feature_size`, with a direction, and the free part only by default), including nested inputs
+  such as `section.height_mm`. A fin's typed length, thickness and width count as measured when
+  they are one feature's sizes along three axes; a fin's bending check is no longer always sent to
+  the reviewer. A size that cannot be measured stays `unknown` and the result says which, with the
+  nearest feature sizes.
+- A tenth planted defect: a fin thinned to 2 mm fails the physics stage with measured numbers.
+
+### Added: the builder's view of one part (2026-12-17)
+- `jig brief show BRIEF --part ID [--stage part|fit|physics|all]` (MCP: `brief_show`): one part's
+  material (the engine's name and family), fixed parameters, print orientation, the requirements of
+  the stage that name it, the holes it shares (in its own frame) and the printer, in about a fifth
+  of the brief's size. `--stage fit` adds what the fit checker places and moves: placement and
+  attach_to, what the part replaces, robot-frame hole positions, the motions its requirements sweep
+  through, the occurrences the brief removes and the accepted risks that name it.
+- A part whose selection rule matches a different number of edges or faces than its `count:` (for
+  example after a parameter change) stops with `selector_count`, naming the rule and both numbers.
 
 ### Added: checks, the real-robot import fixes and team machines (2026-12-16)
 - `jig doctor`: checks that a computer can run Jig (Python, uv, kernel, memory, disk, the MCP
@@ -36,7 +105,10 @@ below; at release time this heading becomes `## [0.1.0] - <date>` (docs/guide/re
 - `jig snapshot prepare` reads parts in worker processes capped by memory, and takes an STL part's
   mesh straight from its triangles. On the same robot it went from 7 to 10 min at 4 to 6 GB to
   about 4 min at 2.3 GB.
-- `jig fusion-import-script --hidden-pass` (sandbox or copies only) closes the document without
+- `jig fusion-import-script --hidden-pass` runs only on a document in the Jig work folder (the
+  sandbox, or the robot copy): it needs jig-team.json or jig-local.json, and in Fusion it refuses
+  any other document, a team's own robot included, before changing anything (spec 7).
+- `jig fusion-import-script --hidden-pass` closes the document without
   saving when it ends, and refuses to start while any open document has unsaved changes. Before,
   it left the document marked modified, and Fusion's autosave recovery dialog then blocked every
   MCP call.

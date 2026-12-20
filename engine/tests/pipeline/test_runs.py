@@ -51,6 +51,12 @@ def test_planted_defect_caught_by_intended_stage(make_case, defect):
     assert any(f["id"] == defect.fails[0] and f["message"] == msg for f in short["not_passed"])
     if defect.audit_only:
         _closed_form(defect.name, case.result(defect.fails[0]))
+    if defect.name == "fin_too_thin":
+        # measured on the built fin, not typed: 4 N at the tip of 36.5 mm, 6 x 2 section,
+        # sigma = F L (t/2) / (w t^3 / 12) = 36.5 MPa against PETG's 51
+        res = case.result("R11")
+        assert res["measured"] == pytest.approx({"length_mm": 36.5, "section.width_mm": 6.0, "section.height_mm": 2.0}, abs=1e-3)
+        assert res["margin"]["safety_factor"] == pytest.approx(51 / 36.5, abs=0.01)
 
 
 def _closed_form(name, res):
@@ -124,7 +130,7 @@ def test_edit_reruns_only_what_it_reaches(make_case, monkeypatch):
     for p in doc["pictures"]:
         for f in p["files"]:
             assert (case.run_dir / "pictures").exists() and f and __import__("pathlib").Path(f).is_file()
-    assert doc["lowest_margin"]["check"] in ("R3", "R8")
+    assert doc["lowest_margin"]["check"] in ("R3", "R8", "R11")
     assert doc["tightest_clearance"]["clearance_mm"] > 0
     assert (case.run_dir / "presentation.json").is_file()
 
@@ -194,6 +200,43 @@ def test_independent_parts_build_in_parallel(make_case, monkeypatch):
     assert s["status"] == "pass" and len(s["rebuilt"]) == 3
     assert len(seen) >= 2
     assert time.perf_counter() - t < 20
+
+
+@pytest.mark.slow
+def test_summary_keeps_every_stage_run_on_the_frozen_brief(make_case):
+    """One `check` call per stage: summary.json holds all three while their inputs are unchanged,
+    and drops a stage whose inputs changed since it ran. With nothing within the audit's search,
+    the clearance check names the nearest moving part and its pose, and the close-up shows it."""
+    case = make_case("rail-sensor-mount")
+    case.run(stages=["part"])
+    s = case.run(stages=["fit"])
+    assert set(s["stages"]) == {"part", "fit"} and s["stages"]["part"]["from_loop"] == 1
+    assert "from_loop" not in s["stages"]["fit"]
+    s = case.run(stages=["physics"])
+    assert {k: v["status"] for k, v in s["stages"].items()} == dict.fromkeys(ORDER, "pass")
+    assert s["status"] == "pass" and s["stages"]["fit"]["from_loop"] == 2
+    assert json.loads((case.run_dir / "summary.json").read_text(encoding="utf-8"))["stages"] == s["stages"]
+
+    clr = next(c for c in case.stage("fit")["checks"] if c["kind"] == "clearance")
+    m = clr["measured"]
+    assert m["closest"] is None and m["clearance_at_least_mm"] == 5.0
+    near = m["nearest"]
+    assert near is not None and 5.0 <= near["clearance_mm"] <= m["nearest_reach_mm"]
+    assert near["names"][1] in clr["note"] and f"{near['clearance_mm']:.2f} mm" in clr["note"]
+    assert "Sensor" in near["names"][0] or "cover" in near["names"][0].lower()
+
+    from jig.pipeline.present import present
+
+    doc = present(case.run_dir, case.brief, snapshot=case.snap)
+    assert doc["tightest_clearance"]["clearance_mm"] == pytest.approx(near["clearance_mm"])
+    assert doc["tightest_clearance"]["beyond_search_mm"] == 5.0
+    assert "closeup_clearance" in {p["kind"] for p in doc["pictures"]}
+
+    # a part file change: the part and fit stages are out of date until they run again
+    f = case.parts / "sensor-plate.yaml"
+    f.write_text(f.read_text(encoding="utf-8").replace("{name: plate_t, value: 3,", "{name: plate_t, value: 4,"), encoding="utf-8")
+    s = case.run(stages=["physics"], stop_on_fail=False)
+    assert "part" not in s["stages"] and "fit" not in s["stages"]
 
 
 @pytest.mark.slow

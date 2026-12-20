@@ -88,13 +88,16 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
     # tightest clearance (fit stage)
     tight = None
     for c in checks["fit"]:
-        cl = (c.get("measured") or {}).get("closest")
+        m = c.get("measured") or {}
+        cl = m.get("closest") or m.get("nearest")  # nearest: nothing within the audit's search, found further out
         if cl and (tight is None or cl["clearance_mm"] < tight[1]["clearance_mm"]):
             tight = (c, cl)
     tight_out = None
     if tight is not None:
         c, cl = tight
         tight_out = {"check": c["id"], "clearance_mm": cl["clearance_mm"], "parts": cl["parts"], "pose": cl.get("pose", {})}
+        if cl is (c.get("measured") or {}).get("nearest"):
+            tight_out["beyond_search_mm"] = c["measured"].get("clearance_at_least_mm")
 
     if pictures:
         pics += _picture_sets(brief, shapes, snap, ov, tight, summary_in, built, out)
@@ -137,6 +140,8 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
                    "governing": c["margin"].get("governing"), "status": c["status"]}
         point = next((getattr(r, k) for k in ("axis_point_mm", "root_point_mm", "hole_point_mm") if hasattr(r, k)), None)
         part = brief.part(r.part)
+        if point is None and r.part in shapes:  # a load_calc names no point: the part's centre
+            point = tuple(shapes[r.part].bounding_box().center())
         if pictures and point is not None and r.part in shapes:
             item = {"geom": shapes[r.part], "name": part.name}
             res = render.closeup([item], list(point), max(12.0, 0.6 * max(parts_out[[q["part"] for q in parts_out].index(r.part)]["bbox_mm"])),
@@ -206,12 +211,31 @@ def _picture_sets(brief, shapes, snap, ov, tight, summary_in, built: Path, out: 
         res = render.picture_set(items, out, robot=snap, pose=pose or None, tightest=tightest, holes=holes,
                                  labels=labels, name="placed",
                                  before={brief.part(pid).name: sh for pid, sh in before.items() if brief.part(pid) in placed})
-        pics += _set_pics(res, brief)
+        placed_res = res
+        if not loose:
+            pics += _set_pics(res, brief)
+        else:
+            pics += _set_pics(res, brief, sheet=False)
     if loose:
         res = render.picture_set([{"geom": shapes[p.id], "name": p.name} for p in loose], out, holes=holes, labels=labels,
                                  name="alone", before={brief.part(pid).name: sh for pid, sh in before.items() if brief.part(pid) in loose})
         pics += _set_pics(res, brief, sheet=not placed)
+        if placed:  # one phone sheet with every new part's drawing, placed or not
+            from jig.render.present import sheet
+
+            keys = {"parts": [(pic["part"], pic["path"]) for r_ in (placed_res, res) for pic in r_["pictures"] if pic["kind"] == "parts"]}
+            for pic in placed_res["pictures"]:
+                if pic["kind"] == "in_place":
+                    keys["in_place"] = pic["path"]
+                elif pic["kind"] in ("closeup_clearance", "closeup_margin"):
+                    keys["closeup"] = pic["path"]
+            path = sheet(keys, out / "placed-sheet.png")
+            if path:
+                pics.append({"kind": "sheet", "files": [path], "what": _SHEET_WHAT})
     return pics
+
+
+_SHEET_WHAT = "every new part's drawing, the parts in place and the close-up on one sheet, small enough to send to a phone"
 
 
 def _set_pics(res: dict, brief, sheet: bool = True) -> list[dict]:
@@ -231,7 +255,7 @@ def _set_pics(res: dict, brief, sheet: bool = True) -> list[dict]:
             rec["neighbours"] = pic["neighbours"]
         out.append(rec)
     if sheet and res.get("sheet"):
-        out.append({"kind": "sheet", "files": [str(res["sheet"])], "what": "the three pictures on one sheet, small enough to send to a phone"})
+        out.append({"kind": "sheet", "files": [str(res["sheet"])], "what": _SHEET_WHAT})
     return out
 
 

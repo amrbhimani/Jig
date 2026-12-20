@@ -25,7 +25,7 @@ def problems(data) -> list[dict]:
     return e.value.data["problems"]
 
 
-@pytest.mark.parametrize("name,count", [("rail-sensor-mount", 18), ("transfer-fin", 10)])
+@pytest.mark.parametrize("name,count", [("rail-sensor-mount", 18), ("transfer-fin", 11)])
 def test_examples_validate(name, count):
     b = B.load(EXAMPLES / name / "brief.json")
     assert len(b.requirements) == count

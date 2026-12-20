@@ -39,7 +39,8 @@ faces (shaft or bore, diameter, length), its planar faces, the exact distance be
 and what is near a part. It replaces the plugin's robot_measure.py.
 
 Errors are JigError, each with `fix`: joint_value_out_of_limits, closed_loop, unknown_joint,
-unknown_occurrence, snapshot_not_prepared, joint_needs_named_values, not_a_snapshot (a folder
+unknown_occurrence, snapshot_not_prepared, snapshot_incomplete and no_geometry (prepare found no part
+geometry: stage `incomplete`), joint_needs_named_values, not_a_snapshot (a folder
 with no manifest.json, or a file).
 
 Occurrence tags: "field" = tiles, "reference" = scale filler, "removed" = taken out by a brief
@@ -75,7 +76,10 @@ jig snapshot verify robots/<name> --source both
   one file per body, within 0.02 mm (`--mesh-deviation-mm`); `prepare` makes them into solids
   (their coarse mesh and box come straight from the triangles) and marks the parts `mesh_only` (`--hidden-parts skip` leaves them out instead). Nothing changes in
   the document. `--hidden-pass` (exact, by temporary copies, ends in JIG_ROLLBACK and closes the
-  document without saving) is for the sandbox or copies only, never a team's own document.
+  document without saving) runs only on a document in the Jig work folder: the sandbox
+  (jig-local.json) or the robot copy and work folder (jig-team.json). The script needs one of
+  those files, reads it again in Fusion, and refuses any other document before changing it,
+  leaving it open as it was; on a team's own document only the read pass is allowed.
 - Keep the robot's hub active during the import: switching hubs closes its documents.
 - Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
   document version or fingerprint is unchanged are copied, not exported; `jig

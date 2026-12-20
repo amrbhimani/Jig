@@ -32,12 +32,15 @@ def _params(args) -> dict:
 
 
 def _compare(args) -> dict:
-    from jig.fusion.writer import compare, parse_output
+    from jig.fusion.writer import compare, parse_output, record_saved_name
     from jig.part import build
     from jig.part.cli import parse_sets
 
     report = parse_output(Path(args.report).read_text(encoding="utf-8"))
-    return compare(build(args.part, parse_sets(args.set)), report)
+    out = compare(build(args.part, parse_sets(args.set)), report)
+    rec = record_saved_name(args.report, report, args.record)
+    return {**out, "document": report.get("document"),
+            **({"record": rec["path"], "planned_document": rec["document"]} if rec else {})}
 
 
 def _configs(local_config: str | None, team_config: str | None = None) -> tuple[Path | None, Path | None]:
@@ -79,7 +82,8 @@ def _import_script(args) -> dict:
     return write_import_script(_out(args), out, args.doc_name, project=args.project, folder=args.folder,
                                previous=args.previous,
                                budget_s=args.budget_s, read_properties=args.read_properties, hidden_pass=args.hidden_pass,
-                               hidden_parts=args.hidden_parts, mesh_deviation_mm=args.mesh_deviation_mm)
+                               hidden_parts=args.hidden_parts, mesh_deviation_mm=args.mesh_deviation_mm,
+                               team_config=args.team_config, local_config=args.local_config)
 
 
 def _import_changes(args) -> dict:
@@ -135,7 +139,7 @@ def _place_script(args) -> dict:
 
     res = write_place_script(args.brief, args.snapshot, _out(args), copy_name=args.copy_name,
                              parts_folder=args.parts_folder, parts=parts,
-                             documents=_kv(args.doc), mode=args.mode, source_up=args.source_up,
+                             documents=_kv(args.doc), exports=args.exports, mode=args.mode, source_up=args.source_up,
                              neighbour_mm=args.neighbour_mm, motion_step=args.motion_step, audit=not args.no_audit,
                              local_config=args.local_config, team_config=args.team_config)
     starts = (Path.cwd(), Path(args.brief).parent)
@@ -202,6 +206,8 @@ def register(sub) -> None:
     p.add_argument("part", help="part .yaml file")
     p.add_argument("report", help="file holding the Fusion script's output")
     p.add_argument("--set", action="append", metavar="NAME=VALUE", help="a parameter override the script was written with")
+    p.add_argument("--record", help="the export record to put the saved document name in (default: <report stem>.export.json "
+                   "beside the report, when there is one)")
     p.set_defaults(func=_compare)
 
     p = sub.add_parser("fusion-import-script", help="write the Fusion script that imports the active robot document")
@@ -218,7 +224,8 @@ def register(sub) -> None:
                    help="hidden parts, which Fusion's STEP export leaves out: as triangle meshes (default, read-only) or left out")
     p.add_argument("--mesh-deviation-mm", type=float, default=0.02, help="how far a hidden part's mesh may lie from its surface")
     p.add_argument("--hidden-pass", action="store_true",
-                   help="SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly, by temporary copies; "
+                   help="only a document in the Jig work folder (the sandbox or the robot copy), never a team's own document "
+                        "(refused in Fusion otherwise): hidden parts exactly, by temporary copies; "
                         "not read-only, ends in a deliberate rollback error, never saves, and closes the document without saving")
     p.add_argument("--team-config", help="path to jig-team.json; on a team machine the default import folder is "
                    "robots/ beside it (default: found in a parent folder)")
@@ -262,7 +269,10 @@ def register(sub) -> None:
     p.add_argument("--parts-folder", default="parts", help="work subfolder holding the exported parts (default parts)")
     p.add_argument("--parts", help="comma-separated part ids (default: every placed part)")
     p.add_argument("--doc", action="append", metavar="ID=DOCUMENT",
-                   help="the Fusion document a part was exported to (default: the name `jig fusion-script` gives it)")
+                   help="the Fusion document a part was exported to (default: from the export records, else the "
+                        "name `jig fusion-script` gives it)")
+    p.add_argument("--exports", help="folder of the export records (<part>.export.json, written by `jig fusion-script` "
+                   "and completed by `jig fusion-compare`; default: the folder of -o)")
     p.add_argument("--mode", default="place", choices=["place", "check"],
                    help="check: only the self-check on an already placed copy (rolled back, nothing saved)")
     p.add_argument("--source-up", help="Fusion's up axis when the snapshot does not record it (+y for the Jig test robot)")
@@ -286,7 +296,7 @@ def register(sub) -> None:
     p = sub.add_parser("fusion-suite-scripts",
                        help="write the export suite: every example, format-trial and brief part, with native expectations")
     p.add_argument("out", help="suite folder (scripts/, results/, suite.json)")
-    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs"], help="part sets (default all)")
+    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs", "fusion-cases"], help="part sets (default all)")
     p.add_argument("--part", action="append", help="only these parts (id or file stem)")
     p.add_argument("--tag", help="ends every document name (default today's date), so runs do not collide")
     p.add_argument("--folder", help="subfolder for the documents (default the target's default)")

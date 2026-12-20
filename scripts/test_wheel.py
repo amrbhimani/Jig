@@ -127,6 +127,14 @@ def main(argv: list[str] | None = None) -> int:
     shutil.copy2(ENGINE / "pyproject.toml", proj / "pyproject.toml")  # pytest settings only
     (work / "docs").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "docs" / "brief-format.md", work / "docs" / "brief-format.md")
+    # Repository files some tests compare with the engine: the plugin's skills (part numbers, format
+    # copies), the standalone doctor and the format-trial parts the Fusion export suite includes.
+    for rel in ("plugin", "bench/format-trial/key"):
+        if (work / rel).exists():
+            shutil.rmtree(work / rel)
+        shutil.copytree(ROOT / rel, work / rel, ignore=shutil.ignore_patterns("__pycache__", "runs"))
+    (work / "scripts").mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "scripts" / "jig_doctor.py", work / "scripts" / "jig_doctor.py")
     (proj / "tests" / "test_zz_installed_wheel.py").write_text(INSTALLED_CHECK, encoding="utf-8")
     # tests/pipeline/test_errors.py reads the package source at src/jig: point it at the
     # installed copy, so it checks what was shipped.

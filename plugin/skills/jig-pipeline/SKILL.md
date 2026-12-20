@@ -20,16 +20,19 @@ Stages exchange files in the run folder, never conversation. You (the planner) s
 
 ## Budget and models
 
-- Models per role come from `jig-team.json` `agents.<role>.model` (defaults: builder `opus` at medium effort, fit checker `opus`, physics checker `haiku`, reviewer `fable`). Pass the model in the Agent call when the team set one.
+- Models per role come from `jig-team.json` `agents.<role>.model` (defaults: builder `sonnet` at medium effort, fit checker `sonnet`, physics checker `haiku`, reviewer `fable`; the mid tier is enough for both: the part-format trial was 30 of 30 on Sonnet). Pass the model in the Agent call when the team set one.
 - Token budget per run: `jig-team.json` `agents.token_budget_per_run` (default 400000 tokens for all subagents together: one build and both checkers measured about 240,000 in the rehearsal, so 250,000 left no room for one edit). Every Agent result reports its `total_tokens`; keep a running total in `run/reports/budget.json` (and when you pass `--tokens-used` to `check`, pass only the tokens spent since the previous `check` call: the engine adds each value to its counter, so passing the running total counts it twice; a rehearsal planner did that and the engine read 558,658 for 322,111 spent) (`{"budget": N, "used": {"builder-1": n, ...}, "total": n}`). Before starting any agent, add its expected cost (the last run of the same role, or about 85,000 tokens) to the total; if that would go over the budget, or the total already is: stop, tell the user what passed, what is left, what it has cost and what the next agents would cost, and ask before starting them (a rehearsal planner at 501,965 of 550,000 started two checkers it expected to end near 670,000 because the limit "had not been reached yet"). Running the fit or physics stage yourself instead of a fresh checker is the user's choice, made for one named run: offer it as its own option next to the fresh checkers' token cost, and never carry an earlier choice over to a later build or an edit (a rehearsal planner turned "rerun the one style check yourself" into running every fit and physics check itself after the part changed). When you do run a stage yourself, the presentation says so in its first line, and the result is never called "fully checked": say "checked by the engine; fit (or physics) not reviewed by a fresh checker".
 - Every agent also has a hard turn limit in its definition (`maxTurns`), enforced by Claude Code.
 
-## Stage 1: build
+## Stage 1: build, one builder per part (spec 6.4)
 
-Start `jig:builder` with only:
+Each part gets its own `jig:builder`, and parts build side by side: start every part's builder in the same message. Parts never depend on each other at this stage: each is built in its own frame, and what two parts share (an interface's holes) is fixed in the brief as each part's own `holes` requirement, so no builder waits for another or can move a shared hole. On a machine short of memory (`jig doctor`), or past 4 parts, start them in batches of 4.
+
+Start each builder with only:
 
 ```
 Brief: <abs>/brief.json (frozen; read brief.md for the frame and intent)
+Part: <part id>     Part file: <abs>/parts/<file>
 Parts folder: <abs>/parts     Run folder: <abs>/run
 Team config: <abs>/jig-team.json
 Format pages: <abs>/jig-part-format/references/
@@ -38,24 +41,30 @@ Loop: 1. Failure to fix: none
 
 "Format pages" is the `references` folder of the `jig-part-format` skill, next to this skill's folder: the builder has no search tool, so give it the absolute path.
 
-Not the snapshot (the builder works in the part frame), not your conversation, not your plan notes. When it returns, read `run/summary.json` and `run/stage-part.json` yourself (`check` itself prints only a short reply; `--full` or `summary.json` has the rest; a non-pass status is a normal result, not a tool error):
+Not the snapshot (the builder works in the part frame), not the other parts, not your conversation, not your plan notes. A hook lets each builder write only its own part file and `run/reports/builder-<part id>.md`, and refuses a part another running builder owns.
 
+Each builder checks its own part with `check --stage part --part <its id>` (counted, one loop per call, results in `run/stage-part.<id>.json`; it builds only that part's file, so builders working in parallel never see each other half-written). When every builder has returned (each reports `ready` or `stopped`), you run the whole part stage once for all parts: `check --stage part` with `--parts`, `--run-dir`, no `--part`. That call also runs any check a builder's call listed in `left_out` (one needing another part's geometry), and it is the result the later stages and the summary go by. Then read `run/summary.json` and `run/stage-part.json` (`check` prints a short reply; a non-pass status is a normal result, not a tool error):
+
+- A builder reports `stopped` (a requirement it cannot meet, a size the brief does not give): stop that part. Take it to the user with the requirement, the number it can reach and the limit. Offer the brief change that would fix it, with its consequence in numbers. Never loosen a test to make it pass. The other parts may go on.
 - `stages.part.status == "pass"` and every part-stage check present: go on.
-- `status == "stopped"`, or the builder reports a requirement it cannot meet: stop. Take it to the user with the requirement, the measured number and the limit (`back_to_planner`, `next_failure`). Offer the brief change that would fix it, with its consequence in numbers. Never loosen a test to make it pass.
-- `fail`: start the builder again (loop 2) with exactly one failure: the `next_failure` message from `summary.json`, verbatim, with its numbers. One failure per loop.
+- `status == "stopped"` (`back_to_planner`, `next_failure`): stop, as above.
+- `fail`: for each part with a failing requirement, start that part's builder again (loop 2, same message for all of them) with exactly one failure: the failing check's message from `stage-part.json`, verbatim, with its numbers. One failure per part per loop. Parts that passed keep their files; their builders are not restarted.
 
 ## Stages 2 and 3: fit and physics, in fresh contexts
 
 When the part stage passes, start both checkers in the same message so they run side by side:
 
-- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config.
-- `jig:physics-checker` with: brief path, parts folder, run folder, team config.
+- `jig:fit-checker` with: brief path, parts folder, run folder, snapshot folder, team config, and the part ids (it reads `brief_show --stage fit` per part: placement, `attach_to`, replaces, robot-frame holes, motions, removed occurrences, interfaces and accepted risks).
+- `jig:physics-checker` with: brief path, parts folder, run folder, team config, and the part ids (it reads `brief_show --stage physics` per part).
 
-Each gets a fresh context: never paste the builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
+Each gets a fresh context: never paste a builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
 
-- Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder that one failure (loop n+1), then rerun the stage that failed.
+- Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder of the part that failed that one failure (loop n+1), run the part stage, then rerun the stage that failed. A shared interface hole that does not line up is a brief error when both parts meet their own `holes` requirements: the part-frame holes do not map to the same robot point. Fix the brief, not a builder.
 - A check with status `accepted` (an accepted risk in the brief that is no worse than its record): the stage passes and it is not a failed loop. Report it as "accepted, still present" with the record's id, who and when, and the reason (`summary.json` `accepted`), every time, never as a pass.
 - Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
+- Run `status == "review"` (`ok: false`, no failures, `to_reviewer` not empty): every stage ran, but some checks are `unknown` or borderline and need the reviewer. Start the reviewer; the run is not "passed" until the user accepts what it says, and `/jig:send-to-fusion` treats it as not passed.
+  - **Borderline** means the number passes but rests on a judgement the engine flags: a margin within 20% above the required factor, or a calculation outside its theory (a fin bending beyond small-deflection theory: the strength factor can be 36 and the result still borderline). Present it as "borderline: <the reason in the message>, factor <n> against <required>", never as a pass, with what would settle it (usually a test of the printed part). The brief does not change for a borderline result unless the user wants a design with more margin; if they choose to build and test instead, record that in brief.md's risks.
+  - **Unknown with `unmeasured_sizes`**: a `load_calc` size the engine could not find on the part (the message gives the calculation's own result as `calc_status`, the nearest feature sizes and the `measure` to add). That is a gap in the brief, not in the part: propose the brief edit (the `measure` it names), and on the user's yes edit, refreeze, commit and rerun physics.
 
 ## Stage 3b: the reviewer, only when needed
 
@@ -79,4 +88,4 @@ When every stage passes (or the user accepted what does not): `check --stage all
 
 ## After an edit
 
-`brief_diff` names the checks the edit reaches. Rerun only the stages that hold them: the builder if a part-stage check or a part's params changed, then the fit and physics checkers for theirs. Reused checks stay reused; say which reran.
+`brief_diff` names the checks the edit reaches. Rerun only the stages that hold them: the builder of each part whose part-stage check or params changed, then the fit and physics checkers for theirs. Reused checks stay reused; say which reran.

@@ -36,7 +36,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig build`](#jig-build): build a part file natively (volume, bounding box, faces, timings)
 - [`jig parts`](#jig-parts): published dimensions of goBILDA and REV parts, and a check of a snapshot's bought parts against them
 - [`jig physics`](#jig-physics): closed-form engineering calculations
-- [`jig brief`](#jig-brief): brief contract: validate, freeze (approve), diff
+- [`jig brief`](#jig-brief): brief contract: validate, show one part, freeze (approve), diff
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
 - [`jig style`](#jig-style): the robot's style profile; with --part, how a new part differs
 - [`jig render`](#jig-render): pictures of a part (shaded views, contact sheet, labelled line drawing) or of a robot snapshot at any pose
@@ -93,7 +93,7 @@ positional arguments:
     parts               published dimensions of goBILDA and REV parts, and a check of a snapshot's
                         bought parts against them
     physics             closed-form engineering calculations
-    brief               brief contract: validate, freeze (approve), diff
+    brief               brief contract: validate, show one part, freeze (approve), diff
     check               run the verification stages for a frozen brief and its parts
     style               the robot's style profile; with --part, how a new part differs
     render              pictures of a part (shaded views, contact sheet, labelled line drawing) or
@@ -274,7 +274,7 @@ options:
 Compare a Fusion self-check with the native build.
 
 ```text
-usage: jig fusion-compare [-h] [--set NAME=VALUE] part report
+usage: jig fusion-compare [-h] [--set NAME=VALUE] [--record RECORD] part report
 
 positional arguments:
   part              part .yaml file
@@ -283,6 +283,8 @@ positional arguments:
 options:
   -h, --help        show this help message and exit
   --set NAME=VALUE  a parameter override the script was written with
+  --record RECORD   the export record to put the saved document name in (default: <report
+                    stem>.export.json beside the report, when there is one)
 ```
 
 ## `jig fusion-import-script`
@@ -315,9 +317,10 @@ options:
                         (default, read-only) or left out
   --mesh-deviation-mm MESH_DEVIATION_MM
                         how far a hidden part's mesh may lie from its surface
-  --hidden-pass         SANDBOX OR COPIES ONLY, never a team's own document: hidden parts exactly,
-                        by temporary copies; not read-only, ends in a deliberate rollback error,
-                        never saves, and closes the document without saving
+  --hidden-pass         only a document in the Jig work folder (the sandbox or the robot copy),
+                        never a team's own document (refused in Fusion otherwise): hidden parts
+                        exactly, by temporary copies; not read-only, ends in a deliberate rollback
+                        error, never saves, and closes the document without saving
   --team-config TEAM_CONFIG
                         path to jig-team.json; on a team machine the default import folder is
                         robots/ beside it (default: found in a parent folder)
@@ -400,7 +403,7 @@ Write the Fusion script that places a brief's parts in a robot copy, with its se
 ```text
 usage: jig fusion-place-script [-h] --snapshot SNAPSHOT -o OUTPUT [--copy-name COPY_NAME]
                                [--parts-folder PARTS_FOLDER] [--parts PARTS] [--doc ID=DOCUMENT]
-                               [--mode {place,check}] [--source-up SOURCE_UP]
+                               [--exports EXPORTS] [--mode {place,check}] [--source-up SOURCE_UP]
                                [--neighbour-mm NEIGHBOUR_MM] [--motion-step MOTION_STEP]
                                [--no-audit] [--team-config TEAM_CONFIG]
                                [--local-config LOCAL_CONFIG]
@@ -421,8 +424,10 @@ options:
   --parts-folder PARTS_FOLDER
                         work subfolder holding the exported parts (default parts)
   --parts PARTS         comma-separated part ids (default: every placed part)
-  --doc ID=DOCUMENT     the Fusion document a part was exported to (default: the name `jig fusion-
-                        script` gives it)
+  --doc ID=DOCUMENT     the Fusion document a part was exported to (default: from the export
+                        records, else the name `jig fusion-script` gives it)
+  --exports EXPORTS     folder of the export records (<part>.export.json, written by `jig fusion-
+                        script` and completed by `jig fusion-compare`; default: the folder of -o)
   --mode {place,check}  check: only the self-check on an already placed copy (rolled back, nothing
                         saved)
   --source-up SOURCE_UP
@@ -475,9 +480,9 @@ options:
 Write the export suite: every example, format-trial and brief part, with native expectations.
 
 ```text
-usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs}] [--part PART]
-                                [--tag TAG] [--folder FOLDER] [--team-config TEAM_CONFIG]
-                                [--local-config LOCAL_CONFIG]
+usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs,fusion-cases}]
+                                [--part PART] [--tag TAG] [--folder FOLDER]
+                                [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
                                 out
 
 positional arguments:
@@ -485,7 +490,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  --set {examples,format-trial,briefs}
+  --set {examples,format-trial,briefs,fusion-cases}
                         part sets (default all)
   --part PART           only these parts (id or file stem)
   --tag TAG             ends every document name (default today's date), so runs do not collide
@@ -683,14 +688,16 @@ options:
 
 ## `jig brief`
 
-Brief contract: validate, freeze (approve), diff.
+Brief contract: validate, show one part, freeze (approve), diff.
 
 ```text
-usage: jig brief [-h] {validate,freeze,diff} ...
+usage: jig brief [-h] {validate,show,freeze,diff} ...
 
 positional arguments:
-  {validate,freeze,diff}
+  {validate,show,freeze,diff}
     validate            check a brief.json; every problem with where and how to fix it
+    show                what the builder needs for one part: its spec, requirements, holes it
+                        shares; compact
     freeze              record the user's approval: hash, keep a version, append to
                         <brief>.lock.json
     diff                what an edit changes and which checks it reruns
@@ -711,6 +718,25 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+### `jig brief show`
+
+What the builder needs for one part: its spec, requirements, holes it shares; compact.
+
+```text
+usage: jig brief show [-h] --part PART [--stage {part,fit,physics,all}] brief
+
+positional arguments:
+  brief                 the brief.json
+
+options:
+  -h, --help            show this help message and exit
+  --part PART           the part's id in the brief
+  --stage {part,fit,physics,all}
+                        requirements of this stage only (default part: what the part check
+                        verifies; fit adds placement, motions, robot-frame holes, removed
+                        occurrences and accepted risks); the others are counted
 ```
 
 ### `jig brief freeze`
@@ -751,8 +777,9 @@ Run the verification stages for a frozen brief and its parts.
 
 ```text
 usage: jig check [-h] --parts PARTS [--snapshot SNAPSHOT] [--stage {part,fit,physics,all}]
-                 [--run-dir RUN_DIR] [--tokens-used TOKENS_USED] [--token-budget TOKEN_BUDGET]
-                 [--keep-going] [--pictures] [--workers WORKERS] [--full]
+                 [--part PART] [--run-dir RUN_DIR] [--tokens-used TOKENS_USED]
+                 [--token-budget TOKEN_BUDGET] [--keep-going] [--pictures] [--workers WORKERS]
+                 [--full]
                  brief
 
 positional arguments:
@@ -764,6 +791,9 @@ options:
   --snapshot SNAPSHOT   prepared robot snapshot folder (needed by the fit stage)
   --stage {part,fit,physics,all}
                         run this stage only (default all, in order)
+  --part PART           with --stage part: only this part's own requirements, reading only its
+                        file (for one builder of several working in parallel); results in
+                        run/stage-part.<id>.json and summary.<id>.json
   --run-dir RUN_DIR     run folder (default: run/ next to the brief)
   --tokens-used TOKENS_USED
                         tokens spent since the last run (added to the run's running total in

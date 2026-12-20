@@ -1,5 +1,6 @@
-"""The export suite (spec 12, G8): every example part, every format-trial reference part and every
-brief part, made in Fusion by the script writer and checked against the native build.
+"""The export suite (spec 12, G8): every example part, every format-trial reference part, every
+brief part and the Fusion export cases (engine/tests/fusion/suite-parts: parts that pin down a
+fault Fusion once showed), made in Fusion by the script writer and checked against the native build.
 
 One command writes the suite (``jig fusion-suite-scripts``): per part an export script, a
 parameter script that changes one parameter, and the native expectations for both, in
@@ -29,12 +30,27 @@ from pathlib import Path
 
 from jig.core import JigError
 
-ENGINE = Path(__file__).parents[3]
-REPO = ENGINE.parent
+
+def _repo() -> Path:
+    """The repository whose examples and bench parts the suite uses: this package's own checkout
+    when it runs from source, else the first folder at or above the working folder that holds
+    engine/examples/parts (an installed wheel has no examples)."""
+    src = Path(__file__).resolve().parents[4]
+    if (src / "engine" / "examples" / "parts").is_dir():
+        return src
+    for d in (Path.cwd(), *Path.cwd().parents):
+        if (d / "engine" / "examples" / "parts").is_dir():
+            return d
+    return src
+
+
+REPO = _repo()
+ENGINE = REPO / "engine"
 SETS = {
     "examples": ENGINE / "examples" / "parts",
     "format-trial": REPO / "bench" / "format-trial" / "key" / "ref",
     "briefs": ENGINE / "examples" / "briefs",
+    "fusion-cases": ENGINE / "tests" / "fusion" / "suite-parts",
 }
 
 

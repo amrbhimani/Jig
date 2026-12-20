@@ -432,14 +432,37 @@ class Builder(object):
         before the error goes on (sandbox test-robot documents only)."""
         t0 = time.time()
         self.guard()
+        if self.plan['stage'] == 'close':
+            return self.close_open()
         no_modified_open(self.app)
         self.doc = None
+        if self.plan['stage'] == 'open':
+            return self.open_only(t0)
         try:
             self.stage(t0)
         except BaseException:
             close_doc(self.doc)
             raise
         close_doc(self.doc, saved=True)
+
+    def open_only(self, t0):
+        """Stage 'open': open the plan's document unchanged and leave it open and active, for a
+        read-only import; stage 'close' closes it again, in its own step."""
+        self.existing_doc()
+        df = self.doc.dataFile
+        print('JIG_OPEN ' + json.dumps({'ok': True, 'document': df.name, 'version': df.latestVersionNumber,
+                                        'time_s': time.time() - t0}, separators=(',', ':')))
+
+    def close_open(self):
+        """Stage 'close': close the plan's document if it is open. A read-only step leaves it
+        unmodified; a modified one is closed unsaved anyway and the report says so."""
+        hits = [d for d in self.app.documents if d.dataFile is not None and d.dataFile.name == self.plan['doc_name']
+                and d.dataFile.parentProject.id == self.proj.id and d.dataFile.parentFolder.id == self.folder.id]
+        dirty = [d.isModified for d in hits]
+        for d in hits:
+            close_doc(d)
+        print('JIG_CLOSE ' + json.dumps({'ok': not any(dirty), 'closed': len(hits), 'had_unsaved_changes': any(dirty)},
+                                        separators=(',', ':')))
 
     def stage(self, t0):
         stage = self.plan['stage']

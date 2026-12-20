@@ -82,3 +82,65 @@ The general-purpose agent's 50k is this machine, not Jig: the full tool list, th
 Both passed all 10 on the first `check`. **That is under the spec's ~34k per part**, measured on the build machine in a stand-in for the real agent, not in a clean install with the real `jig:builder`. The real builder's start differs by its own prompt (about 2.5k smaller than the stand-in's) and the three engine tools' definitions (about 4.2 KB, roughly 1.1k larger); it reads its skills preloaded rather than with Bash. So the real figure should be about the same, near 30k. The work itself is now about 21 to 24k, of which the brief is the largest single read (brief.json 10.9 KB and brief.md 5.9 KB).
 
 **What would cut further** is an engine change: a part-stage view of the brief (`jig brief show --stage part --part ID`, giving only that part's params and part-stage requirements), so the builder does not read the fit and physics requirements it never uses.
+
+**With `brief show` (engine 0be10f7, 2026-12-17).** The builder reads `brief_show --part <id>` (stage part) and `brief.md` instead of `brief.json`; the physics checker reads `--stage physics` per part. The fit checker still reads the whole brief, because the fit view has no placements, motions or interfaces. One build in the same narrow stand-in agent, finger rotor brief, loop 1: passed all 10 part-stage requirements on its first `check`, **27,124 tokens** (9,563 at the first call), 39 s. Recorded, not chased.
+
+## Parallel builders, one per part (spec 6.4, 2026-12-17)
+
+The pipeline now starts one builder per part, all in the same message. Each builder gets only its own part's `brief show` view and its own part file path. A hook lets a builder write only the part it claimed with its first write, plus `run/reports/builder-<part id>.md`, and refuses a part that another running builder owns. A SubagentStop hook releases the claim. Builders no longer run `check`: parts built side by side would see each other half-written, and each call is a counted loop. The planner runs the part stage once, after every builder has returned.
+
+**Proof.** The brief is `runs/two-part/brief`: two new parts derived from the engine's rail-sensor-mount example. A bracket on the right rail and a plate share interface IF1, two M3 holes. Each part's `holes` requirement gives the shared holes in that part's own frame. The robot is the clean synthetic robot, and the brief was frozen by the director. Before the proof, the engine example's reference parts passed all 18 checks (part 11, fit 6, physics 1), which shows the brief can be built.
+
+The two builders were started in parallel, using the narrow stand-in agent described above:
+
+| Builder | Tokens | Time | Report |
+|---|---|---|---|
+| sensor-bracket | 28,331 | 45 s | ready, all requirements measured except bed contact, bed fit and mass, which it worked out by hand |
+| sensor-plate | 24,253 | 27 s | ready |
+
+The planner then ran each stage once:
+
+- Part stage: 11/11 pass, first loop.
+- Fit stage: 6/6 pass. IF1 measured 0.0 mm offset and 0.0° on both points in both parts, each hole 3.4 mm. The closest moving clearance was 5.0 mm (floor 3).
+- Physics: 1/1 pass.
+
+Both builders' actual writes were replayed through the hook as `jig:builder` calls, in the order they happened: all four were allowed, and each builder writing the other's part file was refused.
+
+The part files and the builders' reports are in `runs/two-part`.
+
+## Builder and fit checker on Sonnet (spec 6.4 model tiers, 2026-12-17)
+
+The builder and the fit checker now default to `sonnet`, the mid tier. The builder keeps medium effort. The physics checker stays on `haiku` and the reviewer stays on `fable`. The part-format trial was 30 of 30 on Sonnet.
+
+One rehearsal build on the new default: the finger rotor brief (version 4), with the same narrow stand-in agent and the current builder instructions (one part, no `check`). It used **31,321 tokens** in 43 s and reported ready. The planner's `check --stage part` then passed 10 of 10 on the first loop. The tightest margin was bed contact: 1,856 mm² against 1,600. This is recorded, not tuned. The Opus build of the same brief earlier today used 27,124 tokens, but that builder also ran `check` itself.
+
+## /jig:new-part on the two-part brief, the full pipeline (2026-12-17)
+
+The pipeline ran from the frozen brief onward with the current plugin text: two builders in parallel, the planner's part check, the fit and physics checkers side by side in fresh contexts, then the presentation set. Each agent was the narrow stand-in described above, given its own agent definition and stage checklist. The models were the new defaults: Sonnet for both builders and the fit checker, Haiku for the physics checker. The fit checker read only `brief show --part <id> --stage fit` for each part, plus `brief.md`. The robot was the clean synthetic one. The planner was this session, so its tokens were not measured.
+
+| Step | Who | Tokens | Time | Result |
+|---|---|---|---|---|
+| Build sensor-bracket | builder (Sonnet) | 29,694 | 50 s | ready; volume 10,436 mm³ |
+| Build sensor-plate | builder (Sonnet), at the same time | 25,431 | 30 s | ready |
+| Part stage | planner, one `check` | | 3.4 s | 11/11 pass, first loop |
+| Fit stage | fit checker (Sonnet) | 28,642 | 60 s | 6/6 pass |
+| Physics stage | physics checker (Haiku), at the same time | 37,016 | 81 s | 1/1 pass |
+| Pictures | planner, `check --stage all --pictures` | | | all checks reused; drawing per part, in place, sheet, close-up |
+| **All agents** | | **120,783** | | **pass, nothing for the reviewer** |
+
+Fit details:
+
+- IF1 and the four rail holes (R9) line up with 0.0 mm offset against a 0.2 mm limit.
+- Tool access passes for all six screws.
+- The style difference (M3 against the robot's M4) is covered by `style.accepted`.
+- Lift travel stays at least 5.0 mm clear, against a 3 mm floor.
+
+Physics: R18 bearing reached a safety factor of 27.2 against 2. The checker measured the hole and the base thickness on the part.
+
+The checkers' and builders' reports are in `runs/two-part/rehearsal`.
+
+Points for the engine, not faults of this run:
+
+- With two parts, the phone sheet's first panel shows only the first part's drawing, so the plate's drawing is not on the sheet.
+- When nothing comes near the parts, the clearance check reports "at least 5.0 mm" with no closest part. The fit checker correctly called that a lower bound.
+- `run/summary.json` holds only the last `check` call's stages. Each checker runs its own stage, so the planner must read `stage-fit.json` and `stage-physics.json`, as the pipeline skill says.

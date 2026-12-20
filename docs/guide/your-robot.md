@@ -55,7 +55,7 @@ same values.
                 "engine_names": {"PETG": "bambu_petg_basic", "PLA": "bambu_pla_basic",
                                  "TPU 95A": "bambu_tpu_95a"}},
   "fits_mm": {"source": "not yet tested: print the fit coupon and fill these in"},
-  "agents": {"builder": {"model": "opus", "effort": "medium"}, "fit_checker": {"model": "opus"},
+  "agents": {"builder": {"model": "sonnet", "effort": "medium"}, "fit_checker": {"model": "sonnet"},
              "physics_checker": {"model": "haiku"}, "reviewer": {"model": "fable"},
              "token_budget_per_run": 250000},
   "export_folder": "prints",
@@ -147,7 +147,8 @@ good as the CAD; see [limits](limits.md).
 writes each hidden part as a triangle mesh instead, within 0.02 mm of its surface. Clearances
 against a hidden part are good to that 0.02 mm, but it has no exact holes or faces, and
 `jig snapshot verify` lists it as approximate. (An older exact pass, `--hidden-pass`, changes the
-document and is for Jig's own sandbox only, never a team's document.)
+document, so it runs only on a document inside the Jig work folder, such as the robot copy, and
+refuses your team's own documents in Fusion before it changes anything.)
 
 ## Importing the robot from Fusion
 

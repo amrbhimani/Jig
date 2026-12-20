@@ -7,6 +7,24 @@ from pathlib import Path
 from jig.snapshot import store
 
 
+def needs_geometry(comp) -> bool:
+    """A component that should have a mesh: it has bodies, or names a geometry file."""
+    g = comp.geometry
+    return bool(comp.bodies) or (g is not None and (g.step is not None or bool(g.stl)))
+
+
+def missing_geometry_fix(root: Path) -> str:
+    """What to do about parts with no geometry: re-run the export that writes them, then prepare."""
+    from jig.fusion.importer import is_fusion_import
+
+    if is_fusion_import(root):
+        return (f"the Fusion import has not written these parts' files to {root / store.PARTS_DIR}: run the import "
+                f"script in Fusion again until it reports every part exported, then `jig snapshot prepare {root}`; "
+                "`manifest.json` issues name each part")
+    return (f"put each component's STEP (or STL) file where structure.json says, under {root / store.PARTS_DIR}, then "
+            f"`jig snapshot prepare {root}`; `manifest.json` issues name each part")
+
+
 def info(root: str | Path) -> dict:
     root = Path(root)
     manifest = store.read_manifest(root)
@@ -16,6 +34,8 @@ def info(root: str | Path) -> dict:
     comps = {c.id: c for c in structure.components}
     occ = structure.occurrences
     with_geom = [o for o in occ if comps[o.component].geometry is not None]
+    meshed = [c.id for c in structure.components if c.geometry is not None and c.geometry.mesh is not None]
+    no_mesh = [c.id for c in structure.components if needs_geometry(c) and c.id not in set(meshed)]
     bodies = [b for c in structure.components for b in c.bodies]
     joints = []
     no_limits = []
@@ -42,12 +62,14 @@ def info(root: str | Path) -> dict:
     return {
         "robot": manifest.robot_name,
         "stage": manifest.stage,
+        **_stage_fix(root, manifest.stage, no_mesh),
         "format_version": manifest.format_version,
         "imported_at": manifest.imported_at,
         "documents": [{"name": d.name, "version": d.version, "saved_at": d.saved_at, "root": d.is_root} for d in manifest.documents],
         "counts": {
             "components": len(structure.components),
             "components_with_geometry": sum(1 for c in structure.components if c.geometry is not None),
+            "components_meshed": len(meshed),
             "occurrences": len(occ),
             "occurrences_with_geometry": len(with_geom),
             "hidden_occurrences": sum(1 for o in occ if o.hidden),
@@ -71,3 +93,15 @@ def info(root: str | Path) -> dict:
         },
         "sizes_bytes": store.folder_sizes(root),
     }
+
+
+def _stage_fix(root: Path, stage: str, no_mesh: list[str]) -> dict:
+    """What info adds after the stage: why a snapshot cannot be loaded yet, or which parts lack geometry."""
+    if stage == "raw":
+        return {"fix": f"run `jig snapshot prepare {root}`"}
+    if stage == "incomplete":
+        return {"stage_reason": f"no part has geometry ({len(no_mesh)} components with bodies have none)",
+                "fix": missing_geometry_fix(root)}
+    if no_mesh:
+        return {"without_geometry": len(no_mesh), "fix": missing_geometry_fix(root)}
+    return {}

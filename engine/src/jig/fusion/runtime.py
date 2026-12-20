@@ -63,6 +63,15 @@ def expr_text(text, kind='length'):
         return t
 
 
+def extent_kind(ext):
+    """How Fusion made an extrude's extent: 'two_sides', 'symmetric' or 'one_side'."""
+    if ext.extentTwo is not None:
+        return 'two_sides'
+    if adsk.fusion.SymmetricExtentDefinition.cast(ext.extentOne) is not None:
+        return 'symmetric'
+    return 'one_side'
+
+
 def coll(items):
     c = adsk.core.ObjectCollection.create()
     for i in items:
@@ -210,23 +219,33 @@ class Runner(object):
             extra['notes'] = info.notes
         return sk, extra
 
-    def profiles(self, sk_name, regions):
+    def profiles(self, sk_name, regions, checks=None):
+        """The sketch profiles the plan's regions name, each checked against the plan before the
+        feature is made: area and centroid (model space) of the closest profile. A profile that does
+        not match stops the script here, before the feature, so the new document is closed unsaved."""
         info = self.sketches[sk_name]
         sk = info.sk
         out = []
         for fp in regions:
-            best, best_s = None, 1e99
+            best, best_s, best_row = None, 1e99, None
             for i in range(sk.profiles.count):
                 pr = sk.profiles.item(i)
                 ap = pr.areaProperties(adsk.fusion.CalculationAccuracy.VeryHighCalculationAccuracy)
                 a = ap.area * 100.0
                 c_raw = mmv(ap.centroid)
                 c_model = mmv(sk.sketchToModelSpace(ap.centroid))
-                s = min(dist(c_raw, fp['centroid_mm']), dist(c_model, fp['centroid_mm'])) + abs(a - fp['area_mm2']) / max(fp['area_mm2'], 1.0)
+                d = min(dist(c_raw, fp['centroid_mm']), dist(c_model, fp['centroid_mm']))
+                rel = abs(a - fp['area_mm2']) / max(fp['area_mm2'], 1.0)
+                s = d + rel
                 if s < best_s:
                     best, best_s = pr, s
+                    best_row = {'area_mm2': round(a, 6), 'plan_area_mm2': round(fp['area_mm2'], 6),
+                                'area_rel_diff': rel, 'centroid_diff_mm': d}
             if best is None or best_s > 1e-3:
-                raise Exception('sketch %r: no profile matches region %s (best %.5f)' % (sk_name, json.dumps(fp), best_s))
+                raise Exception('sketch %r: no profile matches region %s (closest: %s); stopped before the feature'
+                                % (sk_name, json.dumps(fp), json.dumps(best_row)))
+            if checks is not None:
+                checks.append(best_row)
             out.append(best)
         return coll(out)
 
@@ -253,16 +272,20 @@ class Runner(object):
 
     def do_extrude(self, f):
         root = self.design.rootComponent
-        prof = self.profiles(f['sketch'], f['regions'])
+        checks = []
+        prof = self.profiles(f['sketch'], f['regions'], checks)
         inp = root.features.extrudeFeatures.createInput(prof, self.op_enum(f['op']))
         D = adsk.fusion.ExtentDirections
         n = self.sketch_normal(f['sketch'])
         sign = D.PositiveExtentDirection if sum(a * b for a, b in zip(n, f['dir_vec'])) > 0 else D.NegativeExtentDirection
         if f['through_all']:
+            # Not the retired setAllExtent: Fusion makes setAllExtent(SymmetricExtentDirection) one
+            # sided, so a symmetric through-all cut from a mid plane removed half (finger rotor A).
+            TA = adsk.fusion.ThroughAllExtentDefinition
             if f['direction'] == 'symmetric':
-                inp.setAllExtent(D.SymmetricExtentDirection)
+                inp.setTwoSidesExtent(TA.create(), TA.create())
             else:
-                inp.setAllExtent(sign)
+                inp.setOneSideExtent(TA.create(), sign)
         elif f['direction'] == 'symmetric':
             inp.setSymmetricExtent(VI(f['distance']['e']), True)
         else:
@@ -271,12 +294,16 @@ class Runner(object):
             inp.participantBodies = [self.body(f['body'])]
         ext = root.features.extrudeFeatures.add(inp)
         ext.name = f['name']
+        extent = extent_kind(ext)
+        want = ('two_sides', 'symmetric') if f['direction'] == 'symmetric' else ('one_side',)
+        if extent not in want:
+            raise Exception('feature %r: Fusion made a %s extent, the plan is %s' % (f['name'], extent, f['direction']))
         if f['op'] == 'new':
             b = ext.bodies.item(0)
             b.name = f['body']
             self.bodies[f['body']] = b
         self.features[f['name']] = ext
-        return ext, {}
+        return ext, {'profile_checks': checks, 'extent': extent}
 
     def do_cut(self, f):
         return self.do_extrude(f)
@@ -533,13 +560,7 @@ class Runner(object):
         t_build = time.time()
         tl = self.design.timeline
         bad = unhealthy(tl)
-        name = self.plan['doc_name']
-        existing = set(folder.dataFiles.item(i).name for i in range(folder.dataFiles.count))
-        k = 2
-        base = name
-        while name in existing:
-            name = '%s (%d)' % (base, k)
-            k += 1
+        name = free_doc_name(folder, self.plan['doc_name'])
         saved = doc.saveAs(name, folder, 'Made by the Jig Fusion script writer (export check)', '')
         out = {
             'ok': True, 'part': self.plan['part'], 'document': name, 'folder': self.plan['folder'], 'saved': bool(saved),
@@ -552,6 +573,17 @@ class Runner(object):
         if not saved:
             raise Exception('save failed')
         return out
+
+
+def free_doc_name(folder, name):
+    """The name the new document is saved under: the plan's, or 'name (2)', 'name (3)'... when the
+    folder already holds one of that name. The self-check reports it as 'document'."""
+    existing = set(folder.dataFiles.item(i).name for i in range(folder.dataFiles.count))
+    k, base = 2, name
+    while name in existing:
+        name = '%s (%d)' % (base, k)
+        k += 1
+    return name
 
 
 def unhealthy(tl):

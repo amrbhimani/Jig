@@ -8,7 +8,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@2772633911f16cf662a386ce38306afbfbc3aedb#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@0be10f742277bb1d37b7927e5aefff52b2b17920#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
@@ -31,9 +31,10 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE] [--since OLD]` | findings, unknowns, what was checked; `--since` (the old snapshot folder or its report) reruns only what changed and marks the rest `carried_over` |
 | `physics_list`, `physics_describe`, `physics_run` | `jig physics list / describe CALC / run CALC --json '{...}'` | closed-form calculations with stated assumptions |
 | `brief_validate`, `brief_freeze`, `brief_diff` | `jig brief validate / freeze --by user / diff` | the contract |
+| `brief_show` | `jig brief show BRIEF --part ID [--stage part/fit/physics/all]` | one part's view of the brief for one stage: its params, material, print orientation, that stage's requirements, printer and print settings, and a count of the other stages' requirements; the fit view adds the placement, `attach_to`, what the part replaces, its holes in the robot frame, the motions swept, removed occurrences, shared interfaces and accepted risks naming it. The builder and the physics checker read this instead of the whole brief |
 | `build` | `jig build PART.yaml [--set n=v] [--brep OUT]` | build one part file |
 | `measure` | `jig measure FILE [--holes] [--min-wall] [--point x,y,z] [--distance FILE] [--section z=5]` | exact numbers of one part |
-| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--run-dir] [--pictures] [--tokens-used N --token-budget N] [--full]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call. The reply is short (status, stages, failures, `next_failure`, `back_to_planner`, `to_reviewer`, `accepted`, the tightest margin, unknown counts, reruns); the whole summary is in `run/summary.json` (`--full` prints it). The CLI exits 1 when the status is not `pass`, with the JSON still printed; through MCP it is a normal result, so read `status`, not the exit |
+| `check` | `jig check BRIEF --parts DIR --snapshot DIR --stage part/fit/physics/all [--part ID] [--run-dir] [--pictures] [--tokens-used N --token-budget N] [--full]` | the pipeline stages; `--tokens-used` is added to the run's counter, so pass only the tokens spent since the last call. The reply is short (status, stages, failures, `next_failure`, `back_to_planner`, `to_reviewer`, `accepted`, the tightest margin, unknown counts, reruns); the whole summary is in `run/summary.json` (`--full` prints it). The CLI exits 1 when the status is not `pass`, with the JSON still printed; through MCP it is a normal result, so read `status`, not the exit code. `--part ID` (with `--stage part`): one part only, built from its file alone, results in `stage-part.<id>.json` and `summary.<id>.json`; the builders' check |
 | `style` | `jig style SNAPSHOT [--part FILE --placement JSON --attach-to OCC]` | the robot's style profile, and how a part differs |
 | `render` | `jig render FILE [--views iso front top right sheet drawing] [--out DIR]` | pictures of one part |
 | `export` | `jig export FILE --to 3mf/stl/step/brep` | print and CAD files, re-imported and compared |
@@ -41,18 +42,21 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `testrobot_make`, `testrobot_faults`, `testrobot_roundtrip`, `testrobot_fusion_scripts`, `testrobot_fusion_motion_script` | | the synthetic test robot with planted faults (development only) |
 | `snapshot_bench` | | timing of a snapshot load (development only) |
 
-`snapshot_measure` replaces the plugin's own measuring script (the same seven measurements, which the rehearsal used as that script). `snapshot_poses`, `snapshot_tree`, `snapshot_differs`, `parts_lookup`, `parts_check`, `doctor`, `audit --since` and the short `check` reply are new with this pin and not yet rehearsed with the plugin.
+`snapshot_measure` replaces the plugin's own measuring script (the same seven measurements, which the rehearsal used as that script).
 
-Newer engine tools (in the pinned engine and checked against its help text, but **not yet rehearsed** with the plugin: the rehearsal ran on an older engine). If one fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
+**Dry walk (2026-12-17, engine 0be10f7, test robot, no Fusion):** these ran and gave sensible results: `audit` (whole robot 77 s; `--since` 1.7 s), `brief_validate`, `check` for every stage and `--pictures`, `view`, `plate`, `fusion_candidates_script`, `fusion_import_script` (read pass and hidden pass written), `snapshot_prepare` on a recorded Fusion scan, `fusion_import_changes` on two recorded scans, `fusion_script`, `fusion_place_script`, and `fusion_compare` against all eight recorded Fusion outputs (each matched the native build). Nothing here has run against live Fusion with the plugin yet. Not run in the walk: `render --snapshot`, `snapshot_poses set`, `snapshot_differs`, `parts_check`. If a tool fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
 
 | Tool | `jig` command | Use |
 |---|---|---|
 | `render` with `--snapshot` | `jig render --snapshot DIR [--pose J=V ...] [--focus NAME ...] [--near X,Y,Z,R] [--show-hidden] [--color-by subsystem/material] [--strip JOINT --strip-values V ...]` | pictures of the robot itself: a finding in context, hidden parts shown, a joint's motion as a strip |
 | `view` | `jig view SOURCE [-o viewer.html] [--pose J=V ...] [--report audit-report.json] [--include-reference]` | one self-contained, read-only HTML 3D viewer of a part, a snapshot, or audit findings as markers |
 | `plate` | `jig plate PART.yaml ... --bed-mm X Y [Z] [-o plate.3mf] [--spacing-mm 5]` | lay parts out on the bed in their print orientation, as one 3MF |
-| `fusion_candidates_script` | `jig fusion-candidates-script -o FILE [--out JSON] [--budget-s 38]` | read-only Fusion script that lists the team project's documents (resumable) |
-| `fusion_import_script` | `jig fusion-import-script -o FILE --doc-name NAME [--project P] [--out DIR] [--previous DIR] [--budget-s 40] [--read-properties] [--hidden-pass]` | the import: read pass (read-only, resumable), then the hidden pass only if parts are hidden |
+| `fusion_candidates_script` | `jig fusion-candidates-script -o FILE [--out JSON]` | read-only Fusion script that lists the team project's documents (run again until complete) |
+| `fusion_import_script` | `jig fusion-import-script -o FILE --doc-name NAME [--project P] [--folder F] [--out DIR] [--previous DIR] [--hidden-parts mesh/skip] [--hidden-pass]` | the import, read-only (hidden parts as meshes by default); `--hidden-pass` (exact hidden parts, not read-only, never saves) only in a sandbox or on the robot copy, never the team's own document |
 | `fusion_import_changes` | `jig fusion-import-changes PREVIOUS CURRENT` | what changed between two imports of the same robot |
+| `fusion_place_script`, `fusion_place_compare`, `fusion_place_verify` | `jig fusion-place-script BRIEF --snapshot COPY_SNAPSHOT -o FILE`, `jig fusion-place-compare EXPECT OUTPUT`, `jig fusion-place-verify --snapshot DIR EXPECT` | place checked parts in the robot copy (each part's document from the export records `fusion_script` and `fusion_compare` leave in the folder of `-o`), then check the placement from Fusion's output and from a re-import of the copy |
+
+Every script command refuses `-o` into a missing folder (`output_folder_missing`): make the folder first.
 
 The engine's `check --pictures` draws the spec's picture set (`picture_set` in the engine); newer engines also return short stage results and a `fix` field on every error: follow the `fix`.
 

@@ -1,0 +1,58 @@
+jig_part: 0
+name: Sensor bracket
+material: bambu_petg_basic
+params:
+  - {name: base_t, value: 4.0, unit: mm, comment: Base thickness}
+  - {name: tab_t, value: 4.0, unit: mm, comment: Upright tab thickness along X}
+  - {name: tab_h, value: 36.0, unit: mm, comment: Tab height above the base}
+  - {name: gusset_h, value: 16.0, unit: mm, comment: Gusset height above the base and length along X}
+  - {name: grid, value: 8.0, unit: mm, comment: Rail grid pitch}
+  - {name: hole_d, value: 4.4, unit: mm, comment: M4 clearance (fits_mm m4_clear)}
+  - {name: m3_d, value: 3.4, unit: mm, comment: M3 clearance for IF1}
+  - {name: sensor_z, value: 28.0, unit: mm, comment: Height of the IF1 tab holes}
+  - {name: base_w, value: 36, unit: mm, comment: Base length along X}
+  - {name: base_d, value: 32, unit: mm, comment: Base width along Y}
+  - {name: base_x0, value: -16, unit: mm, comment: Base -X edge (tab outer face)}
+  - {name: gusset_t, value: 4, unit: mm, comment: Gusset thickness along Y}
+features:
+  - sketch: Base profile
+    plane: XY
+    entities:
+      - rect: {corner: [base_x0, 0 - base_d / 2], size: [base_w, base_d]}
+  - extrude: Base
+    sketch: Base profile
+    distance: base_t
+  - sketch: Tab profile
+    plane: XY
+    entities:
+      - rect: {corner: [base_x0, 0 - base_d / 2], size: [tab_t, base_d]}
+  - extrude: Tab
+    sketch: Tab profile
+    distance: base_t + tab_h
+  - sketch: Gusset profile
+    plane: XY
+    entities:
+      - rect: {corner: [base_x0 + tab_t, 0 - base_d / 2], size: [gusset_h, gusset_t]}
+      - rect: {corner: [base_x0 + tab_t, base_d / 2 - gusset_t], size: [gusset_h, gusset_t]}
+  - extrude: Gussets
+    sketch: Gusset profile
+    distance: base_t + gusset_h
+  - sketch: Base hole profile
+    plane: XY
+    entities:
+      - circle: {center: [0 - grid, 0 - grid], d: hole_d}
+      - circle: {center: [0 - grid, grid], d: hole_d}
+      - circle: {center: [grid, 0 - grid], d: hole_d}
+      - circle: {center: [grid, grid], d: hole_d}
+  - cut: Base holes
+    sketch: Base hole profile
+    through_all: true
+  - sketch: Tab hole profile
+    plane: YZ
+    entities:
+      - circle: {center: [0 - grid, sensor_z], d: m3_d}
+      - circle: {center: [grid, sensor_z], d: m3_d}
+  - cut: Tab holes
+    sketch: Tab hole profile
+    through_all: true
+    direction: symmetric
