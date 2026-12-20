@@ -256,8 +256,12 @@ def shutdown() -> None:
 
 def default_workers() -> int:
     """Processes to use: the machine's cores, at most 6, and fewer on machines with little memory
-    (each worker holds its own copy of the kernel and a shape cache, about 0.4 GB)."""
+    (each worker holds its own copy of the kernel and a shape cache, about 0.4 GB). The environment
+    variable JIG_WORKERS, if set to a whole number, caps it (for a shared machine)."""
     n = os.cpu_count() or 1
+    cap = os.environ.get("JIG_WORKERS", "").strip()
+    if cap.isdigit() and int(cap) >= 1:
+        n = min(n, int(cap))
     try:
         mem_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
     except (ValueError, OSError, AttributeError):
