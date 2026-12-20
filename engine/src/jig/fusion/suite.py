@@ -1,5 +1,6 @@
-"""The export suite (spec 12, G8): every example part, every format-trial reference part and every
-brief part, made in Fusion by the script writer and checked against the native build.
+"""The export suite (spec 12, G8): every example part, every format-trial reference part, every
+brief part and the Fusion export cases (engine/tests/fusion/suite-parts: parts that pin down a
+fault Fusion once showed), made in Fusion by the script writer and checked against the native build.
 
 One command writes the suite (``jig fusion-suite-scripts``): per part an export script, a
 parameter script that changes one parameter, and the native expectations for both, in
@@ -49,6 +50,7 @@ SETS = {
     "examples": ENGINE / "examples" / "parts",
     "format-trial": REPO / "bench" / "format-trial" / "key" / "ref",
     "briefs": ENGINE / "examples" / "briefs",
+    "fusion-cases": ENGINE / "tests" / "fusion" / "suite-parts",
 }
 
 

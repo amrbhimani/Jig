@@ -30,6 +30,6 @@ def clean_dir(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="session")
 def fusion_built_dir(tmp_path_factory) -> Path:
-    """Revision 1 with every fault: the robot as built in the sandbox Fusion, which the recorded
-    Fusion import in tests/fusion/recorded was made from."""
-    return robot_dir(tmp_path_factory, "faulty-r1", revision=1)
+    """Revision 2 with every fault: the robot as built in the sandbox Fusion (2026-12-16), which
+    the recorded Fusion import tests/fusion/recorded/testrobot-import/scan-rev2.json was made from."""
+    return robot_dir(tmp_path_factory, "faulty")

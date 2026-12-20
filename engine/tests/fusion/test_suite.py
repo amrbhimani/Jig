@@ -23,9 +23,9 @@ def local_config(tmp_path):
 
 def test_every_part_is_in_the_suite():
     ids = [i for i, _ in suite.suite_parts()]
-    assert len(ids) == len(set(ids)) == 23
+    assert len(ids) == len(set(ids)) == 24
     assert {"examples/motor-bracket", "format-trial/10-two-tab-clamp", "briefs/transfer-fin/fin",
-            "briefs/rail-sensor-mount/sensor-bracket"} <= set(ids)
+            "briefs/rail-sensor-mount/sensor-bracket", "fusion-cases/yz-polygons-off-centre"} <= set(ids)
 
 
 @pytest.fixture

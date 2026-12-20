@@ -476,9 +476,9 @@ options:
 Write the export suite: every example, format-trial and brief part, with native expectations.
 
 ```text
-usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs}] [--part PART]
-                                [--tag TAG] [--folder FOLDER] [--team-config TEAM_CONFIG]
-                                [--local-config LOCAL_CONFIG]
+usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs,fusion-cases}]
+                                [--part PART] [--tag TAG] [--folder FOLDER]
+                                [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
                                 out
 
 positional arguments:
@@ -486,7 +486,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  --set {examples,format-trial,briefs}
+  --set {examples,format-trial,briefs,fusion-cases}
                         part sets (default all)
   --part PART           only these parts (id or file stem)
   --tag TAG             ends every document name (default today's date), so runs do not collide
@@ -773,8 +773,9 @@ Run the verification stages for a frozen brief and its parts.
 
 ```text
 usage: jig check [-h] --parts PARTS [--snapshot SNAPSHOT] [--stage {part,fit,physics,all}]
-                 [--run-dir RUN_DIR] [--tokens-used TOKENS_USED] [--token-budget TOKEN_BUDGET]
-                 [--keep-going] [--pictures] [--workers WORKERS] [--full]
+                 [--part PART] [--run-dir RUN_DIR] [--tokens-used TOKENS_USED]
+                 [--token-budget TOKEN_BUDGET] [--keep-going] [--pictures] [--workers WORKERS]
+                 [--full]
                  brief
 
 positional arguments:
@@ -786,6 +787,9 @@ options:
   --snapshot SNAPSHOT   prepared robot snapshot folder (needed by the fit stage)
   --stage {part,fit,physics,all}
                         run this stage only (default all, in order)
+  --part PART           with --stage part: only this part's own requirements, reading only its
+                        file (for one builder of several working in parallel); results in
+                        run/stage-part.<id>.json and summary.<id>.json
   --run-dir RUN_DIR     run folder (default: run/ next to the brief)
   --tokens-used TOKENS_USED
                         tokens spent since the last run (added to the run's running total in

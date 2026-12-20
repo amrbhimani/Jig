@@ -296,7 +296,7 @@ def register(sub) -> None:
     p = sub.add_parser("fusion-suite-scripts",
                        help="write the export suite: every example, format-trial and brief part, with native expectations")
     p.add_argument("out", help="suite folder (scripts/, results/, suite.json)")
-    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs"], help="part sets (default all)")
+    p.add_argument("--set", action="append", choices=["examples", "format-trial", "briefs", "fusion-cases"], help="part sets (default all)")
     p.add_argument("--part", action="append", help="only these parts (id or file stem)")
     p.add_argument("--tag", help="ends every document name (default today's date), so runs do not collide")
     p.add_argument("--folder", help="subfolder for the documents (default the target's default)")
