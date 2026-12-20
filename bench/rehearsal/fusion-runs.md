@@ -48,3 +48,23 @@ Every feature up to the hex bore matched the native build exactly: 20,856 mm³ a
 
 - Run B from the compare onward (robot copy, placement, re-import and `fusion-place-verify`), once E5 is fixed and the part re-exported.
 - The exact hidden pass (optional).
+
+## Run B again, from the export onward (2026-12-20)
+
+This run used the engine at 7d01650, with the hex-bore fix, the export records, field marking and rename matching. Every script was generated again. The `parts` folder already held the bad December 17 export and the placement session's fixed one, "… (2)".
+
+| Step | Result |
+|---|---|
+| `check --stage all` | Part 10/10 and fit 10/10 pass. Physics is `review` with only R20 and R21 borderline, as accepted before |
+| Export (approved write) | Saved as "Jig - Finger rotor A - d1e04af5 (3)", in 12.1 s. Every profile check matched its plan. The Hex bore cut through both sides: 16,714.3 mm³, 20 faces |
+| `fusion-compare` | **`ok: true`, no divergence.** The export record's `saved_document` is "… (3)" |
+| Robot copy (approved write) | "jig-test-robot (rev 1)" version 3 was copied to "jig-test-robot (rev 1) - Jig copy - send-to-fusion run B" version 1, linking Turret (rev 1), in 8.3 s |
+| Import the copy | Opened, imported (remaining 0, 34 parts exported, 2 meshed, 12.6 s), closed unmodified. Prepare proposed exactly the four Field Tile (24 in) occurrences as field. Verify `ok: true`: 68 checked, 0 mismatches |
+| Placement script | Without `--doc` it chose "… bb435941", the engine's default name: the export record was not matched (E8 below). Written again with `--doc finger-rotor-a=<the record's saved_document>`. It attaches to the 120 mm REX shaft, tests Transfer A over +90°, has 4 neighbours, and expects 3 clashes (Whip Hub:1 and whips 1 and 2, which this rotor replaces) |
+| Place (approved write) | **Failed in Fusion:** `'InterferenceResult' object has no attribute 'isCoincident'` (E9 below). The script closed the copy without saving, so the copy is still version 1 |
+
+The run stopped there. The re-import and `fusion-place-verify` did not run. The writes were the export "… (3)" and the copy at version 1.
+
+- **E8.** `fusion-place-script` finds a part's document by the build's digest. It builds with the brief's params, which are floats, so the Fusion parameter expressions read "72.0" where the part file has "72". The same shape then gets digest bb435941 against the export's d1e04af5, and the record is never matched. `/jig:send-to-fusion` now says: when `document_from` falls back to the default name but the part's export record has a `saved_document`, write the script again with `--doc` set to that name.
+- **E9.** The placement runtime reads `InterferenceResult.isCoincident`, which this Fusion does not have. It fails only when the interference check finds a pair, as here.
+- **Replaced parts.** `fusion-place-script` does not use the brief's `remove` or `replaces`. A part that replaces robot parts that stay in the copy always clashes with them. The rehearsal brief only names its replaced parts in a note.
