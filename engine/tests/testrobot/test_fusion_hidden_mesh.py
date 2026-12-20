@@ -81,7 +81,7 @@ def mesh_import(tmp_path_factory, fusion_built_dir) -> Path:
     root = tmp_path_factory.mktemp("mesh-import")
     (root / "fusion").mkdir()
     (root / "parts").mkdir()
-    shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
+    shutil.copy(RECORDED / "scan-rev2.json", root / "fusion" / "scan.json")
     (root / "fusion" / "plan.json").write_text(json.dumps({"mesh_deviation_mm": 0.005}), encoding="utf-8")
     scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
@@ -117,7 +117,7 @@ def test_mesh_parts_are_prepared_flagged_and_verified(mesh_import):
         assert g.mesh_only and g.step is None and g.stl == [f"parts/{cid}.b0.stl"] and g.brep and g.mesh
     assert not s["flywheel"].geometry.mesh_only
     r = verify(mesh_import, source="both")
-    assert r["ok"] and r["checked"] == 68, r["mismatches"]
+    assert r["ok"] and r["checked"] == 70, r["mismatches"]
     assert sorted(a["component"] for a in r["approximate"]) == sorted(HIDDEN)
 
 

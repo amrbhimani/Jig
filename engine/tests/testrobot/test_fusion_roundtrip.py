@@ -6,9 +6,10 @@ the scan is joined with the native STEP files (Fusion's own exports matched them
 volume) and run through `prepare`, `verify` and the round-trip comparison, so the conversion and
 comparison logic run without Fusion. The `fusion` test repeats the comparison on a fresh import.
 
-The recording was made from revision 1 of the test robot (round transfer shafts, 37.5 mm whips on
-shafts A and B), so these tests build that revision (`fusion_built_dir`). The sandbox robot must be
-rebuilt in Fusion from revision 2 before a fresh import can match the current robot.
+The recording (scan-rev2.json, motion-rev2.json; 2026-12-17) was made from revision 2 of the test
+robot as built in the sandbox, so these tests build that revision (`fusion_built_dir`). Fusion's
+document ids in it are replaced by urn:recorded:<document>#component-NN. scan-v2.json and
+scan-v3.json are the older revision 1 recordings the importer's version-change tests use.
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ def imported_dir(tmp_path_factory, fusion_built_dir) -> Path:
         return root
     (root / "fusion").mkdir(parents=True)
     (root / "parts").mkdir()
-    shutil.copy(RECORDED / "scan-v2.json", root / "fusion" / "scan.json")
+    shutil.copy(RECORDED / "scan-rev2.json", root / "fusion" / "scan.json")
     scan = json.loads((root / "fusion" / "scan.json").read_text(encoding="utf-8"))
     nstruct = store.read_structure(native)
     ncomp = {c.id: c for c in nstruct.components}
@@ -73,7 +74,7 @@ def test_prepare_and_verify_the_recorded_import(imported_dir):
     assert m.stage == "ready" and m.source_up_axis == "+y"
     assert [i.code for i in m.issues] == ["joint_no_limits"]
     r = verify(imported_dir, source="both")
-    assert r["ok"] and r["checked"] == 68 and r["mismatch_count"] == 0
+    assert r["ok"] and r["checked"] == 70 and r["mismatch_count"] == 0  # 35 parts with geometry (revision 2), two checks each
 
 
 def test_roundtrip_matches_the_native_snapshot(fusion_built_dir, imported_dir):
@@ -109,7 +110,7 @@ def test_roundtrip_finds_a_difference(fusion_built_dir, imported_dir, tmp_path):
 
 
 def test_motion_matches_fusion(fusion_built_dir, imported_dir):
-    poses = read_motion(RECORDED / "motion-v2.json")
+    poses = read_motion(RECORDED / "motion-rev2.json")
     assert [p["name"] for p in poses] == [p["name"] for p in MOTION_POSES]
     r = compare_motion(fusion_built_dir / "snapshot", imported_dir, poses)
     assert r["ok"], r["rows"]

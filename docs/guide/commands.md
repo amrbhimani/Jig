@@ -476,9 +476,9 @@ options:
 Write the export suite: every example, format-trial and brief part, with native expectations.
 
 ```text
-usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs}] [--part PART]
-                                [--tag TAG] [--folder FOLDER] [--team-config TEAM_CONFIG]
-                                [--local-config LOCAL_CONFIG]
+usage: jig fusion-suite-scripts [-h] [--set {examples,format-trial,briefs,fusion-cases}]
+                                [--part PART] [--tag TAG] [--folder FOLDER]
+                                [--team-config TEAM_CONFIG] [--local-config LOCAL_CONFIG]
                                 out
 
 positional arguments:
@@ -486,7 +486,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  --set {examples,format-trial,briefs}
+  --set {examples,format-trial,briefs,fusion-cases}
                         part sets (default all)
   --part PART           only these parts (id or file stem)
   --tag TAG             ends every document name (default today's date), so runs do not collide
