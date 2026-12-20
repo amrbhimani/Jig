@@ -166,7 +166,7 @@ def test_change_the_material(make_case, audit_calls):
     old_raw = json.loads(case.brief.read_text(encoding="utf-8"))
     n0 = len(audit_calls)
 
-    _edit_part_file(case, "fin.yaml", "material: PETG", "material: TPU")
+    _edit_part_file(case, "fin.yaml", "material: bambu_petg_basic", "material: bambu_tpu_95a_hf")
 
     def tpu(raw):
         fin = next(p for p in raw["parts"] if p["id"] == "fin")

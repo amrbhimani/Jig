@@ -4,7 +4,7 @@ description: >
   L bracket that bolts to the top of the right drive rail through four M4 grid holes and holds
   the sensor plate on an upright tab. Part frame: origin on the rail top between the four
   holes, axes as the robot's (x across, y back, z up), base face on Z = 0.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: base_t, value: 4, unit: mm, comment: Base plate thickness}
   - {name: grid, value: 8, unit: mm, comment: goBILDA hole grid pitch}

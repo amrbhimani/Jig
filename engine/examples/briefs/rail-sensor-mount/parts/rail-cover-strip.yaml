@@ -3,7 +3,7 @@ name: Rail cover strip
 description: >
   Flat strip that covers the top of the left drive rail to keep wires off the grid holes.
   Part frame: origin on the rail top at the strip's centre, axes as the robot's, bed face Z = 0.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: strip_len, value: 255, unit: mm, comment: Length along Y (longest that fits the bed with the layout fixed)}
   - {name: strip_w, value: 40, unit: mm, comment: Width along X}
