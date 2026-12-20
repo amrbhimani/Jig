@@ -34,6 +34,9 @@ def prepare(
     workers: processes reading the parts' files (default: prepare_workers, by cores and memory).
     """
     root = Path(root)
+    from jig.snapshot.loader import release
+
+    release(root)  # snapshots of this folder loaded in this process let go of its mapped mesh files
     from jig.fusion.importer import convert, is_fusion_import
 
     converted = None
@@ -105,8 +108,8 @@ def prepare(
             pool.join()
     verts = np.concatenate(all_v) if all_v else np.zeros((0, 3), np.float32)
     tris = np.concatenate(all_t) if all_t else np.zeros((0, 3), np.uint32)
-    np.save(root / store.MESH_VERTICES, verts.astype(np.float32), allow_pickle=False)
-    np.save(root / store.MESH_TRIANGLES, tris.astype(np.uint32), allow_pickle=False)
+    store.save_npy(root / store.MESH_VERTICES, verts.astype(np.float32))
+    store.save_npy(root / store.MESH_TRIANGLES, tris.astype(np.uint32))
 
     graph = KinematicGraph(structure.occurrences, motion.joints, motion.rigid_groups)
     links = []
