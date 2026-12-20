@@ -35,6 +35,14 @@ below give the measured numbers. When the owner tags it, "not yet tagged" become
   caller keeps a file mapped. Each mesh file is written under a temporary name and then put in
   place; a replace that another program blocks is `snapshot_in_use` with a fix line.
 
+### Fixed: a symmetric extrude or cut leaves no seam (2026-12-20)
+- The native builder made a symmetric extrude or cut as two halves fused at the sketch plane,
+  and a cut's cylinder kept the seam: the format trial's two-tab clamp had 15 faces where Fusion
+  has 14. It is now one tool solid from -d/2 to +d/2 (distance and through all). Of the 24
+  export-suite parts only the clamp changes (15 to 14 faces, 39 to 36 edges, same volume);
+  `tests/part/face_counts.json` records every suite part's face count, and a test fails on any
+  change.
+
 ### Fixed: a renamed Fusion document is a rename, not a new robot (2026-12-20)
 - `jig fusion-import-changes` matched documents by name, so renaming the documents at the same
   versions listed them as new and every part as added and removed. It now matches documents by
