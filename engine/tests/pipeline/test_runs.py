@@ -237,3 +237,24 @@ def test_summary_keeps_every_stage_run_on_the_frozen_brief(make_case):
     f.write_text(f.read_text(encoding="utf-8").replace("{name: plate_t, value: 3,", "{name: plate_t, value: 4,"), encoding="utf-8")
     s = case.run(stages=["physics"], stop_on_fail=False)
     assert "part" not in s["stages"] and "fit" not in s["stages"]
+
+
+@pytest.mark.slow
+def test_reported_clash_depth_does_not_depend_on_what_ran_before(make_case, monkeypatch):
+    """The fin's clash after the control has run in the same process (CI's order: the control's
+    shorter fin has the same component id, and the audit's per-process caches once kept its meshes,
+    so the saved-pose clash was missed and the sweep reported 2.02 mm). Then again with one worker
+    and a memory budget so small that workers drop their caches after every task. The reported numbers come from the exact stage, so the message is the same each time."""
+    from jig.audit import parallel
+
+    defect = BY_NAME["fin_hits_deck"]
+    make_case(defect.example, name="control_first").run(stop_on_fail=False)
+    first = make_case(defect.example, defect)
+    first.run(stop_on_fail=False)
+    msg = first.result(defect.fails[0])["message"]
+    assert defect.number in msg and "in the saved pose" in msg, msg
+    monkeypatch.setattr(parallel, "MEMORY_BUDGET_MB", 1.0)
+    monkeypatch.setattr(parallel, "default_workers", lambda: 1)
+    again = make_case(defect.example, defect, name="fin_again")
+    again.run(stop_on_fail=False)
+    assert again.result(defect.fails[0])["message"] == msg

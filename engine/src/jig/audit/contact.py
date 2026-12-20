@@ -42,16 +42,34 @@ TOUCH_MM = 1e-7  # a distance this small is zero: the parts touch or overlap
 
 
 # ---------------------------------------------------------------- per-process caches
+# Keyed by component id, so they hold for one snapshot only: an overlay (the pipeline's fit stage)
+# reuses ids such as "fin" with new geometry. _own(ctx) clears them when another snapshot uses them,
+# and jig.audit.run clears them at its start and end.
 
+_OWNER: list = [None]  # weak reference to the snapshot the caches were filled from
 _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
 
 
 def clear_caches() -> None:
+    _OWNER[0] = None
     _CHUNKS.clear()
     _FACES.clear()
     _FINE.clear()
+
+
+def _own(ctx) -> None:
+    """Clear the caches if they were filled from another snapshot than ctx's."""
+    import weakref
+
+    ref = _OWNER[0]
+    if ref is None or ref() is not ctx.snap:
+        clear_caches()
+        try:
+            _OWNER[0] = weakref.ref(ctx.snap)
+        except TypeError:  # not weakly referenceable: keep nothing between calls
+            _OWNER[0] = None
 
 
 def _morton(q: np.ndarray) -> np.ndarray:
@@ -67,6 +85,7 @@ def chunks(ctx, cid: str) -> dict:
     """The component's coarse mesh in chunks of CHUNK_TRIANGLES nearby triangles (Z-order of their
     centres), with each chunk's box in the part frame. OpenCascade faces are made per chunk on
     demand."""
+    _own(ctx)
     c = _CHUNKS.get(cid)
     if c is None:
         v, t = ctx.snap.local_mesh(cid)
@@ -110,6 +129,7 @@ def _chunk_face(c: dict, k: int):
 
 def faces(ctx, cid: str) -> tuple[list, np.ndarray, np.ndarray]:
     """The exact faces of a component and their boxes, in the part frame."""
+    _own(ctx)
     r = _FACES.get(cid)
     if r is None:
         from OCP.Bnd import Bnd_Box
@@ -231,6 +251,7 @@ def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
     """Face k of the component meshed to FINE_MM (once), as triangles (n,3,3) in the part frame;
     None if it would not mesh."""
     key = (cid, k)
+    _own(ctx)
     if key not in _FINE:
         from OCP.BRep import BRep_Tool
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
