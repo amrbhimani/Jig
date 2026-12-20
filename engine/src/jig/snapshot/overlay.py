@@ -14,6 +14,7 @@ listed in ``overlay.new_occurrences`` (part id -> occurrence id).
 from __future__ import annotations
 
 import copy
+import weakref
 from dataclasses import dataclass
 from typing import Any
 
@@ -73,6 +74,9 @@ class Overlay(Snapshot):
     def __init__(self, base: Snapshot, parts: list[NewPart], removed: dict[str, str] | None = None) -> None:
         self.__dict__.update(copy.copy(base.__dict__))
         self.base = base
+        from jig.snapshot.loader import _OPEN, _key
+
+        _OPEN.setdefault(_key(self.root), weakref.WeakSet()).add(self)  # it holds the base's mapped meshes too
         self._new: dict[str, dict] = {}  # component id -> {shape, vertices, triangles}
         self.new_occurrences: dict[str, str] = {}
         comps = list(base.structure.components)

@@ -128,3 +128,28 @@ def folder_sizes(root: Path) -> dict[str, int]:
             out[p.name] = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
     out["total"] = sum(v for k, v in out.items())
     return out
+
+
+def save_npy(path, array) -> None:
+    """Write an .npy file under a temporary name, then put it in place. A file another process
+    (or a snapshot still loaded here) has memory-mapped cannot be replaced on Windows: that is a
+    JigError with a fix, never a bare OSError."""
+    import os
+
+    import numpy as np
+
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        np.save(fh, array, allow_pickle=False)
+    try:
+        os.replace(tmp, path)
+    except OSError as err:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise JigError("snapshot_in_use", f"cannot replace {path.name}: another program has it open ({err.strerror or err})",
+                       path=str(path),
+                       fix="close the viewer or other Jig process using this snapshot (an MCP server that has it loaded: "
+                           "restart it, or run this through that server), then run it again") from err

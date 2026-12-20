@@ -19,6 +19,15 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: re-preparing a snapshot that is loaded, on Windows (2026-12-20)
+- `jig snapshot prepare` on a folder whose snapshot was loaded in the same process (the MCP server
+  keeps snapshots loaded) failed on Windows with `OSError: [Errno 22]` on `meshes/vertices.npy`:
+  Windows cannot rewrite a memory-mapped file. A loaded snapshot now has `close()`, and before
+  prepare or the picture meshes rewrite a folder every snapshot of it loaded in this process is
+  closed and dropped from the server's cache (`loader.release`). Mesh calls return copies, so no
+  caller keeps a file mapped. Each mesh file is written under a temporary name and then put in
+  place; a replace that another program blocks is `snapshot_in_use` with a fix line.
+
 ### Added: field components in a Fusion import (2026-12-20)
 - A Fusion import has no notion of the field, so the audit counted floor tiles as robot (starting
   size 1219.2 mm, false blockers). `jig snapshot prepare` now proposes field components and marks

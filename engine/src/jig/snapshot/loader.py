@@ -8,6 +8,8 @@ request, so loading and mesh/kinematics work stay fast.
 
 from __future__ import annotations
 
+import gc
+import weakref
 from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -157,6 +159,8 @@ class Snapshot:
                            fix=f"run `jig snapshot prepare {self.root}` to write them")
         self._vertices = np.load(vpath, mmap_mode="r")
         self._triangles = np.load(tpath, mmap_mode="r")
+        self.closed = False
+        _OPEN.setdefault(_key(self.root), weakref.WeakSet()).add(self)
         self.graph = KinematicGraph(self.structure.occurrences, self.motion.joints, self.motion.rigid_groups)
         self.cache = ShapeCache(cache_shapes, cache_bytes)
         if exact_source not in ("brep", "step"):
@@ -268,6 +272,10 @@ class Snapshot:
             if not np.allclose(before[i], after[i], atol=1e-9)
         }
 
+    def close(self) -> None:
+        """Release the memory-mapped mesh files and the caches (see `release`)."""
+        _close(self)
+
     # ------------------------------------------------------------ meshes
 
     def local_mesh(self, component_id: str) -> tuple[np.ndarray, np.ndarray]:
@@ -276,8 +284,12 @@ class Snapshot:
         if ref is None:
             raise JigError("no_geometry", f"component {component_id!r} has no mesh", component=component_id,
                            fix="this component is a sub-assembly or was imported without geometry; use one of its children, or re-import it")
-        v = self._vertices[ref.vertex_start : ref.vertex_start + ref.vertex_count]
-        t = self._triangles[ref.triangle_start : ref.triangle_start + ref.triangle_count]
+        if getattr(self, "closed", False):
+            raise JigError("snapshot_closed", "this snapshot was closed (its folder is being rewritten)", path=str(self.root),
+                           fix="load the snapshot again")
+        # copies, so no view keeps the memory-mapped file open (Windows cannot rewrite a mapped file)
+        v = np.array(self._vertices[ref.vertex_start : ref.vertex_start + ref.vertex_count])
+        t = np.array(self._triangles[ref.triangle_start : ref.triangle_start + ref.triangle_count])
         return v, t
 
     def mesh(self, occurrence_id: str, pose: PoseValues | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -420,6 +432,53 @@ class Snapshot:
             "mesh_triangle_bytes": int(self._triangles.nbytes),
             "exact_cache": self.cache.info(),
         }
+
+
+def _close(self) -> None:
+    """Release the memory-mapped mesh files and the caches. The object is unusable afterwards
+    (mesh calls raise snapshot_closed); load the folder again."""
+    if getattr(self, "closed", True):
+        return
+    self.closed = True
+    self._vertices = np.zeros((0, 3), np.float32)
+    self._triangles = np.zeros((0, 3), np.uint32)
+    self.cache.clear()
+    self._placement_cache.clear()
+    self._bvh_cache.clear()
+    try:
+        from jig.render import lod
+
+        pm = lod._CACHE.pop(self, None)
+        if pm is not None:
+            pm.close()
+    except ImportError:
+        pass
+
+
+_OPEN: dict[str, weakref.WeakSet] = {}  # resolved folder -> snapshots loaded from it in this process
+_RELEASE_HOOKS: list = []  # callables(folder) that drop a folder's snapshots from their caches (the MCP server)
+
+
+def _key(root) -> str:
+    return str(Path(root).resolve())
+
+
+def on_release(hook) -> None:
+    """Register hook(folder: str), called by release() before the snapshots are closed."""
+    _RELEASE_HOOKS.append(hook)
+
+
+def release(root) -> int:
+    """Close every snapshot of this folder loaded in this process and drop it from caches, so a
+    writer (prepare, the picture meshes) can replace the mapped files. Returns how many it closed."""
+    k = _key(root)
+    for hook in _RELEASE_HOOKS:
+        hook(k)
+    snaps = list(_OPEN.pop(k, ()))
+    for snap in snaps:
+        snap.close()
+    gc.collect()  # arrays that referred to the maps go now, so the files are unmapped
+    return len(snaps)
 
 
 def load(

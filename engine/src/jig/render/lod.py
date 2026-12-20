@@ -141,12 +141,17 @@ def write(root, snap=None) -> dict:
         index[cid] = {"closed": bool(closed), "hull": [nh, len(hull)], "levels": rows}
         nh += len(hull)
     cat = (lambda xs, shape, dt: np.concatenate(xs).astype(dt) if xs else np.zeros(shape, dt))
-    np.save(root / VERTICES, cat(vs, (0, 3), np.float32), allow_pickle=False)
-    np.save(root / NORMALS, cat(ns, (0, 3), np.int8), allow_pickle=False)
-    np.save(root / TRIANGLES, cat(ts, (0, 3), np.uint32), allow_pickle=False)
-    np.save(root / EDGES, cat(es, (0, 2, 3), np.float32), allow_pickle=False)
-    np.save(root / HULLS, cat(hs, (0, 3), np.float32), allow_pickle=False)
-    coarse = int(np.load(root / "meshes" / "triangles.npy", mmap_mode="r").shape[0])
+    from jig.snapshot.loader import release
+    from jig.snapshot.store import save_npy
+
+    release(root)  # snapshots and picture meshes of this folder loaded in this process let go of their files
+    save_npy(root / VERTICES, cat(vs, (0, 3), np.float32))
+    save_npy(root / NORMALS, cat(ns, (0, 3), np.int8))
+    save_npy(root / TRIANGLES, cat(ts, (0, 3), np.uint32))
+    save_npy(root / EDGES, cat(es, (0, 2, 3), np.float32))
+    save_npy(root / HULLS, cat(hs, (0, 3), np.float32))
+    with open(root / "meshes" / "triangles.npy", "rb") as fh:
+        coarse = _npy_rows(fh)
     (root / INDEX).write_text(json.dumps({"format": FORMAT, "levels_mm": cells,
                                           "coarse_triangles": coarse, "components": index}, separators=(",", ":")), encoding="utf-8")
     _CACHE.pop(snap, None)
@@ -167,7 +172,8 @@ class PictureMeshes:
         if not ((root / INDEX).is_file() and all((root / p).is_file() for p in (VERTICES, NORMALS, TRIANGLES, EDGES, HULLS))):
             return
         idx = json.loads((root / INDEX).read_text(encoding="utf-8"))
-        coarse = np.load(root / "meshes" / "triangles.npy", mmap_mode="r").shape[0]
+        with open(root / "meshes" / "triangles.npy", "rb") as fh:  # the header only: nothing stays open
+            coarse = _npy_rows(fh)
         if idx.get("format") != FORMAT or idx.get("coarse_triangles") != coarse:
             return  # written for other coarse meshes: not used
         self.levels_mm = [float(c) for c in idx["levels_mm"]]
@@ -177,6 +183,16 @@ class PictureMeshes:
         self._t = np.load(root / TRIANGLES, mmap_mode="r")
         self._e = np.load(root / EDGES, mmap_mode="r")
         self._h = np.load(root / HULLS, mmap_mode="r")
+
+    def close(self) -> None:
+        """Let go of the memory-mapped files (a writer is about to replace them)."""
+        self._index = {}
+        self._meshes = {}
+        for k in ("_v", "_n", "_t", "_e", "_h"):
+            self.__dict__.pop(k, None)
+        import gc
+
+        gc.collect()
 
     @property
     def available(self) -> bool:
@@ -218,6 +234,15 @@ class PictureMeshes:
         m._edge_idx = None
         self._meshes[key] = m
         return m
+
+
+def _npy_rows(fh) -> int:
+    from numpy.lib import format as npf
+
+    major, _minor = npf.read_magic(fh)
+    read = npf.read_array_header_1_0 if major == 1 else npf.read_array_header_2_0
+    shape, _order, _dtype = read(fh)
+    return int(shape[0])
 
 
 def for_snapshot(snap) -> PictureMeshes:
