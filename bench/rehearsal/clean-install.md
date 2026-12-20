@@ -157,3 +157,20 @@ Brief v2 drops R3 and R12. Every hole in them was a copy of an interface hole: R
 | Fit checker | 35,421 | 76 s | 6/6 pass. R9: 4 holes at 0.0 mm offset. IF1: both points at 0.0 mm offset in both parts. Nothing within 5 mm; the nearest gap is the plate, 27.0 mm from a U-channel |
 
 The bracket's builder noticed that brief.md put the bracket's shared holes at x -14, where the view gives x -16 (the tab's outer face). Both are on the same through axis. brief.md now says -16. brief.json is unchanged, so version 2 stands. The reports are in `runs/two-part/rehearsal-v2`.
+
+## Engine pin 3ae1042 and a check that builds (2026-12-20)
+
+build123d 0.15.0, released 2026-12-18, no longer has the `OCP` module. The plugin's `uvx` install resolved it fresh, so at pin f48b56f every part build failed with `ModuleNotFoundError: No module named 'OCP'`. The December 20 pin check missed this because it only started the server and listed its 47 tools, which does not import the kernel. Engine 3ae1042 caps `build123d>=0.14.0,<0.15`, and the plugin now pins that commit.
+
+`pin-check.py` starts the server exactly as `.mcp.json` does (`JIG_ENGINE_SOURCE` unset), then calls tools that need the kernel:
+
+| Call | Result |
+|---|---|
+| `initialize` | `jig` 0.1.0 |
+| `doctor` | `ok`. Kernel: build123d imports in 3.6 s, and a 10 mm cube measures 1000.0 mm³ |
+| `build` on `engine/examples/parts/motor-bracket.yaml` | `ok`: 1 body, 8,946.301 mm³, 41 faces, 11 features, 0.5 s |
+| `testrobot_make` | `ok`: 100 occurrences, 35 meshes, 20 links, 0 issues, 2.8 s |
+| `snapshot_info` | `ok`: 44 components, 22 joints |
+| `snapshot_measure distance` (Whip Hub to Transfer Side Plate) | `ok`: 8.0 mm |
+
+The uv environment holds build123d 0.14.0 and cadquery-ocp-novtk 8.0.1.1.0, and `import OCP` works. The install check in the planner's `engine.md` and in the plugin README now requires `doctor` plus one `build`, not just a tool listing.
