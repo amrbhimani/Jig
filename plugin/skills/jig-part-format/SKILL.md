@@ -14,7 +14,7 @@ Units: lengths in mm, angles in degrees. Model a printed part with its bed face 
 ```yaml
 jig_part: 0
 name: Spacer plate
-material: PETG                       # optional; if the brief has a `material` requirement, copy its `material` value character for character (the engine compares the exact string: "TPU 95A" fails a brief that says "TPU")
+material: bambu_petg_basic           # optional; if the brief has a `material` requirement, copy its `material` value character for character (the engine compares the exact string: "TPU 95A" fails a brief that says "TPU")
 params:                              # optional; every size should be a parameter
   - {name: plate_w, value: 40, unit: mm, comment: Length along X}
   - {name: plate_h, value: 30, unit: mm, comment: Width along Y}

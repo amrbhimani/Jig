@@ -28,6 +28,8 @@ what happened; the rows for 2b to 2f are in run 2's log). Each run folder has `t
 `brief/` (brief.md, brief.json, versions, part files, run state and reports; no built geometry) and
 `jig-lessons.after.md`.
 
+The briefs of `run1` to `run2d` are history and no longer pass `jig brief validate` (engine 53404b7 and later). Each names a material family (`TPU`, `PETG`) in a `material` requirement where its part names the engine material. `run2e` (version 5) and `two-part` (version 2) validate.
+
 ## Running it again
 
 1. `sh setup.sh <scratch>/runN <path to jig>`.
