@@ -22,6 +22,7 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `snapshot_info` | `jig snapshot info DIR` | robot name, document versions and save dates, counts, joints, unknowns |
 | `snapshot_pose` | `jig snapshot pose DIR --joint NAME=VALUE` | placements that change when joints move |
 | `snapshot_verify`, `snapshot_prepare` | | check / prepare an imported snapshot |
+| `snapshot_field` | `jig snapshot field DIR [--add NAME] [--remove NAME] [--propose]` | which occurrences are the field (tiles, field elements), left out of the robot's size, mass and rules; prepare proposes them, the user decides (`/jig:import-robot` step 4) |
 | `snapshot_measure` | `jig snapshot measure DIR WHAT ...` | exact numbers between robot parts at any pose (below) |
 | `snapshot_poses` | `jig snapshot poses DIR [list / set NAME J=V ... / remove NAME]` | the poses the team named (team.json); `set` and `remove` only when the user asks |
 | `snapshot_tree`, `snapshot_differs` | `jig snapshot tree DIR`, `jig snapshot differs DIR [OCC --reason ...]` | the joint tree; parts the team says differ from the real robot (setting one only on the user's words) |
