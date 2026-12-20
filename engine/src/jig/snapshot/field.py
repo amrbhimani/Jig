@@ -191,9 +191,8 @@ def set_field(root, add=(), remove=(), *, by: str = "user") -> dict:
     for key in remove:
         for oid in _match(occs, key):
             team.field = [m for m in team.field if m.occurrence != oid]
-            if oid in resolve(occs, team) and oid not in team.not_field:  # tagged natively, or inside a field occurrence
+            if oid not in team.not_field:  # recorded, so a re-prepare never proposes it again
                 team.not_field.append(oid)
-    # confirming: a proposal the user leaves in place stays; one named in --add becomes "by hand"
     store.write_json(root / store.TEAM, Team.model_validate(team.model_dump()))
     return listing(root)
 
