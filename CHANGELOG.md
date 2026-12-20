@@ -19,6 +19,15 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a renamed Fusion document is a rename, not a new robot (2026-12-20)
+- `jig fusion-import-changes` matched documents by name, so renaming the documents at the same
+  versions listed them as new and every part as added and removed. It now matches documents by
+  their Fusion data-file id (names only when a scan has no ids), reports `renamed` (with
+  `from_name`, `to_name` and any version change) and `removed`, and lists `parts_renamed` and
+  `occurrences_renamed`: occurrence ids carry a linked document's name, so they are matched by
+  their path of parts instead. Parts are matched by key, then within a matched document by their
+  own id (keys recorded in the older form), then by unique name.
+
 ### Added: field components in a Fusion import (2026-12-20)
 - A Fusion import has no notion of the field, so the audit counted floor tiles as robot (starting
   size 1219.2 mm, false blockers). `jig snapshot prepare` now proposes field components and marks

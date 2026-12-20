@@ -84,6 +84,9 @@ jig snapshot verify robots/<name> --source both
 - Re-import: `--previous robots/<name>` (an earlier import of the same robot). Parts whose
   document version or fingerprint is unchanged are copied, not exported; `jig
   fusion-import-changes OLD NEW` lists changed documents and parts and what was fetched.
+  Documents are matched by their Fusion data-file id (by name only when a scan has none), so a
+  renamed document is reported as `renamed`, with the parts and occurrences in it matched to
+  their old selves (`parts_renamed`, `occurrences_renamed`), not as everything added and removed.
 - `jig fusion-candidates-script -o list.py` writes a read-only script that lists the team
   project's documents (names from jig-local.json at run time) into robots/candidates.json,
   opening nothing and switching back to the sandbox hub; run it until it says complete.
