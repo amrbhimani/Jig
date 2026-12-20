@@ -144,3 +144,16 @@ Points for the engine, not faults of this run:
 - With two parts, the phone sheet's first panel shows only the first part's drawing, so the plate's drawing is not on the sheet.
 - When nothing comes near the parts, the clearance check reports "at least 5.0 mm" with no closest part. The fit checker correctly called that a lower bound.
 - `run/summary.json` holds only the last `check` call's stages. Each checker runs its own stage, so the planner must read `stage-fit.json` and `stage-physics.json`, as the pipeline skill says.
+
+## Interface holes from the brief view, not copied requirements (two-part brief v2, 2026-12-20)
+
+Brief v2 drops R3 and R12. Every hole in them was a copy of an interface hole: R9's four rail holes and IF1's two tab holes. Each builder now builds those holes from the `interfaces` entries in its view (`brief show --part`, engine 8af8e04). The entries are already in the part's own frame, and each says that the fit stage checks it. Two Sonnet builders ran in parallel, each with its own `check --part`, then the planner's whole part stage ran, then the fit checker (Sonnet). The robot was the clean synthetic one.
+
+| Step | Tokens | Time | Result |
+|---|---|---|---|
+| Builder, sensor-bracket | 33,395 | 45 s | ready. Own check 7/7. R9 and IF1 holes measured at their view points |
+| Builder, sensor-plate, at the same time | 29,786 | 41 s | ready. Own check 2/2. IF1 holes measured at (0, ±8, 0) |
+| Part stage, planner, one call | | | 9/9 pass |
+| Fit checker | 35,421 | 76 s | 6/6 pass. R9: 4 holes at 0.0 mm offset. IF1: both points at 0.0 mm offset in both parts. Nothing within 5 mm; the nearest gap is the plate, 27.0 mm from a U-channel |
+
+The bracket's builder noticed that brief.md put the bracket's shared holes at x -14, where the view gives x -16 (the tab's outer face). Both are on the same through axis. brief.md now says -16. brief.json is unchanged, so version 2 stands. The reports are in `runs/two-part/rehearsal-v2`.

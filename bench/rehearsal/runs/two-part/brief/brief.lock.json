@@ -8,6 +8,14 @@
    "approved_on": "2026-12-17",
    "note": "rehearsal of parallel builders: two parts sharing IF1",
    "file": "versions/brief-v1.json"
+  },
+  {
+   "version": 2,
+   "sha256": "6a2f8e44f9f3d43c0b4785e38cbd1ef0d9b13192ad540aebdda2c29081074a83",
+   "approved_by": "director",
+   "approved_on": "2026-12-17",
+   "note": "Interface holes are no longer copied into part-stage holes requirements: R3 (bracket, 4 rail + 2 IF1 holes) and R12 (plate, 2 IF1 holes) removed; builders build them from brief show --part interfaces (engine 8af8e04) and the fit stage checks them (R9, IF1). Rehearsal brief on the synthetic robot, frozen by the director",
+   "file": "versions/brief-v2.json"
   }
  ]
 }
