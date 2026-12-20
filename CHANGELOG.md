@@ -19,6 +19,13 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a fresh install builds parts again (2026-12-20)
+- build123d 0.15.0 (released 2026-12-18) replaced its OpenCascade binding (`cadquery-ocp`, module
+  `OCP`) with `nanocct`. Jig imports `OCP` directly, so a fresh install that resolved 0.15 failed
+  every part build with `ModuleNotFoundError: No module named 'OCP'` (the repository's own tests
+  use the lock file and did not see it; the installed-wheel job did). The requirement is now
+  `build123d>=0.14.0,<0.15`. Moving to 0.15 is later work.
+
 ### Fixed: re-preparing a snapshot that is loaded, on Windows (2026-12-20)
 - `jig snapshot prepare` on a folder whose snapshot was loaded in the same process (the MCP server
   keeps snapshots loaded) failed on Windows with `OSError: [Errno 22]` on `meshes/vertices.npy`:
