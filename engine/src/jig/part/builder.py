@@ -373,7 +373,10 @@ class Builder:
         if direction == "reverse":
             n = -n
         if direction == "symmetric":
-            parts = [extrude(r, dist / 2, dir=n, both=True) for r in regions]
+            # one prism from -dist/2 to +dist/2: extrude(both=True) fuses two halves, and the seam
+            # at the sketch plane survives clean() on curved faces (a cut's cylinder came out as
+            # two faces where Fusion has one)
+            parts = [extrude(r.translate(n * (-dist / 2)), dist, dir=n) for r in regions]
         else:
             parts = [extrude(r, dist, dir=n) for r in regions]
         return _union([p.solids()[0] if len(p.solids()) == 1 else p for p in parts])
