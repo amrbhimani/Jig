@@ -40,7 +40,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
 - [`jig style`](#jig-style): the robot's style profile; with --part, how a new part differs
 - [`jig render`](#jig-render): pictures of a part (shaded views, contact sheet, labelled line drawing) or of a robot snapshot at any pose
-- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench
+- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, poses, differs, field, tree, measure, prepare, bench
 - [`jig testrobot`](#jig-testrobot): synthetic test robot with planted faults
 - [`jig view`](#jig-view): write a self-contained HTML 3D viewer (read-only) for a part file or a robot snapshot
 
@@ -98,7 +98,7 @@ positional arguments:
     style               the robot's style profile; with --part, how a new part differs
     render              pictures of a part (shaded views, contact sheet, labelled line drawing) or
                         of a robot snapshot at any pose
-    snapshot            robot snapshot: info, verify, pose, poses, differs, tree, measure,
+    snapshot            robot snapshot: info, verify, pose, poses, differs, field, tree, measure,
                         prepare, bench
     testrobot           synthetic test robot with planted faults
     view                write a self-contained HTML 3D viewer (read-only) for a part file or a
@@ -865,13 +865,13 @@ options:
 
 ## `jig snapshot`
 
-Robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench.
+Robot snapshot: info, verify, pose, poses, differs, field, tree, measure, prepare, bench.
 
 ```text
-usage: jig snapshot [-h] {info,verify,pose,poses,differs,tree,measure,bench,prepare} ...
+usage: jig snapshot [-h] {info,verify,pose,poses,differs,field,tree,measure,bench,prepare} ...
 
 positional arguments:
-  {info,verify,pose,poses,differs,tree,measure,bench,prepare}
+  {info,verify,pose,poses,differs,field,tree,measure,bench,prepare}
     info                counts, joints, unknowns and sizes
     verify              recompute volume, bounding box and face count; list disagreements
     pose                move joints (or set a named pose); print placements that changed
@@ -879,6 +879,8 @@ positional arguments:
                         remove
     differs             mark a part as different from the real robot (or --clear), or list the
                         marked parts
+    field               field components (floor tiles: not the robot): list, --add, --remove,
+                        --propose
     tree                the kinematic roots and the joint tree forward kinematics walks
     measure             measure the robot for a brief: find, joints, box, axes, planes, distance,
                         near (robot frame, mm)
@@ -975,6 +977,24 @@ options:
   --by BY          who says so
   --date DATE      when (ISO date)
   --clear          remove the mark
+```
+
+### `jig snapshot field`
+
+Field components (floor tiles: not the robot): list, --add, --remove, --propose.
+
+```text
+usage: jig snapshot field [-h] [--add NAME|ID] [--remove NAME|ID] [--propose] dir
+
+positional arguments:
+  dir               robot snapshot folder (the one holding manifest.json)
+
+options:
+  -h, --help        show this help message and exit
+  --add NAME|ID     mark as field: an occurrence id, a name, or a base name (every instance); its
+                    children follow
+  --remove NAME|ID  mark as robot again (also a part tagged or proposed as field)
+  --propose         list what the proposal rules would add, changing nothing
 ```
 
 ### `jig snapshot tree`

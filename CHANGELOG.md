@@ -19,6 +19,18 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Added: field components in a Fusion import (2026-12-20)
+- A Fusion import has no notion of the field, so the audit counted floor tiles as robot (starting
+  size 1219.2 mm, false blockers). `jig snapshot prepare` now proposes field components and marks
+  them in `team.json`, saying which rule fired for each: grounded and named field or tile, or
+  grounded and wider than 1.25 x the starting-size limit. It proposes only while the team has said
+  nothing about the field, so a choice is never overridden, and a re-import keeps it.
+- `jig snapshot field DIR [--add NAME|ID] [--remove NAME|ID] [--propose]` (MCP `snapshot_field`)
+  sets or clears it by hand; a base name marks every instance. `jig snapshot info` lists the field.
+- The audit report says in one line which field parts it left out of the robot's size, mass and
+  rule checks. On the recorded import of the test robot its rules and mass findings now match the
+  native snapshot's.
+
 ### Changed: the part view marks the holes the fit stage checks (2026-12-17)
 - `jig brief show --part ID` already gave, at every stage, each hole the part shares with another
   new part or must line up with on the robot, in the part's own frame; each `interfaces` entry

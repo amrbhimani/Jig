@@ -83,6 +83,7 @@ def info(root: str | Path) -> dict:
             "claims": sum(len(n.claims) for n in notes.notes),
         },
         "joints": joints,
+        **_field(root),
         "unknowns": {
             "joints_without_limits": no_limits,
             "components_without_material": no_material,
@@ -105,3 +106,13 @@ def _stage_fix(root: Path, stage: str, no_mesh: list[str]) -> dict:
     if no_mesh:
         return {"without_geometry": len(no_mesh), "fix": missing_geometry_fix(root)}
     return {}
+
+
+def _field(root: Path) -> dict:
+    """The field components (not the robot): what the audit leaves out of size, mass and rules."""
+    from jig.snapshot.field import listing
+
+    f = listing(root)
+    if not f["field"] and not f["not_field"]:
+        return {"field": [], "field_note": "no field components: every part counts as robot (mark tiles with `jig snapshot field DIR --add NAME`)"}
+    return f

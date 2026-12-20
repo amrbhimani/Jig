@@ -419,12 +419,23 @@ class NamedPose(_Model):
     source: str | None = None  # where the values come from ("Fusion position snapshot", "team", ...)
 
 
+class FieldMark(_Model):
+    """An occurrence that is part of the field (floor tiles, field elements), not the robot. Its
+    children are field too. The audit leaves field parts out of the robot's size, mass and rules."""
+
+    occurrence: str
+    rule: str  # why: "by hand", or the proposal rule that fired (name says field or tile; far larger than the size limit)
+    marked_by: str | None = None  # "user", or "proposed" when prepare marked it and nobody has confirmed
+
+
 class Team(_Model):
     """What the team says about the robot that the CAD does not hold. Kept in team.json beside the
     snapshot's own files so a re-import can carry it over."""
 
     differs: list[Differs] = []
     poses: list[NamedPose] = []
+    field: list[FieldMark] = []
+    not_field: list[str] = []  # occurrences the team says are robot, though tagged or proposed as field
 
     @model_validator(mode="after")
     def _unique(self) -> Team:
