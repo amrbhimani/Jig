@@ -233,7 +233,7 @@ def register(sub) -> None:
                    "is robots/ beside it (default: found in a parent folder)")
     p.set_defaults(func=_import_script)
 
-    p = sub.add_parser("fusion-import-changes", help="what changed between two imports of the same robot")
+    p = sub.add_parser("fusion-import-changes", help="what changed between two imports of the same robot (documents matched by Fusion id, so a rename is a rename)")
     p.add_argument("previous", help="the earlier import folder (holds fusion/scan.json)")
     p.add_argument("current", help="the newer import folder of the same robot")
     p.set_defaults(func=_import_changes)

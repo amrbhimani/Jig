@@ -23,7 +23,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig fusion-params`](#jig-fusion-params): write a Fusion script that changes user parameters in a made part
 - [`jig fusion-compare`](#jig-fusion-compare): compare a Fusion self-check with the native build
 - [`jig fusion-import-script`](#jig-fusion-import-script): write the Fusion script that imports the active robot document
-- [`jig fusion-import-changes`](#jig-fusion-import-changes): what changed between two imports of the same robot
+- [`jig fusion-import-changes`](#jig-fusion-import-changes): what changed between two imports of the same robot (documents matched by Fusion id, so a rename is a rename)
 - [`jig fusion-candidates-script`](#jig-fusion-candidates-script): write the read-only script that lists the team project's documents
 - [`jig fusion-copy-script`](#jig-fusion-copy-script): write the Fusion script that copies the robot into a named copy (sandbox only)
 - [`jig fusion-place-script`](#jig-fusion-place-script): write the Fusion script that places a brief's parts in a robot copy, with its self-check
@@ -69,7 +69,8 @@ positional arguments:
     fusion-import-script
                         write the Fusion script that imports the active robot document
     fusion-import-changes
-                        what changed between two imports of the same robot
+                        what changed between two imports of the same robot (documents matched by
+                        Fusion id, so a rename is a rename)
     fusion-candidates-script
                         write the read-only script that lists the team project's documents
     fusion-copy-script  write the Fusion script that copies the robot into a named copy (sandbox
@@ -327,7 +328,7 @@ options:
 
 ## `jig fusion-import-changes`
 
-What changed between two imports of the same robot.
+What changed between two imports of the same robot (documents matched by Fusion id, so a rename is a rename).
 
 ```text
 usage: jig fusion-import-changes [-h] previous current
