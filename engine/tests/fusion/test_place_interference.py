@@ -64,3 +64,37 @@ class Coll(list):
 
     def add(self, x):
         self.append(x)
+
+
+def _box(x0, y0, z0, x1, y1, z1):
+    return NS(minPoint=NS(x=x0, y=y0, z=z0), maxPoint=NS(x=x1, y=y1, z=z1))
+
+
+def test_two_occurrences_of_one_component_are_told_apart_by_position(monkeypatch):
+    """Fusion returned native bodies for the two whips of one component (Run B, and the P3 proof:
+    'unknown:Body1' twice). The whip whose body in place holds the interference volume is the one."""
+    g = ff.load_runtime(monkeypatch, place.RUNTIME, ff.app())
+    g["adsk"].core.ObjectCollection = NS(create=lambda: Coll())
+    whip = object()  # one component, two occurrences
+    occ = {
+        "Rotor:1": NS(bRepBodies=[NS(isSolid=True, entityToken="rotor", boundingBox=_box(-4, -1, 0, 4, 1, 2))], component="rotor"),
+        "Whip:1": NS(bRepBodies=[NS(isSolid=True, entityToken="w1", boundingBox=_box(-4, -1, 0, -2, 1, 2))], component=whip),
+        "Whip:2": NS(bRepBodies=[NS(isSolid=True, entityToken="w2", boundingBox=_box(2, -1, 0, 4, 1, 2))], component=whip),
+    }
+    native = NS(entityToken="native-whip", parentComponent=whip, name="Body1")
+    rotor = NS(entityToken="rotor")
+    rec = REC["results"][1]
+
+    def res(box):
+        r = Result(rotor, native, rec)
+        r.interferenceBody = NS(volume=0.25, boundingBox=box)
+        return r
+
+    results = [res(_box(-3.5, -0.5, 0.5, -2.5, 0.5, 1.5)), res(_box(2.5, -0.5, 0.5, 3.5, 0.5, 1.5))]
+    p = g["Placer"].__new__(g["Placer"])
+    p.plan = {"interference": {"new": ["Rotor:1"], "neighbours": ["Whip:1", "Whip:2"]}}
+    p.occurrences_by_id = lambda: occ
+    p.design = NS(createInterferenceInput=lambda ents: NS(areCoincidentFacesIncluded=False),
+                  analyzeInterference=lambda ii: NS(count=len(results), item=lambda k: results[k]))
+    out = p.check_interference()
+    assert [r["parts"] for r in out["pairs"]] == [["Rotor:1", "Whip:1"], ["Rotor:1", "Whip:2"]]

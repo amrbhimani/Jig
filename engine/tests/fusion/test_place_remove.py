@@ -146,31 +146,88 @@ def test_verify_wants_them_gone(replaced, snapshot_dir):
 
 
 class Occ:
-    def __init__(self, path, store, ctx=None, referenced=False):
+    def __init__(self, path, store, ctx=None, referenced=False, comp=None, on_delete=None):
         self.fullPathName, self.store, self.assemblyContext, self.isReferencedComponent = path, store, ctx, referenced
+        self.component = NS(name=comp or path.split("+")[-1].rsplit(":", 1)[0])
+        self.on_delete = on_delete
+        self.rigidGroups = []
+        self.name = path.split("+")[-1]
 
     def deleteMe(self):
         for k in [k for k in self.store if k == self.fullPathName or k.startswith(self.fullPathName + "+")]:
             del self.store[k]
+        if self.on_delete:
+            self.on_delete()
 
 
-def _placer(monkeypatch, plan, store):
+def _transfer(store=None, **kw):
+    store = {} if store is None else store
+    t = Occ("Transfer:1", store)
+    store["Transfer:1"] = t
+    for path in [*WHIPS, "Transfer:1+Whip Hub:1"]:
+        store[path] = Occ(path, store, ctx=t, on_delete=kw.get(path))
+    return store
+
+
+def _placer(monkeypatch, plan, store, sick=None):
     g = ff.load_runtime(monkeypatch, place.RUNTIME, ff.app())
     p = g["Placer"].__new__(g["Placer"])
     p.plan = plan
+    p.design = None  # no timeline to check unless a test gives one
+    p.root = NS(name="root")
     p.occurrences_by_id = lambda: dict(store)
+    if sick is not None:
+        p.unhealthy_steps = sick
     return p
 
 
+def _plan_of(*occ):
+    return {"remove": [{"occurrence": o, "reason": "replaced", "with": []} for o in occ]}
+
+
 def test_runtime_deletes_and_reports(monkeypatch):
-    store = {}
-    t = Occ("Transfer:1", store)
-    for path in ["Transfer:1", *WHIPS, "Transfer:1+Whip Hub:1"]:
-        store[path] = t if path == "Transfer:1" else Occ(path, store, ctx=t)
-    plan = {"remove": [{"occurrence": o, "reason": "replaced", "with": []} for o in WHIPS]}
-    rows = _placer(monkeypatch, plan, store).remove_occurrences()
+    store = _transfer()
+    rows = _placer(monkeypatch, _plan_of(*WHIPS), store).remove_occurrences()
     assert [r["occurrence"] for r in rows] == WHIPS and all(r["gone"] for r in rows)
+    assert not any("restored_by_fusion_and_deleted" in r for r in rows)
     assert set(store) == {"Transfer:1", "Transfer:1+Whip Hub:1"}
+
+
+def test_runtime_deletes_what_fusion_restores_from_a_paste(monkeypatch):
+    """Seen in Fusion on the revision 1 robot: whip 2 was cut and pasted into Transfer; deleting it
+    undid the paste and left 'Surgical Tubing Whip (37.5mm):2' at the root."""
+    leaf = WHIPS[1].split("+")[-1]
+    store = {}
+
+    def restore():
+        store[leaf] = Occ(leaf, store)
+
+    _transfer(store, **{WHIPS[1]: restore})
+    rows = _placer(monkeypatch, _plan_of(*WHIPS), store).remove_occurrences()
+    assert rows[1]["restored_by_fusion_and_deleted"] == [leaf] and all(r["gone"] for r in rows)
+    assert set(store) == {"Transfer:1", "Transfer:1+Whip Hub:1"}
+
+
+def test_runtime_stops_when_something_else_appears(monkeypatch):
+    store = {}
+    _transfer(store, **{WHIPS[0]: lambda: store.update({"Other:1": Occ("Other:1", store)})})
+    with pytest.raises(Exception, match="brought 'Other:1' into the copy"):
+        _placer(monkeypatch, _plan_of(WHIPS[0]), store).remove_occurrences()
+
+
+def test_runtime_stops_when_more_goes_than_planned(monkeypatch):
+    """A component used twice loses the occurrence in both uses."""
+    store = {}
+    _transfer(store, **{WHIPS[0]: lambda: store.pop("Transfer:1+Whip Hub:1")})
+    with pytest.raises(Exception, match=r"lost \['Transfer:1\+Whip Hub:1'\]"):
+        _placer(monkeypatch, _plan_of(WHIPS[0]), store).remove_occurrences()
+
+
+def test_runtime_stops_when_a_timeline_step_fails(monkeypatch):
+    calls = iter([["Old warning"], ["Old warning", "Transfer Rotor A"]])
+    p = _placer(monkeypatch, _plan_of(WHIPS[0]), _transfer(), sick=lambda: next(calls))
+    with pytest.raises(Exception, match="timeline steps fail after the deletion: \\['Transfer Rotor A'\\]"):
+        p.remove_occurrences()
 
 
 def test_runtime_refuses_inside_a_linked_component(monkeypatch):
@@ -178,27 +235,58 @@ def test_runtime_refuses_inside_a_linked_component(monkeypatch):
     turret = Occ("Turret:1", store, referenced=True)
     store["Turret:1"] = turret
     store["Turret:1+Turret Plate:1"] = Occ("Turret:1+Turret Plate:1", store, ctx=turret)
-    plan = {"remove": [{"occurrence": "Turret:1+Turret Plate:1", "reason": "x", "with": []}]}
     with pytest.raises(Exception, match="linked component"):
-        _placer(monkeypatch, plan, store).remove_occurrences()
+        _placer(monkeypatch, _plan_of("Turret:1+Turret Plate:1"), store).remove_occurrences()
     assert "Turret:1+Turret Plate:1" in store
 
 
-def test_runtime_refuses_when_more_goes_than_planned(monkeypatch):
-    """A component used twice loses the occurrence in both uses: the count check stops the script
-    (the copy is closed unsaved)."""
-    store = {}
-    t = Occ("Transfer:1", store)
-    store["Transfer:1"] = t
-    store[WHIPS[0]] = Occ(WHIPS[0], store, ctx=t)
-    store["Transfer:2+Surgical Tubing Whip (36.5mm):1"] = NS()
-    orig = Occ.deleteMe
+class Group:
+    def __init__(self, name, comp, members, log):
+        self.name, self.parentComponent, self.occurrences, self.log = name, comp, members, log
+        self.timelineObject = NS(rollTo=lambda before: log.append(("rollTo", name, before)))
 
-    def twice(self):
-        orig(self)
-        store.pop("Transfer:2+Surgical Tubing Whip (36.5mm):1", None)
+    def setOccurrences(self, coll, include_children):
+        self.log.append(("set", self.name, [o.name for o in coll.items], include_children))
+        return True
 
-    monkeypatch.setattr(Occ, "deleteMe", twice)
-    plan = {"remove": [{"occurrence": WHIPS[0], "reason": "x", "with": []}]}
-    with pytest.raises(Exception, match="2 occurrences went from the copy, the plan removes 1"):
-        _placer(monkeypatch, plan, store).remove_occurrences()
+    def deleteMe(self):
+        self.log.append(("delete group", self.name))
+
+
+class Coll:
+    def __init__(self):
+        self.items = []
+
+    def add(self, o):
+        self.items.append(o)
+
+
+def test_runtime_takes_removed_parts_out_of_their_rigid_groups_first(monkeypatch):
+    """Seen in Fusion: deleting the hub and two whips left the rigid group 'Transfer Rotor A' failing.
+    The group keeps the shaft and pulley; a group left with one member is deleted."""
+    log = []
+    store = _transfer()
+    t = store["Transfer:1"]
+    tcomp = NS(name="Transfer")
+    shaft, pulley = Occ("Transfer:1+Shaft:1", store, ctx=t), Occ("Transfer:1+Pulley:1", store, ctx=t)
+    store.update({"Transfer:1+Shaft:1": shaft, "Transfer:1+Pulley:1": pulley})
+    hub = store["Transfer:1+Whip Hub:1"]
+    rotor = Group("Transfer Rotor A", tcomp, [shaft, hub, store[WHIPS[0]], store[WHIPS[1]], pulley], log)
+    pair = Group("Whip pair", tcomp, [store[WHIPS[0]], store[WHIPS[1]], hub], log)
+    for o in (hub, store[WHIPS[0]], store[WHIPS[1]]):
+        o.rigidGroups = [rotor] + ([pair] if o is not hub else [])
+    by_name = {o.name: o for o in store.values()}
+    tcomp.occurrences = NS(itemByName=by_name.get)
+    tcomp.rigidGroups = NS(itemByName={"Transfer Rotor A": rotor, "Whip pair": pair}.get)
+    t.component = tcomp
+    p = _placer(monkeypatch, _plan_of("Transfer:1+Whip Hub:1", *WHIPS), store)
+    p.design = NS(timeline=NS(moveToEnd=lambda: log.append(("moveToEnd",))))
+    p.unhealthy_steps = list
+    monkeypatch.setattr(type(p).run.__globals__["adsk"].core, "ObjectCollection", NS(create=Coll), raising=False)
+    rows = p.remove_occurrences()
+    assert log == [("rollTo", "Transfer Rotor A", True), ("set", "Transfer Rotor A", ["Shaft:1", "Pulley:1"], False),
+                   ("moveToEnd",), ("delete group", "Whip pair")]
+    assert rows[0]["rigid_groups"] == [{"group": "Transfer Rotor A", "dropped": ["Surgical Tubing Whip (36.5mm):1",
+                                        "Surgical Tubing Whip (36.5mm):2", "Whip Hub:1"], "deleted": False}]
+    assert {x["group"] for x in rows[1]["rigid_groups"]} == {"Transfer Rotor A", "Whip pair"}
+    assert all(r["gone"] for r in rows)
