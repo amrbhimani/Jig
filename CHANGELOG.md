@@ -23,6 +23,17 @@ Not shown yet: no part designed with Jig has been printed and mounted, no outsid
 and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### Fixed: a clearance the audit did not finish measuring is unknown, not a pass (2026-12-21)
+- The fit stage passed a clearance when the audit under it stopped before measuring everything (its
+  deadline, the per-pair limit or the memory limit, the motion budget, a sweep's own limit, a
+  boolean the kernel could not compute): "nothing comes within 5 mm", while its own unknowns said
+  pairs were not measured. Such a clearance is now `unknown`, with the parts, joints and reason in
+  `measured.not_measured`; a measured clash still fails, and work about other parts or joints the
+  requirement does not count leaves it a pass. An audit cut off by its deadline is reported as
+  `audit_cut_off` in the reply and summary.json. New `jig check --audit-deadline-s`.
+- A keep-out or a screwdriver's path whose shared volume the kernel could not compute was taken as
+  no overlap (a pass); the check is now unknown.
+
 ### Fixed: `jig check --stage all` when the part or fit stage fails (2026-12-20)
 - The command crashed (`KeyError: 'physics'`) instead of reporting the failure, and wrote neither
   `summary.json` nor `state.json`, so the failed loop was not counted. It now returns the failed

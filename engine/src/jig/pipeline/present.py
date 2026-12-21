@@ -96,6 +96,9 @@ def present(run_dir, brief_path, *, snapshot=None, out_dir=None, pictures: bool 
     if tight is not None:
         c, cl = tight
         tight_out = {"check": c["id"], "clearance_mm": cl["clearance_mm"], "parts": cl["parts"], "pose": cl.get("pose", {})}
+        if c["status"] != "pass":  # e.g. unknown: the audit did not measure everything, so this is not the tightest for sure
+            tight_out["status"] = c["status"]
+            tight_out["message"] = c.get("message")
         if cl is (c.get("measured") or {}).get("nearest"):
             tight_out["beyond_search_mm"] = c["measured"].get("clearance_at_least_mm")
 
