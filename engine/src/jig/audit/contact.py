@@ -514,6 +514,22 @@ def _mesh_distance(ctx, ca: str, cb: str, Pa, Pb, la, ha, lb, hb):
     return r
 
 
+def mesh_gap(ctx, a: str, b: str) -> tuple[float, np.ndarray, np.ndarray, float]:
+    """(distance between the coarse meshes of two parts in the saved pose, its two points, how far
+    it can be from the true distance either way). Quick at any distance."""
+    ca, cb = ctx.occ[a].component, ctx.occ[b].component
+    Pa, Pb = ctx.placement(a), ctx.placement(b)
+    A, B = chunks(ctx, ca), chunks(ctx, cb)
+    if not len(A["t"]) or not len(B["t"]):  # no mesh: only the exact shapes can tell
+        from jig.audit import geom
+
+        x = geom.distance(ctx.shape(a), ctx.shape(b))
+        return x.distance_mm, x.point_a, x.point_b, 0.0
+    d, pa, pb = _mesh_distance(ctx, ca, cb, Pa, Pb, *world_boxes(A["lo"], A["hi"], Pa), *world_boxes(B["lo"], B["hi"], Pb))
+    dev = MESH_SAFETY * ctx.mesh_pad * ((not mesh_only(ctx, ca)) + (not mesh_only(ctx, cb)))
+    return float(d), pa, pb, dev
+
+
 def _light(ctx, ca: str, cb: str) -> bool:
     fa, fb = analytic(ctx, ca), analytic(ctx, cb)
     return len(fa) * len(fb) <= LIGHT_FACE_PAIRS and bool(fa.all()) and bool(fb.all())
