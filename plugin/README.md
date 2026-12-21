@@ -23,7 +23,7 @@ Set `JIG_ENGINE_SOURCE` to a local `engine/` folder to run a development checkou
 | `/jig:audit [mechanism]` | the robot audit: clashes, motion sweeps, clearances, modelling errors, rules, mass, unknowns |
 | `/jig:new-part <problem>` | the design conversation: measure, argue with numbers, ask, wait for your go, then brief, build and check |
 | `/jig:show [job]` | the latest result: key numbers, three pictures, what changed |
-| `/jig:send-to-fusion [job]` | new Fusion documents with a real timeline, in your work folder only, compared with the native build |
+| `/jig:send-to-fusion [job]` | new Fusion documents with a real timeline, in your work folder only, compared with the native build; if you ask, placed in your robot copy |
 
 ## Agents and models
 
@@ -59,7 +59,7 @@ Enforced by code:
 | Each frozen brief version is committed on its own (only the brief, its lock and `versions/`; message `Jig brief <name>: version <n>`), skipped with a line outside a git repository; never pushed | `skills/jig-brief/scripts/commit_brief.py`, run by the planner after each freeze |
 | A check failing in two loops stops the pipeline and goes back to you | engine (`jig check`) |
 | Each agent's tools and turn limit | agent definitions (`tools`, `maxTurns`) |
-| The engine's Fusion scripts assert the hub, project and active document, create only new documents and save only into allowed folders | engine (`jig fusion-script` runtime) |
+| The engine's Fusion scripts assert the hub, project and active document, create new documents or place parts in the robot copy, and save only into allowed folders | engine (`jig fusion-script` runtime) |
 
 Only by instruction (skills and agent prompts): measure before stating; ask before building; disagree once then follow; fewest parts and the deadline rule; nothing built before your go (the freeze hook checks wording, not meaning); never change an approved decision silently; a known clash is a blocker; never save a Fusion document you did not approve beyond the "ask" prompt; checkers never read the builder's report; the token budget across agents (the planner adds the agents' reported tokens); what actually goes into a web request you approve (the `web` hook asks, it cannot read meaning).
 
