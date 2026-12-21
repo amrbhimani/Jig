@@ -1,6 +1,6 @@
 ---
 name: jig-audit
-description: "How to run the Jig robot audit on a snapshot and report it honestly: clashes in the saved pose, every joint swept through its range, combined poses, the clearance floor (3 mm, 5 mm preferred) and belt runs, modelling errors (shafts off their bearings, floating parts, duplicate bodies, default materials), drivetrain consistency, FTC size and motor rules, mass, and the unknowns the CAD cannot show. Use it when the user asks to audit or check the robot, asks why a mechanism jams, rubs, drags or stalls, or before designing a part near a mechanism; /jig:audit loads it."
+description: "How to run the Jig robot audit on a snapshot and report it honestly: clashes in the saved pose, every joint swept through its range, combined poses, the clearance floor (3 mm, 5 mm preferred) and belt runs, modelling errors (shafts off their bearings, floating parts, duplicate bodies, default materials), drivetrain consistency, FTC size and motor rules, mass, bought parts against their published sizes, and the unknowns the CAD cannot show. Use it when the user asks to audit or check the robot, asks why a mechanism jams, rubs, drags or stalls, or before designing a part near a mechanism; /jig:audit loads it."
 ---
 
 # The robot audit
@@ -65,6 +65,7 @@ Rules:
 
 - Never call something "fine", "clear" or "no clash" beyond what `checked` covers. "No clash found at 24 sampled poses of shaft A" is a claim; "it's clear" is not. An unknown is never evidence that something is fine, however many findings came back clean around it.
 - A modelling error may be a CAD mistake, not a robot fault (a shaft drawn 1.5 mm off its bearings). Say both possibilities and ask: "is shaft B really 1.5 mm off its bearings on the robot, or only in the CAD?".
+- A `parts` finding is a bought goBILDA or REV part drawn at another size than the vendor publishes (a `warning`, with the published and modelled numbers) or at another mass (a `note`). It says the CAD and the vendor disagree, not which one is on the robot: ask, and until it is settled treat other findings that rest on that part's size (a belt or clearance at a pulley drawn 4 mm small) as uncertain by that much. Never design to either number silently; the vendor's comes with its source from `parts_lookup`. `parts_not_in_library` and `parts_drawn_in_pieces` are unknowns: those parts were not compared, which is not a pass.
 - Put findings about the same part together before you report them: a motor over the limit that also floats free may be a leftover in the CAD, not a ninth motor.
 - The user answers "I don't know, check the CAD": measure what the CAD can settle (`snapshot_measure axes` on the shaft and both bearings shows which one is out of line), and keep the rest as unknown, with what to measure on the robot.
 - A flexible part (TPU, tubing) that overlaps is a warning: the CAD cannot show whether it is meant to deform. Ask or calculate (`physics_run fin_bending`, `elastic_band_force`).
