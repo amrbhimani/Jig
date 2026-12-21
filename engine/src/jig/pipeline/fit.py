@@ -135,19 +135,24 @@ def _joints_of(pose: dict) -> set[str]:
     return set(pose or {})
 
 
-def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include_nearby: bool) -> list[dict]:
+def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include_nearby: bool,
+                    known_joints: set[str] | None = None) -> list[dict]:
     """The audit's unmeasured work (rep["unmeasured"]) this requirement rests on, erring on the side
     of unknown: an unknown that names one of its parts (the unmeasured pair may be another one: the
     audit lists parts, not pairs), or whose part list may be incomplete (empty, cut at the audit's
     cap, or a count saying there are more); and, when only the named motions count, about the saved
-    pose or a named motion's joints. The reason is quoted, never parsed."""
+    pose or sharing a joint with the named motions (an unknown may gather work over several joints;
+    joints are compared by name, and a name that is not one of the robot's joints counts as shared).
+    The reason is quoted, never parsed."""
     focus_set = set(focus)
     out = []
     for u in rep.get("unmeasured", []):
         parts = set(u.get("parts") or [])
         if audit_adapter.parts_list_complete(u) and not parts & focus_set:
             continue
-        if not include_nearby and u.get("joints") and not set(u["joints"]) <= named_joints:
+        joints = set(u.get("joints") or [])
+        if (not include_nearby and joints and not joints & named_joints
+                and (known_joints is None or joints <= known_joints)):
             continue
         out.append(u)
     return out
@@ -194,7 +199,7 @@ def check_clearance(r, ctx: FitContext) -> dict:
     }
     if rep.get("cut_off"):
         measured["audit_cut_off"] = rep["cut_off"]
-    missing = _unmeasured_for(rep, focus, named_joints, r.include_nearby_joints)
+    missing = _unmeasured_for(rep, focus, named_joints, r.include_nearby_joints, set(ctx.ov.joints))
     if missing:
         measured["not_measured"] = [{k: u.get(k) for k in ("kind", "names", "joints", "numbers", "reason", "summary")} for u in missing]
     limit = {"min_mm": r.min_mm}
@@ -209,6 +214,10 @@ def check_clearance(r, ctx: FitContext) -> dict:
         if res is not None:
             status, msg, rows = res
             measured["accepted"] = rows
+            if status != "fail" and missing:  # accepted as far as measured; the rest was not measured
+                status, msg = "unknown", (f"{msg} Not known beyond that, because the audit did not measure everything this "
+                                          f"clearance rests on ({missing[0].get('reason') or 'not measured'}): "
+                                          f"{missing[0].get('summary', '').rstrip('.')}.")
             return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
                         picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
     if bad:

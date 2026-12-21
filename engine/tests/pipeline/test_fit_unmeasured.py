@@ -195,6 +195,51 @@ def test_a_measured_clash_still_fails(built, monkeypatch):
     assert res["status"] == "fail" and "a overlaps b" in res["message"] and res["measured"]["not_measured"]
 
 
+def test_work_over_a_named_and_an_unnamed_joint_counts(built, monkeypatch):
+    """Some unknowns gather work over several joints (clearances_not_measured, combined searches):
+    with only the named motions counting, one that shares any joint with them is what the
+    requirement rests on. A joint name the robot does not have counts as shared."""
+    new, robot = _ids(built)
+    lift = built[0].motion("Lift travel").joint
+    other = next(j for j in built[1].joints if j != lift)
+    both = _unknown("combined_searches_not_run", "combined", "not measured: deadline", [new[0], robot[0]], [lift, other])
+    assert _check(built, monkeypatch, [both], include_nearby=False)["status"] == "unknown"
+    clr = _unknown("clearances_not_measured", "clearance", "not measured: deadline", [new[0], robot[0]], [other, lift])
+    assert _check(built, monkeypatch, [clr], include_nearby=False)["status"] == "unknown"
+    by_id = _unknown("sweeps_not_run", "motion", "not measured: deadline", [new[0], robot[0]], ["joint-7f3a"])
+    assert _check(built, monkeypatch, [by_id], include_nearby=False)["status"] == "unknown"
+    only_other = _unknown("sweeps_not_run", "motion", "not measured: deadline", [new[0], robot[0]], [other])
+    assert _check(built, monkeypatch, [only_other], include_nearby=False)["status"] == "pass"
+
+
+def test_an_accepted_risk_does_not_cover_unmeasured_work(built, monkeypatch):
+    """Every measured clash accepted, and other work not measured: unknown, with the accepted rows."""
+    from jig.pipeline.brief import AcceptedRisk
+
+    new, robot = _ids(built)
+    brief, ov, shapes, once = built
+    pid = next(p.id for p in brief.parts if p.placement is not None)
+    rec = AcceptedRisk(id="A1", requirement="R11", parts=[pid, robot[0]], numbers={"overlap_volume_mm3": 20.0},
+                       accepted_by="user", accepted_on="2026-12-21", reason="foam", source=brief.requirement("R11").source)
+    b2 = brief.model_copy(update={"accepted": [rec]})
+
+    def run(extra):
+        def patched(*a, **kw):
+            rep = once(*a, **kw)
+            rep.findings.append({"id": "interference-9999", "check": "interference", "severity": "blocker", "parts": [new[0], robot[0]],
+                                 "names": ["a", "b"], "pose": {}, "numbers": {"overlap_volume_mm3": 12.0}, "summary": "a overlaps b by 12 mm3."})
+            rep.unknowns += extra
+            return rep
+
+        monkeypatch.setattr(audit, "run", patched)
+        return fit.check_clearance(b2.requirement("R11"), fit.FitContext(b2, ov, shapes))
+
+    assert run([])["status"] == "accepted"
+    res = run([_unknown("pairs_not_measured", "interference", "not measured: deadline", [new[0], robot[1]])])
+    assert res["status"] == "unknown" and res["measured"]["accepted"][0]["id"] == "A1" and res["accepted"] == ["A1"]
+    assert "not measured: deadline" in res["message"] and res["measured"]["not_measured"]
+
+
 def test_a_deadline_the_audit_cannot_meet(make_case, capsys):
     """End to end, the real audit: `jig check --audit-deadline-s` too short for it. R11 is unknown and
     says why, the fit stage is not a pass, the cut-off is in the reply and summary.json; the same call
