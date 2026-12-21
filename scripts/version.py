@@ -9,7 +9,7 @@ The source is `version` in engine/pyproject.toml. Everything else must agree wit
 - the engine pin               with --tag: every `Jig@...#subdirectory=engine` a user or agent runs
                                (plugin/, README.md, docs/guide/, .github/) names that tag;
                                plugin/.mcp.json and the planner's engine.md must have one
-- CHANGELOG.md                 with --tag: a `## [X.Y.Z]` section exists
+- CHANGELOG.md                 with --tag: a `## [X.Y.Z] - YYYY-MM-DD` section exists
 
     python scripts/version.py                  # check (CI); exit 1 on any mismatch
     python scripts/version.py --tag v0.2.0     # also check a release tag (release workflow)
@@ -42,6 +42,7 @@ DIST = "jig-cad"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+([.-]?(a|b|rc|dev)\d+)?$")
 INIT_RE = re.compile(r'^__version__ = "([^"]+)"', re.MULTILINE)
 LOCK_RE = re.compile(r'(\[\[package\]\]\nname = "' + DIST + r'"\nversion = ")([^"]+)(")')
+JSON_VERSION_RE = re.compile(r'("version"\s*:\s*")[^"]+(")')
 PIN_RE = re.compile(r"github\.com/amrbhimani/Jig@([^#\"}]+)#subdirectory=engine")
 
 
@@ -84,6 +85,13 @@ def found() -> dict[str, str | None]:
     return out
 
 
+def changelog_heading(v: str) -> str | None:
+    if not CHANGELOG.exists():
+        return None
+    lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
+    return next((ln.strip() for ln in lines if ln.startswith(f"## [{v}]")), None)
+
+
 def check(tag: str | None) -> list[str]:
     v = source_version()
     problems = []
@@ -104,8 +112,11 @@ def check(tag: str | None) -> list[str]:
             elif wrong := sorted({ref for ref in refs if ref != tag}):
                 problems.append(f"{where} pins the engine to {', '.join(wrong)}, not to the tag "
                                 f"{tag}: users of this release would run a different engine")
-        if not CHANGELOG.exists() or f"## [{v}]" not in CHANGELOG.read_text(encoding="utf-8"):
+        if not (heading := changelog_heading(v)):
             problems.append(f"CHANGELOG.md has no '## [{v}]' section")
+        elif not re.fullmatch(r"## \[[^\]]+\] - \d{4}-\d{2}-\d{2}", heading):
+            problems.append(f"CHANGELOG.md says '{heading}': give it the release date, "
+                            f"'## [{v}] - YYYY-MM-DD'")
     return problems
 
 
@@ -128,18 +139,16 @@ def set_version(v: str) -> list[str]:
         if new != text:
             LOCK.write_text(new, encoding="utf-8")
             changed.append("engine/uv.lock")
-    for path, where in ((PLUGIN, None), (MARKET, "jig")):
+    for path in (PLUGIN, MARKET):  # one "version" each; edited as text, so the layout stays
         if not path.exists():
             continue
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if where is None:
-            data["version"] = v
-        else:
-            for p in data.get("plugins", []):
-                if p.get("name") == where:
-                    p["version"] = v
-        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        changed.append(str(path.relative_to(ROOT)))
+        text = path.read_text(encoding="utf-8")
+        new, n = JSON_VERSION_RE.subn(rf"\g<1>{v}\g<2>", text)
+        if n != 1:
+            raise SystemExit(f"{path.relative_to(ROOT).as_posix()}: expected one version, found {n}")
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed.append(path.relative_to(ROOT).as_posix())
     for path, refs in pins().items():
         if any(ref != f"v{v}" for ref in refs):
             text = path.read_text(encoding="utf-8")
@@ -158,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.set:
         for c in set_version(args.set):
             print(f"set {args.set} in {c}")
-        print("Now add a '## [" + args.set + "]' section to CHANGELOG.md (docs/guide/releasing.md).")
+        print(f"Now give CHANGELOG.md the heading '## [{args.set}] - YYYY-MM-DD' (docs/guide/releasing.md).")
         return 0
     for where, got in found().items():
         print(f"{got or '-':>12}  {where}")

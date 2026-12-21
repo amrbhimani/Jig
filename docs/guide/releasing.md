@@ -81,18 +81,25 @@ newer, so run it through uv.
 3. **First release only: tie the install lines to the tag.** The install lines in `README.md`,
    `docs/guide/getting-started.md` and `docs/guide/troubleshooting.md` install whatever is on `main`.
    To give users the release, change `Jig#subdirectory=engine` to `Jig@v0.1.0#subdirectory=engine` in
-   all three. Beside `uv tool upgrade` in the getting-started page, say that a tagged install moves to a
-   new version by running the install line again with the new tag. For later releases, step 2 moves
-   these lines and the check in step 6 fails if one names another version.
+   all three. On a Mac:
+
+   ```bash
+   sed -i '' 's/Jig#subdirectory=engine/Jig@v0.1.0#subdirectory=engine/' README.md docs/guide/getting-started.md docs/guide/troubleshooting.md
+   ```
+
+   For later releases, step 2 moves these lines and the check in step 6 fails if one names another
+   version.
 
 4. **Write the changelog date.** For 0.1.0, replace "not yet tagged" in the heading
    `## [0.1.0] - not yet tagged` with the date. For later versions, rename
-   `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it. The whole section becomes the text of the GitHub release, so read it
-   through.
+   `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it.
+   The check in step 6 fails without a date. The whole section becomes the text of the GitHub release,
+   so read it through.
 
 5. **Change the pages that say the version is not out.** For 0.1.0: "not yet released" in `README.md`,
-   "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. Nothing marked `PENDING` should
-   be left. This finds them:
+   "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. Each line marked `PENDING` needs its
+   result, or a plain sentence saying it is not known; then remove the two lines that explain the mark.
+   This finds them all, and must print nothing when you are done:
 
    ```bash
    git grep -nE "not yet (tagged|released)|PENDING" -- README.md CHANGELOG.md docs ':!docs/guide/releasing.md'
@@ -167,7 +174,7 @@ started the plugin may keep the old engine from uv's cache.
 ## What can stop a release
 
 - **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-20 the Linux figure was
-  991.5 MB.
+  991.8 MB.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).

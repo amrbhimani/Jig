@@ -5,7 +5,7 @@ Claude Code you only talk; Claude and its helper agents run the commands shown h
 shown so you know what is being checked and can run any step yourself.
 
 The engine commands on this page were run on the test robot ([getting started](getting-started.md))
-on 2026-12-16; outputs are trimmed. The conversation itself, the plugin's agents and the Fusion
+on 2026-12-16 and again on 2026-12-20; outputs are trimmed. The conversation itself, the plugin's agents and the Fusion
 steps were not run for this guide; the people building Jig have run them since (see the notes in
 each section).
 
@@ -85,7 +85,7 @@ jig brief freeze examples/briefs/rail-sensor-mount/brief.json --by user
 ```
 {"ok":true,"brief":"Rail sensor mount","parts":["sensor-bracket","sensor-plate","rail-cover-strip"],
  "requirements":18,"interfaces":1,"by_stage":{"part":13,"fit":4,"physics":1},"unknown_kinds":[]}
-{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"58834dd5...","changed":true}
+{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"a9cdfb37...","changed":true}
 ```
 
 ### Building with a known clash: accepted risks
@@ -187,7 +187,7 @@ Checking before approving is refused:
  an edit is a change to the brief and needs a new approval (jig brief freeze)",...}}
 ```
 
-After `jig brief freeze ... --by user`, the check reruns only R18 (2.7 s) and says what changed:
+After `jig brief freeze ... --by user`, the check reruns only R18 (1.4 s) and says what changed:
 
 ```
 "restated":[{"where":"requirements[R18].load_N","old":30,"new":60}],
@@ -238,12 +238,14 @@ jig fusion-script examples/parts/motor-bracket.yaml -o out/bracket.py
 ```
 
 ```
-{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
+{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - 13769330",
+ "record":"out/bracket.export.json","folder":"parts",
  "target":"team","config":{"decided_by":".../jig-team.json",...},"features":11,"fallback_from":null,"fallback_step":null,
  "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
 ```
 
-It took 3.8 s. Before it creates anything, the script checks that Fusion's active project is the
+It took 2 s. Keep the `record` file: placing the part in the robot copy finds the exported document
+through it. Before it creates anything, the script checks that Fusion's active project is the
 one in `jig-team.json`, that the folder is one of its work subfolders, and that nothing it touches
 is on the never-edit list or one of your robot originals ([your robot](your-robot.md#where-jig-writes-in-fusion)).
 Of 24 parts scored in Fusion on 2026-12-20, 23 matched Jig's build at every feature

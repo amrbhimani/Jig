@@ -5,7 +5,8 @@ installed Jig, made a test robot, audited it, looked at its pictures and its 3D 
 example bracket and checked it against an example design brief.
 
 Everything shown here was run on a Mac (Apple silicon, 16 GB) on 2026-12-16, in empty folders
-with nothing cached. Outputs are trimmed where you see `...`. Times will differ on your computer.
+with nothing cached. The commands in steps 2 to 5 were run again on 2026-12-20, from GitHub. Outputs are
+trimmed where you see `...`. Times will differ on your computer.
 
 ## What you are installing
 
@@ -84,8 +85,9 @@ jig --version
 Python 3.12 is the tested version. Do not use 3.15: the geometry kernel has no build for it yet
 (see [troubleshooting](troubleshooting.md#no-solution-found-cadquery-ocp-novtk)).
 
-To update later: `uv tool upgrade jig-cad` (or install again with `--reinstall`). To remove:
-`uv tool uninstall jig-cad`.
+To update later, run the install line again as the guide then shows it, with `--reinstall`. (`uv tool
+upgrade jig-cad` also works, unless your install line named a version, as in `Jig@v0.1.0`: then it stays on
+that version.) To remove: `uv tool uninstall jig-cad`.
 
 ### Get the examples
 
@@ -102,9 +104,9 @@ this page in the folder that now holds `examples/`.
 
 ## 3. Make the test robot and audit it
 
-Jig comes with a made-up FTC robot that has 13 problems planted in it on purpose: a lift that
+Jig comes with a made-up FTC robot that has 14 problems planted in it on purpose: a lift that
 hits a deck hidden in the CAD, a turret that clashes with the lift only when both move, a belt
-1 mm from a channel, nine motors, and so on. It is how you can see what Jig finds without
+1 mm from a channel, nine motors, a pulley drawn smaller than the one goBILDA sells, and so on. It is how you can see what Jig finds without
 importing your own robot.
 
 ```bash
@@ -114,8 +116,8 @@ jig testrobot make robot
 ```
 {"ok":true,"snapshot":"robot/snapshot","ground_truth":"robot/ground-truth.json",...,"variant":"faulty",
  "faults":["belt_near_channel","combined_pose_clash","default_material","duplicate_body","floating_part",
- "hidden_deck_hit","joint_no_limits","motor_count","pose_not_modelled","shaft_off_bearing","stale_note",
- "starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":35,...}
+ "hidden_deck_hit","joint_no_limits","motor_count","parts_mismatch","pose_not_modelled","shaft_off_bearing",
+ "stale_note","starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":35,...}
 ```
 
 (42 s the first time, because the geometry kernel loads for the first time; about 5 s after.)
@@ -131,12 +133,12 @@ jig audit robot/snapshot --pictures robot/findings
 ```
 
 ```
-{"ok":true,"counts":{"blocker":4,"warning":6,"note":2},"unknowns_count":3,"top":[
+{"ok":true,"counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":3,"top":[
  {"id":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to
   153.0 mm); each joint alone is clear.", ... "picture":"robot/findings/combined-0001.png"},
  {"id":"motion-0001","severity":"blocker","confidence":"sampled","summary":"Moving Lift from 4.0 to 47.0 mm
-  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 12.0 mm.", ...},
+  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 15.7 mm.", ...},
  {"id":"rules-0001","severity":"blocker","confidence":"measured","summary":"9 motors against a limit of 8
   (R503): 1 too many.", ...},
  {"id":"rules-0002","severity":"blocker","confidence":"measured","summary":"Starting height is 458.0 mm
@@ -161,11 +163,11 @@ How to read it:
 - **confidence**: `measured` is exact; `sampled` means Jig moved the joints in small steps and
   says the step size; `inferred` comes from names or part numbers.
 - **unknowns** are things the CAD cannot show. They are never counted as "fine".
-- The whole report, all 12 findings, is in `robot/audit-report.json`. The terminal shows the top
+- The whole report, all 13 findings, is in `robot/audit-report.json`. The terminal shows the top
   ten.
 
-The audit took 49 to 72 s here, depending on what else the computer was doing, and about 1.2 GB
-of memory.
+The audit took 49 to 72 s here, depending on what else the computer was doing, and about 2.4 GB
+of memory in all, with 4 worker processes.
 
 Because the test robot's problems were planted, Jig can score itself against the list:
 
@@ -174,7 +176,7 @@ jig audit score robot/audit-report.json robot/ground-truth.json
 ```
 
 ```
-{"ok":true,"robot":"jig-test-robot","variant":"faulty","faults":13,"found":13,"found_with_numbers":13,
+{"ok":true,"robot":"jig-test-robot","variant":"faulty","faults":14,"found":14,"found_with_numbers":14,
  "missed":[],"extra_findings":[],"extra_unknowns":[],...}
 ```
 
@@ -208,7 +210,7 @@ jig view robot/snapshot --report robot/audit-report.json -o robot/viewer.html
 
 ```
 {"ok":true,"path":"robot/viewer.html","bytes":1257365,...,"instances":91,"meshes":35,"triangles":110964,
- "findings":12,"joints":11,"time_s":0.3432,"total_s":0.4006}
+ "findings":13,"joints":11,"time_s":0.3432,"total_s":0.4006}
 ```
 
 Open `robot/viewer.html` (double-click it). Drag to turn the robot, scroll to zoom, use the
@@ -276,7 +278,7 @@ jig brief freeze examples/briefs/rail-sensor-mount/brief.json --by user
 ```
 {"ok":true,"brief":"Rail sensor mount","parts":["sensor-bracket","sensor-plate","rail-cover-strip"],
  "requirements":18,"interfaces":1,"by_stage":{"part":13,"fit":4,"physics":1},"unknown_kinds":[]}
-{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"58834dd5...","changed":true}
+{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"a9cdfb37...","changed":true}
 ```
 
 Now run every check: the parts against the brief, then the fit on the robot (clashes, clearances
@@ -368,15 +370,15 @@ jig doctor
  {"check":"engine","status":"ok","detail":"jig 0.1.0, given with --engine-python",...},
  {"check":"kernel","status":"warn","detail":"build123d imports in 44.94 s; a 10 mm cube measures 1000.0 mm3",
   "fix":"The first import after installing is slow (files being checked and compiled); run this again. ..."},
- {"check":"mcp","status":"ok","detail":"MCP server 'jig' starts and lists 46 tools (1.3 s)",...},
+ {"check":"mcp","status":"ok","detail":"MCP server 'jig' starts and lists 47 tools (1.3 s)",...},
  ...,
  {"check":"team config","status":"warn","detail":"no jig-team.json in this folder or above it",
   "fix":"Fine for trying Jig on the test robot. For your own robot, ..."}]}
 ```
 
 That was the first run after installing: the kernel's first import is slow once. Run it again and
-the kernel line says `ok` in a few seconds. If you have the repository, `python
-scripts/jig_doctor.py` prints the same checks as text, one per line, and works even when the engine
+the kernel line says `ok` in a few seconds. If you have the repository, `uv run --python
+3.12 scripts/jig_doctor.py` prints the same checks as text, one per line, and works even when the engine
 does not install:
 
 ```
@@ -385,7 +387,7 @@ does not install:
 [ok  ] engine: jig 0.1.0, this interpreter imports jig
 [ok  ] python: Python 3.12.13 (arm64)
 [ok  ] kernel: build123d imports in 4.47 s; a 10 mm cube measures 1000.0 mm3
-[ok  ] mcp: MCP server 'jig' starts and lists 46 tools (2.3 s)
+[ok  ] mcp: MCP server 'jig' starts and lists 47 tools (2.3 s)
 [ok  ] memory: 17.2 GB total, about 2.8 GB free now
 [ok  ] disk: 72.2 GB free where you are
 [warn] team config: no jig-team.json in this folder or above it

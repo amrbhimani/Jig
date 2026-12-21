@@ -32,7 +32,7 @@ def repo(tmp_path):
         'uvx --from "${JIG_ENGINE_SOURCE:-' + PIN.format(OLD) + '}" jig mcp\n')
     put("README.md", UNPINNED)
     put("docs/guide/getting-started.md", UNPINNED)
-    put("CHANGELOG.md", f"## [0.2.0]\n\nWas {PIN.format(OLD)}\n\n## [0.1.0]\n")
+    put("CHANGELOG.md", f"## [0.2.0] - 2026-12-21\n\nWas {PIN.format(OLD)}\n\n## [0.1.0]\n")
     put("scripts/version.py", SCRIPT.read_text(encoding="utf-8"))
     (tmp_path / "docs/guide/picture.png").write_bytes(b"\x89PNG\xff\xfe")
     spec = importlib.util.spec_from_file_location("version_script", tmp_path / "scripts/version.py")
@@ -77,10 +77,25 @@ def test_the_tag_check_fails_when_a_pin_disagrees_or_is_missing(repo, rel):
     assert repo.check(None) == []  # between releases the pin may be a commit
 
 
+def test_set_keeps_the_layout_of_the_json_files(repo):
+    before = text(repo, ".claude-plugin/marketplace.json")
+    repo.set_version("0.2.0")
+    assert text(repo, ".claude-plugin/marketplace.json") == before.replace("0.1.0", "0.2.0")
+
+
+@pytest.mark.parametrize("changelog", ["## [0.2.0] - not yet tagged\n", "## [0.1.0] - 2026-12-21\n"])
+def test_the_tag_check_needs_a_dated_changelog_section(repo, changelog):
+    repo.set_version("0.2.0")
+    repo.put("CHANGELOG.md", changelog)
+    [problem] = repo.check("v0.2.0")
+    assert "CHANGELOG.md" in problem
+
+
 def test_the_repository_agrees_with_itself():
     spec = importlib.util.spec_from_file_location("version_script_repo", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.check(None) == []
-    refs = {ref for found in module.pins().values() for ref in found}
+    # the plugin's own two; an install line may name the last release while they name a newer commit
+    refs = {ref for path in module.PIN_REQUIRED for ref in module.pins()[path]}
     assert len(refs) == 1, f"engine pins disagree: {refs}"
