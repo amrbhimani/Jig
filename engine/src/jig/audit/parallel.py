@@ -6,6 +6,7 @@ overlay), everything runs in this process."""
 
 from __future__ import annotations
 
+import logging
 import multiprocessing as mp
 import os
 import time
@@ -14,6 +15,7 @@ from collections import deque
 from multiprocessing.connection import wait
 
 _WORKER_CTX = None
+log = logging.getLogger("jig.audit")
 
 
 def _init(root: str, opt_dict: dict) -> None:
@@ -77,8 +79,23 @@ class TimedOut:
     def __init__(self, seconds: float) -> None:
         self.seconds = seconds
 
+    @property
+    def why(self) -> str:
+        return f"ran past its {self.seconds:.0f} s limit"
+
     def __repr__(self) -> str:
         return f"TimedOut({self.seconds:.0f} s)"
+
+
+class OverMemory(TimedOut):
+    """The result of a task that needed more than the memory budget even running alone."""
+
+    @property
+    def why(self) -> str:
+        return f"needed more than the audit's {MEMORY_CEILING_MB / 1000:g} GB of memory, even run alone"
+
+    def __repr__(self) -> str:
+        return f"OverMemory(after {self.seconds:.0f} s)"
 
 
 _PENDING = object()  # a task without a result yet (None can be a result)
@@ -99,6 +116,7 @@ def sweep_budget(ctx) -> float | None:
 
 WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time
 MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec: under 4 GB)
+MEMORY_CEILING_MB = 3500.0  # the same total while tasks run: past it the largest worker is stopped
 WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
 POLL_S = 0.5
 
@@ -108,11 +126,23 @@ def _cpu_s(proc) -> float:
     return t.user + t.system
 
 
+def _rss_mb(proc) -> float:
+    import psutil
+
+    try:
+        return proc.memory_info().rss / 2**20
+    except psutil.Error:
+        return 0.0
+
+
 def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None,
                budget_cpu_s: float | None = None) -> list:
     """Like run(), but a task that has used cap_s seconds of CPU is stopped: its worker process is
     killed and replaced, and its result is TimedOut. A worker past its share of MEMORY_BUDGET_MB
-    after a task drops its caches, and is replaced if that does not bring it under. CPU time, not wall time, so that a busy or
+    after a task drops its caches, and is replaced if that does not bring it under. If the workers
+    and this process pass MEMORY_CEILING_MB while tasks run, the largest worker is stopped and its task
+    runs again at the end with nothing beside it; one that does not fit even so is OverMemory (a
+    TimedOut). CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
@@ -161,12 +191,18 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     _close_pools()  # their workers would hold memory alongside these
     opt = dataclasses.asdict(ctx.opt)
     root = str(ctx.snap.root)
-    own_mb = psutil.Process().memory_info().rss / 2**20
+    me = psutil.Process()
+    own_mb = _rss_mb(me)
+    if own_mb > MEMORY_BUDGET_MB / 4:  # what this process keeps is not at hand for the workers
+        drop_caches(ctx)
+        own_mb = _rss_mb(me)
     n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
     mpc = mp.get_context("spawn")
     results: list = [_PENDING] * len(tasks)
     todo = deque(range(len(tasks)))
+    alone: deque = deque()  # tasks stopped for memory: run one at a time once the others are done
+    solo = False
     workers: list[dict] = []
 
     def start():
@@ -177,6 +213,11 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         w = {"proc": p, "ps": psutil.Process(p.pid), "conn": here, "task": None, "since": 0.0, "cpu0": 0.0, "ready": False}
         workers.append(w)
         return w
+
+    def stop(w):
+        w["proc"].kill()
+        w["proc"].join()
+        w["conn"].close()
 
     import signal
     import threading
@@ -198,11 +239,18 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 results = [NotRun(deadline=True) if r is _PENDING else r for r in results]
                 break  # not finished: the workers are stopped below, whatever they are doing
             if budget_cpu_s is not None and spent >= budget_cpu_s:
-                while todo:
-                    results[todo.popleft()] = NotRun()
+                while todo or alone:
+                    results[(todo or alone).popleft()] = NotRun()
                     left -= 1
                 if not left:
                     break
+            if alone and not todo and all(w["task"] is None for w in workers):
+                solo = True
+                for w in workers:  # a fresh worker for each
+                    stop(w)
+                workers.clear()
+                start()
+                todo.append(alone.popleft())
             for w in workers:
                 if w["ready"] and w["task"] is None and todo:
                     i = todo.popleft()
@@ -257,6 +305,28 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     w["proc"].kill()
                     w["proc"].join()
                     w["conn"].close()
+                    workers.remove(w)
+                    if todo:
+                        start()
+            total = _rss_mb(me) + sum(_rss_mb(w["ps"]) for w in workers)
+            if total > max(MEMORY_CEILING_MB, own_mb + WORKER_FLOOR_MB):
+                w = max(workers, key=lambda w: (w["task"] is not None, _rss_mb(w["ps"])), default=None)
+                if w is not None and w["task"] is not None:
+                    try:
+                        used = _cpu_s(w["ps"]) - w["cpu0"]
+                    except psutil.Error:
+                        used = 0.0
+                    spent += used
+                    log.info("%.0f MB in use, over the %.0f MB limit: stopped a task at %.0f MB%s", total, MEMORY_CEILING_MB,
+                             _rss_mb(w["ps"]), "" if solo else ", to run again alone")
+                    if solo:
+                        results[w["task"]] = OverMemory(used)
+                        left -= 1
+                        if progress:
+                            progress(len(tasks) - left, len(tasks))
+                    else:
+                        alone.append(w["task"])
+                    stop(w)
                     workers.remove(w)
                     if todo:
                         start()
@@ -388,6 +458,14 @@ def hold_task(ctx, mb) -> int:
     (for tests of the memory budget)."""
     _HELD.append(bytearray(int(mb) * 2**20))
     _HELD[-1][:: 4096] = b"x" * len(_HELD[-1][:: 4096])  # touch every page
+    return int(mb)
+
+
+def fill_task(ctx, mb) -> int:
+    """Hold mb megabytes for two seconds, then let them go (for tests of the memory limit)."""
+    block = bytearray(int(mb) * 2**20)
+    block[:: 4096] = b"x" * len(block[:: 4096])
+    time.sleep(2.0)
     return int(mb)
 
 

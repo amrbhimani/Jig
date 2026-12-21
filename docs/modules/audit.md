@@ -172,7 +172,10 @@ From the exact distance, the shared volume and the round faces of the two parts:
   it) and reported as an unknown `contact_not_measured` or `overlap_not_measured`, grouped by the
   two components, never as clear. A worker past its share of 3.5 GB (all workers and the main
   process together) after a task drops its geometry caches, and is replaced if that does not
-  bring it under (fewer workers when the budget cannot give each 0.5 GB). `checked.interference.pair_stage`
+  bring it under (fewer workers when the budget cannot give each 0.5 GB). If the workers and the main
+  process pass 3.5 GB while tasks run, the largest worker is stopped and its task runs again at the
+  end with nothing beside it; one that does not fit even so is cut off like one past its time. The
+  main process drops its own geometry before workers start when it holds over a quarter of that. `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
 - Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
   are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap

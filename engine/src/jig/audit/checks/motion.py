@@ -78,7 +78,7 @@ def plan(ctx: Ctx) -> dict:
         if isinstance(r, (parallel.TimedOut, parallel.NotRun)):  # an unknown, never a pass: no clash and no closest approach known
             r = {"dof": t[0], "a": t[1], "b": t[2], "range": [t[3], t[4]], "speed_mm_per_unit": t[5], "step_touching": 0.0, "samples": 0,
                  "clashes": [], "closest": None, "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
-                 **({"timed_out_s": r.seconds} if isinstance(r, parallel.TimedOut) else {"not_run": True, "deadline": r.deadline})}
+                 **({"timed_out_s": r.seconds, "why": r.why} if isinstance(r, parallel.TimedOut) else {"not_run": True, "deadline": r.deadline})}
         ctx.sweeps[(t[0], t[1], t[2])] = r
     ctx.sweeps["plan"] = per_dof
     return per_dof
@@ -283,21 +283,21 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
     for key, r in ctx.sweeps.items():
         if isinstance(key, tuple) and r.get("timed_out_s") is not None:
             label, a, b = key
-            groups.setdefault((label, ctx.occ[a].component, ctx.occ[b].component), []).append((a, b, r["timed_out_s"]))
+            groups.setdefault((label, ctx.occ[a].component, ctx.occ[b].component), []).append((a, b, r["timed_out_s"], r["why"]))
     for (label, _ca, _cb), items in sorted(groups.items()):
-        parts = sorted({p for a, b, _s in items for p in (a, b)})
+        parts = sorted({p for a, b, _s, _w in items for p in (a, b)})
         if not ctx.in_focus(parts):
             continue
-        a, b, _ = items[0]
+        a, b, *_ = items[0]
         more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""
-        limit = max(s for _a, _b, s in items)
+        limit, why = max((s, w) for _a, _b, s, w in items)
         per_dof[label]["sweeps_not_finished"] = per_dof[label].get("sweeps_not_finished", 0) + len(items)
         report.unknowns.append(unknown(
             "motion", "sweep_not_finished",
-            f"Whether moving {label} drives {ctx.label(a)} into {ctx.label(b)}{more} was not checked: the sweep ran past its "
-            f"{limit:.0f} s limit. A clash there is possible.",
+            f"Whether moving {label} drives {ctx.label(a)} into {ctx.label(b)}{more} was not checked: the sweep "
+            f"{why}. A clash there is possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
-            numbers={"time_limit_s": limit, "pairs": len(items)}, reason="motion sweep stopped at its time limit"))
+            numbers={"time_limit_s": limit, "pairs": len(items)}, reason="motion sweep stopped at its limit"))
 
 
 def _joined(c: dict, others: list[dict]) -> tuple[float, float]:
