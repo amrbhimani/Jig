@@ -416,12 +416,15 @@ class Builder(object):
         return {'occurrences_checked': len(self.plan['expect']), 'worst_placement_error_mm': worst}
 
     def save(self, description):
+        before = version_before_save(self.doc)  # save_runtime.py, pasted below
+        changed = self.doc.isModified or not before  # saving an unchanged document makes no version
         if self.doc.dataFile is None:
             ok = self.doc.saveAs(self.plan['doc_name'], self.folder, description, '')
         else:
             ok = self.doc.save(description)
         if not ok:
             raise Exception('save failed')
+        self.saved = version_after_save(self.doc, before, self.t0) if changed else {'version': before, 'version_before_save': before}
         return ok
 
     # ---------- stages ----------
@@ -430,7 +433,8 @@ class Builder(object):
         file and its dialog then blocks every MCP call): refuses to start while one is open, closes
         the document it made or opened at the end, and on any error closes it WITHOUT saving
         before the error goes on (sandbox test-robot documents only)."""
-        t0 = time.time()
+        t0 = self.t0 = time.time()
+        self.saved = None
         self.guard()
         if self.plan['stage'] == 'close':
             return self.close_open()
@@ -508,6 +512,7 @@ class Builder(object):
         df = self.doc.dataFile
         self.report.update({'ok': True, 'stage': stage, 'document': df.name if df else None,
                             'version': df.versionNumber if df else None, 'closed': True, 'total_s': time.time() - t0})
+        self.report.update(self.saved or {})
         print('JIG_TESTROBOT_BUILD ' + json.dumps(self.report, separators=(',', ':')))
 
     def motion(self, t0):

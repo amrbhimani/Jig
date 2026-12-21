@@ -13,6 +13,7 @@ from jig.core import JigError
 RUNTIME = Path(__file__).with_name("runtime.py")
 TARGET_RUNTIME = Path(__file__).with_name("target.py")
 GUARD_RUNTIME = Path(__file__).with_name("guard_runtime.py")
+SAVE_RUNTIME = Path(__file__).with_name("save_runtime.py")
 VOLUME_REL_TOL = 1e-4  # 0.01 %
 BBOX_TOL_MM = 1e-3
 
@@ -88,6 +89,11 @@ def guard_text() -> str:
     """target.py and guard_runtime.py, pasted into every write script after its runtime."""
     return (f"\n\n# ---- jig.fusion.target ----\n{TARGET_RUNTIME.read_text(encoding='utf-8')}"
             f"\n\n# ---- jig.fusion.guard_runtime ----\n{GUARD_RUNTIME.read_text(encoding='utf-8')}")
+
+
+def save_text() -> str:
+    """save_runtime.py, for the scripts that report the version a save made."""
+    return f"\n\n# ---- jig.fusion.save_runtime ----\n{SAVE_RUNTIME.read_text(encoding='utf-8')}"
 
 
 def script_text(plan: dict, entry: str = "build") -> str:
