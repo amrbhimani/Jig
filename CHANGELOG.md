@@ -19,6 +19,13 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a fresh install builds parts again (2026-12-20)
+- build123d 0.15.0 (released 2026-12-18) replaced its OpenCascade binding (`cadquery-ocp`, module
+  `OCP`) with `nanocct`. Jig imports `OCP` directly, so a fresh install that resolved 0.15 failed
+  every part build with `ModuleNotFoundError: No module named 'OCP'` (the repository's own tests
+  use the lock file and did not see it; the installed-wheel job did). The requirement is now
+  `build123d>=0.14.0,<0.15`. Moving to 0.15 is later work.
+
 ### Fixed: re-preparing a snapshot that is loaded, on Windows (2026-12-20)
 - `jig snapshot prepare` on a folder whose snapshot was loaded in the same process (the MCP server
   keeps snapshots loaded) failed on Windows with `OSError: [Errno 22]` on `meshes/vertices.npy`:
@@ -27,6 +34,14 @@ below give the measured numbers. When the owner tags it, "not yet tagged" become
   closed and dropped from the server's cache (`loader.release`). Mesh calls return copies, so no
   caller keeps a file mapped. Each mesh file is written under a temporary name and then put in
   place; a replace that another program blocks is `snapshot_in_use` with a fix line.
+
+### Fixed: a symmetric extrude or cut leaves no seam (2026-12-20)
+- The native builder made a symmetric extrude or cut as two halves fused at the sketch plane,
+  and a cut's cylinder kept the seam: the format trial's two-tab clamp had 15 faces where Fusion
+  has 14. It is now one tool solid from -d/2 to +d/2 (distance and through all). Of the 24
+  export-suite parts only the clamp changes (15 to 14 faces, 39 to 36 edges, same volume);
+  `tests/part/face_counts.json` records every suite part's face count, and a test fails on any
+  change.
 
 ### Fixed: a renamed Fusion document is a rename, not a new robot (2026-12-20)
 - `jig fusion-import-changes` matched documents by name, so renaming the documents at the same
