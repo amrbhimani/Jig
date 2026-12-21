@@ -6,16 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-
-def robot_dir(factory: pytest.TempPathFactory, name: str, **kwargs) -> Path:
-    """Generate (or reuse, within this session) a test robot; return its output folder."""
-    from jig.testrobot.write import make_snapshot
-
-    out = factory.getbasetemp() / "robots" / name
-    if not (out / "ground-truth.json").is_file():
-        make_snapshot(out, **kwargs)
-    return out
+from robotdirs import robot_dir
 
 
 @pytest.fixture(scope="session")

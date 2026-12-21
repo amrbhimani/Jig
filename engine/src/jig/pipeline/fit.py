@@ -42,9 +42,10 @@ def _xd(P, d):
 class FitContext:
     """Overlay, new-part shapes (part frame) and per-occurrence caches for one fit stage."""
 
-    def __init__(self, brief, overlay, shapes: dict, pictures_dir=None) -> None:
+    def __init__(self, brief, overlay, shapes: dict, pictures_dir=None, audit_deadline_s: float | None = None) -> None:
         self.brief, self.ov, self.shapes = brief, overlay, shapes
         self.pictures_dir = pictures_dir
+        self.audit_deadline_s = audit_deadline_s  # passed to the audit (None: its own default)
         self._holes: dict[str, list[dict]] = {}
 
     def occ(self, part_id: str) -> str:
@@ -134,17 +135,45 @@ def _joints_of(pose: dict) -> set[str]:
     return set(pose or {})
 
 
+def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include_nearby: bool,
+                    known_joints: set[str] | None = None) -> list[dict]:
+    """The audit's unmeasured work (rep["unmeasured"]) this requirement rests on, erring on the side
+    of unknown: an unknown that names one of its parts (the unmeasured pair may be another one: the
+    audit lists parts, not pairs), or whose part list may be incomplete (empty, cut at the audit's
+    cap, or a count saying there are more); and, when only the named motions count, about the saved
+    pose or sharing a joint with the named motions (an unknown may gather work over several joints;
+    joints are compared by name, and a name that is not one of the robot's joints counts as shared).
+    The reason is quoted, never parsed."""
+    focus_set = set(focus)
+    out = []
+    for u in rep.get("unmeasured", []):
+        parts = set(u.get("parts") or [])
+        if audit_adapter.parts_list_complete(u) and not parts & focus_set:
+            continue
+        joints = set(u.get("joints") or [])
+        if (not include_nearby and joints and not joints & named_joints
+                and (known_joints is None or joints <= known_joints)):
+            continue
+        out.append(u)
+    return out
+
+
 def check_clearance(r, ctx: FitContext) -> dict:
     """Clashes and clearances of the new parts through every motion the brief names (each named
     pose checked exactly, as a pose given to the audit) and every joint the audit finds moving the
-    parts or bringing others near them (swept through its whole range, alone and two at a time)."""
+    parts or bringing others near them (swept through its whole range, alone and two at a time).
+    A clash or a clearance under the minimum that was measured fails. Otherwise, when any pair,
+    sweep or search the requirement rests on was not measured (the audit's deadline, its per-pair
+    limit, the motion budget, the memory limit, a boolean the kernel could not compute), the result
+    is unknown and names what was not measured and why: never a pass."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
     named = [pose for m in r.motions for pose in brief.motion(m).poses()]
     named_joints = {brief.motion(m).joint for m in r.motions} | {j for p in named for j in p}
     poses = _unique([{}] + named)
-    rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir)
+    rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir,
+                                  deadline_s=ctx.audit_deadline_s)
     findings = rep["findings"]
     nearby = sorted(set(rep["focus_joints"]) - named_joints)
     if not r.include_nearby_joints:  # only the named motions (and the saved pose) count
@@ -166,7 +195,13 @@ def check_clearance(r, ctx: FitContext) -> dict:
         "findings": [{k: f.get(k) for k in ("id", "check", "severity", "names", "pose", "numbers", "summary")} for f in findings],
         "closest": closest,
         "audit_time_s": rep["time_s"],
+        "audit_counts": rep.get("counts", {}),
     }
+    if rep.get("cut_off"):
+        measured["audit_cut_off"] = rep["cut_off"]
+    missing = _unmeasured_for(rep, focus, named_joints, r.include_nearby_joints, set(ctx.ov.joints))
+    if missing:
+        measured["not_measured"] = [{k: u.get(k) for k in ("kind", "names", "joints", "numbers", "reason", "summary")} for u in missing]
     limit = {"min_mm": r.min_mm}
     under = closest is not None and closest["clearance_mm"] < r.min_mm and not bad
     accepted = [a for a in brief.accepted if a.requirement == r.id]
@@ -179,6 +214,10 @@ def check_clearance(r, ctx: FitContext) -> dict:
         if res is not None:
             status, msg, rows = res
             measured["accepted"] = rows
+            if status != "fail" and missing:  # accepted as far as measured; the rest was not measured
+                status, msg = "unknown", (f"{msg} Not known beyond that, because the audit did not measure everything this "
+                                          f"clearance rests on ({missing[0].get('reason') or 'not measured'}): "
+                                          f"{missing[0].get('summary', '').rstrip('.')}.")
             return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
                         picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
     if bad:
@@ -191,6 +230,15 @@ def check_clearance(r, ctx: FitContext) -> dict:
         msg = (f"{r.id}: {names} come {closest['clearance_mm']:.2f} mm apart at {pose_text(ctx.ov, closest.get('pose') or {}, sorted(named_joints))}; "
                f"the minimum clearance is {r.min_mm:g} mm.")
         return _res(r.id, r.kind, parts, "fail", measured, limit, msg, unknowns=rep["unknowns"])
+    if missing:
+        u = missing[0]
+        more = f" ({len(missing) - 1} more like it in measured.not_measured)" if len(missing) > 1 else ""
+        why = u.get("reason") or "not measured"
+        closest_txt = (f" The closest clearance that was measured is {closest['clearance_mm']:.2f} mm." if closest is not None else "")
+        msg = (f"{r.id}: not known, because the audit did not measure everything this clearance rests on ({why}): "
+               f"{u.get('summary', '').rstrip('.')}.{more}{closest_txt}")
+        return _res(r.id, r.kind, parts, "unknown", measured, limit, msg, unknowns=rep["unknowns"],
+                    **({"cut_off": rep["cut_off"]} if rep.get("cut_off") else {}))
     if closest is None:
         if rep.get("search_mm") is None:
             return _res(r.id, r.kind, parts, "unknown", measured, limit,

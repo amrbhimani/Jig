@@ -5,8 +5,8 @@ import math
 
 import numpy as np
 import pytest
-from conftest import robot_dir
 from geomcheck import pair_distance, pair_overlap
+from robotdirs import robot_dir
 
 from jig.cli import main
 from jig.core import JigError

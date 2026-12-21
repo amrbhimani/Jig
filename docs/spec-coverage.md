@@ -116,7 +116,7 @@ These were the work items; M4, M9 and M11 are still open. The full table follows
 | Unknowns: no limits, poses not modelled, parts marked as differing | `audit/checks/unknowns.py` | faults `joint_no_limits`, `pose_not_modelled`, `stale_note` | done |
 | Test robot: the audit finds every planted fault | `jig audit score` (`audit/scoring.py`) | `tests/audit/test_testrobot.py` (14 of 14, each fault alone) | done |
 | Real robot: every finding the team checks is real | | | **missing** (M4) |
-| What the CAD cannot show goes in unknowns, not "passed" | `audit/checks/unknowns.py`; timed-out pairs become unknowns | `tests/audit/test_testrobot.py` | done |
+| What the CAD cannot show goes in unknowns, not "passed" | `audit/checks/unknowns.py`; timed-out pairs become unknowns. The fit stage reads them since 2026-12-21: a clearance whose work the audit did not finish is unknown (before, it could pass) | `tests/audit/test_testrobot.py`, `tests/pipeline/test_fit_unmeasured.py` | done |
 
 ## 6.3 The conversation and the brief
 
@@ -141,7 +141,7 @@ These were the work items; M4, M9 and M11 are still open. The full table follows
 |---|---|---|---|
 | Each stage is a separate agent with its own context; stages exchange files | `plugin/agents/*.md`; `run/` files (`pipeline/results.py`) | rehearsals (`bench/rehearsal/`) | done |
 | Stage 1 build: builder writes part files, engine builds, part tests pass | `plugin/agents/builder.md`; `jig check --stage part`; `jig brief show --part` | `tests/pipeline/test_runs.py`, `test_brief_show.py` | done |
-| Stage 2 fit and style: interference, clearance through named and linked motions, interfaces, tool access, style profile | `src/jig/pipeline/fit.py`, `style.py` | `tests/pipeline/test_poses_unknowns.py`, `test_style.py`, `test_overlay.py`; planted defect `screw_on_big_hole` | done |
+| Stage 2 fit and style: interference, clearance through named and linked motions, interfaces, tool access, style profile | `src/jig/pipeline/fit.py`, `style.py` | `tests/pipeline/test_poses_unknowns.py`, `test_style.py`, `test_overlay.py`, `test_fit_unmeasured.py`; planted defect `screw_on_big_hole` | done; an unmeasured clearance is unknown, never a pass, since 2026-12-21 (`jig check --audit-deadline-s`) |
 | Stage 3 physics: engine computes, small model runs the checklist, strongest model reviews failures and borderline margins (each size measured on the built part where it can be: `feature_size`, typed fin sizes matched to one feature; what cannot be measured stays unknown and says why) | `pipeline/physics_map.py`; `physics-checker.md` (haiku), `reviewer.md` (fable) | `tests/pipeline/test_physics_map.py`, `test_feature_sizes.py`; tenth planted defect (a fin too thin) | done |
 | Stage 4 present: short summary with key numbers and pictures | `pipeline/present.py`; `jig check --pictures`; `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged | `tests/pipeline/test_runs.py` (`test_summary_keeps_every_stage_run_on_the_frozen_brief`) | done |
 | Style profile: grid and pitch, fasteners, wall, materials, mounting, fillet and chamfer habits | `pipeline/style.py` (`extract`, `edge_habits`, `mounting`) | `tests/pipeline/test_style.py` | done |

@@ -219,10 +219,25 @@ def box_solid(lo, hi):
 
 
 def overlap_volume(a, b) -> float:
-    common = a.intersect(b)
-    if common is None:
-        return 0.0
-    return sum(s.volume for s in common.solids())
+    """Volume shared by two shapes. A boolean the kernel could not compute is a JigError (the check
+    becomes unknown), never 0: a keep-out or a screwdriver's path would otherwise pass unmeasured."""
+    from build123d import Shape
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+
+    try:
+        op = BRepAlgoAPI_Common(a.wrapped, b.wrapped)
+        op.Build()
+        ok = op.IsDone()
+        common = Shape.cast(op.Shape()) if ok else None
+    except Exception as e:  # noqa: BLE001 - an OpenCascade failure: unknown, not 0
+        ok, common, why = False, None, f"{type(e).__name__}: {e}"
+    else:
+        why = "the boolean reported an error"
+    if not ok:
+        raise JigError("boolean_failed", f"the geometry kernel could not compute the shared volume ({why}), so it is not known",
+                       fix="rebuild the part (a tiny sliver or a face that touches the box exactly can do this), or move the "
+                           "box or the part by a little; then check again")
+    return sum(sol.volume for sol in common.solids())
 
 
 def check_keep_out_part(r, part, shape, ctx):

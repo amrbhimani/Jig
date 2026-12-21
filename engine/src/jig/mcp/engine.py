@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from jig.core import JigError, round_floats
+from jig.errors import as_error, debug, finite
 from jig.mcp.tools import ToolSpec
 
 DEFAULT_MAX_FEATURES = 256
@@ -165,23 +166,21 @@ class Engine:
                     result = {"ok": True}
                 elif not isinstance(result, dict):
                     result = {"ok": True, "result": result}
-                return round_floats(result), False
+                return finite(round_floats(result)), False
             except JigError as err:
                 self.failed_calls += 1
-                return round_floats(err.to_dict()), True
+                return finite(round_floats(as_error(err).to_dict())), True
             except SystemExit as err:
                 if isinstance(getattr(err, "result", None), dict):  # ran, and the result is a failure (`jig check`)
-                    return round_floats(err.result), False
+                    return finite(round_floats(err.result)), False
                 self.failed_calls += 1
-                return {"ok": False, "error": {"code": "internal_error", "message": f"exit {err.code}", "command": spec.command}}, True
+                return as_error(RuntimeError(f"the command exited with status {err.code}"), command=spec.command).to_dict(), True
             except Exception as err:  # noqa: BLE001  one failed call never takes the server down
                 self.failed_calls += 1
-                tb = traceback.extract_tb(err.__traceback__)
-                where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else None
-                return {"ok": False, "error": {
-                    "code": "internal_error",
-                    "message": f"{type(err).__name__}: {err}".strip(),
-                    "command": spec.command, "where": where}}, True
+                out = as_error(err, command=spec.command).to_dict()
+                if debug():  # JIG_DEBUG=1: the original traceback, so a real bug is not hidden
+                    out["error"]["traceback"] = traceback.format_exception(err)
+                return finite(round_floats(out)), True
 
     def _parse(self, argv: list[str]) -> argparse.Namespace:
         err = io.StringIO()
