@@ -87,12 +87,28 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     after a task drops its caches. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
-    so the cap needs worker processes: in this process (workers=1, an overlay snapshot, or fewer
-    than min_tasks tasks) every task runs to its end. progress(done, total) is called as tasks end."""
+    so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
+    task runs to its end. A result counts only if its task stayed within cap_s of CPU, however fast
+    it finished: one past it is TimedOut even if it ended before the next check, and so is one of
+    fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
+    So whether a result is cut off depends on the work, not on how soon this process looked.
+    progress(done, total) is called as tasks end."""
     if not tasks:
         return []
     if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
-        return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
+        if cap_s is None or not can_fork(ctx):
+            return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
+        import importlib
+
+        mod, name = fn_path.rsplit(".", 1)
+        fn = getattr(importlib.import_module(mod), name)
+        out = []
+        for t in tasks:  # few tasks: run here, but held to the cap all the same
+            t1 = time.process_time()
+            r = fn(ctx, t)
+            used = time.process_time() - t1
+            out.append(TimedOut(used) if used >= cap_s else r)
+        return out
     import dataclasses
 
     import psutil
@@ -150,7 +166,12 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 elif kind == "error":
                     raise RuntimeError(f"audit worker task failed:\n{value}")
                 else:
-                    results[w["task"]] = value
+                    try:
+                        used = _cpu_s(w["ps"]) - w["cpu0"]
+                    except psutil.Error:
+                        used = 0.0
+                    # past the cap but ended before the check below saw it: cut off all the same
+                    results[w["task"]] = TimedOut(used) if used >= cap_s else value
                     w["task"] = None
                     left -= 1
                     if progress:
