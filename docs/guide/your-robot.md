@@ -230,25 +230,25 @@ no limits and parts at Fusion's default material show up in the audit.
 ### Bought parts against the vendor's numbers
 
 A vendor part modelled at the wrong size gives wrong clearances everywhere it sits. Jig carries the
-published sizes of the goBILDA and REV parts the plugin's `ftc-parts` skill documents (129 part
+published sizes of the goBILDA and REV parts the plugin's `ftc-parts` skill documents (132 part
 numbers, each number with the vendor page it came from), and compares every component whose name
 holds a part number with them:
 
 ```bash
-jig parts check clean-robot/snapshot
+jig parts check robot/snapshot
 ```
 
 ```
-{"ok":true,"status":"fail","counts":{"mismatch":1,"unknown":8,"pass":9,"no_part_number":17},
+{"ok":true,"status":"fail","counts":{"mismatch":1,"unknown":0,"pass":12,"no_part_number":22,"drawn_in_pieces":0},
  "tolerance":{"length_mm":0.5,"mass_fraction":0.15,"pitch_mm":0.3},"holes_checked":false,
  "results":[{"component":"pulley-htd-16t-rex","part_number":"3417-4008-0016","status":"mismatch",
  "checks":[{"what":"size","dim":"flange_od_mm","published_mm":28.0,"modelled_mm":24.0,"diff_mm":-4.0,
- "tolerance_mm":0.5,"ok":false,"axes":2,"source":"3417 16T REX pulley, schematic","url":"https://www.gobilda.com/..."},...]},
- {"part_number":"3614-0014-0096","status":"unknown","unknown":["3614-0014-0096 is not in the parts library"],...},...]}
+ "tolerance_mm":0.5,"ok":false,"axes":2,"source":"3417 16T REX pulley, schematic","url":"https://www.gobilda.com/..."},...]},...]}
 ```
 
-That mismatch is real: the test robot draws its 16-tooth pulley 24 mm across, and goBILDA
-publishes a 28 mm flange. A part number the library does not have, or one it knows only by family
+That mismatch is planted: the faulty test robot draws its 16-tooth pulley 24 mm across, without
+its flanges, and goBILDA publishes a 28 mm flange. The clean robot passes. `jig audit` runs the same
+check and reports a mismatch as a warning. A part number the library does not have, or one it knows only by family
 (a channel length no vendor page lists), is an **unknown**, never a pass. `--holes` also counts and
 spaces the bores of goBILDA channels (slower: it loads the exact shapes). `jig parts lookup
 1120-0015-0384` prints one part's published sizes with their sources.

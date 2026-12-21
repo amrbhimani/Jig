@@ -99,7 +99,7 @@ And some things it cannot know at all:
   against them are good to 0.02 mm; they have no exact holes or faces.
 - Fusion and Jig's kernel measure the same solid a little differently. A part's volume up to 0.1 %
   off Fusion's is reported as a kernel difference, not an error (decision 012).
-- The parts library knows 129 goBILDA and REV part numbers and compares overall size and mass (and
+- The parts library knows 132 goBILDA and REV part numbers and compares overall size and mass (and
   channel bores with `--holes`), not tooth counts or hole patterns. Parts it does not know are
   unknowns.
 

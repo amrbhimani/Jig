@@ -248,6 +248,7 @@ minutes): `--deadline-s 7200` gives it two hours, `--deadline-s 0` no limit.
 jig audit robot/snapshot --focus "Lift:1+Lift Carriage:1" --focus "Lift:1+Lift Top Block:1"
 ```
 
+<!-- Remove this paragraph when the audit's --focus fix (a subassembly id covers its parts) is merged. -->
 Name every part you mean. The id of a subassembly, such as `Lift:1`, is accepted but does not include the
 parts inside it, so the audit then finds nothing about them. A focused audit replaces
 `audit-report.json` unless you give it another path with `--out`.

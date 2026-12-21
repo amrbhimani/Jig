@@ -104,9 +104,9 @@ this page in the folder that now holds `examples/`.
 
 ## 3. Make the test robot and audit it
 
-Jig comes with a made-up FTC robot that has 13 problems planted in it on purpose: a lift that
+Jig comes with a made-up FTC robot that has 14 problems planted in it on purpose: a lift that
 hits a deck hidden in the CAD, a turret that clashes with the lift only when both move, a belt
-1 mm from a channel, nine motors, and so on. It is how you can see what Jig finds without
+1 mm from a channel, nine motors, a pulley drawn smaller than the one goBILDA sells, and so on. It is how you can see what Jig finds without
 importing your own robot.
 
 ```bash
@@ -116,8 +116,8 @@ jig testrobot make robot
 ```
 {"ok":true,"snapshot":"robot/snapshot","ground_truth":"robot/ground-truth.json",...,"variant":"faulty",
  "faults":["belt_near_channel","combined_pose_clash","default_material","duplicate_body","floating_part",
- "hidden_deck_hit","joint_no_limits","motor_count","pose_not_modelled","shaft_off_bearing","stale_note",
- "starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":35,...}
+ "hidden_deck_hit","joint_no_limits","motor_count","parts_mismatch","pose_not_modelled","shaft_off_bearing",
+ "stale_note","starting_size","whip_through_tiles"],"occurrences":100,"unique_parts":35,...}
 ```
 
 (42 s the first time, because the geometry kernel loads for the first time; about 5 s after.)
@@ -133,7 +133,7 @@ jig audit robot/snapshot --pictures robot/findings
 ```
 
 ```
-{"ok":true,"counts":{"blocker":4,"warning":6,"note":2},"unknowns_count":3,"top":[
+{"ok":true,"counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":3,"top":[
  {"id":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to
   153.0 mm); each joint alone is clear.", ... "picture":"robot/findings/combined-0001.png"},
@@ -163,7 +163,7 @@ How to read it:
 - **confidence**: `measured` is exact; `sampled` means Jig moved the joints in small steps and
   says the step size; `inferred` comes from names or part numbers.
 - **unknowns** are things the CAD cannot show. They are never counted as "fine".
-- The whole report, all 12 findings, is in `robot/audit-report.json`. The terminal shows the top
+- The whole report, all 13 findings, is in `robot/audit-report.json`. The terminal shows the top
   ten.
 
 The audit took 49 to 72 s here, depending on what else the computer was doing, and about 2.4 GB
@@ -176,7 +176,7 @@ jig audit score robot/audit-report.json robot/ground-truth.json
 ```
 
 ```
-{"ok":true,"robot":"jig-test-robot","variant":"faulty","faults":13,"found":13,"found_with_numbers":13,
+{"ok":true,"robot":"jig-test-robot","variant":"faulty","faults":14,"found":14,"found_with_numbers":14,
  "missed":[],"extra_findings":[],"extra_unknowns":[],...}
 ```
 
@@ -210,7 +210,7 @@ jig view robot/snapshot --report robot/audit-report.json -o robot/viewer.html
 
 ```
 {"ok":true,"path":"robot/viewer.html","bytes":1257365,...,"instances":91,"meshes":35,"triangles":110964,
- "findings":12,"joints":11,"time_s":0.3432,"total_s":0.4006}
+ "findings":13,"joints":11,"time_s":0.3432,"total_s":0.4006}
 ```
 
 Open `robot/viewer.html` (double-click it). Drag to turn the robot, scroll to zoom, use the

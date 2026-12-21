@@ -10,7 +10,7 @@ account beyond Claude Code, and is open source under the MIT licence.
 
 ## What a session looks like
 
-These pictures and numbers come from Jig's test robot, a made-up FTC robot with 13 problems
+These pictures and numbers come from Jig's test robot, a made-up FTC robot with 14 problems
 planted in it, run with the commands in the [getting-started guide](docs/guide/getting-started.md).
 
 **The audit finds what the CAD hides.** The lift carriage runs 4 mm into the deck plate between
@@ -20,17 +20,17 @@ in Fusion without unhiding it; Jig always includes hidden parts and draws them h
 ![The lift carriage runs 4 mm into the hidden deck plate](docs/guide/img/finding-hidden-deck.png)
 
 ```
-blocker  Moving Lift from 4.0 to 47.0 mm drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 12.0 mm.
+blocker  Moving Lift from 4.0 to 47.0 mm drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 15.7 mm.
 blocker  With Turret at 180.0 deg and Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood
          (Turret 136.0 to 224.0 deg, Lift 83.0 to 153.0 mm); each joint alone is clear.
 blocker  9 motors against a limit of 8 (R503): 1 too many.
 blocker  Starting height is 458.0 mm against 457.2 mm (R102): 0.8 mm over, at Lift Top Block.
-warning  The upper run of 3412-0009-0280 5mm HTD Belt (56 Tooth, 9mm Width) passes 1.00 mm from
+warning  The upper run of 5mm HTD Belt (56 Tooth, 9mm Width) passes 1.00 mm from
          1121-0003-0096 Low-Side U-Channel (3 Hole, 96mm), under the 3 mm floor.
 unknown  The Intake Pivot joint can only sit at 0 deg in the CAD: its other positions are not modelled, ...
 ```
 
-All 13 planted problems are found, with their numbers, and what the CAD cannot show is listed as
+All 14 planted problems are found, with their numbers, and what the CAD cannot show is listed as
 unknown rather than passed.
 
 **A new part is built and checked against a brief you approved.** The brief says, before anything
@@ -63,7 +63,7 @@ the test robot:
 - **The Claude Code plugin**: planner, one builder per part working in parallel, checker agents,
   five commands, and safety hooks (Fusion reads and writes ask first, web tools ask while a real
   robot is in the project, each approved brief version is committed to git).
-- **Eleven planted design defects** are each caught by the right check stage, and the 13 planted
+- **Eleven planted design defects** are each caught by the right check stage, and the 14 planted
   faults in the test robot are all found by the audit with their numbers.
 - **Tests**: 837 in the default set, run on macOS, Linux and Windows on every change, and 94 slow
   ones, run on Linux. The default set also passes against the installed wheel.
