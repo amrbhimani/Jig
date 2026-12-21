@@ -174,3 +174,16 @@ build123d 0.15.0, released 2026-12-18, no longer has the `OCP` module. The plugi
 | `snapshot_measure distance` (Whip Hub to Transfer Side Plate) | `ok`: 8.0 mm |
 
 The uv environment holds build123d 0.14.0 and cadquery-ocp-novtk 8.0.1.1.0, and `import OCP` works. The install check in the planner's `engine.md` and in the plugin README now requires `doctor` plus one `build`, not just a tool listing.
+
+## Engine pin d878e6a and a stale-pin check (2026-12-20)
+
+The plugin now pins engine d878e6a: the placement fixes, `replaces` and `remove` acted on in Fusion, and the fit failure for a screw hole on a larger existing hole.
+
+`pin-check.py` has one more call. `fusion_place_script` plans the run2e brief offline against a fresh test robot, and the plan must list the three occurrences in the brief's `replaces`. The check writes its own made-up sandbox settings, so this machine's `jig-local.json` plays no part.
+
+| Pin | Result |
+|---|---|
+| d878e6a (new) | all six calls `ok`, exit 0; build123d 0.14.0 |
+| 3ae1042 (the pin before) | the first five calls `ok`, `fusion_place_script` **fails**: "stale engine: replaces lists [three occurrences], the plan removes []", exit 1 |
+
+The tools the dry walk had skipped were also run offline on the test robot, with the checkout's engine at the same commit: `parts_check` (1 mismatch, 8 unknown, 9 pass, 17 with no part number), `snapshot_poses` set, list and remove, `snapshot_differs`, `render --snapshot` (three close-ups at a pose) and `view --report` (4 findings written into the page; the page was not opened in a browser).

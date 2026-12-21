@@ -96,7 +96,7 @@ Each item is a requirement in the brief, checked by a stage; a missing one is a 
 6. Bed face down, no supports (or listed), load along the layers (`print_orientation`, physics stage rates across the layers).
 7. Parameters drive the geometry the team will change (`parameter_drives`).
 8. Pictures looked at: parts alone, in place, close-up (stage 4).
-9. Exported as 3MF (`export --to 3mf`; several parts on one bed: `plate` in newer engines, not yet rehearsed), volume and print time reported (say if the time is a rough guess).
+9. Exported as 3MF (`export --to 3mf`; several parts on one bed: `plate`), volume and print time reported (say if the time is a rough guess).
 10. Changes since the approved plan listed for the user.
 11. If the part changes the robot's size, reach, actuators or bought mechanisms: **ftc-rules** check (`references/rules-check.md`) and the audit's rules check.
 
