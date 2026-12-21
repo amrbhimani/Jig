@@ -52,6 +52,7 @@ All numbers come from one Mac with 10 cores and 16 GB of memory. No 8 GB machine
 | Test robot: `jig check` through every stage | 15 to 17 s | |
 | Test robot: an edit that changes one load | one check of 22 rerun, in 2.7 s | |
 | One real robot (about 2,000 occurrences, imported with read-only scripts): snapshot load | 0.39 s, 67 MB | under 10 s: **met** |
+| Real robot: `jig snapshot verify` against Fusion's numbers | 296 s, 1.3 GB. 365 unique parts: 23 disagree (14 only in centre of mass, by 0.01 to 0.1 mm; 2 broken by the STEP translation), 40 more only inside the kernel-difference band (decision 012) | every part matches (G2): **not met** |
 | Real robot: three standard pictures | 3.3 to 3.9 s on an idle machine, peak 3.5 GB (was 20 to 27 s at 5.4 GB) | 2 s: **missed** |
 | Real robot: preparing the snapshot | about 4 minutes with 3 workers, peak 2.3 GB (was 7 to 10 minutes at 4 to 6 GB) | |
 | Real robot: audit, quick checks (rules, mass, drivetrain, unknowns) | 40 s, 0.67 GB | |

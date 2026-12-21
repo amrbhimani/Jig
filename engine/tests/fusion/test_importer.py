@@ -358,6 +358,111 @@ def test_changes_between_recorded_imports(tmp_path):
     assert r["parts_added"] == r["parts_removed"] == r["occurrences_added"] == r["occurrences_removed"] == []
 
 
+def _scan(name: str) -> dict:
+    return json.loads((RECORDED / name).read_text(encoding="utf-8"))
+
+
+def _renamed(scan: dict) -> dict:
+    """The scan after the sandbox's documents were renamed in Fusion at the same versions: the
+    data files keep their ids; the linked document's root component and its occurrence take the
+    new name, so the occurrence ids under it change."""
+    s = json.loads(json.dumps(scan))
+    names = {"jig-test-robot": "jig-test-robot (rev 1)", "Turret": "Turret (rev 1)"}
+    for d in s["documents"]:
+        d["name"] = names[d["name"]]
+    for c in s["components"]:
+        if c["document"] != "root" and c["name"] == "Turret":
+            c["name"], c["id"] = "Turret (rev 1)", "turret-rev-1"
+
+    def seg(oid):
+        return None if oid is None else "+".join("Turret (rev 1):1" if x == "Turret:1" else x for x in oid.split("+"))
+
+    for o in s["occurrences"]:
+        o["id"], o["parent"] = seg(o["id"]), seg(o["parent"])
+        if o["name"] == "Turret:1":
+            o["name"] = o["fusion_name"] = "Turret (rev 1):1"
+    return s
+
+
+def _folder(tmp_path: Path, name: str, scan: dict) -> Path:
+    root = tmp_path / name
+    (root / "fusion").mkdir(parents=True)
+    (root / "fusion" / "scan.json").write_text(json.dumps(scan), encoding="utf-8")
+    return root
+
+
+def _turret_occurrences(scan: dict) -> list[str]:
+    return [o["id"] for o in scan["occurrences"] if o["id"].split("+")[0] == "Turret:1"]
+
+
+def test_renamed_documents_are_renames_not_new_documents(tmp_path):
+    """Both sandbox documents renamed at the same versions: matched by their Fusion ids, every
+    part and occurrence is the same one, and the two renames are reported as renames."""
+    v3 = _scan("scan-v3.json")
+    r = changes(_folder(tmp_path, "a", v3), _folder(tmp_path, "b", _renamed(v3)))
+    assert r["documents_matched_by"] == "fusion_id"
+    assert r["documents_changed"] == [
+        {"document": "jig-test-robot (rev 1)", "change": "renamed", "from_name": "jig-test-robot", "to_name": "jig-test-robot (rev 1)"},
+        {"document": "Turret (rev 1)", "change": "renamed", "from_name": "Turret", "to_name": "Turret (rev 1)"}]
+    assert r["parts_added"] == r["parts_removed"] == r["parts_changed"] == []
+    assert r["parts_renamed"] == [{"from": "turret", "to": "turret-rev-1"}]
+    assert r["occurrences_added"] == r["occurrences_removed"] == []
+    moved = {x["from"]: x["to"] for x in r["occurrences_renamed"]}
+    assert set(moved) == set(_turret_occurrences(v3)) and len(moved) > 5
+    assert moved["Turret:1+Flywheel:1"] == "Turret (rev 1):1+Flywheel:1"
+
+
+def test_a_rename_with_a_new_version_reports_both(tmp_path):
+    r = changes(_folder(tmp_path, "a", _scan("scan-v2.json")), _folder(tmp_path, "b", _renamed(_scan("scan-v3.json"))))
+    assert {(d["from_name"], d["to_name"], d["from"], d["to"]) for d in r["documents_changed"]} == {
+        ("jig-test-robot", "jig-test-robot (rev 1)", 2, 3), ("Turret", "Turret (rev 1)", 1, 2)}
+    assert r["parts_changed"] == ["flywheel"]
+    assert r["parts_added"] == r["parts_removed"] == r["occurrences_added"] == r["occurrences_removed"] == []
+
+
+def test_component_keys_recorded_in_another_form_still_match(tmp_path):
+    """An import from before components were keyed by document holds bare component ids; within
+    the documents matched by id, the parts are matched by their own ids."""
+    rev2 = _scan("scan-rev2.json")
+    old = json.loads(json.dumps(rev2))
+    for c in old["components"]:
+        c["key"] = c["key"].rpartition("#")[2]
+    for o in old["occurrences"]:
+        o["component"] = o["component"].rpartition("#")[2]
+    r = changes(_folder(tmp_path, "a", old), _folder(tmp_path, "b", _renamed(rev2)))
+    assert r["parts_added"] == r["parts_removed"] == r["occurrences_added"] == r["occurrences_removed"] == []
+    assert r["parts_renamed"] == [{"from": "turret", "to": "turret-rev-1"}]
+
+
+def test_a_copy_with_the_same_name_is_a_new_document(tmp_path):
+    """Another data file that happens to share the name is not the same document."""
+    rev2 = _scan("scan-rev2.json")
+    copy = json.loads(json.dumps(rev2))
+    copy["documents"][1]["fusion_id"] = "urn:recorded:copy"
+    for c in copy["components"]:
+        c["key"] = c["key"].replace("urn:recorded:doc1#", "urn:recorded:copy#")
+    for o in copy["occurrences"]:
+        o["component"] = o["component"].replace("urn:recorded:doc1#", "urn:recorded:copy#")
+    r = changes(_folder(tmp_path, "a", rev2), _folder(tmp_path, "b", copy))
+    assert {(d["document"], d["change"]) for d in r["documents_changed"]} == {("Turret", "new"), ("Turret", "removed")}
+    turret = sorted(c["id"] for c in rev2["components"] if c["document"] == "doc1")
+    assert sorted(r["parts_added"]) == sorted(r["parts_removed"]) == turret
+
+
+def test_documents_fall_back_to_names_without_ids(tmp_path):
+    v3 = _scan("scan-v3.json")
+    a, b = json.loads(json.dumps(v3)), _scan("scan-v3.json")
+    for d in a["documents"] + b["documents"]:
+        d.pop("fusion_id")
+    r = changes(_folder(tmp_path, "a", a), _folder(tmp_path, "b", b))
+    assert r["documents_matched_by"] == "name" and r["documents_changed"] == []
+    b = _renamed(b)
+    r = changes(_folder(tmp_path, "a2", a), _folder(tmp_path, "b2", b))
+    assert {(d["document"], d["change"]) for d in r["documents_changed"]} == {
+        ("jig-test-robot (rev 1)", "new"), ("Turret (rev 1)", "new"), ("jig-test-robot", "removed"), ("Turret", "removed")}
+    assert r["parts_added"] == r["parts_removed"] == []  # the parts' keys still match
+
+
 def test_recorded_scan_numbers_for_the_change():
     a, b = (json.loads((RECORDED / n).read_text(encoding="utf-8")) for n in ("scan-v2.json", "scan-v3.json"))
     fa = next(c for c in a["components"] if c["id"] == "flywheel")

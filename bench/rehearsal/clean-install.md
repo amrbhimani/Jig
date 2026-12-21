@@ -144,3 +144,33 @@ Points for the engine, not faults of this run:
 - With two parts, the phone sheet's first panel shows only the first part's drawing, so the plate's drawing is not on the sheet.
 - When nothing comes near the parts, the clearance check reports "at least 5.0 mm" with no closest part. The fit checker correctly called that a lower bound.
 - `run/summary.json` holds only the last `check` call's stages. Each checker runs its own stage, so the planner must read `stage-fit.json` and `stage-physics.json`, as the pipeline skill says.
+
+## Interface holes from the brief view, not copied requirements (two-part brief v2, 2026-12-20)
+
+Brief v2 drops R3 and R12. Every hole in them was a copy of an interface hole: R9's four rail holes and IF1's two tab holes. Each builder now builds those holes from the `interfaces` entries in its view (`brief show --part`, engine 8af8e04). The entries are already in the part's own frame, and each says that the fit stage checks it. Two Sonnet builders ran in parallel, each with its own `check --part`, then the planner's whole part stage ran, then the fit checker (Sonnet). The robot was the clean synthetic one.
+
+| Step | Tokens | Time | Result |
+|---|---|---|---|
+| Builder, sensor-bracket | 33,395 | 45 s | ready. Own check 7/7. R9 and IF1 holes measured at their view points |
+| Builder, sensor-plate, at the same time | 29,786 | 41 s | ready. Own check 2/2. IF1 holes measured at (0, ±8, 0) |
+| Part stage, planner, one call | | | 9/9 pass |
+| Fit checker | 35,421 | 76 s | 6/6 pass. R9: 4 holes at 0.0 mm offset. IF1: both points at 0.0 mm offset in both parts. Nothing within 5 mm; the nearest gap is the plate, 27.0 mm from a U-channel |
+
+The bracket's builder noticed that brief.md put the bracket's shared holes at x -14, where the view gives x -16 (the tab's outer face). Both are on the same through axis. brief.md now says -16. brief.json is unchanged, so version 2 stands. The reports are in `runs/two-part/rehearsal-v2`.
+
+## Engine pin 3ae1042 and a check that builds (2026-12-20)
+
+build123d 0.15.0, released 2026-12-18, no longer has the `OCP` module. The plugin's `uvx` install resolved it fresh, so at pin f48b56f every part build failed with `ModuleNotFoundError: No module named 'OCP'`. The December 20 pin check missed this because it only started the server and listed its 47 tools, which does not import the kernel. Engine 3ae1042 caps `build123d>=0.14.0,<0.15`, and the plugin now pins that commit.
+
+`pin-check.py` starts the server exactly as `.mcp.json` does (`JIG_ENGINE_SOURCE` unset), then calls tools that need the kernel:
+
+| Call | Result |
+|---|---|
+| `initialize` | `jig` 0.1.0 |
+| `doctor` | `ok`. Kernel: build123d imports in 3.6 s, and a 10 mm cube measures 1000.0 mm³ |
+| `build` on `engine/examples/parts/motor-bracket.yaml` | `ok`: 1 body, 8,946.301 mm³, 41 faces, 11 features, 0.5 s |
+| `testrobot_make` | `ok`: 100 occurrences, 35 meshes, 20 links, 0 issues, 2.8 s |
+| `snapshot_info` | `ok`: 44 components, 22 joints |
+| `snapshot_measure distance` (Whip Hub to Transfer Side Plate) | `ok`: 8.0 mm |
+
+The uv environment holds build123d 0.14.0 and cadquery-ocp-novtk 8.0.1.1.0, and `import OCP` works. The install check in the planner's `engine.md` and in the plugin README now requires `doctor` plus one `build`, not just a tool listing.

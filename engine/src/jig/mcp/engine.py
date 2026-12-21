@@ -10,7 +10,8 @@ Warm state kept between calls, with its limits:
   at most `max_features` feature results (default 256). Each result holds the part's bodies
   after that feature, so this bounds memory by feature count, not bytes.
 - robot snapshots: the last `max_snapshots` snapshots loaded through `jig.snapshot.loader.load`
-  (default 2), reloaded when a file in the snapshot folder changes. Each keeps its own exact-shape
+  (default 2), reloaded when a file in the snapshot folder changes, and dropped and closed before
+  `prepare` rewrites the folder (`loader.release`: Windows cannot replace a memory-mapped file). Each keeps its own exact-shape
   cache, bounded by the loader (256 shapes and 512 MB of geometry files read by default).
 """
 
@@ -103,6 +104,9 @@ class Engine:
             p = Path(path).resolve()
             key = (str(p), tuple(sorted(kw.items())), _folder_stamp(p))
             snap = engine.snapshots.get(key)
+            if snap is not None and getattr(snap, "closed", False):  # closed since (a writer released it)
+                del engine.snapshots[key]
+                snap = None
             if snap is not None:
                 engine.snapshots.move_to_end(key)
                 engine.snapshot_hits += 1
@@ -119,6 +123,12 @@ class Engine:
         load.__doc__ = original_load.__doc__
         load.__wrapped__ = original_load
         loader.load = load
+
+        def drop(folder: str) -> None:  # a writer (prepare) is about to replace this folder's files
+            for k in [k for k in engine.snapshots if k[0] == folder]:
+                del engine.snapshots[k]
+
+        loader.on_release(drop)
 
     def status(self) -> dict:
         c = self.part_cache

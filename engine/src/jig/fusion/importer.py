@@ -408,26 +408,107 @@ def plan_deviation(root: Path) -> float | None:
     return None
 
 
+def _match_documents(a_docs: list[dict], b_docs: list[dict]) -> tuple[dict[str, dict], str]:
+    """{current document key: previous document} and how they were matched. Documents are matched
+    by their Fusion data-file id (fusion_id), which survives a rename; by name only when a scan
+    carries no ids (scans recorded before ids were kept)."""
+    if all(d.get("fusion_id") for d in a_docs + b_docs):
+        by = {d["fusion_id"]: d for d in a_docs}
+        return {d["key"]: by[d["fusion_id"]] for d in b_docs if d["fusion_id"] in by}, "fusion_id"
+    by = {d["name"]: d for d in a_docs}
+    return {d["key"]: by[d["name"]] for d in b_docs if d["name"] in by}, "name"
+
+
+def _local_key(key: str) -> str:
+    """A component key without its document part ('urn:...#component-01' -> 'component-01'):
+    scans before components were keyed by document hold the bare id."""
+    return key.rpartition("#")[2]
+
+
+def _match_components(a: dict, b: dict, doc_map: dict[str, dict]) -> dict[str, dict]:
+    """{current component key: previous component}: by key; then, for the rest, by the matched
+    document and the component's own id (keys recorded in another form); then by the matched
+    document and name when that is unique on both sides."""
+    ca = {c["key"]: c for c in a["components"]}
+    out = {c["key"]: ca[c["key"]] for c in b["components"] if c["key"] in ca}
+    taken = {c["key"] for c in out.values()}
+    a_doc_key = {k: d["key"] for k, d in doc_map.items()}
+    rest_b = [c for c in b["components"] if c["key"] not in out]
+    for how in ("local", "name"):
+        idx: dict[tuple, list[dict]] = {}
+        for c in a["components"]:
+            if c["key"] not in taken:
+                idx.setdefault((c["document"], _local_key(c["key"]) if how == "local" else c["name"]), []).append(c)
+        b_count: dict[tuple, int] = {}
+        keys = {}
+        for c in rest_b:
+            dk = a_doc_key.get(c["document"])
+            if dk is not None:
+                keys[c["key"]] = (dk, _local_key(c["key"]) if how == "local" else c["name"])
+                b_count[keys[c["key"]]] = b_count.get(keys[c["key"]], 0) + 1
+        still = []
+        for c in rest_b:
+            k = keys.get(c["key"])
+            hits = idx.get(k, []) if k is not None else []
+            if len(hits) == 1 and b_count[k] == 1:
+                out[c["key"]] = hits[0]
+                taken.add(hits[0]["key"])
+            else:
+                still.append(c)
+        rest_b = still
+    return out
+
+
+def _occurrence_paths(scan: dict, canon) -> dict[tuple, str]:
+    """{path: occurrence id}, a path being each level's (component, instance) from the top, with
+    components given by canon(component key). Occurrence ids are built from names, which carry a
+    linked document's name, so a renamed document changes ids that this path keeps."""
+    occ = {o["id"]: o for o in scan["occurrences"]}
+    memo: dict[str, tuple] = {}
+
+    def path(oid):
+        if oid not in memo:
+            o = occ[oid]
+            inst = o["name"].rpartition(":")[2] if ":" in o["name"] else o["name"]
+            if "~" in o["id"].rpartition("+")[2]:
+                inst += "~" + o["id"].rpartition("~")[2]
+            memo[oid] = (path(o["parent"]) if o.get("parent") in occ else ()) + ((canon(o["component"]), inst),)
+        return memo[oid]
+
+    return {path(oid): oid for oid in occ}
+
+
 def changes(previous: str | Path, current: str | Path) -> dict:
-    """What a re-import found changed since the previous import: documents whose version moved,
-    parts whose numbers (fingerprint) changed, parts added or removed, and which STEP files were
-    fetched from Fusion again versus copied from the previous import."""
+    """What a re-import found changed since the previous import: documents whose version moved
+    or that were renamed, parts whose numbers (fingerprint) changed, parts added, removed or
+    renamed, and which STEP files were fetched from Fusion again versus copied from the previous
+    import. Documents are matched by their Fusion id, so a renamed document is a rename, and the
+    parts and occurrences inside it are the same ones."""
     a, b = read_scan(Path(previous)), read_scan(Path(current))
-    da = {d["name"]: d for d in a["documents"]}
+    doc_map, matched_by = _match_documents(a["documents"], b["documents"])
     docs = []
     for d in b["documents"]:
-        old = da.get(d["name"])
+        old = doc_map.get(d["key"])
         if old is None:
             docs.append({"document": d["name"], "change": "new", "version": d["version"]})
+            continue
+        if old["name"] != d["name"]:
+            docs.append({"document": d["name"], "change": "renamed", "from_name": old["name"], "to_name": d["name"],
+                         **({"from": old["version"], "to": d["version"]} if old["version"] != d["version"] else {})})
         elif old["version"] != d["version"]:
             docs.append({"document": d["name"], "change": "version", "from": old["version"], "to": d["version"]})
-    ca = {c["key"]: c for c in a["components"]}
-    cb = {c["key"]: c for c in b["components"]}
-    changed = [c["id"] for k, c in cb.items() if k in ca and c["bodies"] and ca[k]["fingerprint"] != c["fingerprint"]]
-    added = [c["id"] for k, c in cb.items() if k not in ca]
-    removed = [c["id"] for k, c in ca.items() if k not in cb]
-    oa = {o["id"] for o in a["occurrences"]}
-    ob = {o["id"] for o in b["occurrences"]}
+    kept = {id(d) for d in doc_map.values()}
+    docs += [{"document": d["name"], "change": "removed", "version": d["version"]} for d in a["documents"] if id(d) not in kept]
+    cmap = _match_components(a, b, doc_map)
+    matched_a = {c["key"] for c in cmap.values()}
+    changed = [c["id"] for c in b["components"] if c["key"] in cmap and c["bodies"] and cmap[c["key"]]["fingerprint"] != c["fingerprint"]]
+    added = [c["id"] for c in b["components"] if c["key"] not in cmap]
+    removed = [c["id"] for c in a["components"] if c["key"] not in matched_a]
+    renamed = [{"from": cmap[c["key"]]["id"], "to": c["id"]} for c in b["components"]
+               if c["key"] in cmap and cmap[c["key"]]["id"] != c["id"]]
+    pa = _occurrence_paths(a, lambda k: k)
+    pb = _occurrence_paths(b, lambda k: cmap[k]["key"] if k in cmap else "new:" + k)
+    occ_renamed = sorted(({"from": pa[p], "to": pb[p]} for p in pb if p in pa and pa[p] != pb[p]), key=lambda r: r["to"])
     state_path = Path(current) / "fusion" / "export-state.json"
     log = Path(current) / "fusion" / "progress.log"
     fetched = []
@@ -435,7 +516,10 @@ def changes(previous: str | Path, current: str | Path) -> dict:
         fetched = [line.split("export ", 1)[1].strip() for line in log.read_text(encoding="utf-8").splitlines() if " export " in line]
     with_bodies = [c["id"] for c in b["components"] if c["bodies"]]
     exported = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
-    return {"ok": True, "documents_changed": docs, "parts_changed": changed, "parts_added": added, "parts_removed": removed,
-            "occurrences_added": sorted(ob - oa), "occurrences_removed": sorted(oa - ob),
+    return {"ok": True, "documents_matched_by": matched_by, "documents_changed": docs,
+            "parts_changed": changed, "parts_added": added, "parts_removed": removed, "parts_renamed": renamed,
+            "occurrences_added": sorted(pb[p] for p in pb if p not in pa),
+            "occurrences_removed": sorted(pa[p] for p in pa if p not in pb),
+            "occurrences_renamed": occ_renamed,
             "steps_fetched": fetched, "steps_reused": [i for i in with_bodies if i in exported and i not in fetched],
             "steps_missing": [i for i in with_bodies if i not in exported]}

@@ -10,6 +10,7 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | File | What |
 |---|---|
 | `script.md` | the scripted user: fact sheet, the seven turns word for word, what each turn should show |
+| `pin-check.py` | the engine-pin check: starts the server exactly as `plugin/.mcp.json` does, then calls `doctor`, `build` on a part file, `testrobot_make`, `snapshot_info` and `snapshot_measure`; exits 1 on any failure. Run it after every pin move: `python3 bench/rehearsal/pin-check.py plugin/.mcp.json <empty folder> engine/examples/parts/motor-bracket.yaml` |
 | `harness.md` | how the plugin is emulated (planner as an agent, LAUNCH blocks for subagents, engine CLI for MCP tools) and the exact text each agent gets |
 | `setup.sh` | makes a fresh team folder: test robot, team config, empty lessons log; ground truth kept outside the team folder |
 | `team/` | the team config (`jig-team.json`) and the empty lessons log copied into each run |
@@ -27,6 +28,8 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 what happened; the rows for 2b to 2f are in run 2's log). Each run folder has `transcripts/` (each agent's tool calls and messages, and its `.usage.json`),
 `brief/` (brief.md, brief.json, versions, part files, run state and reports; no built geometry) and
 `jig-lessons.after.md`.
+
+The briefs of `run1` to `run2d` are history and no longer pass `jig brief validate` (engine 53404b7 and later). Each names a material family (`TPU`, `PETG`) in a `material` requirement where its part names the engine material. `run2e` (version 5) and `two-part` (version 2) validate.
 
 ## Running it again
 

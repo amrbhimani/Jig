@@ -110,14 +110,18 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     after a task drops its caches, and is replaced if that does not bring it under. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
-    so the cap needs worker processes: in this process (workers=1, an overlay snapshot, or fewer
-    than min_tasks tasks) every task runs to its end. progress(done, total) is called as tasks end.
-    Once the tasks have used budget_cpu_s of CPU between them, no further task is started: the rest
-    are NotRun (tasks in order; put the cheap ones first)."""
+    so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
+    task runs to its end. A result counts only if its task stayed within cap_s of CPU, however fast
+    it finished: one past it is TimedOut even if it ended before the next check, and so is one of
+    fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
+    So whether a result is cut off depends on the work, not on how soon this process looked.
+    progress(done, total) is called as tasks end. Once the tasks have used budget_cpu_s of CPU
+    between them, no further task is started: the rest are NotRun (tasks in order; put the cheap ones first)."""
     if not tasks:
         return []
     if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
-        if budget_cpu_s is None:
+        measured = cap_s is not None and can_fork(ctx)  # few tasks: run here, held to the cap all the same
+        if budget_cpu_s is None and not measured:
             return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
         import importlib
 
@@ -125,7 +129,13 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         fn = getattr(importlib.import_module(mod), name)
         out, t0 = [], time.process_time()
         for t in tasks:
-            out.append(NotRun() if out and time.process_time() - t0 >= budget_cpu_s else fn(ctx, t))
+            if out and budget_cpu_s is not None and time.process_time() - t0 >= budget_cpu_s:
+                out.append(NotRun())
+                continue
+            t1 = time.process_time()
+            r = fn(ctx, t)
+            used = time.process_time() - t1
+            out.append(TimedOut(used) if measured and used >= cap_s else r)
         return out
     import dataclasses
 
@@ -192,10 +202,12 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     raise RuntimeError(f"audit worker task failed:\n{value}")
                 else:
                     try:
-                        spent += _cpu_s(w["ps"]) - w["cpu0"]
+                        used = _cpu_s(w["ps"]) - w["cpu0"]
                     except psutil.Error:
-                        pass
-                    results[w["task"]] = value
+                        used = 0.0
+                    spent += used
+                    # past the cap but ended before the check below saw it: cut off all the same
+                    results[w["task"]] = TimedOut(used) if used >= cap_s else value
                     w["task"] = None
                     left -= 1
                     if progress:

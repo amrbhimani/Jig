@@ -10,7 +10,8 @@ Each run:
    groups, up axis) and writes <out>/fusion/scan.json; later runs check the document has not
    changed since that scan (same version, not modified) and refuse to mix two states;
 3. writes one STEP file per unique component with solid bodies, <out>/parts/<id>.step, in the
-   component's own frame, until the plan's time budget is spent; a component whose STEP already
+   component's own frame (a part document, whose bodies sit in the root component with no
+   occurrences, is one component placed once at the origin), until the plan's time budget is spent; a component whose STEP already
    exists with the same fingerprint is skipped, and with `previous` set, an unchanged component
    (same document version or same fingerprint) is copied from the previous snapshot instead of
    exported. Run the same script again until it reports remaining == 0;
@@ -290,7 +291,22 @@ class Scanner(object):
         for i in range(root.occurrences.count):
             visit(root.occurrences.item(i), None, 'root')
         root_solids = [b for b in root.bRepBodies if b.isSolid]
-        if root_solids:
+        if root_solids and root.occurrences.count == 0:
+            # A part document: its bodies sit in the root component and there are no occurrences.
+            # The root becomes the one component, placed once at the origin.
+            ck = comp_key(root)
+            rec = {'key': ck, 'name': root.name, 'part_number_text': None, 'description': None, 'document': 'root',
+                   'linked': False, 'bodies': [], 'source': None, 'fingerprint': None, 'children': 0,
+                   'mesh_bodies': root.meshBodies.count, 'root': True}
+            rec['bodies'], rec['source'], rec['fingerprint'] = self.comp_numbers(root, root_solids)
+            comps[ck] = rec
+            comp_order.append(ck)
+            name = strip_version(root.name)
+            occs.append({'id': name, 'name': name, 'fusion_name': root.name, 'component': ck, 'parent': None,
+                         'placement_fusion_mm': mat_mm(adsk.core.Matrix3D.create()), 'light_bulb_on': True,
+                         'visible': True, 'grounded': True, 'referenced': False, 'suppressed': False, 'root': True})
+            issues.append({'code': 'part_document', 'message': 'a part document: its %d solid bodies in the root component are imported as one part placed at the origin' % len(root_solids)})
+        elif root_solids:
             issues.append({'code': 'root_bodies', 'message': '%d solid bodies sit in the root component and are not imported' % len(root_solids)})
 
         # ids: slug of the name, made unique in order of first use

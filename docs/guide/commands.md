@@ -23,7 +23,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig fusion-params`](#jig-fusion-params): write a Fusion script that changes user parameters in a made part
 - [`jig fusion-compare`](#jig-fusion-compare): compare a Fusion self-check with the native build
 - [`jig fusion-import-script`](#jig-fusion-import-script): write the Fusion script that imports the active robot document
-- [`jig fusion-import-changes`](#jig-fusion-import-changes): what changed between two imports of the same robot
+- [`jig fusion-import-changes`](#jig-fusion-import-changes): what changed between two imports of the same robot (documents matched by Fusion id, so a rename is a rename)
 - [`jig fusion-candidates-script`](#jig-fusion-candidates-script): write the read-only script that lists the team project's documents
 - [`jig fusion-copy-script`](#jig-fusion-copy-script): write the Fusion script that copies the robot into a named copy (sandbox only)
 - [`jig fusion-place-script`](#jig-fusion-place-script): write the Fusion script that places a brief's parts in a robot copy, with its self-check
@@ -40,7 +40,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 - [`jig check`](#jig-check): run the verification stages for a frozen brief and its parts
 - [`jig style`](#jig-style): the robot's style profile; with --part, how a new part differs
 - [`jig render`](#jig-render): pictures of a part (shaded views, contact sheet, labelled line drawing) or of a robot snapshot at any pose
-- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench
+- [`jig snapshot`](#jig-snapshot): robot snapshot: info, verify, pose, poses, differs, field, tree, measure, prepare, bench
 - [`jig testrobot`](#jig-testrobot): synthetic test robot with planted faults
 - [`jig view`](#jig-view): write a self-contained HTML 3D viewer (read-only) for a part file or a robot snapshot
 
@@ -69,7 +69,8 @@ positional arguments:
     fusion-import-script
                         write the Fusion script that imports the active robot document
     fusion-import-changes
-                        what changed between two imports of the same robot
+                        what changed between two imports of the same robot (documents matched by
+                        Fusion id, so a rename is a rename)
     fusion-candidates-script
                         write the read-only script that lists the team project's documents
     fusion-copy-script  write the Fusion script that copies the robot into a named copy (sandbox
@@ -98,7 +99,7 @@ positional arguments:
     style               the robot's style profile; with --part, how a new part differs
     render              pictures of a part (shaded views, contact sheet, labelled line drawing) or
                         of a robot snapshot at any pose
-    snapshot            robot snapshot: info, verify, pose, poses, differs, tree, measure,
+    snapshot            robot snapshot: info, verify, pose, poses, differs, field, tree, measure,
                         prepare, bench
     testrobot           synthetic test robot with planted faults
     view                write a self-contained HTML 3D viewer (read-only) for a part file or a
@@ -331,7 +332,7 @@ options:
 
 ## `jig fusion-import-changes`
 
-What changed between two imports of the same robot.
+What changed between two imports of the same robot (documents matched by Fusion id, so a rename is a rename).
 
 ```text
 usage: jig fusion-import-changes [-h] previous current
@@ -869,13 +870,13 @@ options:
 
 ## `jig snapshot`
 
-Robot snapshot: info, verify, pose, poses, differs, tree, measure, prepare, bench.
+Robot snapshot: info, verify, pose, poses, differs, field, tree, measure, prepare, bench.
 
 ```text
-usage: jig snapshot [-h] {info,verify,pose,poses,differs,tree,measure,bench,prepare} ...
+usage: jig snapshot [-h] {info,verify,pose,poses,differs,field,tree,measure,bench,prepare} ...
 
 positional arguments:
-  {info,verify,pose,poses,differs,tree,measure,bench,prepare}
+  {info,verify,pose,poses,differs,field,tree,measure,bench,prepare}
     info                counts, joints, unknowns and sizes
     verify              recompute volume, bounding box and face count; list disagreements
     pose                move joints (or set a named pose); print placements that changed
@@ -883,6 +884,8 @@ positional arguments:
                         remove
     differs             mark a part as different from the real robot (or --clear), or list the
                         marked parts
+    field               field components (floor tiles: not the robot): list, --add, --remove,
+                        --propose
     tree                the kinematic roots and the joint tree forward kinematics walks
     measure             measure the robot for a brief: find, joints, box, axes, planes, distance,
                         near (robot frame, mm)
@@ -979,6 +982,24 @@ options:
   --by BY          who says so
   --date DATE      when (ISO date)
   --clear          remove the mark
+```
+
+### `jig snapshot field`
+
+Field components (floor tiles: not the robot): list, --add, --remove, --propose.
+
+```text
+usage: jig snapshot field [-h] [--add NAME|ID] [--remove NAME|ID] [--propose] dir
+
+positional arguments:
+  dir               robot snapshot folder (the one holding manifest.json)
+
+options:
+  -h, --help        show this help message and exit
+  --add NAME|ID     mark as field: an occurrence id, a name, or a base name (every instance); its
+                    children follow
+  --remove NAME|ID  mark as robot again (also a part tagged or proposed as field)
+  --propose         list what the proposal rules would add, changing nothing
 ```
 
 ### `jig snapshot tree`

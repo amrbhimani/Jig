@@ -26,7 +26,7 @@ Stages exchange files in the run folder, never conversation. You (the planner) s
 
 ## Stage 1: build, one builder per part (spec 6.4)
 
-Each part gets its own `jig:builder`, and parts build side by side: start every part's builder in the same message. Parts never depend on each other at this stage: each is built in its own frame, and what two parts share (an interface's holes) is fixed in the brief as each part's own `holes` requirement, so no builder waits for another or can move a shared hole. On a machine short of memory (`jig doctor`), or past 4 parts, start them in batches of 4.
+Each part gets its own `jig:builder`, and parts build side by side: start every part's builder in the same message. Parts never depend on each other at this stage: each is built in its own frame, and what two parts share (an interface's holes) is fixed in the brief, and each builder's view lists those holes in its own frame under `interfaces`, so no builder waits for another or can move a shared hole. The part stage does not check interface holes: the fit stage does. On a machine short of memory (`jig doctor`), or past 4 parts, start them in batches of 4.
 
 Start each builder with only:
 
@@ -59,7 +59,7 @@ When the part stage passes, start both checkers in the same message so they run 
 
 Each gets a fresh context: never paste a builder's report, your plan or the other checker's result into their prompts. Each writes `run/reports/fit.md` or `run/reports/physics.md` and returns a short verdict. Then read `run/summary.json`, `run/stage-fit.json` and `run/stage-physics.json` yourself; the engine's statuses decide, not the agents' words. If an agent's verdict and the engine's files disagree, believe the files and say so.
 
-- Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder of the part that failed that one failure (loop n+1), run the part stage, then rerun the stage that failed. A shared interface hole that does not line up is a brief error when both parts meet their own `holes` requirements: the part-frame holes do not map to the same robot point. Fix the brief, not a builder.
+- Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder of the part that failed that one failure (loop n+1), run the part stage, then rerun the stage that failed. A shared interface hole that does not line up: compare the builder's measured hole with the part-frame point in its view. A builder that missed the point gets that failure; a hole that sits where the view says and still does not line up is a brief error (the interface or a placement). Fix the brief, not a builder.
 - A check with status `accepted` (an accepted risk in the brief that is no worse than its record): the stage passes and it is not a failed loop. Report it as "accepted, still present" with the record's id, who and when, and the reason (`summary.json` `accepted`), every time, never as a pass.
 - Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
 - Run `status == "review"` (`ok: false`, no failures, `to_reviewer` not empty): every stage ran, but some checks are `unknown` or borderline and need the reviewer. Start the reviewer; the run is not "passed" until the user accepts what it says, and `/jig:send-to-fusion` treats it as not passed.

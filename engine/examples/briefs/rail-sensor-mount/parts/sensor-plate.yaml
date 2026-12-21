@@ -4,7 +4,7 @@ description: >
   Plate that carries the distance sensor; bolts to the bracket tab with two M3 screws on the
   shared interface. Part frame: origin on the plate's tab-side face between the two holes,
   axes as the robot's; the plate lies on the -x side of x = 0.
-material: PETG
+material: bambu_petg_basic
 params:
   - {name: plate_t, value: 3, unit: mm, comment: Plate thickness}
   - {name: plate_w, value: 28, unit: mm, comment: Plate width along Y}

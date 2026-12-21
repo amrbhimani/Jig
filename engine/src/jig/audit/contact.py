@@ -76,6 +76,19 @@ def _own(ctx) -> None:
             _OWNER[0] = None
 
 
+def _own(ctx) -> None:
+    """Clear the caches if they were filled from another snapshot than ctx's."""
+    import weakref
+
+    ref = _OWNER[0]
+    if ref is None or ref() is not ctx.snap:
+        clear_caches()
+        try:
+            _OWNER[0] = weakref.ref(ctx.snap)
+        except TypeError:  # not weakly referenceable: keep nothing between calls
+            _OWNER[0] = None
+
+
 def _morton(q: np.ndarray) -> np.ndarray:
     """Interleave three 10-bit integer coordinates into one key (Z-order)."""
     out = np.zeros(len(q), dtype=np.int64)
@@ -354,6 +367,7 @@ def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
     None if it would not mesh."""
     _own(ctx)
     key = (cid, k)
+    _own(ctx)
     if key not in _FINE:
         from OCP.BRep import BRep_Tool
         from OCP.BRepMesh import BRepMesh_IncrementalMesh

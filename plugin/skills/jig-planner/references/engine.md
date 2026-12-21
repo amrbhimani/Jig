@@ -8,10 +8,12 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@0be10f742277bb1d37b7927e5aefff52b2b17920#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@3ae1042c5e9cbd6b6e1dc898e85d5c50a94e92e4#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
+
+**Install check.** Tools that start and list do not prove the engine works: the server lists every tool even when the geometry kernel cannot import. Before saying the engine is installed, call `doctor` (its `kernel` check builds a 10 mm cube) and `build` on one part file. Both must answer `ok: true`. If `build` fails with `No module named 'OCP'` or another import error, the engine's dependencies resolved to a kernel it cannot use: report it as an engine fault, with the `doctor` output.
 
 `JIG_ENGINE_SOURCE` overrides where the engine comes from: a local checkout's `engine/` folder for development (set it in the environment Claude Code starts in).
 
@@ -22,6 +24,7 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `snapshot_info` | `jig snapshot info DIR` | robot name, document versions and save dates, counts, joints, unknowns |
 | `snapshot_pose` | `jig snapshot pose DIR --joint NAME=VALUE` | placements that change when joints move |
 | `snapshot_verify`, `snapshot_prepare` | | check / prepare an imported snapshot |
+| `snapshot_field` | `jig snapshot field DIR [--add NAME] [--remove NAME] [--propose]` | which occurrences are the field (tiles, field elements), left out of the robot's size, mass and rules; prepare proposes them, the user decides (`/jig:import-robot` step 4) |
 | `snapshot_measure` | `jig snapshot measure DIR WHAT ...` | exact numbers between robot parts at any pose (below) |
 | `snapshot_poses` | `jig snapshot poses DIR [list / set NAME J=V ... / remove NAME]` | the poses the team named (team.json); `set` and `remove` only when the user asks |
 | `snapshot_tree`, `snapshot_differs` | `jig snapshot tree DIR`, `jig snapshot differs DIR [OCC --reason ...]` | the joint tree; parts the team says differ from the real robot (setting one only on the user's words) |

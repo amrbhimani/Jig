@@ -19,6 +19,57 @@ full audit did not finish on it). The spec's speed and memory targets are not al
 below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
 (docs/guide/releasing.md).
 
+### Fixed: a fresh install builds parts again (2026-12-20)
+- build123d 0.15.0 (released 2026-12-18) replaced its OpenCascade binding (`cadquery-ocp`, module
+  `OCP`) with `nanocct`. Jig imports `OCP` directly, so a fresh install that resolved 0.15 failed
+  every part build with `ModuleNotFoundError: No module named 'OCP'` (the repository's own tests
+  use the lock file and did not see it; the installed-wheel job did). The requirement is now
+  `build123d>=0.14.0,<0.15`. Moving to 0.15 is later work.
+
+### Fixed: re-preparing a snapshot that is loaded, on Windows (2026-12-20)
+- `jig snapshot prepare` on a folder whose snapshot was loaded in the same process (the MCP server
+  keeps snapshots loaded) failed on Windows with `OSError: [Errno 22]` on `meshes/vertices.npy`:
+  Windows cannot rewrite a memory-mapped file. A loaded snapshot now has `close()`, and before
+  prepare or the picture meshes rewrite a folder every snapshot of it loaded in this process is
+  closed and dropped from the server's cache (`loader.release`). Mesh calls return copies, so no
+  caller keeps a file mapped. Each mesh file is written under a temporary name and then put in
+  place; a replace that another program blocks is `snapshot_in_use` with a fix line.
+
+### Fixed: a symmetric extrude or cut leaves no seam (2026-12-20)
+- The native builder made a symmetric extrude or cut as two halves fused at the sketch plane,
+  and a cut's cylinder kept the seam: the format trial's two-tab clamp had 15 faces where Fusion
+  has 14. It is now one tool solid from -d/2 to +d/2 (distance and through all). Of the 24
+  export-suite parts only the clamp changes (15 to 14 faces, 39 to 36 edges, same volume);
+  `tests/part/face_counts.json` records every suite part's face count, and a test fails on any
+  change.
+
+### Fixed: a renamed Fusion document is a rename, not a new robot (2026-12-20)
+- `jig fusion-import-changes` matched documents by name, so renaming the documents at the same
+  versions listed them as new and every part as added and removed. It now matches documents by
+  their Fusion data-file id (names only when a scan has no ids), reports `renamed` (with
+  `from_name`, `to_name` and any version change) and `removed`, and lists `parts_renamed` and
+  `occurrences_renamed`: occurrence ids carry a linked document's name, so they are matched by
+  their path of parts instead. Parts are matched by key, then within a matched document by their
+  own id (keys recorded in the older form), then by unique name.
+
+### Added: field components in a Fusion import (2026-12-20)
+- A Fusion import has no notion of the field, so the audit counted floor tiles as robot (starting
+  size 1219.2 mm, false blockers). `jig snapshot prepare` now proposes field components and marks
+  them in `team.json`, saying which rule fired for each: grounded and named field or tile, or
+  grounded and wider than 1.25 x the starting-size limit. It proposes only while the team has said
+  nothing about the field, so a choice is never overridden, and a re-import keeps it.
+- `jig snapshot field DIR [--add NAME|ID] [--remove NAME|ID] [--propose]` (MCP `snapshot_field`)
+  sets or clears it by hand; a base name marks every instance. `jig snapshot info` lists the field.
+- The audit report says in one line which field parts it left out of the robot's size, mass and
+  rule checks. On the recorded import of the test robot its rules and mass findings now match the
+  native snapshot's.
+
+### Fixed: a material requirement names the part's engine material (2026-12-17)
+- `jig brief validate` refuses a `material` requirement that names a family (`PETG`) when the part
+  names a specific material (`bambu_petg_basic`), since any material of that family would pass,
+  and one that names a different specific material. The two example briefs, and their part
+  files, now name `bambu_petg_basic`.
+
 ### Changed: the part view marks the holes the fit stage checks (2026-12-17)
 - `jig brief show --part ID` already gave, at every stage, each hole the part shares with another
   new part or must line up with on the robot, in the part's own frame; each `interfaces` entry

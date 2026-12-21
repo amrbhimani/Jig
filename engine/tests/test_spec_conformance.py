@@ -30,6 +30,15 @@ def _report(line: str, **numbers) -> None:
     print(f"\nSPEC {line}: " + json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in numbers.items()}))
 
 
+CI_SLACK = 2.0  # a shared CI runner is not the reference machine: its time bounds are this much wider
+
+
+def _bound(target_s: float) -> float:
+    """The time a test asserts: the spec's target here, CI_SLACK times it on CI (GitHub sets CI),
+    where the runner is slower and shared. Every timed test prints its measured figure either way."""
+    return target_s * CI_SLACK if os.environ.get("CI", "").lower() in ("1", "true", "yes") else target_s
+
+
 def _robot(factory, name: str, **kw) -> Path:
     from jig.testrobot.write import make_snapshot
 
@@ -102,7 +111,7 @@ def test_s10_go_to_checked_part_with_pictures_engine_share(clean_robot, tmp_path
     took = time.perf_counter() - t
     _report("10 go-to-checked-part (engine share)", seconds=took, target_s=300)
     assert s["status"] == "pass" and pres["pictures"]
-    assert took < 300
+    assert took < _bound(300)
 
 
 def test_s10_go_to_checked_part_with_pictures_whole():
@@ -129,7 +138,7 @@ def test_s10_rebuild_after_one_parameter_change():
         sm = r.summary()
         assert sm["cached_features"] == sm["features"] - 1
     _report("10 rebuild", seconds=max(times), target_s=1.0)
-    assert max(times) < 1.0
+    assert max(times) < _bound(1.0)
 
 
 DENSE_SCRIPT = r"""
@@ -182,19 +191,20 @@ def test_s10_static_audit_of_a_dense_1000_occurrence_robot(dense_run):
 @pytest.mark.slow
 def test_s10_full_static_audit_of_a_1000_occurrence_robot(scale_run):
     _report("10 static audit", seconds=scale_run["static_s"], parts=scale_run["static_parts"], target_s=120)
-    assert scale_run["static_parts"] >= 900 and scale_run["static_s"] < 120
+    assert scale_run["static_parts"] >= 900
+    assert scale_run["static_s"] < _bound(120)
 
 
 @pytest.mark.slow
 def test_s10_motion_audit_all_joints(scale_run):
     _report("10 motion audit", seconds=scale_run["motion_s"], joints=scale_run["joints"], target_s=600)
-    assert scale_run["motion_s"] < 600
+    assert scale_run["motion_s"] < _bound(600)
 
 
 @pytest.mark.slow
 def test_s10_snapshot_load(scale_run):
     _report("10 snapshot load", seconds=scale_run["load_s"], target_s=10)
-    assert scale_run["load_s"] < 10
+    assert scale_run["load_s"] < _bound(10)
 
 
 @pytest.mark.slow
@@ -220,7 +230,7 @@ def test_s10_three_view_picture_set(tmp_path):
     res = render.picture_set([{"geom": shape, "name": "bracket"}], tmp_path / "set")
     took = time.perf_counter() - t
     _report("10 picture set", seconds=took, pictures=len(res["pictures"]), target_s=2.0)
-    assert res["pictures"] and took < 2.0
+    assert res["pictures"] and took < _bound(2.0)
 
 
 def test_s10_install_size():

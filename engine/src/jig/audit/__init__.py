@@ -128,6 +128,10 @@ def run(
     for f in report.findings:
         f.pop("_size", None)
         f.pop("_draw", None)
+    if ctx.field_ids:  # one line: what the robot's size, mass and rules leave out
+        tops = sorted({snap.occurrences[o].name for o in ctx.field_ids})
+        report.checked["field"] = (f"{len(ctx.field_ids)} field part(s) left out of the robot's size, mass and rule checks "
+                                   f"(their top is the floor): {', '.join(tops[:6])}{' ...' if len(tops) > 6 else ''}")
     report.checked["run"] = {
         "checks": [c for c in CHECKS if c in enabled],
         "occurrences": len(snap.structure.occurrences),

@@ -119,6 +119,7 @@ def _main(args: argparse.Namespace) -> dict:
         "more_findings": max(0, len(report.findings) - TOP),
         "unknowns": [{"id": u["id"], "summary": u["summary"]} for u in report.unknowns],
         "report": path,
+        **({"field": report.checked["field"]} if report.checked.get("field") else {}),
         "time_s": report.checked["run"]["time_s"],
         **({"incremental": {k: inc[k] for k in ("full", "reason", "added", "removed", "changed", "joints_changed",
                                                  "rerun_focus", "rerun_checks", "carried_over") if k in inc}} if inc else {}),
