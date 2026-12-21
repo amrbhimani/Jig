@@ -89,6 +89,9 @@ def inv_rigid(a):
             rt[2][0], rt[2][1], rt[2][2], ti[2], 0.0, 0.0, 0.0, 1.0]
 
 
+TOUCH_MM3 = 1e-3  # an interference body this small is faces touching, not a clash (as fusion-place-compare)
+
+
 class Placer(object):
     def __init__(self, plan):
         self.plan = plan
@@ -231,6 +234,131 @@ class Placer(object):
                                and exp_dt <= tol_mm and exp_da <= tol_deg and back_dt <= tol_mm and back_da <= tol_deg})
         return rows
 
+    def remove_occurrences(self):
+        """Delete the occurrences the brief removes or replaces from the copy, before the new parts
+        go in (their children and joints go with them). Only the copy changes: the plan refused any
+        occurrence inside a linked component.
+
+        An occurrence moved into its assembly by cut and paste comes back where it was pasted from
+        when the paste's result is deleted (Fusion undoes the 'CutPaste' step; seen on the test
+        robot's whips): an occurrence of the same component under the same name that appears then
+        is deleted too, and reported. Anything else that goes or appears, or a timeline step that
+        fails after the deletion, stops the script (the copy is closed unsaved)."""
+        rows = []
+        plan = self.plan.get('remove') or []
+        if not plan:
+            return rows
+        occs = self.occurrences_by_id()
+        for r in plan:
+            o = occs.get(r['occurrence'])
+            if o is None:
+                raise Exception('remove: occurrence %r is not in the copy' % r['occurrence'])
+            ctx = o.assemblyContext
+            while ctx is not None:
+                if ctx.isReferencedComponent:
+                    raise Exception('remove: %r is inside the linked component %r; refusing to change another document'
+                                    % (r['occurrence'], ctx.fullPathName))
+                ctx = ctx.assemblyContext
+        sick = self.unhealthy_steps()
+        groups = self.drop_from_rigid_groups(plan, occs)
+        start = set(self.occurrences_by_id())
+        planned = set()
+        for r in plan:
+            planned |= {r['occurrence'], *r['with']}
+            o = self.occurrences_by_id()[r['occurrence']]
+            leaf, comp = r['occurrence'].split('+')[-1], o.component.name
+            seen = set(self.occurrences_by_id())
+            o.deleteMe()
+            restored = []
+            for _ in range(5):
+                now = self.occurrences_by_id()
+                came = [i for i in now if i not in seen]
+                if not came:
+                    break
+                for i in came:
+                    c = now[i]
+                    if i.split('+')[-1] != leaf or c.component.name != comp:
+                        raise Exception('remove: deleting %r brought %r into the copy; stopping' % (r['occurrence'], i))
+                    restored.append(i)
+                    c.deleteMe()
+            else:
+                raise Exception('remove: %r keeps coming back' % r['occurrence'])
+            r['_restored'] = restored
+        after = set(self.occurrences_by_id())
+        went = start - after
+        if went != planned or after - start:
+            raise Exception('remove: the copy lost %s and gained %s; the plan removes %s'
+                            % (sorted(went - planned), sorted(after - start), sorted(planned - went)))
+        new_sick = [n for n in self.unhealthy_steps() if n not in sick]
+        if new_sick:
+            raise Exception('remove: timeline steps fail after the deletion: %s' % new_sick)
+        for r in plan:
+            row = {'occurrence': r['occurrence'], 'reason': r['reason'], 'with': len(r['with']),
+                   'gone': r['occurrence'] not in after and all(w not in after for w in r['with'])}
+            restored = r.pop('_restored')
+            if restored:
+                row['restored_by_fusion_and_deleted'] = restored
+            mine = [g for g in groups if r['occurrence'] in g['for']]
+            if mine:
+                row['rigid_groups'] = [{k: g[k] for k in ('group', 'dropped', 'deleted')} for g in mine]
+            rows.append(row)
+        return rows
+
+    def drop_from_rigid_groups(self, plan, occs):
+        """A rigid group that holds an occurrence about to go fails once it is deleted (Fusion marks
+        the group's timeline step): take the occurrences out of the group first, at its place in the
+        timeline, or delete the group if fewer than two would stay. Handles groups whose members are
+        the direct children of the group's component (as Fusion builds them from the assembly)."""
+        todo = {}
+        for r in plan:
+            for oid in [r['occurrence'], *r['with']]:
+                o = occs.get(oid)
+                if o is None:
+                    continue
+                ctx = o.assemblyContext
+                comp = ctx.component if ctx is not None else self.root
+                ctx_id = oid.rsplit('+', 1)[0] if '+' in oid else ''
+                for g in o.rigidGroups:
+                    if g.parentComponent.name != comp.name:
+                        raise Exception('remove: %r is in the rigid group %r of another component; not handled'
+                                        % (oid, g.name))
+                    key = (ctx_id, g.name)
+                    t = todo.setdefault(key, {'comp': comp, 'group': g.name, 'drop': set(), 'for': set()})
+                    t['drop'].add(oid.split('+')[-1])
+                    t['for'].add(r['occurrence'])
+        out = []
+        tl = self.design.timeline if todo else None
+        for (_ctx, name), t in sorted(todo.items(), key=lambda kv: kv[0]):
+            comp = t['comp']
+            gn = comp.rigidGroups.itemByName(name)
+            members = [m.name for m in gn.occurrences]
+            keep = [comp.occurrences.itemByName(n) for n in members if n not in t['drop']]
+            if any(k is None for k in keep):
+                raise Exception('remove: the rigid group %r holds an occurrence that is not a child of %r; not handled'
+                                % (name, comp.name))
+            deleted = len(keep) < 2
+            if deleted:
+                gn.deleteMe()
+            else:
+                gn.timelineObject.rollTo(True)
+                try:
+                    coll = adsk.core.ObjectCollection.create()
+                    for k in keep:
+                        coll.add(k)
+                    if not gn.setOccurrences(coll, False):
+                        raise Exception('remove: Fusion refused to change the rigid group %r' % name)
+                finally:
+                    tl.moveToEnd()
+            out.append({'group': name, 'dropped': sorted(t['drop']), 'deleted': deleted, 'for': t['for']})
+        return out
+
+    def unhealthy_steps(self):
+        tl = getattr(self.design, 'timeline', None)
+        if tl is None or self.design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
+            return []
+        healthy = adsk.fusion.FeatureHealthStates.HealthyFeatureHealthState
+        return [tl.item(i).name for i in range(tl.count) if tl.item(i).healthState != healthy]
+
     def check_interference(self):
         t = time.time()
         occs = self.occurrences_by_id()
@@ -254,20 +382,39 @@ class Placer(object):
             r = res.item(k)
             a = body_owner.get(r.entityOne.entityToken)
             b = body_owner.get(r.entityTwo.entityToken)
+            # An InterferenceResult has entityOne, entityTwo, interferenceBody and isCreateBody only
+            # (Fusion 2707, read with dir() on real results). Touching faces come back as a body of
+            # volume 0 (areCoincidentFacesIncluded), a clash as a body with volume.
+            ib = r.interferenceBody
             if a is None or b is None:
-                # results may come back as native bodies: match by component and position
-                a = a or self.owner_of(r.entityOne, ids, occs)
-                b = b or self.owner_of(r.entityTwo, ids, occs)
+                # results come back as native bodies: match by component, then by where the
+                # interference is (two occurrences of one component, such as two whips)
+                a = a or self.owner_of(r.entityOne, ids, occs, ib)
+                b = b or self.owner_of(r.entityTwo, ids, occs, ib)
             if a not in new and b not in new:
                 continue
-            vol = r.interferenceBody.volume * 1000.0 if r.interferenceBody is not None else 0.0
-            rows.append({'parts': sorted([a, b]), 'volume_mm3': vol, 'coincident': bool(r.isCoincident)})
+            vol = ib.volume * 1000.0 if ib is not None else 0.0
+            rows.append({'parts': sorted([a, b]), 'volume_mm3': vol, 'coincident': vol <= TOUCH_MM3})
         rows.sort(key=lambda r: r['parts'])
         return {'bodies': ents.count, 'results': res.count, 'pairs': rows, 'time_s': time.time() - t}
 
-    def owner_of(self, body, ids, occs):
+    def owner_of(self, body, ids, occs, where=None):
         comp = body.parentComponent
         hits = [i for i in ids if occs[i].component == comp]
+        if len(hits) > 1 and where is not None:
+            # the occurrence whose bodies, in place, hold the interference volume's box
+            w = where.boundingBox
+            eps = 1e-4  # cm
+            inside = []
+            for i in hits:
+                for pb in occs[i].bRepBodies:
+                    bb = pb.boundingBox
+                    if (pb.isSolid and bb.minPoint.x - eps <= w.minPoint.x and bb.minPoint.y - eps <= w.minPoint.y
+                            and bb.minPoint.z - eps <= w.minPoint.z and w.maxPoint.x <= bb.maxPoint.x + eps
+                            and w.maxPoint.y <= bb.maxPoint.y + eps and w.maxPoint.z <= bb.maxPoint.z + eps):
+                        inside.append(i)
+                        break
+            hits = inside
         return hits[0] if len(hits) == 1 else 'unknown:%s' % body.name
 
     # ---------- main ----------
@@ -289,13 +436,15 @@ class Placer(object):
         t0 = time.time()
         self.guard()
         if self.plan['mode'] == 'place':
+            self.out['removed'] = self.remove_occurrences()
             self.place()
         t_place = time.time()
         self.out['placements'] = self.check_placements()
         self.out['motion'] = self.check_motion()
         self.out['interference'] = self.check_interference() if self.plan['interference']['new'] else None
         t_check = time.time()
-        ok = all(r['ok'] for r in self.out['placements']) and all(r['ok'] for r in self.out['motion'])
+        ok = (all(r['ok'] for r in self.out['placements']) and all(r['ok'] for r in self.out['motion'])
+              and all(r['gone'] for r in self.out.get('removed', [])))
         self.out['ok'] = ok
         tag = 'JIG_PLACE ' + json.dumps(self.out, separators=(',', ':'))
         if not ok:

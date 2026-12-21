@@ -1,0 +1,9 @@
+{
+ "what": "Design.analyzeInterference on real bodies (Fusion 2707.1.23, 2026-12-20): the placed transfer fin, the whip hub, the two whips, a side plate and shaft A on the sandbox test robot copy, areCoincidentFacesIncluded on. Read-only; the attributes are dir() of a real InterferenceResult.",
+ "result_attributes": ["cast", "classType", "entityOne", "entityTwo", "interferenceBody", "isCreateBody", "isValid", "objectType", "this", "thisown"],
+ "entity_type": "adsk::fusion::BRepBody",
+ "results": [
+  {"interference_body": {"volume_mm3": 0.0, "faces": 12, "isSolid": false, "area_mm2": 1736.1602504872756}, "isCreateBody": false},
+  {"interference_body": {"volume_mm3": 756.0000000000038, "faces": 16, "isSolid": false, "area_mm2": 1757.1602504872772}, "isCreateBody": false}
+ ]
+}

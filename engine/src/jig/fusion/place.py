@@ -138,15 +138,46 @@ def _motion_delta(j, step: float | None) -> float:
 
 
 def _moving_joints(ov, occ_id: str, prefer: list[str]) -> list[str]:
-    """One-degree joints that move this occurrence, the brief's motions first."""
+    """One-degree joints that move this occurrence, the brief's motions first; a joint on a removed
+    occurrence goes with it."""
     out = []
+    gone = getattr(ov, "removed", {}) or {}
     names = prefer + sorted(n for n in ov.joints if n not in prefer)
     for n in names:
         j = ov.joints.get(n)
-        if j is None or j.suppressed or len(j.dofs) != 1:
+        if j is None or j.suppressed or len(j.dofs) != 1 or j.occurrence_one in gone or j.occurrence_two in gone:
             continue
         if occ_id in ov.moved_by(n):
             out.append(n)
+    return out
+
+
+def _removed(brief, placed, snap) -> dict[str, str]:
+    """Robot occurrences the copy loses with the new parts: the brief's `remove` list and what each
+    placed part `replaces`, {occurrence id: why}. Each is deleted from the copy (with its children)
+    before the parts go in, so it is out of the clash checks on both sides. An occurrence inside a
+    linked component is refused: deleting it would change that other document."""
+    out = {x.occurrence: x.reason for x in getattr(brief, "remove", [])}
+    for p in placed:
+        for o in p.replaces:
+            out[o] = f"replaced by the new part {p.name!r}"
+    for o in out:
+        if o not in snap.occurrences:
+            raise JigError("unknown_occurrence", f"{o!r} is removed or replaced in the brief, but it is not in the snapshot",
+                           occurrence=o)
+        par = snap.occurrences[o].parent
+        while par is not None:
+            po = snap.occurrences[par]
+            if snap.components[po.component].linked:
+                raise JigError("removed_in_linked", f"{o!r} sits inside {par!r}, a linked component: removing it would change "
+                               "that component's own document, not only the robot copy", occurrence=o, linked=par,
+                               fix=f"remove {par!r} itself, or leave {o!r} in and accept its clashes")
+            par = po.parent
+        for p in placed:
+            m = p.placement.attach_to
+            if m is not None and (m == o or m.startswith(o + "+")):
+                raise JigError("mount_removed", f"part {p.id!r} mounts on {m!r}, which the brief removes ({o!r})",
+                               part=p.id, occurrence=o)
     return out
 
 
@@ -201,8 +232,11 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
         r = build(parts_dir / p.filename, dict(p.params) or None)
         shapes[p.id] = r.shape()
         native[p.id] = r.summary()
+    removed = _removed(brief, placed, snap)
     ov = Overlay(snap, [NewPart(p.id, p.name, shapes[p.id], p.placement.matrix, attach_to=p.placement.attach_to)
-                        for p in placed])
+                        for p in placed], removed=removed)
+    remove = [{"occurrence": o, "reason": why, "with": sorted(k for k in ov.removed if k.startswith(o + "+"))}
+              for o, why in removed.items()]
 
     # Fusion occurrence id of each new part: "<document>:<n>", n one more than any already there
     fusion_id, jig_id = {}, {}
@@ -250,7 +284,8 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
 
     near: dict[str, list[str]] = {}
     for p in placed:
-        near[p.id] = [o for o in ov.near_occurrence(jig_id[p.id], neighbour_mm, {}) if o not in to_fusion_id and o != jig_id[p.id]]
+        near[p.id] = [o for o in ov.near_occurrence(jig_id[p.id], neighbour_mm, {})
+                      if o not in to_fusion_id and o != jig_id[p.id] and o not in ov.removed]
         if p.placement.attach_to and p.placement.attach_to not in near[p.id]:
             near[p.id].append(p.placement.attach_to)
     neighbours = sorted({o for v in near.values() for o in v})
@@ -279,7 +314,7 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
     plan = {
         "copy_name": copy_name, "parts_folder": parts_folder, "target_mode": tgt.mode, **tgt.plan_fields(),
         "mode": mode, "tol_mm": TOL_MM, "tol_deg": TOL_DEG,
-        "parts": plan_parts, "motion_tests": motion_tests,
+        "parts": plan_parts, "motion_tests": motion_tests, "remove": remove,
         "interference": {"new": [fusion_id[p.id] for p in placed], "neighbours": neighbours},
         "save_description": "Jig: placed " + ", ".join(p.name for p in placed),
     }
@@ -290,7 +325,7 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
                    "jig_occurrence": jig_id[p["id"]], "attach_to": p["attach_to"],
                    "placement_robot_mm": p["placement_robot_mm"], "placement_fusion_mm": p["placement_fusion_mm"],
                    "native": native[p["id"]]} for p in plan_parts],
-        "motion_tests": motion_tests, "motion_notes": motion_notes,
+        "motion_tests": motion_tests, "motion_notes": motion_notes, "remove": remove,
         "neighbours": {fusion_id[k]: v for k, v in near.items()}, "neighbour_mm": neighbour_mm,
         "audit": expect_audit, "tol_mm": TOL_MM, "tol_deg": TOL_DEG,
     }
@@ -324,10 +359,15 @@ def write_place_script(brief_path, snapshot_dir, out_path, *, copy_name: str | N
                       for p in plan["parts"]],
             "motion_tests": [{"part": m["part"], "joint": m["joint"], "delta": m["delta"]} for m in plan["motion_tests"]],
             "motion_notes": expect["motion_notes"],
+            "remove": [{"occurrence": r["occurrence"], "reason": r["reason"], "with": len(r["with"])} for r in remove_of(plan)],
             "neighbours": len(plan["interference"]["neighbours"]),
             "audit": None if expect["audit"] is None else {"clashes": len(expect["audit"]["clashes"]),
                                                           "contacts": len(expect["audit"]["contacts"]),
                                                           "time_s": expect["audit"]["time_s"]}}
+
+
+def remove_of(plan_or_expect: dict) -> list[dict]:
+    return plan_or_expect.get("remove") or []
 
 
 def write_copy_script(out_path, *, source_name: str, copy_name: str, local_config=None, team_config=None) -> dict:
@@ -373,7 +413,8 @@ def parse_output(text: str, tag: str = "JIG_PLACE") -> dict:
 
 
 def compare(expect: dict, report: dict) -> dict:
-    """The self-check table: placements, motion, and Fusion's interference against jig.audit."""
+    """The self-check table: placements, motion, the occurrences the brief removes or replaces (gone
+    from the copy), and Fusion's interference against jig.audit."""
     tol_mm, tol_deg = expect["tol_mm"], expect["tol_deg"]
     want = {p["occurrence"]: p for p in expect["parts"]}
     rows = []
@@ -398,6 +439,12 @@ def compare(expect: dict, report: dict) -> dict:
                      "vs_snapshot_deg": r["vs_snapshot_diff_deg"], "restored_mm": r["restored_diff_mm"], "ok": bool(r["ok"])})
     for n in expect["motion_notes"]:
         rows.append({"part": n["part"], "check": "follows mount", "ok": None, "note": n["note"]})
+    gone = {r["occurrence"]: r for r in report.get("removed", [])}
+    for r in remove_of(expect):
+        g = gone.get(r["occurrence"])
+        rows.append({"part": r["occurrence"], "check": "removed from the copy", "reason": r["reason"],
+                     "with": len(r["with"]), "ok": bool(g and g.get("gone")),
+                     **({} if g else {"note": "not in the Fusion report"})})
     inter = None
     fi = report.get("interference")
     if expect.get("audit") is not None and fi is not None:
@@ -425,7 +472,8 @@ def compare(expect: dict, report: dict) -> dict:
 def verify_import(expect: dict, snapshot_dir, *, tol_mm: float = TOL_MM, tol_deg: float = TOL_DEG,
                   volume_rel_tol: float = 1e-4) -> dict:
     """After the copy is imported again: each new part is where the brief put it (robot frame), is
-    the same solid as the native build, and is fixed to its mount by a joint."""
+    the same solid as the native build, and is fixed to its mount by a joint; every occurrence the
+    brief removes or replaces is gone, with its children."""
     from jig.snapshot.loader import load
 
     snap = snapshot_dir if hasattr(snapshot_dir, "occurrences") else load(Path(snapshot_dir))
@@ -455,4 +503,7 @@ def verify_import(expect: dict, snapshot_dir, *, tol_mm: float = TOL_MM, tol_deg
             row["joint_to_mount"] = joined
         row["ok"] = dt <= tol_mm and da <= tol_deg and vol_ok and joined is not False
         rows.append(row)
+    for r in remove_of(expect):
+        still = [o for o in [r["occurrence"], *r["with"]] if o in snap.occurrences]
+        rows.append({"part": r["occurrence"], "check": "removed", "still_there": still, "ok": not still})
     return {"ok": all(r["ok"] for r in rows), "snapshot": str(getattr(snap, "root", snapshot_dir)), "rows": rows}
