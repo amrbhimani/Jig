@@ -170,10 +170,12 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
 def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
     """The part nearest a loose group, by exact distance. Candidates are taken in order of their
     (padded, so conservative) box distance, and the search stops when the next box is further than
-    the best exact distance found. Each candidate is measured with jig.audit.contact.distance and
-    the best distance so far (or the search radius) as its window: one farther away costs only its
-    mesh bounds, which never exceed the true distance."""
-    from jig.audit import contact
+    the best exact distance found. Each candidate is first bounded from below by its meshes
+    (jig.audit.contact.distance with a zero window: cheap, and never above the true distance); one
+    whose bound is no nearer than the best so far is skipped, the rest are measured exactly by
+    OpenCascade. (The staged exact search with a wide window was far slower here: two long channels
+    side by side on a spares rack have thousands of face pairs within a few millimetres.)"""
+    from jig.audit import contact, geom
     from jig.snapshot.bvh import box_distance
 
     ids, lo, hi = ctx.boxes()
@@ -193,12 +195,12 @@ def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
             cap = best[0].distance_mm if best is not None else radius
             if bd >= cap and best is not None:
                 break
-            if bound.get((m, o), -1.0) >= cap:
+            if (m, o) not in bound:
+                lb = contact.distance(ctx, m, o, ctx.placement(m), ctx.placement(o), window=0.0)
+                bound[(m, o)] = lb.distance_mm  # exact (touching) or a lower bound
+            if best is not None and bound[(m, o)] >= best[0].distance_mm:
                 continue
-            d = contact.distance(ctx, m, o, ctx.placement(m), ctx.placement(o), window=cap)
-            if not d.exact:
-                bound[(m, o)] = d.distance_mm
-                continue
+            d = geom.distance(ctx.shape(m), ctx.shape(o))
             if best is None or d.distance_mm < best[0].distance_mm:
                 best = (d, m, o)
         # every part whose box is within `radius` of the group's box was examined; the snapshot's

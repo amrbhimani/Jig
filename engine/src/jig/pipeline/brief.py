@@ -408,6 +408,9 @@ class InterfaceHole(_M):
     robot_point_mm: Vec3  # on the existing hole's axis, robot frame
     diameter_min_mm: float | None = None  # new part's hole
     diameter_max_mm: float | None = None
+    # the existing hole's largest diameter; default: the new hole's diameter plus
+    # fit.EXISTING_HOLE_MARGIN_MM (a fastener for the new hole must be held by the existing one)
+    existing_diameter_max_mm: float | None = None
 
 
 class Interface(_Req):

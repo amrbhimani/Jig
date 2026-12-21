@@ -116,6 +116,12 @@ def _add_guard(raw):
                                 "text": "The belt guard clears the belt's runs by 3 mm."})
 
 
+def _screw_on_big_hole(raw):
+    r9 = next(r for r in raw["requirements"] if r["id"] == "R9")
+    h = next(h for h in r9["holes"] if h["name"] == "M4 front outer")
+    h["part_point_mm"], h["robot_point_mm"] = [0, 0, 2], [144, 0, 71]
+
+
 DEFECTS = [
     Defect("hole_off_grid", "rail-sensor-mount", "one base hole of the bracket 0.6 mm off the rail's 8 mm grid",
            "fit", ("R9", "style:sensor-bracket"), "0.60 mm",
@@ -139,6 +145,9 @@ DEFECTS = [
     Defect("interface_disagrees", "rail-sensor-mount", "one sensor plate hole at y -9.5 where the shared interface says -8",
            "fit", ("IF1",), "1.50 mm",
            file_edits={"sensor-plate.yaml": [("      - point: [-grid, 0]", "      - point: [-9.5, 0]")]}),
+    Defect("screw_on_big_hole", "rail-sensor-mount", "one M4 base hole moved onto the rail's 14 mm centre hole: coaxial, but the screw falls through",
+           "fit", ("R9",), "a 14.0 mm hole", brief_edit=_screw_on_big_hole,
+           file_edits={"sensor-bracket.yaml": [("      - point: [grid, -grid]", "      - point: [0, 0]")]}),
     Defect("two_joint_clash", "transfer-fin", "a turret bumper clear of everything with one joint moving, into the lift carriage with turret and lift both moved",
            "fit", ("R2",), "each joint alone is clear", brief_edit=_add_bumper, new_files={"turret-bumper.yaml": BUMPER}, audit_only=True),
     Defect("near_belt_run", "transfer-fin", "a guard 2 mm above the transfer belt's upper run",
