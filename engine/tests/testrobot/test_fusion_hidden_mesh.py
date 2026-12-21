@@ -209,3 +209,40 @@ def test_mesh_bbox_and_validity():
     lo, hi = geo.mesh_bbox(Cylinder(10, 20).wrapped, 0.002)
     assert np.allclose(lo, (-10, -10, -10), atol=0.003) and np.allclose(hi, (10, 10, 10), atol=0.003)
     assert geo.is_valid(Box(1, 1, 1).wrapped)
+
+
+MESH_AUDIT_BOUND_S = 300.0  # 100 to 170 s measured with 4 workers (native: 55 s); over 1,000 s before the mesh path
+
+
+@pytest.mark.slow
+def test_audit_with_mesh_only_parts_is_quick_and_marked_approximate(mesh_import, fusion_built_dir):
+    """The faulty robot with its two hidden parts as meshes (a Fusion import): the whole audit, motion
+    and combined poses included, finishes within a bound (a mesh-only part takes the mesh path in
+    every sweep, not an exact search against each of its triangles), finds the geometry faults with
+    the native robot's numbers, leaves nothing unmeasured, and marks as approximate the dimensions
+    measured on a mesh-only part and no others."""
+    import os
+    import time
+
+    from jig import audit
+    from jig.snapshot.loader import load
+
+    t = time.perf_counter()
+    rep = audit.run(mesh_import)
+    took = time.perf_counter() - t
+    print(f"\nmesh-only audit: {took:.1f} s, by check {rep.checked['run']['time_by_check_s']}")
+    assert took < MESH_AUDIT_BOUND_S * (2 if os.environ.get("CI") else 1)
+    truth = json.loads((fusion_built_dir / "ground-truth.json").read_text(encoding="utf-8"))
+    sc = audit.score(rep, truth)
+    # the team notes are not in this import; everything else is found with the native numbers
+    assert [m["fault"] for m in sc["missed"]] == ["stale_note"], sc["missed"]
+    assert sc["found_with_numbers"] == sc["found"] == len(truth["faults"]) - 1, sc["matches"]
+    assert {u["kind"] for u in rep.unknowns} <= {"import_issue", "joint_no_limits", "pose_not_modelled", "starting_pose_not_named"}, rep.unknowns
+    hidden = {o.id for o in load(mesh_import).structure.occurrences if o.component in HIDDEN}
+    marked = [f for f in rep.findings if f.get("approximate")]
+    assert {f["check"] for f in marked} >= {"motion", "modelling"}  # the hidden deck: hit by the lift, 2 mm under a motor
+    for f in marked:
+        assert hidden & set(f["parts"]) and "known only as a mesh" in f["summary"]
+    for f in rep.findings:
+        if hidden & set(f["parts"]) and not f.get("approximate"):
+            assert "material" in f["summary"], f["summary"]
