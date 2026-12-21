@@ -172,6 +172,10 @@ From the exact distance, the shared volume and the round faces of the two parts:
   process together) after a task drops its geometry caches, and is replaced if that does not
   bring it under (fewer workers when the budget cannot give each 0.5 GB). `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
+- Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
+  are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap
+  cut off is reported from the meshes with `gap_within_mm` (how far off it can be) and a sentence
+  that says so; the part is reported as floating either way.
 - Motion and combined sweeps measure distance with `contact.distance`: two parts of few analytic
   faces (at most 20,000 face pairs) by OpenCascade directly, as before; heavier parts by a
   lower bound from their mesh boxes, then from the exact distance between their coarse meshes

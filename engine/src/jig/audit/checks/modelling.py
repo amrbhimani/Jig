@@ -130,24 +130,34 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
         return
     main = max(groups.values(), key=lambda g: (len(g), sorted(g)))
     loose = [sorted(g) for g in groups.values() if g is not main]
-    from jig.audit import parallel
-
     loose = sorted(loose)
     # with a focus, only the loose groups that hold a focus part are measured (the others report nothing)
     measured = [g for g in loose if ctx.in_focus(g)]
-    found = dict(zip(map(tuple, measured), parallel.run(ctx, "jig.audit.checks.modelling.nearest_task", measured)))
+    found = _nearest(ctx, measured)
     rows = []
     for g in loose:
         if not ctx.in_focus(g):
             rows.append({"parts": g, "nearest": None, "gap_mm": None, "outside_focus": True})
             continue
         nb = found[tuple(g)]
+        cut_off = bool(nb) and "cut_off" in nb  # not even the meshes' distance was found in time
+        nb = None if cut_off else nb
+        about = bool(nb) and not nb["exact"]
         best = (geom.Dist(nb["distance_mm"], np.asarray(nb["point_a"]), np.asarray(nb["point_b"]), False), nb["part"], nb["nearest"]) if nb else None
-        rows.append({"parts": g, "nearest": best[2] if best else None, "gap_mm": best[0].distance_mm if best else None})
+        rows.append({"parts": g, "nearest": best[2] if best else None, "gap_mm": best[0].distance_mm if best else None,
+                     **({"within_mm": nb["within_mm"]} if about else {}), **({"not_measured": True} if cut_off else {})})
         d, _m, o = best if best else (None, g[0], None)
         what = ctx.label(g[0]) if len(g) == 1 else f"{len(g)} parts ({ctx.label(g[0])} and others)"
         verb = "touches nothing" if len(g) == 1 else "touch only each other"
-        summary = f"{what} {verb}: {'it floats' if len(g) == 1 else 'they float'} {d.distance_mm:.2f} mm from {ctx.label(o)}, the nearest part." if d else f"{what} {verb}."
+        gap = (f"about {d.distance_mm:.1f} mm" if about else f"{d.distance_mm:.2f} mm") if d else ""
+        if d:
+            summary = f"{what} {verb}: {'it floats' if len(g) == 1 else 'they float'} {gap} from {ctx.label(o)}, the nearest part."
+        else:
+            summary = f"{what} {verb}."
+        if about:
+            summary += f" The gap is from the meshes, within {nb['within_mm']:.1f} mm: its exact measurement was cut off by the time limit."
+        elif cut_off:
+            summary += " How far the nearest part is was not measured: time limit."
         parts = sorted(g + ([o] if o else []))
         report.findings.append(
             finding(
@@ -157,25 +167,61 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
                 parts,
                 [ctx.name(p) for p in parts],
                 summary,
-                numbers={"gap_mm": d.distance_mm} if d else {},
+                numbers={"gap_mm": d.distance_mm, **({"gap_within_mm": nb["within_mm"]} if about else {})} if d else {},
                 limit={"gap_mm": ctx.opt.contact_tol_mm},
                 hidden_involved=any(ctx.hidden(p) for p in parts),
                 size=d.distance_mm if d else 0.0,
-                draw={"segment": [d.point_a.tolist(), d.point_b.tolist()] if d else None, "centre": ((d.point_a + d.point_b) / 2).tolist() if d else None, "label": f"gap {d.distance_mm:.2f} mm" if d else "", "focus": g},
+                draw={"segment": [d.point_a.tolist(), d.point_b.tolist()] if d else None, "centre": ((d.point_a + d.point_b) / 2).tolist() if d else None, "label": f"gap {gap}" if d else "", "focus": g},
             )
         )
     checked["floating"] = {"connected_groups": len(groups), "main_group_parts": len(main), "loose_groups": rows, "touch_tolerance_mm": ctx.opt.contact_tol_mm}
 
 
-def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
-    """The part nearest a loose group, by exact distance. Candidates are taken in order of their
-    (padded, so conservative) box distance, and the search stops when the next box is further than
-    the best exact distance found. Each candidate is first bounded from below by its meshes
-    (jig.audit.contact.distance with a zero window: cheap, and never above the true distance); one
-    whose bound is no nearer than the best so far is skipped, the rest are measured exactly by
-    OpenCascade. (The staged exact search with a wide window was far slower here: two long channels
-    side by side on a spares rack have thousands of face pairs within a few millimetres.)"""
-    from jig.audit import contact, geom
+GAP_BUDGET_S = 60.0  # CPU per worker for the exact gaps of all loose groups; past it, the meshes' distance
+
+
+def _nearest(ctx: Ctx, groups: list[list[str]]) -> dict[tuple, dict | None]:
+    """The part nearest each loose group and the gap. The coarse meshes give each group's few
+    candidates (shortlist_task); those are measured exactly, each within Options.exact_cap_s, as an
+    exact distance between two detailed parts can take minutes. A group none of whose candidates
+    settles in time keeps the meshes' distance, marked not exact, with how far off it can be."""
+    from jig.audit import parallel
+
+    cap = ctx.opt.exact_cap_s
+    keys = [tuple(g) for g in groups]
+    short = dict(zip(keys, parallel.run_capped(ctx, "jig.audit.checks.modelling.shortlist_task", groups, cap)))
+    pairs = [(r[2], r[3]) for k in keys if isinstance(short[k], list) for r in short[k]]
+    budget = None if cap is None else GAP_BUDGET_S * max(1, ctx.opt.workers)
+    exact = dict(zip(pairs, parallel.run_capped(ctx, "jig.audit.checks.modelling.gap_task", pairs, cap, budget_cpu_s=budget,
+                                               min_tasks=1)))  # even one is stopped at its limit
+    out: dict[tuple, dict | None] = {}
+    for k in keys:
+        rows = short[k]
+        if not isinstance(rows, list) or not rows:
+            out[k] = None if isinstance(rows, list) else {"cut_off": True}
+            continue
+        cands = []
+        for low, dm, m, o, pa, pb, dev in rows:
+            r = exact[(m, o)]
+            if isinstance(r, dict):
+                cands.append((r["distance_mm"], {**r, "part": m, "nearest": o, "exact": True}))
+            else:
+                cands.append((dm, {"distance_mm": dm, "point_a": pa, "point_b": pb, "part": m, "nearest": o, "exact": False, "within_mm": dev}))
+        best = min(cands, key=lambda c: c[0])
+        # exact only if no unmeasured candidate could be nearer
+        nearer = [low for (low, *_), c in zip(rows, cands) if not c[1]["exact"] and low < best[0]]
+        if best[1]["exact"] and nearer:
+            best = (best[0], {**best[1], "exact": False, "within_mm": best[0] - min(nearer)})
+        out[k] = best[1]
+    return out
+
+
+def shortlist_task(ctx: Ctx, group: list[str]) -> list[tuple]:
+    """The parts that may be nearest a loose group: (lower bound, mesh distance, group part, other
+    part, points, how far the mesh distance can be off), nearest first. Candidates are taken in
+    order of their (padded, so conservative) box distance, until the next box is further than the
+    nearest mesh distance can really be."""
+    from jig.audit import contact
     from jig.snapshot.bvh import box_distance
 
     ids, lo, hi = ctx.boxes()
@@ -184,34 +230,31 @@ def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
     glo = np.min([lo[idx[o]] for o in group], axis=0)
     ghi = np.max([hi[idx[o]] for o in group], axis=0)
     radius = 5.0
-    best = None
-    bound: dict[tuple[str, str], float] = {}  # lower bounds of pairs found farther than their window
+    seen: dict[tuple[str, str], tuple] = {}
+    upper = np.inf
     while radius < 1e5:
         near = [o for o in ctx.snap.near_box(glo, ghi, radius) if o in idx and o not in gs]
-        cands = sorted(
-            (box_distance(lo[idx[m]], hi[idx[m]], lo[idx[o]], hi[idx[o]]), m, o) for o in near for m in group
-        )
-        for bd, m, o in cands:
-            cap = best[0].distance_mm if best is not None else radius
-            if bd >= cap and best is not None:
+        for bd, m, o in sorted((box_distance(lo[idx[m]], hi[idx[m]], lo[idx[o]], hi[idx[o]]), m, o) for o in near for m in group):
+            if bd >= upper:
                 break
-            if (m, o) not in bound:
-                lb = contact.distance(ctx, m, o, ctx.placement(m), ctx.placement(o), window=0.0)
-                bound[(m, o)] = lb.distance_mm  # exact (touching) or a lower bound
-            if best is not None and bound[(m, o)] >= best[0].distance_mm:
-                continue
-            d = geom.distance(ctx.shape(m), ctx.shape(o))
-            if best is None or d.distance_mm < best[0].distance_mm:
-                best = (d, m, o)
+            if (m, o) not in seen:
+                dm, pa, pb, dev = contact.mesh_gap(ctx, m, o)
+                seen[(m, o)] = (max(0.0, dm - dev), dm, m, o, np.asarray(pa).tolist(), np.asarray(pb).tolist(), dev)
+                upper = min(upper, dm + dev)
         # every part whose box is within `radius` of the group's box was examined; the snapshot's
         # boxes contain their parts, so a nearer one cannot lie outside
-        if best is not None and best[0].distance_mm <= radius:
+        if upper <= radius:
             break
         radius *= 4
-    if best is None:
-        return None
-    d, m, o = best
-    return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "part": m, "nearest": o}
+    return sorted(r for r in seen.values() if r[0] <= upper)
+
+
+def gap_task(ctx: Ctx, pair) -> dict:
+    """Exact distance between two parts in the saved pose, with its closest points."""
+    from jig.audit import geom
+
+    d = geom.distance(ctx.shape(pair[0]), ctx.shape(pair[1]))
+    return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist()}
 
 
 # ---------------------------------------------------------------- duplicates
