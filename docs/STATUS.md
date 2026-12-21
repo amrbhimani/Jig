@@ -1,10 +1,12 @@
 # Build status
 
-Updated 2026-12-17 for version 0.1.0, which is not yet tagged. This page says:
+Updated 2026-12-20 for version 0.1.0, which is not yet tagged. This page says:
 - what works;
 - what was measured, and where;
 - what is not verified;
-- what still needs Fusion.
+- what has run in Fusion, and what still needs it.
+
+A line marked **PENDING (audit session)** waits for a measurement that is still being made. Its number is left out on purpose.
 
 `docs/SPEC.md` says what Jig must do. `docs/spec-coverage.md` maps sections 5 to 12 of the spec to the code and its tests. `docs/ARCHITECTURE.md` describes the code's layout.
 
@@ -14,12 +16,14 @@ The finish line for 0.1.0 is that every part of Jig works end to end. The spec's
 
 | Run | Result | Where it runs |
 |---|---|---|
-| Default set | 753 tests: 743 passed, 10 skipped, in about 6 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
-| Installed wheel | Default set: 711 passed, plus smoke checks of every data file | macOS by hand (`scripts/test_wheel.py`); the release workflow repeats it on all three systems |
-| Slow set | About 80 tests | CI, Linux, in three parts |
+| Default set | 837 tests: 827 passed, 10 skipped, in about 4 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
+| Installed wheel | Default set: 828 passed, 10 skipped, plus smoke checks of every data file (2026-12-20) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems. CI runs the smoke checks on all three on every push |
+| Slow set | 94 tests | CI, Linux, in three parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
-The wheel run is older than the default run (711 against 719 on that day); the default set has grown since. Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work: 46 tools.
+Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work. The install check builds a part, because a server lists all its tools even when the geometry kernel cannot load (`bench/rehearsal/pin-check.py`).
+
+build123d is held below 0.15. That release replaced the OpenCascade binding Jig imports (`OCP`), so a fresh install failed every part build.
 
 ## What works (0.1.0)
 
@@ -27,28 +31,29 @@ The wheel run is older than the default run (711 against 719 on that day); the d
 |---|---|---|
 | Part format, native build, per-feature cache | `jig.part` | Done. Rebuild after one parameter change: 0.03 to 0.6 s |
 | Exact measurement | `jig.measure` | Done |
-| Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions |
-| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Ten planted defects are each caught by the intended stage; the sizes a load calculation needs are measured on the built part. `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged |
+| Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions. A material requirement names the engine material (`bambu_petg_basic`, not `PETG`); a part's `replaces` names the robot parts it takes the place of |
+| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Eleven planted defects are each caught by the intended stage, the newest a screw hole lined up with a larger hole that the screw would fall through; the sizes a load calculation needs are measured on the built part. `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged |
 | Physics | `jig.physics` | Done: 39 calculations, all on sourced data |
-| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 13 of 13 planted faults found with the right numbers, and nothing extra |
-| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail. A snapshot with no part geometry is `incomplete`, never ready, and says how to fix it |
+| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 13 of 13 planted faults found with the right numbers, and nothing extra. Motion and combined sweeps bound distances with the coarse meshes first, and measure exactly only near contact, within a CPU budget (`--motion-budget-s`). A pair or sweep that runs out of its limit is an unknown, never a pass |
+| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail. A snapshot with no part geometry is `incomplete`, never ready, and says how to fix it. Field parts (floor tiles) are proposed at prepare, confirmed by the user, and left out of the robot's size, mass and rules. A folder can be prepared again while its snapshot is loaded, on Windows too |
 | Test robot with planted faults (revision 2) | `jig.testrobot` | Done. The clean variant audits to 0 findings and 0 unknowns |
 | Pictures, drawings, print plate with time estimate, 3D viewer | `jig.render`, `jig.export`, `jig.viewer` | Done. The phone sheet has every new part's drawing; with nothing near the new parts, the clearance check names the nearest moving part and the close-up shows it |
 | Export: STEP, STL, 3MF | `jig.export` | Done |
-| Fusion scripts: part with timeline and self-check, robot import, placement in the robot copy | `jig.fusion` | Writing the scripts: done and tested offline. Each export writes a record of its document name, which placement reads. In Fusion: see below |
+| Fusion scripts: part with timeline and self-check, robot import, placement in the robot copy | `jig.fusion` | Done, and run in Fusion in the sandbox (below). Each export writes a record of its document name, which placement reads. Placement deletes from the copy what the new part replaces. A renamed robot document is reported as a rename, not a new robot. A part document's own bodies import as one part |
 | MCP server (one tool per command) and `jig doctor` | `jig.mcp`, `jig.doctor` | Done |
-| Parts library: 129 goBILDA and REV parts, with sourced dimensions | `jig.parts` | Done. Not yet a check inside `jig audit` |
-| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | One builder per part, in parallel (each owns its part; hook-enforced); builder and fit checker on Sonnet. Fusion reads ask once per document, writes every time; web tools ask while a real robot is in the project; each brief version is committed to git. Rehearsed on the test robot: the two-part brief passed every stage on the first loop, 120,783 agent tokens (`bench/rehearsal/`). A dry walk of the five commands is done offline |
+| Parts library: 129 goBILDA and REV parts, with sourced dimensions | `jig.parts` | Done as its own command. **PENDING (audit session):** the parts check inside `jig audit` |
+| Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | One builder per part, in parallel (each owns its part; hook-enforced); builder and fit checker on Sonnet. Fusion reads ask once per document, writes every time; web tools ask while a real robot is in the project; each brief version is committed to git. Rehearsed on the test robot: the two-part brief passed every stage on the first loop, 120,783 agent tokens (`bench/rehearsal/`). `/jig:import-robot` and `/jig:send-to-fusion` have run end to end in Fusion, in the sandbox |
 | Packaging and release workflow | `engine/`, `scripts/`, `.github/workflows/release.yml` | The wheel and sdist build. The wheel was installed in a clean environment and passed its tests. No release has been tagged, and nothing is published |
 
 ## What was measured
 
-All numbers come from one Mac with 10 cores and 16 GB of memory. No 8 GB machine has been measured.
+Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says CI. No 8 GB machine has been measured.
 
 | What | Measured | Spec target |
 |---|---|---|
-| Install size | 692 MB | under 1 GB: **met** |
-| Test robot (100 occurrences): full audit | 38 to 49 s, about 1.2 GB | |
+| Install size, with Python | 637 MB, or 692 MB with compiled bytecode, by hand on macOS. On CI (2026-12-20): Linux 991.5 MB, macOS 910.1 MB, Windows 827.4 MB | under 1 GB: **met**, on Linux by only 8.5 MB |
+| Test robot (100 occurrences): full audit | 38 to 49 s, about 1.2 GB (before the sweep changes of 2026-12-20) | |
+| The same robot imported from Fusion: full audit with pictures | 1,048 s on 2026-12-17; its two hidden parts come across as meshes. **PENDING (audit session):** the time with the fix for mesh-only parts in sweeps | |
 | Test robot: `jig check` through every stage | 15 to 17 s | |
 | Test robot: an edit that changes one load | one check of 22 rerun, in 2.7 s | |
 | One real robot (about 2,000 occurrences, imported with read-only scripts): snapshot load | 0.39 s, 67 MB | under 10 s: **met** |
@@ -56,8 +61,10 @@ All numbers come from one Mac with 10 cores and 16 GB of memory. No 8 GB machine
 | Real robot: three standard pictures | 3.3 to 3.9 s on an idle machine, peak 3.5 GB (was 20 to 27 s at 5.4 GB) | 2 s: **missed** |
 | Real robot: preparing the snapshot | about 4 minutes with 3 workers, peak 2.3 GB (was 7 to 10 minutes at 4 to 6 GB) | |
 | Real robot: audit, quick checks (rules, mass, drivetrain, unknowns) | 40 s, 0.67 GB | |
-| Real robot: audit, contact and overlap stage | 48 minutes on six workers; 417 pairs left unknown at the 20 s limit; peak 6.0 GB | 2 minutes per 1,000 occurrences: **badly missed** |
-| Builder tokens per part | 80 to 81k in the rehearsal harness; 31k and 34k in a narrow stand-in agent | about 34k: met in the stand-in only. A clean install has not been measured |
+| Real robot: audit, contact and overlap stage | 48 minutes on six workers; 417 pairs left unknown at the 20 s limit; peak 6.0 GB (2026-12-17) | 2 minutes per 1,000 occurrences: **badly missed** |
+| Real robot: full audit | **PENDING (audit session):** time, workers, peak memory, findings, unknowns | static 2 minutes per 1,000 occurrences; motion 10 minutes |
+| Builder tokens per part | 80 to 81k in the rehearsal harness; 24k to 34k in a narrow stand-in agent | about 34k: met in the stand-in only. A clean install has not been measured |
+| Fusion export with self-check, 21-feature part | 14.5 s inside Fusion, 45.2 s for the whole call | under 60 s: **met** |
 | From "go" to a checked part with pictures | about 6 minutes (about 4 from the frozen brief) | under 5 minutes: **missed** |
 | Planning benchmark against plain Claude (G4) | Jig ahead on three of four cases, level on push-back | "every case": **not met** |
 | Part-format trial | 30 of 30 parts correct first try | |
@@ -66,29 +73,36 @@ All numbers come from one Mac with 10 cores and 16 GB of memory. No 8 GB machine
 
 - **Printing:** no part designed with Jig has been printed and mounted on a real robot.
 - **Other teams:** no team outside the builders has installed Jig. No real robot's audit findings have been checked against the physical robot.
-- **Real robot:** one has been imported, prepared, verified and drawn. Its full audit has not finished.
+- **Real robot:** one has been imported, prepared, verified and drawn. **PENDING (audit session):** whether its full audit finishes.
+- **A team's own Fusion project:** exports and placement have run only in the developers' sandbox.
 - **Other systems:** the guide's install steps were run on one Mac only. Windows and Linux are covered by CI.
+- **8 GB laptop:** nothing has been measured on one.
 - **Release:** the release workflow has never run, because no tag has been pushed.
 - **Builder tokens:** not measured in a clean Claude Code install. That needs a signed-in headless Claude.
 
-## Needs Fusion (not yet run in Fusion)
+## What has run in Fusion
 
-- **Plugin commands:** `/jig:import-robot` and `/jig:send-to-fusion` run end to end in the sandbox. The steps are written and checked against the hook offline.
-- **Robot copy:** placing parts in the robot copy with a rigid joint. The writer and its expectations are tested against the fake Fusion.
-- **Export suite:** 23 parts, covering the feature kinds, scored in Fusion. So far it has been scored offline only.
-- **Benchmarks:** the timed baseline and the tier 3 Fusion arm.
-- **Test robot revision 2:** its import is not yet recorded. The offline round-trip tests use revision 1's recording.
+All of it in the sandbox, except the read-only import of one real robot.
 
-Already done in Fusion:
-- 8 example parts match Fusion on volume, box and faces at every feature;
-- the sandbox test robot was imported and re-imported, with every part, joint and placement matching;
-- one real robot was imported with read-only scripts.
+- **Export suite (2026-12-20):** 24 parts, each exported, changed by one parameter where it has parameters, and re-imported. 23 pass at every feature. The other, a loft, comes across as a STEP body by design. One of the 23, the two-tab clamp, failed at first on a face count; after a fix in Jig's own builder it was rescored from the saved Fusion results, not exported again (`bench/baseline/fusion-suite/`).
+- **`/jig:import-robot` (Run A, 2026-12-17):** the test robot imported read-only, verified with 0 mismatches, closed unmodified.
+- **`/jig:send-to-fusion` (Run B, 2026-12-20):** one part exported, compared, placed in a copy of the robot, re-imported and verified (`bench/rehearsal/fusion-runs.md`). Placement took fixes to the engine on the way; the passing run started from the export and copy already made.
+- **Placement in the robot copy:** proven by Run B and, separately, by the placement session on its own copies. The part goes in at 0 mm and 0° from where the brief says, is jointed to its shaft and turns with it. Three replaced parts were deleted from the copy. Fusion's interference check agreed with `jig audit` both with the replaced parts left in (3 clashes) and with them gone (0).
+- **Robot import:** the test robot imported and re-imported with every part, joint and placement matching, revision 2 included.
+
+## Not yet run in Fusion
+
+- **Placement refusals:** a replaced part inside a linked component, and an id that is not in the snapshot. Tested offline only.
+- **A brief's own `remove` list:** the Fusion runs deleted parts through `replaces`. The list takes the same path and is tested offline.
+- **Benchmarks:** the timed baseline (one of six Fusion builds done) and the tier 3 Fusion arm.
 
 ## Known issues
 
-- **Audit on a large robot:** the audit is far too slow on a real robot (see the measurements above).
-- **Fusion work is paused:** Fusion's crash-recovery notice blocks every script until a person closes it (decision 007).
-- **Fit-stage interface check:** one tier 3 run put its screws in 14 mm clearance holes, and the fit-stage interface check passed it.
+- **Audit on a large robot:** the audit was far too slow on a real robot when last measured (above). **PENDING (audit session):** the state after the sweep changes.
+- **Plugin's engine pin:** the plugin on `main` starts the engine at commit 3ae1042. That is older than the fixes to placement, so with the installed plugin a placement leaves replaced parts in the copy and stops when Fusion finds a clash. The release moves the pin to the tag.
+- **Install size on Linux:** 991.5 MB against the 1,000 MB at which CI and the release workflow fail. A slightly larger dependency would stop a release.
+- **Placement report:** `saved_version` gives the copy's version before the save, one lower than the version Fusion ends at.
+- **Fusion's crash-recovery notice:** if Fusion shows it, every script times out until a person closes it (decision 007).
 - **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.
 
 ## How to work on it

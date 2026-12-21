@@ -17,10 +17,11 @@ On a pushed tag `vX.Y.Z`:
    (`scripts/test_wheel.py`), and checks the install size is under 1 GB.
 3. **github-release**: creates the GitHub release for the tag with both files attached and the
    tag's section of `CHANGELOG.md` as its notes.
-4. **pypi**: uploads both files to PyPI with trusted publishing. **Skipped unless you have set it
-   up** (below).
+4. **pypi**: uploads both files to PyPI with trusted publishing. **Skipped unless the repository
+   variable `PYPI_PUBLISH` is `true`** (below).
 
-If any step fails, later steps do not run; delete the tag, fix, and tag again.
+The GitHub release and the PyPI upload both wait for the tests on all three systems. They do not wait
+for each other.
 
 ## Before the first release
 
@@ -51,48 +52,138 @@ separated. On your own machine, the check reads them from `jig-local.json`.
 
 ## Each release
 
-From the repository root, on an up-to-date `main` with CI green:
+Do this from the repository root, on an up-to-date `main` with CI green. The commands use 0.1.0, the
+first release; put the new version in for later ones. `scripts/version.py` needs Python 3.11 or
+newer, so run it through uv.
 
-```bash
-python scripts/version.py --set 0.2.0
-```
-
-This writes the version into `engine/pyproject.toml`, `engine/src/jig/__init__.py`,
-`engine/uv.lock`, `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and
-pins the plugin's `.mcp.json` to start the engine from the tag `v0.2.0`, so users of that plugin
-version get that engine version.
-
-Then:
-
-1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty
-   `## [Unreleased]` above it. (For 0.1.0 the section is already there, headed
-   `## [0.1.0] - not yet tagged`: replace "not yet tagged" with the date. The version is already
-   0.1.0 everywhere, but run `python scripts/version.py --set 0.1.0` anyway: it is what pins the
-   plugin's `.mcp.json` to the tag `v0.1.0`; until then it starts the engine from a fixed commit.)
-2. Check and commit:
+1. **Start a release branch.** Until the tag exists on GitHub, a plugin pinned to it cannot start its
+   engine. New users install the plugin from `main`, so the release commit must not reach `main`
+   before the tag does.
 
    ```bash
-   python scripts/version.py --tag v0.2.0
-   git commit -am "Release 0.2.0"
+   git switch -c release-0.1.0
    ```
 
-3. Push the commit, wait for CI to pass on it, then tag and push the tag:
+2. **Set the version.**
 
    ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
+   uv run --no-project python scripts/version.py --set 0.1.0
    ```
 
-4. Watch the **Release** workflow in the Actions tab. When it is done, the release page has
-   `jig_cad-0.2.0-py3-none-any.whl` and `jig_cad-0.2.0.tar.gz`, and, if set up, PyPI has
-   `jig-cad 0.2.0`.
+   This writes the version into `engine/pyproject.toml`, `engine/uv.lock`,
+   `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and pins
+   `plugin/.mcp.json` to the tag `v0.1.0`, so users of that plugin version get that engine version.
+   `jig --version` reads the installed package, so it needs no change. Run it for 0.1.0 too, although
+   the version is already 0.1.0 everywhere: until then `.mcp.json` starts the engine from a fixed
+   commit.
 
-After the release, users update with `uv tool upgrade jig-cad` and, in Claude Code, by updating
-the `jig` marketplace (`/plugin marketplace update jig`).
+3. **Change the pins the script does not write.**
+   - `plugin/skills/jig-planner/references/engine.md` repeats the command in `.mcp.json`: replace the
+     commit after `Jig@` with `v0.1.0`.
+   - The install line in `README.md` and in `docs/guide/getting-started.md` installs whatever is on
+     `main`. To give users the release, change `Jig#subdirectory=engine` to
+     `Jig@v0.1.0#subdirectory=engine` in both, and in `docs/guide/troubleshooting.md`.
+     Beside `uv tool upgrade` in the getting-started page, say that a tagged install moves to a new
+     version by running the install line again with the new tag.
+
+   Then look for anything missed. The only lines left should be ones that say `v0.1.0`:
+
+   ```bash
+   git grep -n "Jig@" -- README.md docs/guide plugin
+   ```
+
+4. **Write the changelog date.** For 0.1.0, replace "not yet tagged" in the heading
+   `## [0.1.0] - not yet tagged` with the date. For later versions, rename `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty
+   `## [Unreleased]` above it. The whole section becomes the text of the GitHub release, so read it
+   through.
+
+5. **Change the pages that say the version is not out.** For 0.1.0: "not yet released" in `README.md`,
+   "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. Nothing marked `PENDING` should
+   be left. This finds them:
+
+   ```bash
+   git grep -nE "not yet (tagged|released)|PENDING" -- README.md CHANGELOG.md docs ':!docs/guide/releasing.md'
+   ```
+
+6. **Check, commit and push the branch.** The check must end with `OK: one version, 0.1.0, tag v0.1.0`.
+
+   ```bash
+   uv run --no-project python scripts/version.py --tag v0.1.0
+   ```
+
+   ```bash
+   git commit -am "Release 0.1.0"
+   ```
+
+   ```bash
+   git push origin release-0.1.0
+   ```
+
+7. **Wait for CI to pass on that commit.** CI runs on every branch. It runs only the smoke checks on
+   the installed wheel; the release workflow runs the whole default set on it, on three systems. To
+   find a problem before tagging rather than after, run the same thing here first:
+
+   ```bash
+   cd engine && uv build && cd .. && uv run --no-project --python 3.12 python scripts/test_wheel.py
+   ```
+
+8. **Put it on `main` and tag it, in one push.** `--atomic` makes both arrive or neither. If `main`
+   has moved on, `--ff-only` stops: merge `main` into the branch and go back to step 6.
+
+   ```bash
+   git switch main
+   ```
+
+   ```bash
+   git merge --ff-only release-0.1.0
+   ```
+
+   ```bash
+   git tag v0.1.0
+   ```
+
+   ```bash
+   git push --atomic origin main v0.1.0
+   ```
+
+9. **Watch the Release workflow** in the Actions tab. When it is done, the release page has
+   `jig_cad-0.1.0-py3-none-any.whl` and `jig_cad-0.1.0.tar.gz`. PyPI has `jig-cad 0.1.0` only if you
+   set it up; otherwise the `pypi` job shows as skipped.
+
+10. **Check that the released plugin builds a part.** The second argument is an empty work folder:
+
+    ```bash
+    python3 bench/rehearsal/pin-check.py plugin/.mcp.json /tmp/jig-pin-check engine/examples/parts/motor-bracket.yaml
+    ```
+
+    It starts the server exactly as the plugin does, from the tag, and exits with an error if a part
+    cannot be built. Listing the tools is not enough.
+
+If the workflow fails, nothing has been published by the steps after the failure. The tag is already
+what the plugin on `main` starts, so do not leave it deleted. Fix the problem and release the next
+version. Moving the tag is possible only while no GitHub release exists, and anyone who has already
+started the plugin may keep the old engine from uv's cache.
+
+### Updating, for users
+
+- **Engine.** An install from `main` updates with `uv tool upgrade jig-cad`. An install from a tag stays
+  on that tag: to move, run the install line again with the new tag. Put the new line in the release
+  notes.
+- **Plugin.** In Claude Code, `/plugin marketplace update jig`.
+
+## What can stop a release
+
+- **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-20 the Linux figure was
+  991.5 MB.
+- **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
+  dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
+  held below 0.15.
 
 ## What was not run
 
 This workflow has never been triggered: no tag has been pushed and nothing has been published.
-`scripts/version.py --set` and `--tag` were run on a copy of the repository; `uv build` and the
-wheel tests were run on macOS. The workflow files were checked to be valid YAML but were not run
-by GitHub, and no linter was run on them.
+`version.py --set 0.1.0` and `--tag v0.1.0` were run on a copy of the repository on 2026-12-20 and
+passed. The wheel was built and the whole default set run against it on macOS the same day; Linux
+and Windows have run only CI's smoke checks on the wheel. The `github-release` and `pypi` jobs have
+never run. `PYPI_PUBLISH` was not set on the repository on that day, so a tag pushed then would have
+published to GitHub only.

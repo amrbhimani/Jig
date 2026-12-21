@@ -14,10 +14,47 @@ Nothing yet after 0.1.0.
 The first release: every part of Jig works end to end on the test robot, from the command line
 and through the MCP server (import from Fusion, prepare and verify, audit, pictures and viewer,
 part builder, briefs and checks, physics, print plates and export, scripts that send parts to
-Fusion), and the import, prepare, verify and pictures have run on one team's real robot (the
-full audit did not finish on it). The spec's speed and memory targets are not all met; `docs/modules/render-export.md` and the notes
-below give the measured numbers. When the owner tags it, "not yet tagged" becomes the date
-(docs/guide/releasing.md).
+Fusion). The plugin's import and send commands have run end to end in Fusion, in a sandbox: a part
+exported, placed in a copy of the robot and checked by re-import. Of 24 parts scored in Fusion, 23
+match Jig's build and one is a STEP fallback by design. The import, prepare, verify and pictures
+have also run on one team's real robot. PENDING (audit session): the full audit on that robot.
+
+Not shown yet: no part designed with Jig has been printed and mounted, no outside team has used it,
+and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
+met. `docs/STATUS.md` has the measured numbers and what is not verified.
+
+### Fixed and proven: placing a part in the robot copy (2026-12-20)
+- A part's `replaces` and the brief's `remove` are now deleted from the robot copy before the new
+  parts go in, listed in the plan first, and checked by `jig fusion-place-compare` and
+  `jig fusion-place-verify`. An id that is not in the snapshot (`unknown_occurrence`), or that sits
+  inside a linked component (`removed_in_linked`), is refused. Before, a part always clashed with
+  the parts it replaced.
+- Placement finds a part's export record when the brief writes a size as `72.0` and the part file
+  as `72`.
+- The interference report no longer reads a property Fusion's result does not have, which stopped
+  the placement whenever a clash was found.
+
+### Fixed: through-all cuts and part documents in Fusion (2026-12-17 and 2026-12-20)
+- A symmetric through-all extrude or cut came out one-sided in Fusion (a hex bore cut half way). It
+  is now two through-all sides, and the script checks the extent Fusion made.
+- Importing a part document (bodies in the root component, no occurrences) gives one part at the
+  origin. Before, it came back empty.
+- The export suite is scored in Fusion: `bench/baseline/fusion-suite/`.
+
+### Added: a screw hole on a hole too large for it fails (2026-12-20)
+- An `interface` hole that lines up with an existing hole more than 1 mm larger than itself fails
+  the fit stage, with both diameters: the screw would pass through and hold nothing. Set
+  `existing_diameter_max_mm` on the hole to allow another size. An eleventh planted defect,
+  `screw_on_big_hole`, tests it.
+
+### Changed: the audit's limits, and what it says when it reaches them (2026-12-17 and 2026-12-20)
+- Motion sweeps and combined searches bound distances with the coarse meshes and measure exactly
+  only near contact. They share a CPU budget per worker (`--motion-budget-s`, 600 s by default).
+  Whatever is not finished is an unknown, never a pass.
+- A result counts only if its task stayed within its CPU limit.
+- Fixed: measured contacts were kept by part id between audits in one process, so a second audit
+  could reuse an earlier version of a part. They now belong to one snapshot.
+- `JIG_WORKERS` caps the audit's worker processes on a shared computer.
 
 ### Fixed: a fresh install builds parts again (2026-12-20)
 - build123d 0.15.0 (released 2026-12-18) replaced its OpenCascade binding (`cadquery-ocp`, module

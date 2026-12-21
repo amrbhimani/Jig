@@ -14,7 +14,8 @@ with nothing cached. Outputs are trimmed where you see `...`. Times will differ 
 - **The Jig plugin for Claude Code** (optional for this page): it lets Claude talk with you
   about your robot and call the engine for you. See [step 6](#6-use-it-from-claude-code).
 
-You need about 0.7 GB of disk space (the geometry kernel is most of it; see
+You need about 0.7 GB of disk space on a Mac, up to 1 GB on Linux (the geometry kernel is most of
+it; see
 [limits](limits.md#install-size)).
 
 ## 1. Install uv
@@ -65,7 +66,8 @@ Downloading cpython-3.12.14-macos-aarch64-none (download) (23.9MiB)
 Installed 1 executable: jig
 ```
 
-It took 64 seconds and used 638 MB for the engine plus 67 MB for Python. uv also keeps about
+It took 64 seconds and used 638 MB for the engine plus 67 MB for Python. On Linux it needs more,
+close to 1 GB in all. uv also keeps about
 580 MB of downloads in its cache; `uv cache clean` deletes them if you need the space.
 
 If the next command says `jig: command not found`, run `uv tool update-shell` and open a new
@@ -328,9 +330,9 @@ every check is reused and it takes 0.02 s.
 Everything above is what Claude does for you in a session, through the engine's MCP server
 (`jig mcp`), which keeps the geometry kernel loaded so a rebuild takes well under a second.
 
-> Installing the plugin into Claude Code was not run for this guide. The plugin and marketplace
-> files pass `claude plugin validate --strict` (run 2026-12-16), and the commands below are from
-> Claude Code's documentation.
+> Installing the plugin was run once, on 2026-12-16, on the Mac above with an empty Claude Code
+> configuration (`bench/rehearsal/clean-install.md`), using the `claude plugin` form of the commands
+> in step 2. A whole design session in that clean setup has not been run.
 
 1. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux, or
    `irm https://claude.ai/install.ps1 | iex` in PowerShell on Windows. You need a Claude Pro,
@@ -346,6 +348,10 @@ Everything above is what Claude does for you in a session, through the engine's 
 
 The plugin starts the engine with `uvx`, so uv must be installed (step 1). The first start
 downloads the engine like step 2 did.
+
+**Check that it can build**, not only that it starts: ask Claude to "run the Jig doctor, then build a
+part". Jig's tools are listed even when the geometry kernel cannot load, so a list of tools proves
+nothing.
 
 ## Check your setup
 

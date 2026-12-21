@@ -12,12 +12,16 @@ As of version 0.1.0 (December 2026):
 - **One team's real robot has been imported, by Jig's author, read-only.** The import from Fusion
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
+- **The full audit of a real robot is not shown.** It did not finish on 2026-12-17. **PENDING (audit
+  session):** the result with the faster sweeps. No team has checked its findings.
+- **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
   runs the tests on Windows and Linux.
 - **Memory has been measured on a 16 GB Mac only.** Jig is aimed at 8 GB laptops; that has not been
   measured.
-- **The planner and its agents have not been measured against the benchmark** (the spec's
-  planning cases and the timed comparison with building through the Fusion MCP).
+- **The planner does not beat plain Claude on every planning case.** It was ahead on three of four
+  and level on the fourth (`bench/g4/`). The timed comparison with building through the Fusion MCP
+  is not finished: one case of three has been run both ways.
 
 ## What Jig does not do
 
@@ -64,6 +68,9 @@ And some things it cannot know at all:
   untested starting values.
 - **Whether something meant to bend should.** A flexible part (TPU) that overlaps something is a
   warning, not a blocker: the CAD cannot show whether the bend is intended.
+- **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
+  sweeps share a budget. Whatever is not finished is listed as an unknown, never as passed. On a
+  large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled
   results say `"confidence":"sampled"` and give their step.
@@ -73,10 +80,15 @@ And some things it cannot know at all:
 - Supported features: sketches (line, arc, circle, rectangle, slot, polygon), extrude, revolve,
   cut, holes (simple, counterbore, countersink), fillet, chamfer, shell, linear and circular
   pattern, mirror, combine. Anything else comes across as a STEP body from that feature on.
-- Exported parts are new documents in the work folder named in `jig-team.json`. Placing them in
-  the team's robot copy is written and tested offline but has not been run in a team's project.
+- Exported parts are new documents in the work folder named in `jig-team.json`. Of 24 parts scored
+  in Fusion, 23 matched Jig's build at every feature; the loft came across as a STEP body, as
+  intended.
+- Placing a part in the robot copy has run in Fusion in the sandbox, not in a team's project. It
+  deletes the parts your brief says the new one replaces, from the copy only. It refuses to remove
+  a part inside a linked component; that refusal has been tested offline only.
 - The import cannot see contact sets, motion links between joints, joint drives, surface and mesh
-  bodies, bodies in the root component, sketches or parameters.
+  bodies, sketches or parameters. Bodies in an assembly's root component are left out and reported;
+  a document that is one part, with no components, does import.
 - Hidden parts come across as triangle meshes (Fusion's STEP export leaves them out). Clearances
   against them are good to 0.02 mm; they have no exact holes or faces.
 - Fusion and Jig's kernel measure the same solid a little differently. A part's volume up to 0.1 %
@@ -87,8 +99,18 @@ And some things it cannot know at all:
 
 ## Install size
 
-The spec's budget is under 1 GB including the geometry kernel. Measured on macOS (Apple silicon),
-a fresh environment from the wheel with Python 3.12.14:
+The spec's budget is under 1 GB including the geometry kernel. CI measured the installed wheel with
+its Python on 2026-12-20:
+
+| System | Environment, MB | Python, MB | Total, MB |
+|---|---|---|---|
+| Linux | 895.2 | 96.4 | **991.5** |
+| macOS | 622.9 | 287.2 | **910.1** |
+| Windows | 639.8 | 187.6 | **827.4** |
+
+Linux is only 8.5 MB under the budget. CI's figure includes the test runner, and on macOS its Python
+is a larger build than the one uv installs. By hand on a Mac (Apple silicon), a fresh environment
+from the wheel with Python 3.12.14 from uv:
 
 | | MB |
 |---|---|
@@ -96,7 +118,7 @@ a fresh environment from the wheel with Python 3.12.14:
 | Python itself (uv-managed, shared with other tools) | 70.7 |
 | **Total** | **692.4** |
 
-The largest packages:
+The largest packages, on the Mac:
 
 | Package | MB | Why it is there |
 |---|---|---|
@@ -115,7 +137,7 @@ uv also keeps the downloads in its cache (about 580 MB); `uv cache clean` remove
 report about 1.1 GB for a `uvx` run while the real use is close to the table above.
 
 CI measures this on macOS, Linux and Windows on every push and fails above 1,000 MB
-(`scripts/install_size.py`). If it ever gets close, these could go, in order of size saved for the
+(`scripts/install_size.py`). Linux is now close. These could go, in order of size saved for the
 work involved: threejs-materials (90 MB), jedi with IPython (about 20 MB), and ezdxf (16 MB), by
 asking build123d to make them optional or by installing build123d without them; and the 89 MB of
 compiled bytecode, by not compiling at install (the first run is then slower).
