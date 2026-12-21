@@ -23,6 +23,14 @@ Not shown yet: no part designed with Jig has been printed and mounted, no outsid
 and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### Fixed: `jig check --stage all` when the part or fit stage fails (2026-12-20)
+- The command crashed (`KeyError: 'physics'`) instead of reporting the failure, and wrote neither
+  `summary.json` nor `state.json`, so the failed loop was not counted. It now returns the failed
+  stage's findings, marks the later stages `not_run` with the reason ("the fit stage failed") in the
+  reply, `summary.json` and the stage files, and counts the loop. `to_reviewer` is left out when the
+  physics stage did not run, instead of being empty. Every shape is tested: each stage failing, with
+  and without `--keep-going` and `--pictures`, a part that does not build, the MCP tool, `--part`.
+
 ### Changed: heavy dependencies are held to measured versions (2026-12-20)
 - cadquery-ocp-novtk, scipy, numpy and threejs-materials have upper bounds. On Linux the install is
   991.5 MB against a limit of 1,000 MB, so a larger new version could have stopped a release
