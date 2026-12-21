@@ -100,7 +100,7 @@ All of it in the sandbox, except the read-only import of one real robot.
 
 - **Audit on a large robot:** the audit was far too slow on a real robot when last measured (above). **PENDING (audit session):** the state after the sweep changes.
 - **Plugin's engine pin:** the plugin on `main` starts the engine at commit 3ae1042. That is older than the fixes to placement, so with the installed plugin a placement leaves replaced parts in the copy and stops when Fusion finds a clash. The release moves the pin to the tag.
-- **Install size on Linux:** 991.5 MB against the 1,000 MB at which CI and the release workflow fail. A slightly larger dependency would stop a release.
+- **Install size on Linux:** 991.5 MB against the 1,000 MB at which CI and the release workflow fail. Nothing heavy can be left out, so the four largest packages are held to measured versions (decision 014). Growth in Python or a smaller package could still stop a release.
 - **Placement report:** `saved_version` gives the copy's version before the save, one lower than the version Fusion ends at.
 - **Fusion's crash-recovery notice:** if Fusion shows it, every script times out until a person closes it (decision 007).
 - **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.

@@ -170,13 +170,14 @@ started the plugin may keep the old engine from uv's cache.
   991.5 MB.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
-  held below 0.15.
+  held below 0.15, and the four heaviest packages are held to measured versions (decision 014).
 
 ## What was not run
 
 This workflow has never been triggered: no tag has been pushed and nothing has been published.
 `version.py --set 0.1.0` and `--tag v0.1.0` were run on a copy of the repository on 2026-12-20 and
-passed. The wheel was built and the whole default set run against it on macOS the same day; Linux
+passed (before the script also moved the pin in `engine.md`; that is covered by
+`engine/tests/test_version_script.py`). The wheel was built and the whole default set run against it on macOS the same day; Linux
 and Windows have run only CI's smoke checks on the wheel. The `github-release` and `pypi` jobs have
 never run. `PYPI_PUBLISH` was not set on the repository on that day, so a tag pushed then would have
 published to GitHub only.
