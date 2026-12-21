@@ -40,6 +40,14 @@
    "approved_on": "2026-12-17",
    "note": "R22 measures the hex bore on the part (feature_size of Hex bore, hex_engagement) instead of typed sizes; brief.md names the Hex bore feature. Rehearsal brief on the synthetic robot, frozen by the director, not a team's contract",
    "file": "versions/brief-v5.json"
+  },
+  {
+   "version": 6,
+   "sha256": "762dd1fce4cf90c9115335a17b1de5fa0ccab52dc89bc226b3db081391bfd869",
+   "approved_by": "director",
+   "approved_on": "2026-12-20",
+   "note": "finger-rotor-a replaces Whip Hub:1 and Surgical Tubing Whips 1 and 2 (revision 1 ids) by the replaces field instead of a note, so placement removes them from the robot copy. Rehearsal brief on the synthetic robot, frozen by the director, not a team's contract",
+   "file": "versions/brief-v6.json"
   }
  ]
 }

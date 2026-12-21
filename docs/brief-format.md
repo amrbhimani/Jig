@@ -53,8 +53,12 @@ says which checks and stages an edit reaches, and `jig check` reruns only those.
 material such as bambu_petg_basic), density_g_cm3? (needed for mass), params: {name: value},
 print_orientation?: {bed_normal, bed_x?, source}, placement?: {matrix (16 numbers, row-major,
 part frame to robot frame), attach_to? (existing occurrence id; the part moves with that
-occurrence's joints), source}, note?}`. `bed_normal` is the part-frame direction that points
+occurrence's joints), source}, replaces? (robot occurrence ids this part takes the place of;
+needs a placement), note?}`. `bed_normal` is the part-frame direction that points
 down into the bed. `bed_x` (at right angles to it) fixes the layout on the plate.
+`jig fusion-place-script` deletes the occurrences in a part's `replaces` and in the top-level
+`remove` from the robot copy before the part goes in (never from the team's own document), and
+refuses an id that is not in the snapshot or that sits inside a linked component.
 
 **Accepted risk** (spec section 7, "build anyway with the clash named"; principle 7, "record the
 risk"): `{id, requirement (a clearance requirement), parts (the finding's parts: brief part ids

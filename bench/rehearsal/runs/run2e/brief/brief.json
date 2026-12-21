@@ -25,7 +25,8 @@
    "params": {"hub_len": 72, "hub_side": 15, "hex_af": 8.15, "finger_reach": 46.3, "finger_thick": 6, "finger_width": 10, "finger_1_x": -30, "finger_2_x": 6},
    "print_orientation": {"bed_normal": [0, 0, -1], "source": "S5"},
    "placement": {"matrix": [1,0,0,0, 0,1,0,-60, 0,0,1,62.5, 0,0,0,1], "attach_to": "Transfer:1+2106-4008-1200 8mm REX Shaft (120mm):1", "source": "S1"},
-   "note": "replaces Whip Hub:1 and Surgical Tubing Whips 1 and 2, which stay in the snapshot; neighbours are covered by keep-outs instead of the general clearance check"}
+   "replaces": ["Transfer:1+Whip Hub:1", "Transfer:1+Surgical Tubing Whip (37.5mm):1", "Transfer:1+Surgical Tubing Whip (37.5mm):2"],
+   "note": "neighbours are covered by keep-outs instead of the general clearance check"}
  ],
  "motions": [
   {"name": "Shaft A turn", "joint": "Transfer A", "range": {"start": 0, "stop": 355, "step": 5}, "source": "S1"}

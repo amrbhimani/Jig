@@ -68,3 +68,21 @@ The run stopped there. The re-import and `fusion-place-verify` did not run. The 
 - **E8.** `fusion-place-script` finds a part's document by the build's digest. It builds with the brief's params, which are floats, so the Fusion parameter expressions read "72.0" where the part file has "72". The same shape then gets digest bb435941 against the export's d1e04af5, and the record is never matched. `/jig:send-to-fusion` now says: if `document_from` reports no export record while a record of that part exists, stop and report an engine fault, and only then use `--doc` with the record's `saved_document`. The digest fix removes the cause.
 - **E9.** The placement runtime reads `InterferenceResult.isCoincident`, which this Fusion does not have. It fails only when the interference check finds a pair, as here.
 - **Replaced parts.** `fusion-place-script` does not use the brief's `remove` or `replaces`. A part that replaces robot parts that stay in the copy always clashes with them. The rehearsal brief only names its replaced parts in a note.
+
+## Run B, placement to verify, passed (2026-12-20)
+
+This finished the run above on the same robot copy, which was still version 1. The engine was main 2b6412e, with the placement fixes for E8, E9 and replaced parts. The rehearsal brief was refrozen as version 6 by the director. The finger rotor now names what it replaces in `replaces`: Whip Hub:1 and Surgical Tubing Whips 1 and 2, checked against the import of the copy. A note said this before.
+
+The refreeze reran the 9 keep-out checks. `check --stage all` gave part 10/10 and fit 10/10, with physics in review on R20 and R21 only, as accepted before.
+
+| Step | Result |
+|---|---|
+| Placement script | Found the export "… (3)" through its export record, without `--doc`. It planned to delete the three replaced occurrences and expected 0 clashes, with 1 neighbour |
+| Place (approved write) | **Passed**, 16.1 s. Inserted linked at 0 mm and 0°, jointed to the 120 mm REX shaft. It followed Transfer A through 90° with 0 mm relative to the shaft, and the joint was restored. Fusion's interference check found 0 pairs. All three occurrences are gone, and the Transfer Rotor A rigid group kept its other members. Fusion brought whip 2 back once while deleting; the script deleted it again |
+| `fusion-place-compare` | **`ok: true`** on all 6 rows: placement, motion, three removals, and interference against `jig audit` (0 against 0) |
+| Re-import (read-only) | Copy version 2: 98 occurrences (100 − 3 + 1), 23 joints, 0 issues, 10.1 s. Closed unmodified |
+| `fusion-place-verify` | **`ok: true`**: the rotor at 0 mm and 0°, 16,714.3028 mm³ in Fusion and natively, jointed to its mount; the three occurrences are gone |
+| `fusion-import-changes` | Only the expected differences: the rotor added, the three occurrences removed, the copy from version 1 to 2 |
+| `snapshot verify` | `ok: true`, 70 checked, 0 mismatches |
+
+The only write was the placement in the copy. One small point: the placement report gives `saved_version: 1`, but the copy is at version 2 when reopened, so the version is read before Fusion moves it on.
