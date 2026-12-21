@@ -28,6 +28,21 @@
    "url": "https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/",
    "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
   },
+  "gb-1121-lengths": {
+   "title": "1121 Low-Side U-Channel (lengths sold); 3 Hole, 96mm listing",
+   "url": "https://gobilda.com/1121-series-low-side-u-channel",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 2"
+  },
+  "gb-2106-120": {
+   "title": "2106 REX Shaft 120mm",
+   "url": "https://www.gobilda.com/2106-series-stainless-steel-rex-shaft-8mm-diameter-120mm-length/",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 4"
+  },
+  "gb-3614-96": {
+   "title": "3614 Rhino Wheel 96mm, page",
+   "url": "https://gobilda.com/3614-series-rhino-wheel-14mm-bore-96mm-diameter-30a-durometer",
+   "ref": "plugin/skills/ftc-parts/references/gobilda.md section 8"
+  },
   "gb-model": {
    "title": "goBILDA model in an FTC robot assembly, measured in Fusion 2026-12-10",
    "ref": "plugin/skills/ftc-parts/references/gobilda.md section 9"
@@ -966,6 +981,21 @@
    }
   },
   {
+   "part_number": "1121-0003-0096",
+   "family": "gobilda-1121",
+   "name": "1121 Low-Side U-Channel, 3 hole, 96mm",
+   "dims": {
+    "length_mm": {
+     "value": 96,
+     "source": "gb-1121-lengths"
+    },
+    "bore_count": {
+     "value": 3,
+     "source": "gb-1121-lengths"
+    }
+   }
+  },
+  {
    "part_number": "1121-0012-0312",
    "family": "gobilda-1121",
    "name": "1121 Low-Side U-Channel, 12 hole, 312mm",
@@ -1667,6 +1697,17 @@
    }
   },
   {
+   "part_number": "2106-4008-1200",
+   "family": "gobilda-2106",
+   "name": "8mm REX Shaft, 120mm",
+   "dims": {
+    "length_mm": {
+     "value": 120,
+     "source": "gb-2106-120"
+    }
+   }
+  },
+  {
    "part_number": "2101-0006-0100",
    "vendor": "goBILDA",
    "name": "2101 6mm D-Shaft, 100mm",
@@ -2092,6 +2133,40 @@
    "envelope": [
     {
      "dim": "flange_od_mm",
+     "axes": 2
+    },
+    {
+     "dim": "width_mm",
+     "axes": 1
+    }
+   ]
+  },
+  {
+   "part_number": "3614-0014-0096",
+   "vendor": "goBILDA",
+   "name": "3614 Rhino Wheel, 14mm bore, 96mm diameter, 30A",
+   "kind": "wheel",
+   "dims": {
+    "diameter_mm": {
+     "value": 96,
+     "source": "gb-3614-96"
+    },
+    "width_mm": {
+     "value": 32,
+     "source": "gb-3614-96"
+    },
+    "mass_g": {
+     "value": 142,
+     "source": "gb-3614-96"
+    },
+    "bore_mm": {
+     "value": 14,
+     "source": "gb-3614-96"
+    }
+   },
+   "envelope": [
+    {
+     "dim": "diameter_mm",
      "axes": 2
     },
     {

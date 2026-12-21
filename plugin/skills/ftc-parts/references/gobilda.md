@@ -65,6 +65,7 @@ Put the origin at the centre of a 14mm bearing hole. Grid holes (Ø4mm) sit on a
 | Low-Side inner width | 43mm | 1121-0001-0048 | [1121 Low-Side U-Channel 48mm, schematic](https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/) |
 | Low-Side side-wall holes | row at 8mm pitch; hole centres 8mm from the base's outer face | 1121-0001-0048 | [1121 Low-Side U-Channel 48mm, schematic](https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/) |
 | Low-Side base pattern | Ø4mm, Ø14mm, Ø24mm circle, 16mm, 32mm, 8mm grid (same as 1120) | 1121-0001-0048 | [1121 Low-Side U-Channel 48mm, schematic](https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/) |
+| Low-Side U-Channel, 3 hole | 96mm length; 3 bearing bores | 1121-0003-0096 | [1121 Low-Side U-Channel (lengths sold)](https://gobilda.com/1121-series-low-side-u-channel), [3 Hole, 96mm listing](https://core-electronics.com.au/1121-series-low-side-u-channel-3-hole-96mm-length.html) |
 | goRAIL profile height | 24mm | 1109-0024-0048 | [1109 goRAIL 48mm, schematic](https://www.gobilda.com/1109-series-gorail-48mm-length/) |
 | goRAIL end tapped holes | M4 x 0.7mm, 12mm Depth, on 16mm spacing | 1109-0024-0048 | [1109 goRAIL 48mm, schematic](https://www.gobilda.com/1109-series-gorail-48mm-length/) |
 | goRAIL slot opening | 8mm | 1109-0024-0048 | [1109 goRAIL 48mm, schematic](https://www.gobilda.com/1109-series-gorail-48mm-length/) |
@@ -111,6 +112,7 @@ Put the origin at the centre of a 14mm bearing hole. Grid holes (Ø4mm) sit on a
 | REX shaft E-clip groove | 3.3mm from end (dimension to groove), 4mm (dimension shown to groove far side) | 2106-4008-0480 | [8mm REX Shaft 48mm, schematic](https://www.gobilda.com/8mm-rex-shaft-with-e-clip-stainless-steel-48mm-length/) |
 | REX shaft E-clip clearance | Ø12.3mm Clearance Diameter | 2106-4008-0480 | [8mm REX Shaft 48mm, schematic](https://www.gobilda.com/8mm-rex-shaft-with-e-clip-stainless-steel-48mm-length/) |
 | REX shaft length (example) | 48mm ("matches the outer width of channel" per search snippet of page) | 2106-4008-0480 | [8mm REX Shaft 48mm, schematic](https://www.gobilda.com/8mm-rex-shaft-with-e-clip-stainless-steel-48mm-length/) |
+| REX shaft, 120mm | 120mm length | 2106-4008-1200 | [2106 REX Shaft 120mm](https://www.gobilda.com/2106-series-stainless-steel-rex-shaft-8mm-diameter-120mm-length/) |
 | 6mm D-shaft diameter | Ø6mm D-Shaft | 2101-0006-0100 | [6mm D-Shaft 100mm, schematic](https://www.gobilda.com/2101-series-stainless-steel-d-shaft-6mm-diameter-100mm-length/) |
 | 6mm D-shaft flat-to-round | 5.5mm (flat to opposite round side; flat depth 0.5mm is derived, not stated) | 2101-0006-0100 | [6mm D-Shaft 100mm, schematic](https://www.gobilda.com/2101-series-stainless-steel-d-shaft-6mm-diameter-100mm-length/) |
 | 8mm round shaft | 8mm diameter stainless, e.g. 50mm and 200mm lengths (from product titles/URLs) | 2100 series | [8mm Shaft 50mm](https://www.gobilda.com/2100-series-stainless-steel-round-shaft-8mm-diameter-50mm-length/), [8mm Shaft 200mm](https://www.gobilda.com/2100-series-stainless-steel-round-shaft-8mm-diameter-200mm-length/) |
@@ -248,6 +250,7 @@ goBILDA's current belt systems are 5mm HTD (9mm width) and 2mm GT2 (6mm width). 
 | 14T sprocket hub | Ø28mm hub; 10.8mm overall width; 4mm (tooth plate to hub face) | 3310-0014-0014 | [3310 14T steel sprocket, schematic](https://www.gobilda.com/8mm-pitch-steel-hub-mount-sprocket-14mm-bore-14-tooth/) |
 | 14T sprocket holes | M4 x 0.7mm THRU-ALL on 16mm x 16mm; Ø4mm thru holes (rotated); Ø14mm bore; Ø16mm x 1mm deep recess | 3310-0014-0014 | [3310 14T steel sprocket, schematic](https://www.gobilda.com/8mm-pitch-steel-hub-mount-sprocket-14mm-bore-14-tooth/) |
 | Sprocket tooth counts sold | clamping 14T (8mm/12mm REX); set-screw 10T; press-fit 8T; 14mm-bore hub 14T steel, 16-42T acetal (even), 28/42/56/70T aluminium; 32mm-bore 28/42/56/70T | 3302, 3307, 3312, 3310, 3311 | [Sprockets & Chain category](https://www.gobilda.com/sprockets-chain) |
+| 3614 Rhino Wheel, 96mm | Ø96mm; 32mm wide; 142g; 14mm bore; 30A durometer | 3614-0014-0096 | [3614 Rhino Wheel 96mm, page](https://gobilda.com/3614-series-rhino-wheel-14mm-bore-96mm-diameter-30a-durometer) |
 
 ## 9. Measured from goBILDA models in Fusion
 

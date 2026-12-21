@@ -15,8 +15,19 @@ the file is in.
 
 ## First run: writing the file
 
-If no `jig-team.json` is found, stop before any Fusion work and set it up with the user. Ask these
-in one message, with the defaults shown, and say why each one matters:
+If no `jig-team.json` is found, stop before any Fusion work and set it up with the user, in two steps,
+so a new team is not asked thirteen questions before it sees anything:
+
+- **Before the import:** items 1 to 6 and 12, in one message. Only the project name and the work folder
+  must be exact. A user who does not know the exact paths of items 4 to 6 says so: write the file with
+  what you have, run the read-only listing (`/jig:import-robot` step 2), and fill in the paths from it
+  with the user. Leave a missing section out of the file; never invent a value. `doctor` then warns
+  about the missing sections, which is expected.
+- **Before the first brief** (or now, if the user wants to finish it): items 7 to 11 and 13. Nothing in
+  the import or the audit uses them. The planner asks for whatever is still missing when a part is
+  first designed.
+
+The items, with the defaults to show and why each one matters:
 
 1. **Team** number and name (used only in labels and reports).
 2. **Fusion project** that holds the robot CAD (the project name exactly as Fusion shows it).
@@ -42,16 +53,22 @@ in one message, with the defaults shown, and say why each one matters:
     `fits_mm` empty and offer the fit coupon from **ftc-print** (`scripts/fit_coupon.py`).
 11. **Print settings** the team normally uses (infill %, wall count, layer height): the physics
     stage rates printed parts with them.
-12. **Snapshot and brief folders** on this computer (defaults `robots/<robot>/snapshot` and
-    `jig/briefs`). If the team's repository is public, the snapshot folder must be git-ignored:
-    it holds their robot.
+12. **Snapshot and brief folders** on this computer (defaults `robots/` and `jig/briefs`), and whether
+    this folder is, or will be, a public repository. The import makes one folder per version,
+    `robots/<document>-v<version>/`, with the snapshot in `snapshot/` and its audit report and pictures
+    beside it. If the repository is or will be public, add the line `/robots/` to `.gitignore` now: it
+    holds their robot. Say too that `jig-team.json` itself names their Fusion project and folders, and
+    ask whether they want that public or ignored. Leave `jig.snapshot` out until the first import is
+    done; `/jig:import-robot` sets it.
 13. **Agents**: the default model tiers (builder `sonnet` at medium effort, fit checker `sonnet`,
     physics checker `haiku`, reviewer `fable`) and the token budget per run (default 400,000
     tokens for all agents of one build). Change them only if the user asks; say what it costs.
 
-Then write the file from the template (`references/jig-team.example.json`), show it to the user,
-and create an empty lessons log if there isn't one. Confirm the Fusion paths exist with a read-only
-script (`fcad.robot_versions()`) once the Fusion MCP is connected; a typo in a path makes
+Then write the file (`references/jig-team.example.json` shows every field; its values are examples,
+not defaults to copy), show it to the user with anything they did not choose marked as a default (the
+clearance floor of 3 mm and 5 mm preferred are never asked, so name them), and create an empty lessons
+log if there isn't one. The listing in `/jig:import-robot` step 2 confirms that the Fusion paths exist:
+check each path in the file against it, and no other script is needed. A typo in a path makes
 `guard_write` refuse every write, which is safe but confusing.
 
 ## Fields
