@@ -30,7 +30,7 @@ def _parser():
     e.set_defaults(func=lambda args: (_ for _ in ()).throw(JigError("no_snapshot", "no snapshot",
                                                                          dir_=args.dir)))
     b = ss.add_parser("boom", help="always crashes")
-    b.set_defaults(func=lambda args: 1 / 0)
+    b.set_defaults(func=lambda args: {}["missing"])  # a bug: KeyError
     sub.add_parser("mcp", help="the server itself").set_defaults(func=lambda a: None)
     return p
 
@@ -74,7 +74,7 @@ def test_errors_are_results_not_crashes():
     assert err and out["error"]["code"] == "no_snapshot"
     out, err = engine.call(tools["style_boom"], {})
     assert err and out["error"]["code"] == "internal_error"
-    assert "ZeroDivisionError" in out["error"]["message"]
+    assert "KeyError" in out["error"]["message"] and out["error"]["fix"] and out["error"]["where"]
     out, err = engine.call(tools["audit"], {"snapshot": "s"})
     assert err and out["error"]["code"] == "bad_arguments" and out["error"]["missing"] == "limit"
     out, err = engine.call(tools["audit"], {"snapshot": "s", "limit": 1, "checks": ["nope"]})

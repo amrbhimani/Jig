@@ -23,6 +23,15 @@ Not shown yet: no part designed with Jig has been printed and mounted, no outsid
 and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### Fixed: every command ends with coded JSON and a fix, never a traceback (2026-12-21)
+- A file that cannot be read or written, a text file that is not UTF-8, JSON that does not parse,
+  a junk .brep, a failure in the geometry kernel, a number that overflows or running out of memory
+  each give a coded error with a `fix`, from the command line and the MCP server alike. Anything
+  else is `internal_error` with the file and line; `JIG_DEBUG=1` shows the original traceback.
+  Every error code now has a fix (a table supplies one where the code had none).
+- NaN and Infinity are never printed (they were invalid JSON): they come out as `null`, listed
+  under `not_finite`.
+
 ### Fixed: a clearance the audit did not finish measuring is unknown, not a pass (2026-12-21)
 - The fit stage passed a clearance when the audit under it stopped before measuring everything (its
   deadline, the per-pair limit or the memory limit, the motion budget, a sweep's own limit, a

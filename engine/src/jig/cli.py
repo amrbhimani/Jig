@@ -6,7 +6,9 @@ Keep the top of every `cli.py` to standard-library imports (import the geometry
 kernel inside the handler), so `jig --help` stays fast.
 
 A handler is `func(args) -> dict | None`. The returned dict is printed as compact JSON.
-Raise `jig.core.JigError` for expected failures.
+Raise `jig.core.JigError` for expected failures. Anything else a handler raises (a file that
+cannot be read, a bug) is still printed as a coded error with a `fix` (jig.errors.as_error); set
+JIG_DEBUG=1 to get the original traceback instead.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import sys
 
 import jig
 from jig.core import JigError, emit
+from jig.errors import as_error, debug
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -48,7 +51,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = func(args)
     except JigError as err:
-        emit(err.to_dict())
+        emit(as_error(err).to_dict())
+        return 1
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception as err:
+        if debug():
+            raise
+        emit(as_error(err, command=getattr(args, "command", None)).to_dict())
         return 1
     if result is not None:
         emit(result)
