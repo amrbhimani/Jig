@@ -9,8 +9,8 @@ workflow.
 On a pushed tag `vX.Y.Z`:
 
 1. **build**: checks that the tag, `engine/pyproject.toml`, `jig --version`, the plugin's
-   `plugin.json`, the marketplace entry, the plugin's `.mcp.json` engine pin and `CHANGELOG.md`
-   all say the same version (`scripts/version.py --tag`), then builds the wheel and the sdist
+   `plugin.json`, the marketplace entry, every engine pin (the plugin's `.mcp.json` and
+   `engine.md`, and tagged install lines) and `CHANGELOG.md` all say the same version (`scripts/version.py --tag`), then builds the wheel and the sdist
    once.
 2. **test**: on macOS, Linux and Windows, installs that wheel into a fresh environment and runs the
    default test suite against the installed package, not the source tree
@@ -71,30 +71,23 @@ newer, so run it through uv.
    ```
 
    This writes the version into `engine/pyproject.toml`, `engine/uv.lock`,
-   `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and pins
-   `plugin/.mcp.json` to the tag `v0.1.0`, so users of that plugin version get that engine version.
+   `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`. It also moves the engine
+   pin to the tag `v0.1.0` in every file that has one: `plugin/.mcp.json`, which starts the engine,
+   `plugin/skills/jig-planner/references/engine.md`, and any install line already tied to a tag.
    `jig --version` reads the installed package, so it needs no change. Run it for 0.1.0 too, although
-   the version is already 0.1.0 everywhere: until then `.mcp.json` starts the engine from a fixed
+   the version is already 0.1.0 everywhere: until then the plugin starts the engine from a fixed
    commit.
 
-3. **Change the pins the script does not write.**
-   - `plugin/skills/jig-planner/references/engine.md` repeats the command in `.mcp.json`: replace the
-     commit after `Jig@` with `v0.1.0`.
-   - The install line in `README.md` and in `docs/guide/getting-started.md` installs whatever is on
-     `main`. To give users the release, change `Jig#subdirectory=engine` to
-     `Jig@v0.1.0#subdirectory=engine` in both, and in `docs/guide/troubleshooting.md`.
-     Beside `uv tool upgrade` in the getting-started page, say that a tagged install moves to a new
-     version by running the install line again with the new tag.
-
-   Then look for anything missed. The only lines left should be ones that say `v0.1.0`:
-
-   ```bash
-   git grep -n "Jig@" -- README.md docs/guide plugin
-   ```
+3. **First release only: tie the install lines to the tag.** The install lines in `README.md`,
+   `docs/guide/getting-started.md` and `docs/guide/troubleshooting.md` install whatever is on `main`.
+   To give users the release, change `Jig#subdirectory=engine` to `Jig@v0.1.0#subdirectory=engine` in
+   all three. Beside `uv tool upgrade` in the getting-started page, say that a tagged install moves to a
+   new version by running the install line again with the new tag. For later releases, step 2 moves
+   these lines and the check in step 6 fails if one names another version.
 
 4. **Write the changelog date.** For 0.1.0, replace "not yet tagged" in the heading
-   `## [0.1.0] - not yet tagged` with the date. For later versions, rename `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty
-   `## [Unreleased]` above it. The whole section becomes the text of the GitHub release, so read it
+   `## [0.1.0] - not yet tagged` with the date. For later versions, rename
+   `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it. The whole section becomes the text of the GitHub release, so read it
    through.
 
 5. **Change the pages that say the version is not out.** For 0.1.0: "not yet released" in `README.md`,
