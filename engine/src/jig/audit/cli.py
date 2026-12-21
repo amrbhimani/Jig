@@ -19,12 +19,12 @@ TOP = 10
 def register(subparsers) -> None:
     p = subparsers.add_parser(
         "audit",
-        help="audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, unknowns)",
+        help="audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, parts, unknowns)",
         description="jig audit <snapshot-dir> [options]   |   jig audit score <report.json> <ground-truth.json>",
     )
     p.add_argument("target", nargs="+", help="snapshot folder, or: score REPORT GROUND_TRUTH")
-    p.add_argument("--checks", default=None, help="comma-separated: interference,modelling,motion,clearance,combined,drivetrain,rules,mass,unknowns")
-    p.add_argument("--focus", action="append", default=None, metavar="OCCURRENCE_ID", help="only findings involving this occurrence (repeat for more)")
+    p.add_argument("--checks", default=None, help="comma-separated: interference,modelling,motion,clearance,combined,drivetrain,rules,mass,parts,unknowns")
+    p.add_argument("--focus", action="append", default=None, metavar="OCCURRENCE_ID", help="only findings involving this occurrence; a subassembly stands for every part under it (repeat for more)")
     p.add_argument("--floor-mm", type=float, default=3.0, help="clearance floor for moving parts (default 3)")
     p.add_argument("--preferred-mm", type=float, default=5.0, help="preferred clearance (default 5)")
     p.add_argument("--pictures", default=None, metavar="DIR", help="write one picture per finding here")
@@ -57,13 +57,13 @@ def _focus_ids(snap, values):
     return out
 
 
-@with_next_step
 def _times(by_check: dict) -> str:
     """One line of what the run spent its time on, slowest first; the rest under 0.1 s are left out."""
     rows = sorted(by_check.items(), key=lambda kv: -kv[1])
     return ", ".join(f"{k} {v:.1f} s" for n, (k, v) in enumerate(rows) if n == 0 or v >= 0.1)
 
 
+@with_next_step
 def _main(args: argparse.Namespace) -> dict:
     if args.target[0] == "score":
         if len(args.target) != 3:

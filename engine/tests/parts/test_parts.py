@@ -114,16 +114,16 @@ def test_lookup_by_part_number_and_by_name():
 
 
 def test_family_only_part_is_not_listed():
-    e = lookup("2106-4008-1200")
+    e = lookup("2106-4008-1000")
     assert e is not None and not e.listed
     assert e.value("across_corners_mm") == 8 and e.value("length_mm") is None
 
 
 def test_unknown_part_numbers():
-    assert lookup("3614-0014-0096") is None
+    assert lookup("9999-0014-0096") is None
     assert lookup("no number here") is None
     with pytest.raises(JigError) as err:
-        lookup_dict("3614-0014-0096")
+        lookup_dict("9999-0014-0096")
     assert err.value.code == "part_not_in_library"
     with pytest.raises(JigError) as err:
         lookup_dict("Grip wheel")
@@ -176,14 +176,14 @@ def test_mass_compared_where_published():
 def test_unknowns_are_never_a_pass():
     wheel = check_component(comp("3614-0014-0096 Grip Wheel", (96, 96, 38)), None)
     assert wheel["status"] == "unknown" and wheel["checks"] == []
-    shaft = check_component(comp("2106-4008-1200 REX Shaft", (8, 8, 120)), lookup("2106-4008-1200"))
+    shaft = check_component(comp("2106-4008-1000 REX Shaft", (8, 8, 100)), lookup("2106-4008-1000"))
     assert shaft["status"] == "unknown" and all(c["ok"] for c in shaft["checks"])
     nothing = check_component(comp("REV-41-1291 HD Hex", (38, 38, 80)), lookup("REV-41-1291"))
     assert nothing["status"] == "unknown" and nothing["checks"] == []
 
 
 def test_family_size_mismatch_still_reported():
-    r = check_component(comp("2106-4008-1200 REX Shaft", (10, 10, 120)), lookup("2106-4008-1200"))
+    r = check_component(comp("2106-4008-1000 REX Shaft", (10, 10, 100)), lookup("2106-4008-1000"))
     assert r["status"] == "mismatch"
 
 
@@ -238,23 +238,51 @@ def _by_pn(rep):
     return out
 
 
+@pytest.fixture(scope="session")
+def rev2_snapshot(tmp_path_factory):
+    from jig.snapshot.loader import load
+    from jig.testrobot.write import make_snapshot
+
+    out = tmp_path_factory.getbasetemp() / "robots" / "clean-r2"
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out, faults=set(), revision=2)
+    return load(out / "snapshot")
+
+
 def test_clean_test_robot(clean_snapshot):
-    rep = check_snapshot(clean_snapshot)
+    """Revision 3 draws its bought parts to their published sizes and gives no made-up part numbers:
+    every part with a number is checked and passes."""
+    rep = check_snapshot(clean_snapshot, holes=True)
     res = _by_pn(rep)
-    # Matches the published sizes:
     for pn in ("1120-0015-0384", "1120-0013-0336", "5203-2402-0019", "5203-2402-0005", "REV-41-1300",
-               "2106-4008-0480", "2800-0004-0008"):
+               "2106-4008-0480", "2106-4008-1200", "2800-0004-0008", "3417-4008-0016", "3614-0014-0096"):
         assert all(r["status"] == "pass" for r in res[pn]), pn
-    # The wheel is not in the library; REX shafts in other lengths only by family:
-    assert res["3614-0014-0096"][0]["status"] == "unknown"
-    assert res["2106-4008-1200"][0]["status"] == "unknown"
-    # The test robot draws the 16T pulley 24 mm across; goBILDA publishes a 28 mm flange:
+    assert rep["counts"]["mismatch"] == rep["counts"]["unknown"] == 0
+    findings, unknowns, checked = audit_findings(clean_snapshot, holes=True)
+    assert findings == [] and unknowns == [] and checked["pass"] == checked["parts_checked"] > 10
+
+
+def test_revision_2_pulley_and_numbers_not_in_the_library(rev2_snapshot):
+    """Revision 2 (as built in Fusion) draws the 16T pulley 24 mm across where goBILDA publishes a
+    28 mm flange and the wheel 38 mm wide where the 3614 is 32, and names goRAIL, belt and REX
+    lengths goBILDA does not sell: two findings, and the unlisted numbers as ONE grouped unknown,
+    never a pass."""
+    rep = check_snapshot(rev2_snapshot)
+    res = _by_pn(rep)
     pulley = res["3417-4008-0016"][0]
     assert pulley["status"] == "mismatch"
     assert {c["published_mm"] for c in pulley["checks"] if not c["ok"]} == {28.0}
     flange = [c for c in pulley["checks"] if c["dim"] == "flange_od_mm"]
     assert len(flange) == 1 and flange[0]["axes"] == 2  # a diameter is one check, not one per axis
-    assert rep["counts"]["mismatch"] == 1
+    assert rep["counts"]["mismatch"] == 2
+    findings, unknowns, checked = audit_findings(rev2_snapshot)
+    diffs = sorted(v for f in findings for k, v in f["numbers"].items() if k.endswith("_diff_mm"))
+    assert diffs == [-4.0, 6.0]
+    (u,) = unknowns
+    assert u["kind"] == "parts_not_in_library" and u["check"] == "parts"
+    nums = u["numbers"]["part_numbers"]
+    assert {"1109-0024-0360", "3412-0009-0280", "2106-4008-1000", "2106-4008-1800", "2106-4008-2120"} <= set(nums)
+    assert all(n in u["summary"] for n in nums) and checked["not_in_library"] == len(nums)
 
 
 def test_planted_short_channel(clean_snapshot, short_snapshot):
@@ -271,7 +299,7 @@ def test_planted_short_channel(clean_snapshot, short_snapshot):
     assert f["check"] == "parts" and f["severity"] == "warning" and f["confidence"] == "measured"
     assert f["numbers"]["length_mm_diff_mm"] == -8.0 and f["limit"]["tolerance_mm"] == 0.5
     assert set(f["parts"]) == set(rails[0]["occurrences"])
-    assert any(u["check"] == "parts" and "3614-0014-0096" in u["summary"] for u in unknowns)
+    assert unknowns == []
     assert checked["mismatch"] == rep["counts"]["mismatch"]
 
 
@@ -292,4 +320,74 @@ def test_cli(clean_snapshot, capsys):
     assert json.loads(capsys.readouterr().out)["dims"]["body_height_mm"]["value"] == 36.47
     main(["parts", "check", str(clean_snapshot.root)])
     d = json.loads(capsys.readouterr().out)
-    assert d["status"] == "fail" and all(r["status"] != "pass" for r in d["results"])
+    assert d["status"] == "pass" and d["results"] == [] and d["counts"]["pass"] > 10
+
+
+# ---------------------------------------------------------------- inside jig audit
+
+
+def test_parts_check_runs_in_the_audit(tmp_path_factory, clean_snapshot):
+    """`jig audit` runs the parts check: the clean robot has nothing to report, the faulty one has
+    its planted pulley mismatch (fault 14), scored with its numbers; with a focus, only the focus's
+    parts are checked."""
+    from jig import audit
+    from jig.testrobot.write import make_snapshot
+
+    clean = audit.run(clean_snapshot.root, checks=["parts"])
+    assert clean.findings == [] and clean.unknowns == [] and clean.checked["parts"]["pass"] > 10
+    out = tmp_path_factory.getbasetemp() / "robots" / "parts-fault"
+    if not (out / "ground-truth.json").is_file():
+        make_snapshot(out, faults={"parts_mismatch"})
+    rep = audit.run(out / "snapshot", checks=["parts"])
+    truth = json.loads((out / "ground-truth.json").read_text(encoding="utf-8"))
+    sc = audit.score(rep, truth)
+    assert sc["faults"] == sc["found"] == sc["found_with_numbers"] == 1 and sc["ok"], sc
+    pulley = rep.findings[0]["parts"][0]
+    other = next(o for o in clean_snapshot.occurrences if "1120-0015-0384" in o)
+    focused = audit.run(out / "snapshot", checks=["parts"], focus=[other])
+    assert focused.findings == [] and focused.checked["parts"]["parts_checked"] == 1
+    assert audit.run(out / "snapshot", checks=["parts"], focus=[pulley]).findings
+
+
+def test_a_part_modelled_at_an_angle_is_measured_in_its_own_box():
+    from build123d import Box, Rot
+
+    name = "1121-0001-0048 Low-Side U-Channel"
+    turned = (Rot(0, 0, 30) * Box(48, 48, 12)).wrapped
+    lying = comp(name, (65.57, 65.57, 12))
+    assert check_component(lying, lookup(name))["status"] == "mismatch"
+    r = check_component(lying, lookup(name), exact_fn=lambda: turned)
+    assert r["status"] == "pass" and "at the angle" in r["checks"][0]["measured_from"], r
+    short = (Rot(0, 0, 30) * Box(48, 40, 12)).wrapped  # really the wrong size: still a mismatch
+    assert check_component(lying, lookup(name), exact_fn=lambda: short)["status"] == "mismatch"
+
+
+def test_mass_at_the_default_material_is_not_compared():
+    """A battery left at the design's default Steel weighs three times the real one: that says
+    nothing about the part (the modelling check reports the material)."""
+    name = "REV-31-1302 Slim Battery"
+    c = comp(name, (1, 1, 1), density=7.85, volume=226000)
+    c.bodies[0].material = "Steel"
+    mass = lambda r: [x for x in r["checks"] if x["what"] == "mass"]
+    assert not mass(check_component(c, lookup(name)))[0]["ok"]
+    r = check_component(c, lookup(name), default_material="Steel")
+    assert not mass(r) and any("design's default (Steel)" in u for u in r["unknown"]) and r["status"] != "pass"
+
+
+def test_pieces_of_a_numbered_assembly_are_not_the_part(clean_snapshot):
+    """A servo drawn as case and stickers: the stickers carry the servo's number. They are not
+    compared with the servo's size; the number is listed as drawn in pieces, never passed."""
+    import copy
+
+    snap = copy.copy(clean_snapshot)
+    screw = next(o for o in snap.structure.occurrences if "2800-0004-0008" in o.name)
+    motor = snap.components[next(o.component for o in snap.structure.occurrences if "5203-2402-0019" in o.name)]
+    # the screw's parent assembly and the screw itself both renamed to the motor's number
+    comps = dict(snap.components)
+    parent = snap.occurrences[screw.parent]
+    comps[parent.component] = comps[parent.component].model_copy(update={"part_number": motor.part_number})
+    comps[screw.component] = comps[screw.component].model_copy(update={"part_number": motor.part_number})
+    snap.components = comps
+    assert motor.part_number.sku in check_snapshot(snap)["drawn_in_pieces"]
+    findings, unknowns, _ = audit_findings(snap, occurrences=[screw.id])
+    assert findings == [] and [u["kind"] for u in unknowns] == ["parts_drawn_in_pieces"]

@@ -1,0 +1,22 @@
+jig_part: 0
+name: Install check plate
+description: A 40 x 30 x 5 mm plate with one 4.4 mm hole. Only for the install check; volume 5923.973 mm3.
+material: PETG
+params:
+  - {name: plate_t, value: 5, unit: mm, comment: Plate thickness}
+features:
+  - sketch: Outline
+    plane: XY
+    entities:
+      - rect: {center: [0, 0], size: [40, 30]}
+  - extrude: Plate
+    sketch: Outline
+    distance: plate_t
+  - sketch: Hole point
+    on: Plate.top
+    entities:
+      - point: [0, 0]
+  - hole: Hole
+    sketch: Hole point
+    d: 4.4
+    through_all: true

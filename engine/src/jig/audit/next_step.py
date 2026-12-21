@@ -21,7 +21,7 @@ NEXT: dict[str, str] = {
     "snapshot_not_prepared": "run `jig snapshot prepare <snapshot-dir>` first",
     "no_geometry": "re-export that component with its geometry, or give the new part a solid",
     "unknown_component": "use a component id from the snapshot's components.json",
-    "unknown_occurrence": "use an occurrence id from the snapshot (`jig snapshot info` lists them); ids look like 'Parent:1+Child:1'",
+    "unknown_occurrence": "use an occurrence id from the snapshot (`jig snapshot measure <snapshot-dir> find <name>` gives the ids of the parts named so); ids look like 'Parent:1+Child:1'",
     # poses and joints
     "unknown_joint": "use a joint name from the snapshot; the error lists them",
     "unknown_dof": "use one of the joint's dof names the error lists",

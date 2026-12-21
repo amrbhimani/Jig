@@ -15,7 +15,7 @@ The same commands are tools of the MCP server (`jig mcp`), which is how Claude C
 
 ## Contents
 
-- [`jig audit`](#jig-audit): audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, unknowns)
+- [`jig audit`](#jig-audit): audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, parts, unknowns)
 - [`jig doctor`](#jig-doctor): check that this computer can run Jig (Python, uv, kernel, memory, disk, MCP server, team config and snapshot) and say what to fix
 - [`jig export`](#jig-export): write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and compare volume and bounding box
 - [`jig plate`](#jig-plate): lay parts out on a print bed, each in its print orientation, and write one 3MF (or STEP) for the plate
@@ -56,7 +56,7 @@ Jig engine
 positional arguments:
   {audit,doctor,export,plate,fusion-script,fusion-params,fusion-compare,fusion-import-script,fusion-import-changes,fusion-candidates-script,fusion-copy-script,fusion-place-script,fusion-place-compare,fusion-place-verify,fusion-suite-scripts,fusion-suite-score,mcp,measure,build,parts,physics,brief,check,style,render,snapshot,testrobot,view}
     audit               audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain,
-                        rules, mass, unknowns)
+                        rules, mass, parts, unknowns)
     doctor              check that this computer can run Jig (Python, uv, kernel, memory, disk,
                         MCP server, team config and snapshot) and say what to fix
     export              write a .brep/.step part as STEP, STL, 3MF or BREP, then re-import it and
@@ -112,7 +112,7 @@ options:
 
 ## `jig audit`
 
-Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, unknowns).
+Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules, mass, parts, unknowns).
 
 ```text
 usage: jig audit [-h] [--checks CHECKS] [--focus OCCURRENCE_ID] [--floor-mm FLOOR_MM]
@@ -129,9 +129,10 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --checks CHECKS       comma-separated: interference,modelling,motion,clearance,combined,drivetra
-                        in,rules,mass,unknowns
+                        in,rules,mass,parts,unknowns
   --focus OCCURRENCE_ID
-                        only findings involving this occurrence (repeat for more)
+                        only findings involving this occurrence; a subassembly stands for every
+                        part under it (repeat for more)
   --floor-mm FLOOR_MM   clearance floor for moving parts (default 3)
   --preferred-mm PREFERRED_MM
                         preferred clearance (default 5)
@@ -1117,8 +1118,8 @@ options:
   --unique UNIQUE      unique parts to reach with --scale (default 150)
   --dense N            add dense modules (plates, channels, fasteners in holes, threads, tyres) to
                        reach about N occurrences
-  --revision REVISION  geometry revision (default: the current one, 2; 1 is the robot built in the
-                       sandbox Fusion)
+  --revision REVISION  geometry revision (default: the current one, 3; 2 is the REX revision built
+                       in Fusion, 1 the robot first built in the sandbox Fusion)
 ```
 
 ### `jig testrobot faults`

@@ -21,6 +21,8 @@ CHECK_MAP = {
     "rules": ("finding", {"rules"}),
     "drivetrain": ("finding", {"drivetrain"}),
     "interference": ("finding", {"interference"}),
+    "parts": ("finding", {"parts"}),
+    "parts_unknown": ("unknown", {"parts_not_in_library"}),
     "notes": ("unknown", {"note_contradicts_cad"}),
     "unknowns": ("unknown", None),
 }

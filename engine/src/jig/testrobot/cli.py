@@ -18,7 +18,7 @@ def register(subparsers) -> None:
     s.add_argument("--unique", type=int, default=150, help="unique parts to reach with --scale (default 150)")
     s.add_argument("--dense", type=int, default=None, metavar="N",
                    help="add dense modules (plates, channels, fasteners in holes, threads, tyres) to reach about N occurrences")
-    s.add_argument("--revision", type=int, default=None, help="geometry revision (default: the current one, 2; 1 is the robot built in the sandbox Fusion)")
+    s.add_argument("--revision", type=int, default=None, help="geometry revision (default: the current one, 3; 2 is the REX revision built in Fusion, 1 the robot first built in the sandbox Fusion)")
     s.set_defaults(func=_make)
     s = sub.add_parser("faults", help="list the fault names")
     s.set_defaults(func=_faults)
