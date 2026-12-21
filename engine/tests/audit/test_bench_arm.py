@@ -195,7 +195,7 @@ def test_cli_audit_and_score(bench_dir, tmp_path, capsys):
     assert main(["audit", str(bench_dir / "snapshot"), "--checks", "interference,drivetrain", "--workers", "1", "--out", str(out)]) == 0
     res = json.loads(capsys.readouterr().out)
     assert res["ok"] and res["counts"] == {"blocker": 1, "warning": 1, "note": 0}
-    assert res["report"] == str(out)
+    assert res["report"] == str(out) and res["time_by_check"].endswith(" s")
     full = json.loads(out.read_text(encoding="utf-8"))
     assert {"findings", "unknowns", "checked"} <= set(full)
     assert main(["audit", "score", str(out), str(bench_dir / "ground-truth.json")]) == 0

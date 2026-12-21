@@ -248,7 +248,9 @@ def make_plans(robot: RobotDef, *, local_config: str | Path, prefix: str = "") -
 
 
 def script_text(plan: dict) -> str:
-    runtime = RUNTIME.read_text(encoding="utf-8")
+    from jig.fusion.writer import save_text
+
+    runtime = RUNTIME.read_text(encoding="utf-8") + save_text()
     data = json.dumps(plan, separators=(",", ":"))
     return (f"{runtime}\n\n# ---- plan written by `jig testrobot fusion-scripts` ----\nPLAN = json.loads({data!r})\n\n\n"
             "def run(_context: str):\n    Builder(PLAN).build()\n")

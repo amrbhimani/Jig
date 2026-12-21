@@ -31,6 +31,11 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   physics stage did not run, instead of being empty. Every shape is tested: each stage failing, with
   and without `--keep-going` and `--pictures`, a part that does not build, the MCP tool, `--part`.
 
+### Changed: heavy dependencies are held to measured versions (2026-12-20)
+- cadquery-ocp-novtk, scipy, numpy and threejs-materials have upper bounds. On Linux the install is
+  991.5 MB against a limit of 1,000 MB, so a larger new version could have stopped a release
+  (`docs/decisions/014-install-size.md`).
+
 ### Fixed and proven: placing a part in the robot copy (2026-12-20)
 - A part's `replaces` and the brief's `remove` are now deleted from the robot copy before the new
   parts go in, listed in the plan first, and checked by `jig fusion-place-compare` and

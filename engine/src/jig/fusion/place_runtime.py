@@ -453,11 +453,12 @@ class Placer(object):
         if self.plan['mode'] == 'check':
             print(tag)
             raise Exception('JIG_ROLLBACK: the check is done; this error undoes its joint moves. ' + tag)
+        before = version_before_save(self.doc)  # save_runtime.py, pasted below
         saved = self.doc.save(self.plan['save_description'])
         if not saved:
             raise Exception('JIG_PLACE_FAILED: save failed. ' + tag)
         self.out['saved'] = True
-        self.out['version'] = self.df.latestVersionNumber
+        self.out.update(version_after_save(self.doc, before, t0))
         self.out['time_s'] = {'place': t_place - t0, 'check': t_check - t_place, 'save': time.time() - t_check,
                               'total': time.time() - t0}
 

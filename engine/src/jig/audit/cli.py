@@ -55,6 +55,12 @@ def _focus_ids(snap, values):
 
 
 @with_next_step
+def _times(by_check: dict) -> str:
+    """One line of what the run spent its time on, slowest first; the rest under 0.1 s are left out."""
+    rows = sorted(by_check.items(), key=lambda kv: -kv[1])
+    return ", ".join(f"{k} {v:.1f} s" for n, (k, v) in enumerate(rows) if n == 0 or v >= 0.1)
+
+
 def _main(args: argparse.Namespace) -> dict:
     if args.target[0] == "score":
         if len(args.target) != 3:
@@ -121,6 +127,7 @@ def _main(args: argparse.Namespace) -> dict:
         "report": path,
         **({"field": report.checked["field"]} if report.checked.get("field") else {}),
         "time_s": report.checked["run"]["time_s"],
+        "time_by_check": _times(report.checked["run"].get("time_by_check_s") or {}),
         **({"incremental": {k: inc[k] for k in ("full", "reason", "added", "removed", "changed", "joints_changed",
                                                  "rerun_focus", "rerun_checks", "carried_over") if k in inc}} if inc else {}),
     }
