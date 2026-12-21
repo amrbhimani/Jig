@@ -16,6 +16,7 @@ GUARD_RUNTIME = Path(__file__).with_name("guard_runtime.py")
 SAVE_RUNTIME = Path(__file__).with_name("save_runtime.py")
 VOLUME_REL_TOL = 1e-4  # 0.01 %
 BBOX_TOL_MM = 1e-3
+EXPORT_FORMAT = 1  # part of every digest: raise it when the writer makes a different document from the same part file
 
 
 def find_local_config(*starts: Path) -> Path:
@@ -54,6 +55,49 @@ def number_text(value) -> str:
     return repr(x)
 
 
+def _declared(obj):
+    """A part file's model as plain data: expressions as their text, numbers in one spelling, and
+    fields left at their default dropped (so a field added to the format later moves no digest)."""
+    from pydantic import BaseModel
+
+    from jig.part.schema import Expr
+
+    if isinstance(obj, Expr):
+        return number_text(obj.text)
+    if isinstance(obj, BaseModel):
+        return {k: _declared(getattr(obj, k)) for k, f in type(obj).model_fields.items()
+                if f.is_required() or getattr(obj, k) != f.default}
+    if isinstance(obj, (list, tuple)):
+        return [_declared(v) for v in obj]
+    if isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        return number_text(obj)
+    return obj
+
+
+def build_digest(part, params: list[dict]) -> str:
+    """The build's id, in the document name and the export record: over what the part file declares
+    (its features and the parameter values used), the part format and EXPORT_FORMAT. Nothing
+    computed takes part. The plan's areas, centroids, face frames and polygon corners come from the
+    geometry kernel and the maths library, whose last digits differ between systems, so a digest
+    over the plan was one thing on a Mac and another on Linux and Windows."""
+    from jig.part.schema import parse_entity
+
+    feats = []
+    for f in part.features:
+        d = _declared(f)
+        if f.kind == "sketch":  # held as written in the part file: read them as the builder does
+            d["entities"] = [_declared(parse_entity(f.name, i, e)) for i, e in enumerate(f.entities)]
+        feats.append(d)
+    data = {"part_format": part.jig_part, "export_format": EXPORT_FORMAT, "params": params, "features": feats}
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:8]
+
+
+def plan_digest(plan: dict) -> str:
+    """The digest exports made before build_digest carry: over the whole plan, computed numbers
+    included. Only for finding their export records, on the kind of system that made them."""
+    return hashlib.sha256(json.dumps([plan["params"], plan["features"]], sort_keys=True, default=str).encode()).hexdigest()[:8]
+
+
 def make_plan(result, *, folder: str | None = None, local_config=None, team_config=None, doc_name: str | None = None,
               fallback_step: str | None = None, overrides: dict | None = None, target=None) -> dict:
     """The plan the Fusion script runs. Where it saves comes from jig-team.json (work folder and
@@ -70,7 +114,7 @@ def make_plan(result, *, folder: str | None = None, local_config=None, team_conf
         params.append({"name": p.name, "expr": expr, "unit": p.unit, "comment": p.comment})
     feats = [f.fusion for f in result.features]
     unsupported = [f["name"] for f in feats if f.get("fusion_supported", True) is False]
-    digest = hashlib.sha256(json.dumps([params, feats], sort_keys=True, default=str).encode()).hexdigest()[:8]
+    digest = build_digest(part, params)
     return {
         "part": part.name,
         "digest": digest,
@@ -135,7 +179,7 @@ def write_script(part_path, out_path, *, overrides=None, folder=None, local_conf
 
 
 # The export record: beside each export script, <script>.export.json names the document the script
-# makes (its plan's name, or --doc-name), keyed by the plan's digest (parameters and features).
+# makes (its plan's name, or --doc-name), keyed by the build's digest (build_digest).
 # `jig fusion-compare` adds the name Fusion saved it under (the self-check's 'document', which is
 # 'name (2)' when the folder already held one), and `jig fusion-place-script` reads it from there.
 RECORD_SUFFIX = ".export.json"

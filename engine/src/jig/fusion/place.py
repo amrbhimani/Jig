@@ -89,7 +89,7 @@ def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target, expo
     """The Fusion document each part was exported to, and where that name came from: given
     (--doc), else the export record of the same build (the name Fusion saved it under when
     fusion-compare has recorded it), else the name `jig fusion-script` gives it."""
-    from jig.fusion.writer import export_name, export_names, make_plan
+    from jig.fusion.writer import export_name, export_names, make_plan, plan_digest
     from jig.part import build
 
     records = export_names(exports) if exports else {}
@@ -101,7 +101,8 @@ def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target, expo
         spec = brief.part(pid)
         r = build(parts_dir / spec.filename, dict(spec.params) or None)
         plan = make_plan(r, overrides=dict(spec.params) or None, target=target)
-        rec = export_name(records, plan["digest"])
+        # an export from before the digest left out computed numbers is recorded under the older one
+        rec = export_name(records, plan["digest"]) or export_name(records, plan_digest(plan))
         if rec:
             out[pid] = rec["document"]
             source[pid] = f"export record {rec['record']}" + ("" if rec["saved"] else " (not yet compared: the planned name)")
