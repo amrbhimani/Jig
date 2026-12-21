@@ -55,14 +55,18 @@ jobs:
   slow:
     name: slow tests, ${{ matrix.group.name }} (ubuntu-latest, Python 3.12)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         # Split by folder so no one job runs the whole slow set: together it passed 45 minutes.
+        # The audit folder alone reached the 60 minute limit, so its whole-robot files run apart;
+        # the second audit job takes every other file in the folder, so a new file is never missed.
         group:
-          - name: audit
-            paths: tests/audit
+          - name: audit, whole robot
+            paths: tests/audit/test_testrobot.py tests/audit/test_incremental.py
+          - name: audit, contact and motion
+            paths: tests/audit --ignore=tests/audit/test_testrobot.py --ignore=tests/audit/test_incremental.py
           - name: pipeline and test robot
             paths: tests/pipeline tests/testrobot
           - name: others and spec conformance
