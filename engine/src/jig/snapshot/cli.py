@@ -129,11 +129,11 @@ def _pose(args: argparse.Namespace) -> dict:
 
 
 def _poses(args: argparse.Namespace) -> dict:
-    from jig.snapshot import team
+    from jig.snapshot import store, team
+
+    store.read_manifest(args.dir)  # a missing or non-snapshot folder is an error, not an empty list
 
     if args.action == "list":
-        from jig.snapshot import store
-
         t = store.read_team(args.dir)
         return {"ok": True, "poses": [p.model_dump(mode="json") for p in t.poses]}
     if not args.name:
@@ -146,6 +146,7 @@ def _poses(args: argparse.Namespace) -> dict:
 def _differs(args: argparse.Namespace) -> dict:
     from jig.snapshot import store, team
 
+    store.read_manifest(args.dir)  # a missing or non-snapshot folder is an error, not an empty list
     if not args.occurrence:
         return {"ok": True, "differs": [d.model_dump(mode="json") for d in store.read_team(args.dir).differs]}
     if args.clear:

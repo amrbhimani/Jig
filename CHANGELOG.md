@@ -23,6 +23,14 @@ Not shown yet: no part designed with Jig has been printed and mounted, no outsid
 and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### Fixed: commands that said ok when nothing happened (2026-12-21)
+- `jig build --brep` into a folder that does not exist, or onto a folder, answered ok and wrote
+  nothing (`--step` gave a traceback). Both now fail before building (`folder_not_found`,
+  `is_a_folder`), and a writer that fails without saying so is `brep_write_failed` or
+  `step_write_failed`.
+- `jig snapshot poses` and `jig snapshot differs` on a missing, empty or non-snapshot folder
+  answered ok with an empty list; they now fail with `snapshot_not_found` or `not_a_snapshot`.
+
 ### Fixed: every command ends with coded JSON and a fix, never a traceback (2026-12-21)
 - A file that cannot be read or written, a text file that is not UTF-8, JSON that does not parse,
   a junk .brep, a failure in the geometry kernel, a number that overflows or running out of memory
