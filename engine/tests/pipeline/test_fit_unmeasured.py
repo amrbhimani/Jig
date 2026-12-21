@@ -38,7 +38,12 @@ REASONS = [
     ("combined_searches_not_run", "combined", "not measured: deadline", ("lift",)),
     ("combined_search_not_finished", "combined", "combined search stopped short", ("lift",)),
     ("joint_not_movable_alone", "unknowns", "the joint is in a closed loop", ("lift",)),
+    ("pose_not_modelled", "unknowns", "joint has no range in the CAD", ("lift",)),
+    ("named_pose_not_modelled", "unknowns", "the pose cannot be set", ()),
 ]
+# "not ..." kinds about the CAD or the rules, not about a pair, sweep or search left unmeasured
+NOT_MEASUREMENT = {"note_not_checked", "starting_pose_not_named", "motor_not_identified", "belt_length_not_checked",
+                   "gear_mesh_not_checked", "joint_suppressed"}
 
 
 def test_every_unmeasured_kind_the_audit_writes_is_listed():
@@ -49,7 +54,7 @@ def test_every_unmeasured_kind_the_audit_writes_is_listed():
             k = m.group(1)
             kinds |= {k.replace("{what}", w) for w in ("contact", "overlap")} if "{what}" in k else {k}
     assert "pairs_not_measured" in kinds, "the audit's unknown kinds were not found: update this test"
-    unmeasured = {k for k in kinds if re.search(r"_not_\w+$|_failed$|_cut_off$|_stopped$", k)} - {"joint_suppressed"}
+    unmeasured = {k for k in kinds if re.search(r"_not_\w+$|_failed$|_cut_off$|_stopped$", k)} - NOT_MEASUREMENT
     # every such kind is unmeasured work, in the list or caught by the family pattern
     assert all(audit_adapter.is_unmeasured({"kind": k}) for k in unmeasured), sorted(
         k for k in unmeasured if not audit_adapter.is_unmeasured({"kind": k}))

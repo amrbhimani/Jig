@@ -44,6 +44,7 @@ UNMEASURED = frozenset({
     "clearances_not_measured",  # parts turning on their own axis: deadline
     "combined_searches_not_run", "combined_search_not_finished",  # two joints at once: deadline, budget or limit
     "joint_not_movable_alone",  # a joint in a closed loop: "its sweep was not done"
+    "pose_not_modelled", "named_pose_not_modelled",  # positions the CAD cannot take: never measured there
 })
 # A kind of the same family the audit may add later ("..._not_measured", "..._failed"): taken as
 # unmeasured until it is listed above, so that a new kind can never pass by default.
