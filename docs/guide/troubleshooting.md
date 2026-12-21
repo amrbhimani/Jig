@@ -242,16 +242,15 @@ a pass. On a large robot, audit a few parts at a time with `--focus`, or give th
 with `--motion-budget-s 1800`. If the reply has `cut_off`, the whole audit ran into its deadline (55
 minutes): `--deadline-s 7200` gives it two hours, `--deadline-s 0` no limit.
 
-`--focus` takes the id of one part, as `jig snapshot tree` prints it, and can be repeated:
+`--focus` takes an id as `jig snapshot tree` prints it, and can be repeated. The id of a
+subassembly stands for every part under it:
 
 ```bash
-jig audit robot/snapshot --focus "Lift:1+Lift Carriage:1" --focus "Lift:1+Lift Top Block:1"
+jig audit robot/snapshot --focus "Lift:1" --out robot/lift-audit.json
 ```
 
-<!-- Remove this paragraph when the audit's --focus fix (a subassembly id covers its parts) is merged. -->
-Name every part you mean. The id of a subassembly, such as `Lift:1`, is accepted but does not include the
-parts inside it, so the audit then finds nothing about them. A focused audit replaces
-`audit-report.json` unless you give it another path with `--out`.
+`jig snapshot measure robot/snapshot find Carriage` finds an id from part of its name. A focused
+audit replaces `audit-report.json` unless you give it another path with `--out`.
 
 ## Still stuck
 

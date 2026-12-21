@@ -32,15 +32,10 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   55 minute deadline; what it does not reach is listed as unknown. A dense synthetic robot of 1,027
   occurrences takes 158 s on a Mac and up to 266 s on CI's runner, against the spec's 120 s
   (`docs/spec-errata.md`).
-- **`jig audit --focus` with a subassembly** is accepted, but leaves out the parts inside it, so
-  findings about them are missing. Name the parts themselves (`docs/guide/troubleshooting.md`).
-- **Bad input to some commands gives a Python traceback instead of a coded error**, and some
-  errors have no `fix` line. A sweep of the commands found about two dozen such faults: files that
-  are not UTF-8, damaged brief locks or run files, impossible numbers (NaN, zero, negative) accepted
-  for options, output folders that do not exist. It also found commands that answer `ok` to a
-  missing snapshot (`jig snapshot poses`, `jig snapshot differs`). Some commands have not been
-  swept: most of `jig snapshot`, `testrobot`, `export`, `plate`, `render`, `view`, `doctor`, the
-  Fusion script writers and the MCP tools as a group.
+- **Bad input to some commands.** A sweep of the commands found smaller input faults that remain:
+  impossible numbers (NaN, zero, negative) accepted for some options, and errors without a `fix`
+  line. Some commands have not been swept: most of `jig snapshot`, `testrobot`, `export`, `plate`,
+  `render`, `view`, `doctor`, the Fusion script writers and the MCP tools as a group.
 - **The plugin's design steps have not been walked with this version.** An offline walk as a new team
   covered the install check, `/jig:import-robot` and the audit (`bench/rehearsal/walk-2026-12-20.md`).
   It did not reach the design conversation, the brief, the builders, the checks, `/jig:show` or
@@ -51,6 +46,11 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The unknown for a part imported as a mesh only does not name the part.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
+
+### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
+- The id of a subassembly, such as `Lift:1`, now stands for every part under it. Before, it was
+  accepted but covered none of them, so the audit reported nothing about them. An id that is not in
+  the snapshot points to `jig snapshot measure <dir> find <name>`.
 
 ### Fixed: `jig check --stage all` when the part or fit stage fails (2026-12-20)
 - The command crashed (`KeyError: 'physics'`) instead of reporting the failure, and wrote neither

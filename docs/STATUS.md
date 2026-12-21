@@ -101,7 +101,6 @@ All of it in the sandbox, except the read-only import of one real robot.
 ## Known issues
 
 - **Audit on a large robot:** a real robot of about 2,000 occurrences does not fit in an hour: the pairs of the saved pose take about 25 minutes, and most motion sweeps stay unmeasured. For 0.1.0 this is a known limit. The audit ends by itself at its deadline (`--deadline-s`, 55 minutes by default), counts what it did not measure as unknowns, and says `cut_off`. That has been tested on synthetic robots, not on the real one.
-- **`jig audit --focus` on a subassembly** (fix in progress for 0.1.1): the id of a subassembly is accepted, but the parts inside it are not included, so the audit finds nothing about them and does not say so. Name the parts themselves (`docs/guide/troubleshooting.md`).
 - **Install size on Linux:** 991.8 MB against the 1,000 MB at which CI and the release workflow fail. Nothing heavy can be left out, so the four largest packages are held to measured versions (decision 014). Growth in Python or a smaller package could still stop a release.
 - **Fusion's crash-recovery notice:** if Fusion shows it, every script times out until a person closes it (decision 007).
 - **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.
