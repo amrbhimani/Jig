@@ -35,6 +35,9 @@ def register(subparsers) -> None:
                    help="longest exact check of one part pair; a pair past it is an unknown, never a pass (default 20; 0: no limit)")
     p.add_argument("--motion-budget-s", type=float, default=600.0, metavar="SECONDS",
                    help="CPU the motion sweeps may use per worker (the combined searches the same); sweeps not run are unknowns (default 600; 0: no limit)")
+    p.add_argument("--deadline-s", type=float, default=None, metavar="SECONDS",
+                   help="wall-clock time for the whole audit; what is not measured by then is a counted unknown, never a pass, "
+                        "and the reply says cut_off (default 3300, 55 minutes; 0: no limit)")
     p.add_argument("--include-reference", action="store_true", help="audit parts tagged 'reference' too")
     p.add_argument("--since", default=None, metavar="OLD",
                    help="rerun only what changed since an earlier audit: the old snapshot folder (its audit-report.json beside it) "
@@ -81,8 +84,9 @@ def _main(args: argparse.Namespace) -> dict:
     if not snap_dir.is_dir():
         raise JigError("snapshot_not_found", f"no snapshot folder {snap_dir}", path=str(snap_dir), fix=NEXT["snapshot_not_found"])
     snap = load(snap_dir)
-    from jig.audit import CHECKS, incremental
+    from jig.audit import CHECKS, DEADLINE_S, incremental
 
+    deadline = DEADLINE_S if args.deadline_s is None else args.deadline_s
     checks = [c.strip() for c in args.checks.split(",") if c.strip()] if args.checks else None
     excl = ("removed",) if args.include_reference else ("reference", "removed")
     out = Path(args.out) if args.out else snap_dir.resolve().parent / "audit-report.json"
@@ -94,7 +98,8 @@ def _main(args: argparse.Namespace) -> dict:
         # the old report is read before the new one is written over it
         report = incremental.audit_since(snap, since, checks=checks, floor_mm=args.floor_mm, preferred_mm=args.preferred_mm,
                                          rules=args.rules, workers=args.workers, exclude_tags=excl, pictures_dir=args.pictures,
-                                         exact_cap_s=args.exact_cap_s, motion_budget_s=args.motion_budget_s)
+                                         exact_cap_s=args.exact_cap_s, motion_budget_s=args.motion_budget_s,
+                                         deadline_s=deadline)
     else:
         focus = _focus_ids(snap, args.focus)
         report = run(
@@ -109,13 +114,16 @@ def _main(args: argparse.Namespace) -> dict:
             exclude_tags=excl,
             exact_cap_s=args.exact_cap_s,
             motion_budget_s=args.motion_budget_s,
+            deadline_s=deadline,
         )
         report.checked["signatures"] = incremental.signatures(snap)
         report.checked["settings"] = incremental.settings(checks or list(CHECKS), args.floor_mm, args.preferred_mm, args.rules, excl)
     path = report.write(out)
     inc = report.checked.get("incremental")
+    cut = report.checked["deadline"]
     return {
         "ok": True,
+        **({"cut_off": cut["summary"]} if cut["cut_off"] else {}),
         "counts": report.counts(),
         "unknowns_count": len(report.unknowns),
         "top": [

@@ -5,7 +5,9 @@ docs/ARCHITECTURE.md.
 Public API:
 - run(snap, checks=None, focus=None, poses=None, floor_mm=3.0, pictures_dir=None, **options) ->
   Report with .findings (ranked dicts), .unknowns (dicts) and .checked (what was examined).
-- CHECKS: the check names, in the order they run.
+- CHECKS: the check names, in the order they are listed.
+- RUN_ORDER: the order they run in: what is quick and matters most first, the long searches last,
+  so an audit cut off by its deadline still carries it.
 - score(report, ground_truth) -> found / missed / extra against a test robot's ground truth.
 - load_rules(rules=None): the league rules as data (default: FTC 2026-2027).
 - incremental.audit_since(snap, since, ...): rerun only what changed since an earlier audit
@@ -17,6 +19,15 @@ from __future__ import annotations
 import time
 
 CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain", "rules", "mass", "unknowns")
+RUN_ORDER = ("rules", "mass", "interference", "drivetrain", "modelling", "motion", "clearance", "combined", "unknowns")
+DEADLINE_S = 3300.0  # default wall-clock deadline: 55 minutes, so that the whole audit ends within the hour
+# Each stage's share of the deadline. A stage must stop when the shares up to it are used; time a
+# stage leaves is there for the ones after it. The saved pose's pairs are measured by the first
+# check that needs them.
+SHARES = {"rules": 1.0, "mass": 0.5, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 22.0, "clearance": 2.0,
+          "combined": 12.0, "unknowns": 0.5, "poses": 2.0, "pictures": 5.0}
+PAIRS_SHARE = 46.0
+PAIR_CHECKS = ("interference", "drivetrain", "modelling", "motion", "clearance", "combined")
 
 
 def run(
@@ -33,6 +44,7 @@ def run(
     exclude_tags=("reference", "removed"),
     exact_cap_s: float | None = 20.0,
     motion_budget_s: float | None = 600.0,
+    deadline_s: float | None = DEADLINE_S,
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -42,7 +54,10 @@ def run(
     exact_cap_s: longest exact check of one part pair in the saved pose; a pair that runs past it
     is reported as an unknown (needs workers > 1; None: no limit).
     motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
-    again); sweeps not started when it is spent are unknowns (None: no limit)."""
+    again); sweeps not started when it is spent are unknowns (None: no limit).
+    deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
+    what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a
+    pass, and checked["deadline"] says the audit was cut off. The report is always complete in form."""
     import importlib
 
     from jig.audit import parallel
@@ -83,11 +98,18 @@ def run(
     report = Report()
     enabled = set(wanted)
     times = {}
+    limit = None if deadline_s is None or deadline_s <= 0 else float(deadline_s)
+    ends = _stage_ends([c for c in RUN_ORDER if c in enabled] + ["poses"] + (["pictures"] if pictures_dir is not None else []))
+
+    def begin(stage: str) -> float:
+        ctx.stop_at = None if limit is None else t0 + limit * ends[stage]
+        return time.perf_counter()
+
     try:
-        for name in CHECKS:
+        for name in RUN_ORDER:
             if name not in enabled:
                 continue
-            t = time.perf_counter()
+            t = begin(name)
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
             times[name] = time.perf_counter() - t
@@ -100,7 +122,7 @@ def run(
         if all_poses:
             from jig.audit.checks import poses as extra
 
-            t = time.perf_counter()
+            t = begin("poses")
             extra.run(ctx, report, enabled, all_poses)
             times["poses"] = time.perf_counter() - t
         _mark_approximate(ctx, report.findings)
@@ -113,7 +135,7 @@ def run(
         if pictures_dir is not None:
             from jig.audit import pictures
 
-            t = time.perf_counter()
+            t = begin("pictures")
             report.checked["pictures"] = pictures.write_all(ctx, report.findings, pictures_dir)
             times["pictures"] = time.perf_counter() - t
     finally:
@@ -129,6 +151,7 @@ def run(
     for f in report.findings:
         f.pop("_size", None)
         f.pop("_draw", None)
+    report.checked["deadline"] = _deadline(limit, ctx.cut)
     if ctx.field_ids:  # one line: what the robot's size, mass and rules leave out
         tops = sorted({snap.occurrences[o].name for o in ctx.field_ids})
         report.checked["field"] = (f"{len(ctx.field_ids)} field part(s) left out of the robot's size, mass and rule checks "
@@ -174,6 +197,27 @@ def _mark_approximate(ctx, findings: list[dict]) -> None:
     for c in ctx.closest.values():
         if mesh_parts(c["parts"]):
             c["approximate"] = True
+
+
+def _stage_ends(stages: list[str]) -> dict[str, float]:
+    """The fraction of the deadline by which each stage, in the order they run, must stop."""
+    weight = {s: SHARES[s] for s in stages}
+    first = next((s for s in stages if s in PAIR_CHECKS), None)
+    if first is not None:
+        weight[first] += PAIRS_SHARE
+    total, used, ends = sum(weight.values()), 0.0, {}
+    for s in stages:
+        used += weight[s]
+        ends[s] = used / total
+    return ends
+
+
+def _deadline(limit: float | None, cut: dict[str, int]) -> dict:
+    out = {"deadline_s": limit, "cut_off": bool(cut), "not_measured": dict(cut)}
+    if cut:
+        out["summary"] = (f"This audit was cut off by its {limit:g} s deadline. Not measured: {', '.join(f'{n} {k}' for k, n in cut.items())}. "
+                          "They are unknowns, not passes. For more, give a longer --deadline-s (0: no limit), or audit one mechanism with --focus.")
+    return out
 
 
 def score(report, ground_truth):

@@ -61,10 +61,14 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
 
 
 class NotRun:
-    """The result of a task never started: the run's CPU budget was spent."""
+    """The result of a task never started because the run's CPU budget was spent, or not finished
+    when the audit's deadline came (deadline=True)."""
+
+    def __init__(self, deadline: bool = False) -> None:
+        self.deadline = deadline
 
     def __repr__(self) -> str:
-        return "NotRun()"
+        return "NotRun(deadline)" if self.deadline else "NotRun()"
 
 
 class TimedOut:
@@ -77,6 +81,7 @@ class TimedOut:
         return f"TimedOut({self.seconds:.0f} s)"
 
 
+_PENDING = object()  # a task without a result yet (None can be a result)
 SWEEP_CAP_FACTOR = 10.0  # a motion sweep or combined search may use this many times exact_cap_s of CPU
 
 
@@ -116,12 +121,21 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
     So whether a result is cut off depends on the work, not on how soon this process looked.
     progress(done, total) is called as tasks end. Once the tasks have used budget_cpu_s of CPU
-    between them, no further task is started: the rest are NotRun (tasks in order; put the cheap ones first)."""
+    between them, no further task is started: the rest are NotRun (tasks in order; put the cheap ones first).
+    At ctx.stop_at (the end of this stage's share of the audit's deadline) no further task is started
+    and the ones running in workers are stopped: all NotRun(deadline=True). A task running in this
+    process cannot be stopped, so there the run ends at the next task."""
     if not tasks:
         return []
+    stop_at = getattr(ctx, "stop_at", None)
+    if stop_at is not None:
+        if time.perf_counter() >= stop_at:
+            return [NotRun(deadline=True) for _ in tasks]
+        if cap_s is None and can_fork(ctx):
+            cap_s = float("inf")  # workers all the same: only they can be stopped at the deadline
     if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
         measured = cap_s is not None and can_fork(ctx)  # few tasks: run here, held to the cap all the same
-        if budget_cpu_s is None and not measured:
+        if budget_cpu_s is None and not measured and stop_at is None:
             return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
         import importlib
 
@@ -129,6 +143,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         fn = getattr(importlib.import_module(mod), name)
         out, t0 = [], time.process_time()
         for t in tasks:
+            if stop_at is not None and time.perf_counter() >= stop_at:
+                out.append(NotRun(deadline=True))
+                continue
             if out and budget_cpu_s is not None and time.process_time() - t0 >= budget_cpu_s:
                 out.append(NotRun())
                 continue
@@ -148,7 +165,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
     mpc = mp.get_context("spawn")
-    results: list = [None] * len(tasks)
+    results: list = [_PENDING] * len(tasks)
     todo = deque(range(len(tasks)))
     workers: list[dict] = []
 
@@ -177,6 +194,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     finished = False
     try:
         while left:
+            if stop_at is not None and time.perf_counter() >= stop_at:
+                results = [NotRun(deadline=True) if r is _PENDING else r for r in results]
+                break  # not finished: the workers are stopped below, whatever they are doing
             if budget_cpu_s is not None and spent >= budget_cpu_s:
                 while todo:
                     results[todo.popleft()] = NotRun()
@@ -189,7 +209,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     w["task"], w["since"], w["cpu0"] = i, time.perf_counter(), _cpu_s(w["ps"])
                     w["conn"].send((fn_path, tasks[i]))
             busy = any(w["task"] is not None for w in workers)
-            ready = wait([w["conn"] for w in workers], timeout=POLL_S if busy else None)
+            ready = wait([w["conn"] for w in workers], timeout=POLL_S if busy or stop_at is not None else None)
             for conn in ready:
                 w = next(x for x in workers if x["conn"] is conn)
                 try:
@@ -240,7 +260,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     workers.remove(w)
                     if todo:
                         start()
-        finished = True
+        finished = all(w["task"] is None for w in workers)  # false when the deadline came: they are stopped at once
     finally:
         if old_term is not None:
             signal.signal(signal.SIGTERM, old_term)

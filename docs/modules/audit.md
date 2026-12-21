@@ -24,6 +24,7 @@ report = audit.run(
     exclude_tags=("reference", "removed"),   # scale filler, and parts a brief removes or replaces
     exact_cap_s=20.0,         # CPU seconds for the exact check of one part pair (needs workers > 1)
     motion_budget_s=600.0,    # CPU seconds per worker for all motion sweeps (and for all combined searches)
+    deadline_s=3300.0,        # wall-clock seconds for the whole audit (None: no limit)
 )
 report.findings   # ranked: severity, then size; ids "<check>-NNNN"
 report.unknowns   # ids "unknown-<kind>-NNNN"; never mixed into findings
@@ -34,14 +35,15 @@ audit.load_rules()                          # the rules as data
 ```
 
 `audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass,
-unknowns (the order they run in).
+unknowns. They run in the order `audit.RUN_ORDER`: rules and mass first, then the pairs of the
+saved pose, drivetrain, modelling, motion, clearance, combined.
 
 CLI:
 
 ```
 jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--preferred-mm 5]
           [--pictures DIR] [--out report.json] [--rules FILE] [--workers N] [--include-reference]
-          [--exact-cap-s 20] [--motion-budget-s 600]
+          [--exact-cap-s 20] [--motion-budget-s 600] [--deadline-s 3300]
 jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
@@ -199,6 +201,21 @@ From the exact distance, the shared volume and the round faces of the two parts:
   (`combined_search_not_finished`). On the owner's real robot (6,186 sweeps, two joints turned a
   full turn for want of limits) more than half the sweeps hold a sliding contact or a clash for
   most of a turn, sampled every 1 mm of travel: 35 s to several minutes each.
+- **Deadline.** The whole audit has a wall-clock deadline (`deadline_s`, `--deadline-s`; default
+  3300 s, so that it ends within the hour; 0 or None: no limit). Each stage has a share of it
+  (`audit.SHARES`, the pairs of the saved pose the largest), and time a stage leaves goes to the
+  later ones. At the end of its share a stage starts no more work and its running workers are
+  stopped. What is left is a counted unknown with the reason "not measured: deadline"
+  (`pairs_not_measured`, `sweeps_not_run` per joint, `clearances_not_measured`,
+  `combined_searches_not_run`, `pose_pairs_not_measured`, `bodies_not_compared`), never a pass, and
+  the least serious findings go without a picture. `checked.deadline` has `cut_off`, the counts and
+  a one-line summary, which the command's reply repeats as `cut_off`. The report is written in
+  full either way. Work in the main process (classifying the contacts, one belt, one picture)
+  cannot be stopped, so the audit may end up to about a minute past the deadline. In one process
+  (`workers=1`, or an overlay) it ends at the next task. An audit that was cut off is no base for
+  `--since`: that runs in full.
+- The depths of all clashes share 120 s of CPU per worker, the largest overlaps first; a clash
+  whose depth was not measured is reported with its volume.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.

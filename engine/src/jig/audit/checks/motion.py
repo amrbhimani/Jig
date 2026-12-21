@@ -78,7 +78,7 @@ def plan(ctx: Ctx) -> dict:
         if isinstance(r, (parallel.TimedOut, parallel.NotRun)):  # an unknown, never a pass: no clash and no closest approach known
             r = {"dof": t[0], "a": t[1], "b": t[2], "range": [t[3], t[4]], "speed_mm_per_unit": t[5], "step_touching": 0.0, "samples": 0,
                  "clashes": [], "closest": None, "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
-                 **({"timed_out_s": r.seconds} if isinstance(r, parallel.TimedOut) else {"not_run": True})}
+                 **({"timed_out_s": r.seconds} if isinstance(r, parallel.TimedOut) else {"not_run": True, "deadline": r.deadline})}
         ctx.sweeps[(t[0], t[1], t[2])] = r
     ctx.sweeps["plan"] = per_dof
     return per_dof
@@ -240,14 +240,25 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
     """Sweeps stopped at their CPU limit: one unknown per joint and pair of components. Sweeps not
     started for want of budget: one unknown per joint."""
     skipped: dict[str, list] = {}
+    late: set[str] = set()
     for key, r in ctx.sweeps.items():
         if isinstance(key, tuple) and r.get("not_run"):
             skipped.setdefault(key[0], []).append(key[1:])
+            if r.get("deadline"):
+                late.add(key[0])
+                ctx.note_cut("motion sweeps")
     for label, pairs in sorted(skipped.items()):
         parts = sorted({p for ab in pairs for p in ab if ctx.in_focus(ab)})
         if not parts:
             continue
         per_dof[label]["sweeps_not_run"] = len(pairs)
+        if label in late:
+            report.unknowns.append(unknown(
+                "motion", "sweeps_not_run",
+                f"{len(pairs)} of the moving parts' sweeps for {label} were not measured: deadline. Clashes there are possible.",
+                parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
+                numbers={"pairs": len(pairs)}, reason="not measured: deadline"))
+            continue
         report.unknowns.append(unknown(
             "motion", "sweeps_not_run",
             f"{len(pairs)} of the moving parts' sweeps for {label} were not run: the motion check's time budget "

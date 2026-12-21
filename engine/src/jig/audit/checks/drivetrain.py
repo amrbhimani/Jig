@@ -193,7 +193,7 @@ def _drivers(ctx: Ctx, pulley: str) -> list[str]:
     members = set(_link_members(ctx, pulley))
     out = set()
     for m in members:
-        for c in ctx.contacts_of(m):
+        for c in ctx.contacts_of(m, measured=True):  # an unmeasured contact is no proof that it drives
             if c not in members and ctx.kind.get(c) in K.ROTARY_ACTUATORS:
                 out.add(c)
     return sorted(out)

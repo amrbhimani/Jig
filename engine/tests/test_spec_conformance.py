@@ -188,6 +188,31 @@ def test_s10_static_audit_of_a_dense_1000_occurrence_robot(dense_run):
     assert dense_run["static_s"] < 120
 
 
+DEADLINE_SCRIPT = r"""
+import json, sys, time
+from jig import audit
+t = time.perf_counter()
+r = audit.run(sys.argv[1], deadline_s=float(sys.argv[2]))
+print(json.dumps({"took_s": time.perf_counter() - t, "deadline": r.checked["deadline"],
+                  "tested": r.checked["interference"]["pairs_tested"], "not_measured": r.checked["interference"]["not_measured"],
+                  "unknown_pairs": sum(u["numbers"].get("pairs", 0) for u in r.unknowns if u["check"] == "interference"),
+                  "mass": "mass" in r.checked, "rules": "rules" in r.checked}))
+"""
+DEADLINE_MARGIN_S = 60.0  # docs/modules/audit.md: work in the main process that no worker can be stopped in
+
+
+@pytest.mark.slow
+def test_a_deadline_ends_the_audit_of_a_dense_1000_occurrence_robot(tmp_path_factory):
+    """Every check on the dense robot with far too little time: it ends by itself, within the stated
+    margin, says it was cut off, and counts what it did not measure."""
+    snap = _robot(tmp_path_factory, "dense-1000", faults=set(), dense=1000) / "snapshot"
+    out = subprocess.run([sys.executable, "-c", DEADLINE_SCRIPT, str(snap), "60"], capture_output=True, text=True, check=True)
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    _report("6.2 audit deadline (dense)", took_s=r["took_s"], deadline_s=60, not_measured=r["deadline"]["not_measured"], pairs_tested=r["tested"])
+    assert r["deadline"]["cut_off"] and r["not_measured"] == r["unknown_pairs"] <= r["tested"] and r["mass"] and r["rules"]
+    assert r["took_s"] < 60 + _bound(DEADLINE_MARGIN_S)
+
+
 @pytest.mark.slow
 def test_s10_full_static_audit_of_a_1000_occurrence_robot(scale_run):
     _report("10 static audit", seconds=scale_run["static_s"], parts=scale_run["static_parts"], target_s=120)

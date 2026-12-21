@@ -314,7 +314,19 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
     """Searches that found no clash but stopped short (their evaluation budget or CPU limit): one
     unknown per pair of joints and pair of components, never a pass."""
     groups: dict[tuple, list] = {}
+    late = [t for t, r in zip(tasks, results) if r.get("deadline") and ctx.in_focus([t[2], t[3]])]
+    if late:
+        ctx.note_cut("combined searches", len(late))
+        parts = sorted({p for t in late for p in (t[2], t[3])})
+        joints = sorted({dof_by_label(ctx, x).joint for t in late for x in (t[0], t[1])})
+        report.unknowns.append(unknown(
+            "combined", "combined_searches_not_run",
+            f"{len(late)} searches for clashes with two joints moved at once were not measured: deadline. Clashes there are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=joints,
+            numbers={"pairs": len(late), "joints": len(joints)}, reason="not measured: deadline"))
     for t, r in zip(tasks, results):
+        if r.get("deadline"):
+            continue
         if r["clash"] is None and r["exhausted_budget"]:
             groups.setdefault((t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component), []).append((t, r))
     for (l1, l2, _ca, _cb), items in sorted(groups.items()):
@@ -375,7 +387,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if isinstance(r, parallel.NotRun):
             results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
                           "exhausted_budget": True, "clash": None, "floor_mm": t[6],
-                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "not_run": True}
+                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "not_run": True, "deadline": r.deadline}
         elif isinstance(r, parallel.TimedOut):  # an unknown, never a pass
             results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
                           "exhausted_budget": True, "clash": None, "floor_mm": t[6],

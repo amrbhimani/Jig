@@ -103,11 +103,18 @@ def draw(ctx: Ctx, f: dict, out_dir: Path) -> str | None:
 def write_all(ctx: Ctx, findings: list[dict], out_dir) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    errors = []
-    for f in findings:
+    errors, not_drawn = [], 0
+    for f in findings:  # most serious first
+        if ctx.past_stop():
+            f["picture"] = None
+            not_drawn += 1
+            continue
         try:
             f["picture"] = draw(ctx, f, out_dir)
         except Exception as e:  # noqa: BLE001 - a picture must never hide a finding
             f["picture"] = None
             errors.append({"id": f["id"], "error": re.sub(r"\s+", " ", str(e))[:200]})
-    return {"dir": str(out_dir), "written": sum(1 for f in findings if f["picture"]), "errors": errors}
+    if not_drawn:
+        ctx.note_cut("pictures", not_drawn)
+    return {"dir": str(out_dir), "written": sum(1 for f in findings if f["picture"]), "errors": errors,
+            **({"not_drawn": not_drawn} if not_drawn else {})}
