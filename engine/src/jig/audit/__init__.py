@@ -81,7 +81,8 @@ def run(
         missing = sorted(set(focus) - set(snap.occurrences))
         if missing:
             raise JigError("unknown_occurrence", f"focus names unknown occurrences: {missing}", occurrences=missing,
-                           fix="use occurrence ids from the snapshot (`jig snapshot info` lists them); ids look like 'Parent:1+Child:1'")
+                           fix="use occurrence ids from the snapshot (`jig snapshot measure <snapshot-dir> find <name>` gives the ids of the parts named so; `jig snapshot tree` shows what each joint moves); ids look like 'Parent:1+Child:1'")
+        focus = subtree(snap, focus)
     opt = Options(
         floor_mm=floor_mm,
         preferred_mm=preferred_mm,
@@ -210,6 +211,21 @@ def _stage_ends(stages: list[str]) -> dict[str, float]:
         used += weight[s]
         ends[s] = used / total
     return ends
+
+
+def subtree(snap, ids) -> list[str]:
+    """The occurrences named and every one under them: a subassembly stands for all its parts."""
+    kids: dict[str, list[str]] = {}
+    for o in snap.structure.occurrences:
+        if o.parent:
+            kids.setdefault(o.parent, []).append(o.id)
+    out, todo = [], list(ids)
+    while todo:
+        o = todo.pop()
+        if o not in out:
+            out.append(o)
+            todo.extend(kids.get(o, []))
+    return sorted(out)
 
 
 def _deadline(limit: float | None, cut: dict[str, int]) -> dict:

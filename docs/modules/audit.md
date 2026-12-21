@@ -14,7 +14,7 @@ from jig.snapshot.loader import load
 report = audit.run(
     load("robot/snapshot"),   # or an overlay, or a folder path
     checks=None,              # None = all of audit.CHECKS, or a list of names
-    focus=None,               # occurrence ids: only pairs that involve them are examined
+    focus=None,               # occurrence ids (a subassembly: every part under it): only pairs that involve them are examined
     poses=None,               # extra pose dicts, each checked at exactly its values
     floor_mm=3.0,             # clearance floor for moving parts
     pictures_dir=None,        # one PNG per finding, drawn with jig.render
