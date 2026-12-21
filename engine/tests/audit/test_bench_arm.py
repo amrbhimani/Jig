@@ -73,6 +73,57 @@ def test_motion(bench):
     assert 0 < n["step_while_touching_deg"] <= math.degrees(1.0 / math.hypot(158, 6))
 
 
+def test_motion_by_the_mesh_path_matches(bench, monkeypatch):
+    """The same sweeps with every pair treated as heavy (mesh bounds, staged exact distance within
+    the window, overlap first where the meshes cross): the same clash, to the bisection tolerance,
+    and the same closest approaches where they are exact."""
+    from jig.audit import contact
+
+    light = audit.run(bench, checks=["motion"], workers=1)
+    monkeypatch.setattr(contact, "LIGHT_FACE_PAIRS", -1)
+    heavy = audit.run(bench, checks=["motion"], workers=1)
+    a, b = only(light, "motion")["numbers"], only(heavy, "motion")["numbers"]
+    assert set(a) == set(b)
+    for k in ("clash_from_deg", "clash_to_deg"):
+        assert b[k] == pytest.approx(a[k], abs=0.002)  # edges bisected to 0.001 mm of travel at 158 mm
+    assert b["overlap_depth_mm"] == pytest.approx(a["overlap_depth_mm"], abs=0.01)
+    joints = heavy.checked["motion"]["joints"]["Swing"]
+    assert joints["exact_distance_calls"] < joints["distance_calls"]  # far samples took a bound
+    near = {tuple(c["parts"]): c["clearance_mm"] for c in light.checked.get("closest", [])}
+    for c in heavy.checked.get("closest", []):
+        if tuple(c["parts"]) in near:
+            assert c["clearance_mm"] == pytest.approx(near[tuple(c["parts"])], abs=1e-4)
+
+
+@pytest.mark.slow
+def test_clash_numbers_do_not_depend_on_samples_or_workers(bench, monkeypatch):
+    """Where the sweep's samples fall follows mesh distances, which differ with each machine's
+    tessellation; the clash's numbers are measured between its bisected edges, so they stay put
+    when the samples move (every pair on the mesh path), with one worker or several, and with a
+    memory budget so small that workers drop their caches after every task."""
+    from jig.audit import contact, parallel
+
+    base = only(audit.run(bench, checks=["motion"], workers=2), "motion")["numbers"]
+    monkeypatch.setattr(parallel, "MEMORY_BUDGET_MB", 1.0)
+    small = only(audit.run(bench, checks=["motion"], workers=2), "motion")["numbers"]
+    monkeypatch.setattr(contact, "LIGHT_FACE_PAIRS", -1)
+    moved = only(audit.run(bench, checks=["motion"], workers=1), "motion")["numbers"]
+    for n in (small, moved):
+        assert n["overlap_depth_mm"] == pytest.approx(base["overlap_depth_mm"], abs=1e-3)
+        assert n["worst_at_deg"] == pytest.approx(base["worst_at_deg"], abs=0.01)
+        assert n["max_overlap_volume_mm3"] == pytest.approx(base["max_overlap_volume_mm3"], rel=1e-3)
+        assert f"{n['overlap_depth_mm']:.2f}" == f"{base['overlap_depth_mm']:.2f}"
+
+
+def test_motion_budget_spent_leaves_unknowns(bench):
+    """With no CPU to spare, the cheapest sweep runs and the rest are one unknown for the joint,
+    never a pass."""
+    r = audit.run(bench, checks=["motion"], workers=1, motion_budget_s=1e-9)
+    (u,) = [u for u in r.unknowns if u["kind"] == "sweeps_not_run"]
+    swing = r.checked["motion"]["joints"]["Swing"]
+    assert u["joints"] == ["Swing"] and u["numbers"]["pairs"] == swing["sweeps_not_run"] == swing["pairs"] - 1
+
+
 def test_drivetrain(bench):
     r = audit.run(bench, checks=["drivetrain"], workers=1)
     f = only(r, "drivetrain")

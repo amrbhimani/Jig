@@ -342,6 +342,9 @@ def check_keep_out_robot(r, ctx: FitContext) -> dict:
     return _res(r.id, r.kind, [r.part], "pass", measured, limit)
 
 
+EXISTING_HOLE_MARGIN_MM = 1.0  # an existing hole may be at most this much larger than the new part's
+
+
 def check_interface(r, ctx: FitContext) -> dict:
     P = ctx.placement(r.part)
     name = ctx.brief.part(r.part).name
@@ -376,6 +379,15 @@ def check_interface(r, ctx: FitContext) -> dict:
             problems.append(f"{label}: {new['id']} is {new['diameter_mm']:.2f} mm, below {ih.diameter_min_mm:g}")
         if ih.diameter_max_mm is not None and new["diameter_mm"] > ih.diameter_max_mm + 1e-6:
             problems.append(f"{label}: {new['id']} is {new['diameter_mm']:.2f} mm, above {ih.diameter_max_mm:g}")
+        # Coaxial is not enough: a screw sized for the new hole falls through a larger clearance
+        # hole (an M4 screw over a 14 mm hole holds nothing). The existing hole must be the
+        # pattern's own size for that fastener.
+        old_max = ih.existing_diameter_max_mm if ih.existing_diameter_max_mm is not None else new["diameter_mm"] + EXISTING_HOLE_MARGIN_MM
+        row["existing_diameter_max_mm"] = old_max
+        if old["diameter_mm"] > old_max + 1e-6:
+            problems.append(f"{label}: {name} {new['id']} ({new['diameter_mm']:.1f} mm) lines up with a {old['diameter_mm']:.1f} mm hole in "
+                            f"{ctx.ov.occurrences[r.occurrence].name}, larger than {old_max:.1f} mm: a fastener for the "
+                            f"{new['diameter_mm']:.1f} mm hole passes through it and holds nothing. Use a hole of the pattern's own size")
     limit = {"position_tolerance_mm": r.position_tolerance_mm, "angle_tolerance_deg": r.angle_tolerance_deg}
     if not problems:
         return _res(r.id, r.kind, [r.part], "pass", {"holes": rows}, limit)

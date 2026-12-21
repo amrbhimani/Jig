@@ -9,8 +9,8 @@ from __future__ import annotations
 import numpy as np
 
 from jig.audit import parallel
-from jig.audit.context import Ctx
-from jig.audit.report import finding
+from jig.audit.context import Ctx, _log_progress
+from jig.audit.report import finding, unknown
 from jig.audit.sweep import dof_by_label, sweep_pair, swept_boxes
 from jig.snapshot.bvh import BVH
 
@@ -71,11 +71,25 @@ def plan(ctx: Ctx) -> dict:
             ctx.focus_joints.add(d.joint)
         info["pairs_overlapping_in_saved_pose_left_to_static"] = static_owned
         tasks.extend(pairs)
-    results = parallel.run(ctx, "jig.audit.checks.motion.sweep_task", tasks)
+    tasks.sort(key=lambda t: _cost(ctx, t))  # cheap first: a spent budget leaves the fewest sweeps undone
+    results = parallel.run_capped(ctx, "jig.audit.checks.motion.sweep_task", tasks, parallel.sweep_cap(ctx), min_tasks=8,
+                                  progress=_log_progress("motion sweeps"), budget_cpu_s=parallel.sweep_budget(ctx))
     for t, r in zip(tasks, results):
+        if isinstance(r, (parallel.TimedOut, parallel.NotRun)):  # an unknown, never a pass: no clash and no closest approach known
+            r = {"dof": t[0], "a": t[1], "b": t[2], "range": [t[3], t[4]], "speed_mm_per_unit": t[5], "step_touching": 0.0, "samples": 0,
+                 "clashes": [], "closest": None, "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
+                 **({"timed_out_s": r.seconds} if isinstance(r, parallel.TimedOut) else {"not_run": True})}
         ctx.sweeps[(t[0], t[1], t[2])] = r
     ctx.sweeps["plan"] = per_dof
     return per_dof
+
+
+def _cost(ctx: Ctx, t) -> tuple:
+    """A rough cost of a sweep, for ordering: pairs touching in the saved pose are sampled finely
+    all the way (most expensive), the rest by the path length of their fastest point."""
+    label, a, b, lo, hi, v, _thr = t
+    p = ctx.pairs().get((a, b) if a < b else (b, a))
+    return (bool(p is not None and p.touching), (hi - lo) * v, label, a, b)
 
 
 def _open_slide_reaches_focus(ctx: Ctx, d, thr: float) -> bool:
@@ -145,16 +159,20 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             w = max(r["clashes"], key=lambda c: c["depth_mm"])
             seg = w.get("segment") or [w["centre"], w["centre"]]
             ctx.note_closest(a, b, 0.0, d.pose(w["worst_value"]), seg[0], seg[1])
-        elif cl:
+        elif cl and not cl.get("at_least"):
             ctx.note_closest(a, b, cl["distance_mm"], d.pose(cl["value"]), cl["point_a"], cl["point_b"])
         if cl and not r["clashes"]:
             best = info.get("closest_approach")
             if best is None or cl["distance_mm"] < best["distance_mm"]:
                 info["closest_approach"] = {"parts": [a, b], "distance_mm": cl["distance_mm"], f"at_{d.unit}": cl["value"]}
+                if cl.get("at_least"):  # every pair of this joint stayed beyond the sweep window
+                    info["closest_approach"]["at_least"] = True
         info["samples"] = info.get("samples", 0) + r["samples"]
-        info["exact_distance_calls"] = info.get("exact_distance_calls", 0) + r["evaluations"]
+        info["distance_calls"] = info.get("distance_calls", 0) + r["evaluations"]  # beyond the threshold a mesh bound is enough
+        info["exact_distance_calls"] = info.get("exact_distance_calls", 0) + r["exact_evaluations"]
         info["overlap_calls"] = info.get("overlap_calls", 0) + r["booleans"]
         info["step_while_touching"] = max(info.get("step_while_touching", 0.0), r["step_touching"])
+    _not_finished(ctx, report, per_dof)
     for (label, _ca, _cb), items in sorted(groups.items()):
         d = dof_by_label(ctx, label)
         u = d.unit
@@ -216,6 +234,59 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
+    """Sweeps stopped at their CPU limit: one unknown per joint and pair of components. Sweeps not
+    started for want of budget: one unknown per joint."""
+    skipped: dict[str, list] = {}
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and r.get("not_run"):
+            skipped.setdefault(key[0], []).append(key[1:])
+    for label, pairs in sorted(skipped.items()):
+        parts = sorted({p for ab in pairs for p in ab if ctx.in_focus(ab)})
+        if not parts:
+            continue
+        per_dof[label]["sweeps_not_run"] = len(pairs)
+        report.unknowns.append(unknown(
+            "motion", "sweeps_not_run",
+            f"{len(pairs)} of the moving parts' sweeps for {label} were not run: the motion check's time budget "
+            f"({ctx.opt.motion_budget_s:.0f} s on each worker) was spent first. Clashes there are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
+            numbers={"pairs": len(pairs), "budget_s": ctx.opt.motion_budget_s}, reason="motion check time budget spent"))
+    failed: dict[str, list] = {}
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and r.get("failed_booleans") and ctx.in_focus(key[1:]):
+            failed.setdefault(key[0], []).append(key[1:])
+    for label, pairs in sorted(failed.items()):
+        parts = sorted({p for ab in pairs for p in ab})
+        a, b = pairs[0]
+        more = f" (and {len(pairs) - 1} more pairs)" if len(pairs) > 1 else ""
+        report.unknowns.append(unknown(
+            "motion", "sweep_boolean_failed",
+            f"Moving {label}: at some positions the geometry kernel could not compute whether {ctx.label(a)} and "
+            f"{ctx.label(b)}{more} overlap. A clash there is possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
+            numbers={"pairs": len(pairs)}, reason="shared-volume boolean failed during the sweep"))
+    groups: dict[tuple, list] = {}
+    for key, r in ctx.sweeps.items():
+        if isinstance(key, tuple) and r.get("timed_out_s") is not None:
+            label, a, b = key
+            groups.setdefault((label, ctx.occ[a].component, ctx.occ[b].component), []).append((a, b, r["timed_out_s"]))
+    for (label, _ca, _cb), items in sorted(groups.items()):
+        parts = sorted({p for a, b, _s in items for p in (a, b)})
+        if not ctx.in_focus(parts):
+            continue
+        a, b, _ = items[0]
+        more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""
+        limit = max(s for _a, _b, s in items)
+        per_dof[label]["sweeps_not_finished"] = per_dof[label].get("sweeps_not_finished", 0) + len(items)
+        report.unknowns.append(unknown(
+            "motion", "sweep_not_finished",
+            f"Whether moving {label} drives {ctx.label(a)} into {ctx.label(b)}{more} was not checked: the sweep ran past its "
+            f"{limit:.0f} s limit. A clash there is possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
+            numbers={"time_limit_s": limit, "pairs": len(items)}, reason="motion sweep stopped at its time limit"))
 
 
 def _joined(c: dict, others: list[dict]) -> tuple[float, float]:

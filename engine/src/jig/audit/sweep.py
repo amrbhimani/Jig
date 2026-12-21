@@ -8,6 +8,11 @@ they are within the preferred clearance of each other the step is also capped so
 at most `sweep_step_mm` (1 mm), and while they touch or overlap each sample measures the shared
 volume at that step. Where a clash starts and ends is found by bisection to 0.001 mm of travel;
 the closest approach and the deepest overlap are refined by golden-section search.
+
+Distances come from jig.audit.contact.distance: exact within the clearance threshold (plus one
+step), a lower bound from the parts' meshes beyond it. Conservative advancement needs no more than
+a lower bound, so a far part costs a box or mesh comparison per sample rather than an exact
+distance between two whole parts.
 """
 
 from __future__ import annotations
@@ -48,27 +53,44 @@ def motion_matrix(ctx: Ctx, d: DofRange, value: float, base_pose: dict | None = 
 class PairEval:
     """Distance and overlap of moving part A against part B as one dof moves."""
 
-    def __init__(self, ctx: Ctx, d: DofRange, a: str, b: str, base_pose: dict | None = None) -> None:
+    def __init__(self, ctx: Ctx, d: DofRange, a: str, b: str, base_pose: dict | None = None, window_mm: float = 0.0) -> None:
         self.ctx, self.d, self.a, self.b = ctx, d, a, b
         self.base = base_pose or {}
         self.shape_b = ctx.shape(b, self.base or None)
+        self.place_b = ctx.placement(b, self.base or None)
+        self.window = window_mm
+        self._overlap = None  # (x, volume, shared solid) of the last boolean
         self.evals = 0
+        self.exact_evals = 0
         self.booleans = 0
+        self.failed_booleans = 0
 
     def shape_a(self, x: float):
         return self.ctx.shape(self.a, motion_matrix(self.ctx, self.d, x, self.base))
 
-    def dist(self, x: float):
-        from jig.audit import geom
+    def dist(self, x: float, exact: bool = False):
+        """Exact distance when within the window (or exact=True), else a lower bound of at least the window."""
+        from jig.audit import contact
 
         self.evals += 1
-        return geom.distance(self.shape_a(x), self.shape_b)
+        vt = self.ctx.opt.volume_tol_mm3
+        r = contact.distance(self.ctx, self.a, self.b, self.ctx.placement(self.a, motion_matrix(self.ctx, self.d, x, self.base)),
+                             self.place_b, self.window, exact=exact, overlaps=lambda: self.overlap(x)[0] > vt)
+        self.exact_evals += r.exact
+        return r
 
     def overlap(self, x: float):
         from jig.audit import geom
 
+        if self._overlap is not None and self._overlap[0] == x:
+            return self._overlap[1:]
         self.booleans += 1
-        return geom.common(self.shape_a(x), self.shape_b)
+        v, shp = geom.common(self.shape_a(x), self.shape_b)
+        if math.isnan(v):  # the kernel failed: counted, and the sweep reported as not fully checked
+            self.failed_booleans += 1
+            v = 0.0
+        self._overlap = (x, v, shp)
+        return v, shp
 
 
 def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: float, threshold_mm: float, base_pose=None) -> dict:
@@ -77,7 +99,7 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     from jig.audit import geom
 
     t0 = time.perf_counter()
-    ev = PairEval(ctx, d, a, b, base_pose)
+    ev = PairEval(ctx, d, a, b, base_pose, window_mm=threshold_mm + ctx.opt.sweep_step_mm)
     vt = ctx.opt.volume_tol_mm3
     ctol = ctx.opt.contact_tol_mm
     fine = ctx.opt.sweep_step_mm / v
@@ -87,11 +109,15 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     state_prev = None
     while True:
         x = min(x, hi)
-        dd = ev.dist(x)
-        vol = 0.0
-        if dd.distance_mm <= ctol:
-            vol, _ = ev.overlap(x) if dd.distance_mm <= 1e-7 else (0.0, None)
-        samples.append((x, dd.distance_mm, vol))
+        vol = ev.overlap(x)[0] if state_prev else 0.0  # inside a clash: a shared volume is distance 0
+        if vol > vt:
+            dist = 0.0
+        else:
+            dd = ev.dist(x)
+            dist = dd.distance_mm
+            if dist <= 1e-7:
+                vol, _ = ev.overlap(x)
+        samples.append((x, dist, vol))
         state = vol > vt
         if state_prev is not None and state != state_prev:
             xa = samples[-2][0]
@@ -101,7 +127,6 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
         state_prev = state
         if x >= hi:
             break
-        dist = dd.distance_mm
         if dist <= ctol:
             step = fine
         elif dist >= threshold_mm + ctx.opt.sweep_step_mm:
@@ -128,7 +153,10 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
         if dmin < threshold_mm and dmin > ctol:
             xmin, dmin = _golden_min(lambda t: ev.dist(t).distance_mm, xmin, samples, lo, hi, fine)
         dd = ev.dist(xmin)
-        out["closest"] = {"value": xmin, "distance_mm": dd.distance_mm, "point_a": dd.point_a.tolist(), "point_b": dd.point_b.tolist()}
+        if dd.exact:
+            out["closest"] = {"value": xmin, "distance_mm": dd.distance_mm, "point_a": dd.point_a.tolist(), "point_b": dd.point_b.tolist()}
+        else:  # never within the window: only how far at least (an exact distance here can take minutes)
+            out["closest"] = {"value": xmin, "distance_mm": dd.distance_mm, "at_least": True, "point_a": None, "point_b": None}
     # clash intervals
     intervals = []
     cur = None
@@ -144,22 +172,27 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     if cur is not None:
         intervals.append(cur)
     for iv in intervals:
+        # the edges are bisected on exact booleans; everything reported about the clash is measured
+        # on an even grid between them, so it does not depend on where the sweep's own samples fell
+        # (they follow mesh distances, which differ with each machine's tessellation)
         start, end = iv[0][0], iv[-1][0]
-        vmax, xv = max((s[2], s[0]) for s in iv)
-        # worst value: the deepest penetration (minimum clearing translation), measured at up to
-        # DEPTH_SAMPLES samples spread over the interval plus the largest-volume one, then refined
-        # by golden-section search between the best sample's neighbours
-        def depth(t: float) -> float:
-            sa_t = ev.shape_a(t)
-            _, s2 = geom.common(sa_t, ev.shape_b)
-            if s2 is None:
-                return 0.0
-            return geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm
+        seen: dict[float, tuple[float, float]] = {}
 
-        xs = [s[0] for s in iv]
-        if len(xs) > DEPTH_SAMPLES:
-            pick = sorted(set(np.linspace(0, len(xs) - 1, DEPTH_SAMPLES).round().astype(int).tolist()))
-            xs = sorted({xs[i] for i in pick} | {xv})
+        def at(t: float, seen=seen) -> tuple[float, float]:
+            """(overlap volume, penetration depth) with A at t."""
+            if t not in seen:
+                sa_t = ev.shape_a(t)
+                vol_t, s2 = geom.common(sa_t, ev.shape_b)
+                seen[t] = (0.0, 0.0) if s2 is None else (vol_t, geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm)
+            return seen[t]
+
+        def depth(t: float, at=at) -> float:
+            return at(t)[1]
+
+        # worst value: the deepest penetration (minimum clearing translation), measured at
+        # DEPTH_SAMPLES points spread evenly over the interval, then refined by golden-section
+        # search between the deepest point's neighbours
+        xs = [float(t) for t in np.linspace(start, end, DEPTH_SAMPLES)] if end > start else [start]
         deps = [depth(t) for t in xs]
         k = int(np.argmax(deps))
         if len(xs) >= 3:
@@ -169,9 +202,10 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
                 xd = xs[k]
         else:
             xd = xs[k]
+        vmax, xv = max((vol_t, t) for t, (vol_t, _) in seen.items())
         sa = ev.shape_a(xd)
         vol_d, shp_d = geom.common(sa, ev.shape_b)
-        if shp_d is None:  # an edge sample: fall back to the largest overlap
+        if shp_d is None:  # an edge point: fall back to the largest overlap
             xd = xv
             sa = ev.shape_a(xd)
             vol_d, shp_d = geom.common(sa, ev.shape_b)
@@ -193,7 +227,9 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
         }
         out["clashes"].append(intervals_out)
     out["evaluations"] = ev.evals
+    out["exact_evaluations"] = ev.exact_evals
     out["booleans"] = ev.booleans
+    out["failed_booleans"] = ev.failed_booleans
     out["time_s"] = time.perf_counter() - t0
     return out
 

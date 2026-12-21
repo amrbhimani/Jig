@@ -144,12 +144,13 @@ def write_robot(robot: RobotDef, root: Path, *, imported_at: str, shapes: dict |
 
 
 def make_snapshot(out: str | Path, *, faults: set[str] | None = None, scale: int | None = None, unique: int = 150,
-                  revision: int | None = None) -> dict:
+                  revision: int | None = None, dense: int | None = None) -> dict:
     """Generate the test robot into out/ (snapshot, ground truth, definition). faults=None plants all.
     revision: the robot's geometry revision (default robot.REVISION; 1 is the robot built in the
-    sandbox Fusion)."""
+    sandbox Fusion). dense: add dense modules (scale.add_dense) to reach about this many
+    occurrences."""
     from jig.testrobot.robot import FAULTS, IMPORTED_AT, REVISION, make_robot
-    from jig.testrobot.scale import add_filler
+    from jig.testrobot.scale import add_dense, add_filler
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -158,6 +159,9 @@ def make_snapshot(out: str | Path, *, faults: set[str] | None = None, scale: int
     if scale:
         robot, filler = add_filler(robot, target_occurrences=scale, target_unique=unique)
         truth = truth.model_copy(update={"notes": [*truth.notes, f"Scale variant: {filler['occurrences']} filler occurrences of {filler['unique']} filler parts tagged 'reference', beside the robot."]})
+    if dense:
+        robot, added = add_dense(robot, target_occurrences=dense)
+        truth = truth.model_copy(update={"notes": [*truth.notes, f"Dense variant: {added['modules']} modules, {added['occurrences']} occurrences of plates, channels, fasteners, threaded screws and freeform tyres beside the robot, not tagged; the audit checks them (not scored)."]})
     summary = write_robot(robot, out / "snapshot", imported_at=IMPORTED_AT)
     _write(out / "ground-truth.json", truth)
     _write(out / "robot-definition.json", robot)

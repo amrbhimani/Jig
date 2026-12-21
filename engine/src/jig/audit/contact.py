@@ -27,8 +27,7 @@ answered in stages, each exact about what it rules out:
 3. Containment. Two surfaces that never meet are either apart or one part lies wholly inside the
    other; a point-in-solid test settles which, whenever one part's box lies inside the other's.
 
-The overlap volume of parts at zero distance is a separate task (overlap_task): a boolean, on the
-parts cut to the box they share.
+The overlap volume of parts at zero distance is a separate task (overlap_task): a boolean.
 """
 
 from __future__ import annotations
@@ -39,6 +38,7 @@ MESH_SAFETY = 1.5  # the window allows each mesh to stray 1.5 times its toleranc
 FINE_MM = 0.03  # second stage: the candidate faces alone, meshed this finely
 CHUNK_TRIANGLES = 128
 TOUCH_MM = 1e-7  # a distance this small is zero: the parts touch or overlap
+DIRECT_PAIRS = 50  # analytic faces only, and at most this many face pairs: measure them directly (above it the fine meshes were faster on a real robot)
 
 
 # ---------------------------------------------------------------- per-process caches
@@ -49,14 +49,31 @@ TOUCH_MM = 1e-7  # a distance this small is zero: the parts touch or overlap
 _OWNER: list = [None]  # weak reference to the snapshot the caches were filled from
 _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
+_ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
+_SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
 
 
 def clear_caches() -> None:
     _OWNER[0] = None
     _CHUNKS.clear()
     _FACES.clear()
+    _ANALYTIC.clear()
     _FINE.clear()
+    _SURF.clear()
+
+
+def _own(ctx) -> None:
+    """Clear the caches if they were filled from another snapshot than ctx's."""
+    import weakref
+
+    ref = _OWNER[0]
+    if ref is None or ref() is not ctx.snap:
+        clear_caches()
+        try:
+            _OWNER[0] = weakref.ref(ctx.snap)
+        except TypeError:  # not weakly referenceable: keep nothing between calls
+            _OWNER[0] = None
 
 
 def _own(ctx) -> None:
@@ -152,6 +169,104 @@ def faces(ctx, cid: str) -> tuple[list, np.ndarray, np.ndarray]:
         r = (fs, np.array(lo, dtype=np.float64).reshape(-1, 3), np.array(hi, dtype=np.float64).reshape(-1, 3))
         _FACES[cid] = r
     return r
+
+
+def analytic(ctx, cid: str) -> np.ndarray:
+    """Per face of the component: is it a plane, cylinder, cone, sphere or torus (whose exact
+    distances are quick), rather than a B-spline or other freeform surface?"""
+    _own(ctx)
+    r = _ANALYTIC.get(cid)
+    if r is None:
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.GeomAbs import (
+            GeomAbs_Cone,
+            GeomAbs_Cylinder,
+            GeomAbs_Plane,
+            GeomAbs_Sphere,
+            GeomAbs_Torus,
+        )
+        from OCP.TopoDS import TopoDS
+
+        kinds = {GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus}
+        r = np.array([BRepAdaptor_Surface(TopoDS.Face(f)).GetType() in kinds for f in faces(ctx, cid)[0]], dtype=bool)
+        _ANALYTIC[cid] = r
+    return r
+
+
+PLANE, CYLINDER = 1, 2
+
+
+def surfaces(ctx, cid: str) -> dict:
+    """Per face of the component, in the part frame: kind (PLANE, CYLINDER or 0), a point and the
+    normal or axis direction, the radius, and the face's tolerance (how far it may lie off its
+    surface)."""
+    _own(ctx)
+    r = _SURF.get(cid)
+    if r is None:
+        from OCP.BRep import BRep_Tool
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+        from OCP.TopoDS import TopoDS
+
+        fs = faces(ctx, cid)[0]
+        n = len(fs)
+        r = {"kind": np.zeros(n, dtype=np.int8), "o": np.zeros((n, 3)), "d": np.zeros((n, 3)), "r": np.zeros(n), "tol": np.zeros(n)}
+        for k, f in enumerate(fs):
+            face = TopoDS.Face(f)
+            s = BRepAdaptor_Surface(face)
+            t = s.GetType()
+            if t == GeomAbs_Plane:
+                ax = s.Plane().Axis()
+                r["kind"][k] = PLANE
+            elif t == GeomAbs_Cylinder:
+                c = s.Cylinder()
+                ax = c.Axis()
+                r["kind"][k], r["r"][k] = CYLINDER, c.Radius()
+            else:
+                continue
+            p, d = ax.Location(), ax.Direction()
+            r["o"][k] = (p.X(), p.Y(), p.Z())
+            r["d"][k] = (d.X(), d.Y(), d.Z())
+            r["tol"][k] = BRep_Tool.Tolerance_s(face)
+        _SURF[cid] = r
+    return r
+
+
+PARALLEL_EPS = 1e-12  # 1 - |cos| below this: parallel (within 1.4e-6 rad)
+SURFACE_MARGIN_MM = 1e-3  # taken off every surface bound, for what PARALLEL_EPS lets through
+
+
+def surface_bounds(ctx, ca: str, fa: np.ndarray, Pa: np.ndarray, cb: str, fb: np.ndarray, Pb: np.ndarray) -> np.ndarray:
+    """A lower bound on the distance between face fa[k] of A and face fb[k] of B from their
+    surfaces alone (0 where none is known): parallel planes are as far apart as the planes; a
+    cylinder whose axis is parallel to a plane is the axis's distance from the plane less the
+    radius from it; parallel cylinders are at least the gap between their circles in section
+    (coaxial ones: the difference of their radii). True of any face on those surfaces."""
+    SA, SB = surfaces(ctx, ca), surfaces(ctx, cb)
+    ka, kb = SA["kind"][fa], SB["kind"][fb]
+    out = np.zeros(len(fa))
+    m = (ka > 0) & (kb > 0)
+    if not m.any():
+        return out
+    Ra, Rb = Pa[:3, :3], Pb[:3, :3]
+    oa = SA["o"][fa] @ Ra.T + Pa[:3, 3]
+    ob = SB["o"][fb] @ Rb.T + Pb[:3, 3]
+    da, db = SA["d"][fa] @ Ra.T, SB["d"][fb] @ Rb.T
+    ra, rb = SA["r"][fa], SB["r"][fb]
+    cos = np.abs((da * db).sum(axis=1))
+    w = ob - oa
+    pp = m & (ka == PLANE) & (kb == PLANE) & (cos > 1 - PARALLEL_EPS)
+    out[pp] = np.abs((w[pp] * da[pp]).sum(axis=1))
+    pc = m & (ka == PLANE) & (kb == CYLINDER) & (cos < np.sqrt(PARALLEL_EPS))
+    out[pc] = np.abs((w[pc] * da[pc]).sum(axis=1)) - rb[pc]
+    cp = m & (ka == CYLINDER) & (kb == PLANE) & (cos < np.sqrt(PARALLEL_EPS))
+    out[cp] = np.abs((w[cp] * db[cp]).sum(axis=1)) - ra[cp]
+    cc = m & (ka == CYLINDER) & (kb == CYLINDER) & (cos > 1 - PARALLEL_EPS)
+    perp = w[cc] - (w[cc] * da[cc]).sum(axis=1)[:, None] * da[cc]
+    dist = np.linalg.norm(perp, axis=1)
+    out[cc] = np.maximum(dist - ra[cc] - rb[cc], np.abs(ra[cc] - rb[cc]) - dist)
+    out -= SA["tol"][fa] + SB["tol"][fb] + SURFACE_MARGIN_MM
+    return np.maximum(out, 0.0)
 
 
 # ---------------------------------------------------------------- boxes
@@ -250,6 +365,7 @@ def mesh_only(ctx, cid: str) -> bool:
 def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
     """Face k of the component meshed to FINE_MM (once), as triangles (n,3,3) in the part frame;
     None if it would not mesh."""
+    _own(ctx)
     key = (cid, k)
     _own(ctx)
     if key not in _FINE:
@@ -325,22 +441,181 @@ def contact(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
     Pa = ctx.placement(a) if Pa is None else Pa
     Pb = ctx.placement(b) if Pb is None else Pb
     tol = ctx.opt.contact_tol_mm
-    pad = ctx.mesh_pad
     stats = {"exact_face_pairs": 0}
-    near = near_chunks(ctx, a, b, Pa, Pb, tol + MESH_SAFETY * 2 * pad)
-    best = (np.inf, None, None)
-    if near is not None:
-        A = _side(ctx, a, Pa, near[0], near[1], near[4], near[2], near[3], tol, pad)
-        B = _side(ctx, b, Pb, near[2], near[3], near[5], near[0], near[1], tol, pad)
-        stats["faces"] = [A["nfaces"], B["nfaces"]]
-        best = _closest(ctx, a, b, Pa, Pb, A, B, tol, stats)
-    if best[0] <= tol:
-        return {"distance_mm": best[0], "point_a": np.asarray(best[1]).tolist(), "point_b": np.asarray(best[2]).tolist(), **stats}
-    inner = _inside(ctx, a, b, Pa, Pb)
+    best = _staged(ctx, a, b, Pa, Pb, tol, stats)
+    inner = _inside(ctx, a, b, Pa, Pb) if best[0] > TOUCH_MM else None  # surfaces apart: one may hold the other
     if inner is not None:
         p = inner[1]
         return {"distance_mm": 0.0, "point_a": p, "point_b": p, "inside": inner[0], **stats}
-    return {"apart": True, "lower_bound_mm": tol if near is not None else tol + MESH_SAFETY * 2 * pad, **stats}
+    if best[0] <= tol:
+        return {"distance_mm": best[0], "point_a": np.asarray(best[1]).tolist(), "point_b": np.asarray(best[2]).tolist(), **stats}
+    return {"apart": True, "lower_bound_mm": tol, **stats}
+
+
+def _staged(ctx, a, b, Pa, Pb, tol: float, stats: dict):
+    """(distance, point on a, point on b) of the two surfaces when they come within tol (stages 1
+    and 2); otherwise a distance above tol (or inf)."""
+    pad = ctx.mesh_pad
+    near = near_chunks(ctx, a, b, Pa, Pb, tol + MESH_SAFETY * 2 * pad)
+    if near is None:
+        return (np.inf, None, None)
+    if not mesh_only(ctx, ctx.occ[a].component) and not mesh_only(ctx, ctx.occ[b].component):
+        done, best = _direct(ctx, a, b, Pa, Pb, near, tol, pad, stats)
+        if done:
+            return best
+    A = _side(ctx, a, Pa, near[0], near[1], near[4], near[2], near[3], tol, pad)
+    B = _side(ctx, b, Pb, near[2], near[3], near[5], near[0], near[1], tol, pad)
+    stats["faces"] = [A["nfaces"], B["nfaces"]]
+    return _closest(ctx, a, b, Pa, Pb, A, B, tol, stats)
+
+
+# ---------------------------------------------------------------- any placement, any window
+
+REP_CHUNKS = 64  # chunks of each part nearest the other's box, whose vertices bound the mesh distance
+LIGHT_FACE_PAIRS = 20_000  # analytic parts with at most this many face pairs: OpenCascade directly
+
+
+class Dist:
+    """A distance between two parts: exact (with the closest points) or a lower bound."""
+
+    __slots__ = ("distance_mm", "exact", "point_a", "point_b")
+
+    def __init__(self, distance_mm: float, point_a=None, point_b=None, exact: bool = True) -> None:
+        self.distance_mm = float(distance_mm)
+        self.point_a = None if point_a is None else np.asarray(point_a, dtype=float)
+        self.point_b = None if point_b is None else np.asarray(point_b, dtype=float)
+        self.exact = exact
+
+
+def _mesh_distance(ctx, ca: str, cb: str, Pa, Pb, la, ha, lb, hb):
+    """Exact distance between the two coarse meshes (world chunk boxes given), with its points."""
+    from jig.audit import trimesh
+
+    A, B = chunks(ctx, ca), chunks(ctx, cb)
+    boxA, boxB = (la.min(axis=0), ha.max(axis=0)), (lb.min(axis=0), hb.max(axis=0))
+    ga, gb = box_gap(la, ha, *boxB), box_gap(lb, hb, *boxA)
+    # an upper bound: the closest two vertices among the chunks nearest the other part's box
+    ra = np.argsort(ga, kind="stable")[:REP_CHUNKS]
+    rb = np.argsort(gb, kind="stable")[:REP_CHUNKS]
+    va = _world(A["v"][A["t"][ra * CHUNK_TRIANGLES].reshape(-1)], Pa)
+    vb = _world(B["v"][B["t"][rb * CHUNK_TRIANGLES].reshape(-1)], Pb)
+    U = float(np.sqrt(((va[:, None] - vb[None]) ** 2).sum(-1).min())) + 1e-9
+    ka, kb = np.nonzero(ga <= U)[0], np.nonzero(gb <= U)[0]
+    i, j, _ = _pairs_within(la[ka], ha[ka], lb[kb], hb[kb], U)
+    ka, kb = ka[np.unique(i)], kb[np.unique(j)]
+
+    def tris(c, ks, P):
+        rows = np.concatenate([np.arange(k * CHUNK_TRIANGLES, min((k + 1) * CHUNK_TRIANGLES, len(c["t"]))) for k in ks])
+        return _world(c["v"][c["t"][rows]], P)
+
+    r = trimesh.mesh_distance(tris(A, ka, Pa), tris(B, kb, Pb), U)
+    if r is None:  # cannot happen: two vertices are U apart
+        raise RuntimeError("mesh distance search found nothing within its own upper bound")
+    return r
+
+
+def _light(ctx, ca: str, cb: str) -> bool:
+    fa, fb = analytic(ctx, ca), analytic(ctx, cb)
+    return len(fa) * len(fb) <= LIGHT_FACE_PAIRS and bool(fa.all()) and bool(fb.all())
+
+
+def distance(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray, window: float, exact: bool = False, overlaps=None) -> Dist:
+    """Distance between two parts at the given placements: exact when it is at most `window` (or
+    always, with exact=True), otherwise a lower bound of at least `window` (exact False). A part wholly
+    inside the other is at distance 0. Cheap when the parts are far apart: their mesh boxes, then
+    their coarse meshes, bound the distance from below (less both meshes' deviation); only parts
+    within the window are measured exactly (the stages of `contact`). Two parts of few analytic
+    faces are measured exactly by OpenCascade straight away. overlaps(), if given, is asked first
+    when the coarse meshes of two heavier parts cross: True (a shared volume, found by the caller)
+    means distance 0 without the exact search, which is slowest between surfaces that cross."""
+    ca, cb = ctx.occ[a].component, ctx.occ[b].component
+    A, B = chunks(ctx, ca), chunks(ctx, cb)
+    if not len(A["t"]) or not len(B["t"]):  # no mesh to bound with
+        from jig.audit import geom
+
+        d = geom.distance(geom.place(ctx.local_shape(ca), Pa), geom.place(ctx.local_shape(cb), Pb))
+        return Dist(d.distance_mm, d.point_a, d.point_b)
+    moa, mob = mesh_only(ctx, ca), mesh_only(ctx, cb)
+    if not moa and not mob and _light(ctx, ca, cb):
+        # few analytic faces (a bearing, a plate): OpenCascade's own search is quick, even between
+        # surfaces at one distance all round (an arm turning on a bearing), where meshes are not
+        from jig.audit import geom
+
+        d = geom.distance(geom.place(ctx.local_shape(ca), Pa), geom.place(ctx.local_shape(cb), Pb))
+        r = Dist(0.0, d.point_a, d.point_a) if d.inside else Dist(d.distance_mm, d.point_a, d.point_b)
+    else:
+        dev = MESH_SAFETY * ctx.mesh_pad * ((not moa) + (not mob))
+        la, ha = world_boxes(A["lo"], A["hi"], Pa)
+        lb, hb = world_boxes(B["lo"], B["hi"], Pb)
+        g0 = float(box_gap(la.min(axis=0), ha.max(axis=0), lb.min(axis=0), hb.max(axis=0)))
+        if not exact and g0 - dev > window:
+            return Dist(g0 - dev, exact=False)
+        r = _measured(ctx, a, b, ca, cb, Pa, Pb, la, ha, lb, hb, moa, mob, dev, window, exact, overlaps)
+    if r.distance_mm > TOUCH_MM:  # the surfaces are apart: one part may still hold the other
+        inner = _inside(ctx, a, b, Pa, Pb)
+        if inner is not None:
+            return Dist(0.0, inner[1], inner[1])
+    return r
+
+
+def _measured(ctx, a, b, ca, cb, Pa, Pb, la, ha, lb, hb, moa: bool, mob: bool, dev: float, window: float, exact: bool, overlaps=None) -> Dist:
+    """distance(), from the coarse meshes and then the stages of `contact`."""
+    dm, pa, pb = _mesh_distance(ctx, ca, cb, Pa, Pb, la, ha, lb, hb)
+    if dm <= 0.0 and overlaps is not None and not (moa and mob) and overlaps():
+        return Dist(0.0, pa, pb)  # a shared volume: the solids meet
+    if moa and mob:
+        r = Dist(dm, pa, pb)
+    elif not exact and dm - dev > window:
+        r = Dist(dm - dev, exact=False)
+    else:
+        w = dm + dev + 1e-9 if exact else window
+        best = _staged(ctx, a, b, Pa, Pb, w, {"exact_face_pairs": 0})
+        if best[0] <= w:
+            r = Dist(best[0], best[1], best[2])
+        elif exact:  # cannot happen: the surfaces lie within w of the meshes
+            raise RuntimeError("exact distance search found nothing within the mesh distance")
+        else:
+            r = Dist(max(window, dm - dev), exact=False)
+    return r
+
+
+def _direct(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
+    """(True, best) when the faces near the other part are all analytic and their pairs few: then
+    each face pair is measured exactly, in order of box distance, without fine meshes. (False,
+    None) otherwise."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.Extrema import Extrema_ExtFlag_MIN
+
+    from jig.audit import geom
+
+    ca, cb = ctx.occ[a].component, ctx.occ[b].component
+    ia, la, ha = _faces_near(ctx, a, Pa, near[0], near[1], MESH_SAFETY * pad)
+    jb, lb, hb = _faces_near(ctx, b, Pb, near[2], near[3], MESH_SAFETY * pad)
+    i, j, g = _pairs_within(la, ha, lb, hb, tol)
+    # face pairs whose surfaces alone keep them farther apart than tol (a shaft in a clearance
+    # hole: coaxial cylinders) need no measuring; with none left, the parts are apart
+    keep = surface_bounds(ctx, ca, ia[i], Pa, cb, jb[j], Pb) <= tol
+    stats["surface_pairs"] = stats.get("surface_pairs", 0) + int((~keep).sum())
+    i, j, g = i[keep], j[keep], g[keep]
+    if len(i) > DIRECT_PAIRS or not analytic(ctx, ca)[ia[i]].all() or not analytic(ctx, cb)[jb[j]].all():
+        return False, None
+    stats["faces"] = [len(np.unique(i)), len(np.unique(j))]
+    stats["face_pairs"] = len(i)
+    stats["path"] = "analytic"
+    fa, fb = faces(ctx, ca)[0], faces(ctx, cb)[0]
+    best = (np.inf, None, None)
+    for k in np.argsort(g, kind="stable"):
+        if g[k] > min(best[0], tol) or best[0] <= TOUCH_MM:
+            break
+        m = BRepExtrema_DistShapeShape()
+        m.LoadS1(geom.place(fa[int(ia[i[k]])], Pa))
+        m.LoadS2(geom.place(fb[int(jb[j[k]])], Pb))
+        m.SetFlag(Extrema_ExtFlag_MIN)
+        m.Perform()
+        stats["exact_face_pairs"] += 1
+        if m.IsDone() and m.NbSolution() and m.Value() < best[0]:
+            best = (float(m.Value()), geom._pt(m.PointOnShape1(1)), geom._pt(m.PointOnShape2(1)))
+    return True, best
 
 
 def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):

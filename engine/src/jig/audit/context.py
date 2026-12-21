@@ -29,6 +29,7 @@ class Options:
     exclude_tags: tuple[str, ...] = ("reference", "removed")  # removed: taken off in an overlay
     workers: int = 1
     rules: dict | None = None
+    motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
 
 
@@ -481,6 +482,9 @@ class Ctx:
                     stats["timed_out_overlap"] += 1
                 info.unmeasured = "overlap"
                 info.detail = {"seconds": round(ov.seconds, 1)}
+            elif ov is not None and math.isnan(ov["overlap_mm3"]):  # the boolean failed
+                info.unmeasured = "overlap"
+                info.detail = {"seconds": 0.0, "failed": True}
             elif ov is not None:
                 info.overlap_mm3 = ov["overlap_mm3"]
                 if ov.get("overlap_points") is not None:
@@ -596,12 +600,36 @@ def _overlap_in_fit(ctx: Ctx, info: PairInfo, fit: dict) -> bool:
     return bool(radial.max() <= s.radius_mm + 0.06)
 
 
+def _crests_in_bore(ctx: Ctx, info: PairInfo, fit: dict) -> bool:
+    """A modelled thread in a plain hole: does the overlap lie in a thin ring just outside the bore
+    wall (no deeper than a thread, a quarter of the bore radius), within the bore's length? The
+    crests are helical, so no cylinder of the shaft describes them."""
+    from jig.audit import geom
+
+    pts = info.overlap_points
+    if pts is None:
+        shp = ctx.overlap_shape(info)
+        if shp is None:
+            return False
+        pts = geom.mesh_points(shp, 0.05)
+    if not len(pts):
+        return False
+    r = fit["bore_round"]
+    rel = np.asarray(pts) - r.origin
+    t = rel @ r.axis
+    radial = np.linalg.norm(rel - np.outer(t, r.axis), axis=1)
+    depth = max(0.25 * r.radius_mm, PRESS_FIT_MAX_MM)
+    return bool(radial.min() >= r.radius_mm - 0.06 and radial.max() <= r.radius_mm + depth
+                and t.min() >= min(r.t0, r.t1) - 0.06 and t.max() <= max(r.t0, r.t1) + 0.06)
+
+
 def classify(ctx: Ctx, info: PairInfo) -> None:
     """Name the relation of two touching or overlapping parts in the saved pose.
 
     Touching: shaft_in_bore, screw_in_hole, belt_on_pulley, on_floor, contact.
     Overlapping and intended: press_fit (coaxial, radial interference up to 0.1 mm),
-    thread (a fastener coaxial in a hole, interference within thread depth).
+    thread (a fastener coaxial in a hole, interference within thread depth, or a modelled thread's
+    crests in a plain hole).
     Overlapping and not intended: misaligned_fit (a shaft in a bore of its size but off its axis),
     duplicate (the same part twice in one place), clash."""
     a, b = info.a, info.b
@@ -644,4 +672,10 @@ def classify(ctx: Ctx, info: PairInfo) -> None:
         if abs(dr) <= PRESS_FIT_MAX_MM:
             info.kind = "misaligned_fit"
             return
+    if (fit and fit["offset_mm"] <= CONCENTRIC_TOL_MM and fit["interference_mm"] <= PRESS_FIT_MAX_MM
+            and (ctx.is_fastener(fit["shaft"]) or ctx.is_fastener(fit["bore"])) and _crests_in_bore(ctx, info, fit)):
+        info.detail = {k: fit[k] for k in ("shaft", "bore", "offset_mm", "interference_mm", "shaft_diameter_mm", "bore_diameter_mm", "length_mm")}
+        info.detail["axis"] = np.asarray(fit["shaft_round"].axis).tolist()
+        info.kind = "thread"  # a modelled thread cut into a plain (tap-drill) hole
+        return
     info.kind = "clash"

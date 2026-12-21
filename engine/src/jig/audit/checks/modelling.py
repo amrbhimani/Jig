@@ -170,8 +170,12 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
 def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
     """The part nearest a loose group, by exact distance. Candidates are taken in order of their
     (padded, so conservative) box distance, and the search stops when the next box is further than
-    the best exact distance found."""
-    from jig.audit import geom
+    the best exact distance found. Each candidate is first bounded from below by its meshes
+    (jig.audit.contact.distance with a zero window: cheap, and never above the true distance); one
+    whose bound is no nearer than the best so far is skipped, the rest are measured exactly by
+    OpenCascade. (The staged exact search with a wide window was far slower here: two long channels
+    side by side on a spares rack have thousands of face pairs within a few millimetres.)"""
+    from jig.audit import contact, geom
     from jig.snapshot.bvh import box_distance
 
     ids, lo, hi = ctx.boxes()
@@ -181,14 +185,21 @@ def nearest_task(ctx: Ctx, group: list[str]) -> dict | None:
     ghi = np.max([hi[idx[o]] for o in group], axis=0)
     radius = 5.0
     best = None
+    bound: dict[tuple[str, str], float] = {}  # lower bounds of pairs found farther than their window
     while radius < 1e5:
         near = [o for o in ctx.snap.near_box(glo, ghi, radius) if o in idx and o not in gs]
         cands = sorted(
             (box_distance(lo[idx[m]], hi[idx[m]], lo[idx[o]], hi[idx[o]]), m, o) for o in near for m in group
         )
         for bd, m, o in cands:
-            if best is not None and bd >= best[0].distance_mm:
+            cap = best[0].distance_mm if best is not None else radius
+            if bd >= cap and best is not None:
                 break
+            if (m, o) not in bound:
+                lb = contact.distance(ctx, m, o, ctx.placement(m), ctx.placement(o), window=0.0)
+                bound[(m, o)] = lb.distance_mm  # exact (touching) or a lower bound
+            if best is not None and bound[(m, o)] >= best[0].distance_mm:
+                continue
             d = geom.distance(ctx.shape(m), ctx.shape(o))
             if best is None or d.distance_mm < best[0].distance_mm:
                 best = (d, m, o)

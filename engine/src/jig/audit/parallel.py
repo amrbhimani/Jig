@@ -60,6 +60,13 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
     return list(pool.imap(_call, [(fn_path, t) for t in tasks], chunksize=chunk))
 
 
+class NotRun:
+    """The result of a task never started: the run's CPU budget was spent."""
+
+    def __repr__(self) -> str:
+        return "NotRun()"
+
+
 class TimedOut:
     """The result of a task that ran past its time cap (its worker was stopped)."""
 
@@ -70,9 +77,24 @@ class TimedOut:
         return f"TimedOut({self.seconds:.0f} s)"
 
 
+SWEEP_CAP_FACTOR = 10.0  # a motion sweep or combined search may use this many times exact_cap_s of CPU
+
+
+def sweep_cap(ctx) -> float | None:
+    """CPU limit of one motion sweep or combined search (None: no limit)."""
+    c = ctx.opt.exact_cap_s
+    return None if c is None else SWEEP_CAP_FACTOR * c
+
+
+def sweep_budget(ctx) -> float | None:
+    """CPU all motion sweeps (or all combined searches) may use between them."""
+    b = ctx.opt.motion_budget_s
+    return None if b is None else b * max(1, ctx.opt.workers)
+
+
 WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time
 MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec: under 4 GB)
-WORKER_FLOOR_MB = 400.0  # a worker never drops its caches below this
+WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
 POLL_S = 0.5
 
 
@@ -81,10 +103,11 @@ def _cpu_s(proc) -> float:
     return t.user + t.system
 
 
-def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None) -> list:
+def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None,
+               budget_cpu_s: float | None = None) -> list:
     """Like run(), but a task that has used cap_s seconds of CPU is stopped: its worker process is
     killed and replaced, and its result is TimedOut. A worker past its share of MEMORY_BUDGET_MB
-    after a task drops its caches. CPU time, not wall time, so that a busy or
+    after a task drops its caches, and is replaced if that does not bring it under. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
@@ -92,22 +115,27 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     it finished: one past it is TimedOut even if it ended before the next check, and so is one of
     fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
     So whether a result is cut off depends on the work, not on how soon this process looked.
-    progress(done, total) is called as tasks end."""
+    progress(done, total) is called as tasks end. Once the tasks have used budget_cpu_s of CPU
+    between them, no further task is started: the rest are NotRun (tasks in order; put the cheap ones first)."""
     if not tasks:
         return []
     if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
-        if cap_s is None or not can_fork(ctx):
+        measured = cap_s is not None and can_fork(ctx)  # few tasks: run here, held to the cap all the same
+        if budget_cpu_s is None and not measured:
             return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
         import importlib
 
         mod, name = fn_path.rsplit(".", 1)
         fn = getattr(importlib.import_module(mod), name)
-        out = []
-        for t in tasks:  # few tasks: run here, but held to the cap all the same
+        out, t0 = [], time.process_time()
+        for t in tasks:
+            if out and budget_cpu_s is not None and time.process_time() - t0 >= budget_cpu_s:
+                out.append(NotRun())
+                continue
             t1 = time.process_time()
             r = fn(ctx, t)
             used = time.process_time() - t1
-            out.append(TimedOut(used) if used >= cap_s else r)
+            out.append(TimedOut(used) if measured and used >= cap_s else r)
         return out
     import dataclasses
 
@@ -116,8 +144,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     _close_pools()  # their workers would hold memory alongside these
     opt = dataclasses.asdict(ctx.opt)
     root = str(ctx.snap.root)
-    n = min(ctx.opt.workers, len(tasks))
     own_mb = psutil.Process().memory_info().rss / 2**20
+    n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
     mpc = mp.get_context("spawn")
     results: list = [None] * len(tasks)
@@ -145,9 +173,16 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     for _ in range(n):
         start()
     left = len(tasks)
+    spent = 0.0  # CPU of the tasks ended so far
     finished = False
     try:
         while left:
+            if budget_cpu_s is not None and spent >= budget_cpu_s:
+                while todo:
+                    results[todo.popleft()] = NotRun()
+                    left -= 1
+                if not left:
+                    break
             for w in workers:
                 if w["ready"] and w["task"] is None and todo:
                     i = todo.popleft()
@@ -170,12 +205,21 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         used = _cpu_s(w["ps"]) - w["cpu0"]
                     except psutil.Error:
                         used = 0.0
+                    spent += used
                     # past the cap but ended before the check below saw it: cut off all the same
                     results[w["task"]] = TimedOut(used) if used >= cap_s else value
                     w["task"] = None
                     left -= 1
                     if progress:
                         progress(len(tasks) - left, len(tasks))
+                    if kind == "done_retire":  # past its memory share even with its caches dropped
+                        w["proc"].join(timeout=30)
+                        if w["proc"].is_alive():
+                            w["proc"].kill()
+                        w["conn"].close()
+                        workers.remove(w)
+                        if todo:
+                            start()
             now = time.perf_counter()
             for w in list(workers):
                 if w["task"] is None:
@@ -186,7 +230,10 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     used = cap_s
                 if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
                     results[w["task"]] = TimedOut(used)
+                    spent += used
                     left -= 1
+                    if progress:
+                        progress(len(tasks) - left, len(tasks))
                     w["proc"].kill()
                     w["proc"].join()
                     w["conn"].close()
@@ -220,16 +267,23 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
         import psutil
 
         me = psutil.Process()
+        start_mb = me.memory_info().rss / 2**20  # a fresh worker: never retire below 1.25 x this
     while True:
         job = conn.recv()
         if job is None:
             return
         try:
-            conn.send(("done", _call(job)))
+            result = _call(job)
         except Exception:  # noqa: BLE001 - reported to the parent, which raises it
             conn.send(("error", traceback.format_exc()))
+            continue
+        retire = False
         if me is not None and me.memory_info().rss / 2**20 > limit_mb:
             drop_caches(_WORKER_CTX)
+            retire = me.memory_info().rss / 2**20 > max(limit_mb, 1.25 * start_mb)  # the kernel kept it
+        conn.send(("done_retire" if retire else "done", result))
+        if retire:
+            return
 
 
 def drop_caches(ctx) -> None:
@@ -304,6 +358,17 @@ def pair_task(ctx, task) -> dict:
     if d.distance_mm <= 1e-7:
         vol, _ = geom.common(sa, sb)
     return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "overlap_mm3": vol}
+
+
+_HELD: list = []
+
+
+def hold_task(ctx, mb) -> int:
+    """Keep mb megabytes for the rest of the worker's life, as a cache that cannot be dropped would
+    (for tests of the memory budget)."""
+    _HELD.append(bytearray(int(mb) * 2**20))
+    _HELD[-1][:: 4096] = b"x" * len(_HELD[-1][:: 4096])  # touch every page
+    return int(mb)
 
 
 def spin_task(ctx, seconds) -> float:
