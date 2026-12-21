@@ -29,6 +29,7 @@ import json
 import time
 from pathlib import Path
 
+from jig.audit import DEADLINE_S
 from jig.core import JigError
 
 PAIR_CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain")
@@ -123,7 +124,8 @@ def _key(d: dict) -> str:
 
 
 def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rules=None, workers=None,
-                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0, motion_budget_s=600.0):
+                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0, motion_budget_s=600.0,
+                deadline_s=DEADLINE_S):
     """Audit `snap` (loaded) incrementally from an earlier audit. Returns the merged Report."""
     from jig.audit import CHECKS, run
     from jig.audit.report import Report, number_unknowns, rank
@@ -133,6 +135,9 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     wanted = list(CHECKS) if checks is None else [c.strip() for c in checks]
     opts = {"floor_mm": floor_mm, "preferred_mm": preferred_mm, "rules": rules, "workers": workers, "exclude_tags": exclude_tags,
             "exact_cap_s": exact_cap_s, "motion_budget_s": motion_budget_s}
+
+    def left() -> float | None:  # the deadline is for the whole call, whatever it runs
+        return None if deadline_s is None or deadline_s <= 0 else max(1e-3, deadline_s - (time.perf_counter() - t0))
     new_sig = signatures(snap)
     new_set = settings(wanted, floor_mm, preferred_mm, rules, exclude_tags)
     old_rep, old_path = _old(since)
@@ -146,6 +151,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
         why_full = "the audit settings differ from the old audit's (checks, floor, preferred clearance, rules or excluded tags)"
     elif old_sig["team"] != new_sig["team"] or old_sig["rigid_groups"] != new_sig["rigid_groups"]:
         why_full = "the team file (named poses) or the rigid groups changed, which can move any part"
+    elif (old_checked.get("deadline") or {}).get("cut_off"):
+        why_full = "the old audit was cut off by its deadline, so what it did not measure cannot be carried over"
     elif old_checked.get("run", {}).get("focus"):
         why_full = "the old audit was focused on some parts; a full audit is needed to carry results over"
     else:
@@ -155,7 +162,7 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
         except JigError as e:
             why_full = f"the old snapshot {str(old_dir)!r} cannot be loaded ({e.code}), so what touched the changed parts is not known"
     if why_full:
-        rep = run(snap, checks=wanted, pictures_dir=pictures_dir, **opts)
+        rep = run(snap, checks=wanted, pictures_dir=pictures_dir, deadline_s=left(), **opts)
         rep.checked["signatures"], rep.checked["settings"] = new_sig, new_set
         rep.checked["incremental"] = {"since": str(old_path), "full": True, "reason": why_full,
                                       "time_s": time.perf_counter() - t0}
@@ -209,9 +216,9 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     global_checks = [c for c in wanted if c in GLOBAL_CHECKS]
     reports = []
     if global_checks:
-        reports.append(run(snap, checks=global_checks, pictures_dir=pictures_dir, **opts))
+        reports.append(run(snap, checks=global_checks, pictures_dir=pictures_dir, deadline_s=left(), **opts))
     if pair_checks and focus:
-        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, **opts))
+        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, deadline_s=left(), **opts))
 
     # 4. merge: the new results, then what the old audit found that no change can reach
     old_sizes = old_checked.get("finding_sizes", {})
@@ -253,7 +260,7 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     number_unknowns(unknowns)
 
     rep = Report(findings=findings, unknowns=unknowns)
-    checked = {k: v for k, v in old_checked.items() if k not in ("incremental", "pictures")}
+    checked = {k: v for k, v in old_checked.items() if k not in ("incremental", "pictures", "deadline")}
     for r in reports:
         for k, v in r.checked.items():
             if k not in ("run", "closest", "closest_search_mm", "finding_sizes"):
@@ -270,6 +277,13 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
                 best[k] = c
         checked["closest"] = sorted(best.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
         checked["closest_search_mm"] = max(floor_mm, preferred_mm)
+    from jig.audit import _deadline
+
+    cut: dict[str, int] = {}
+    for r in reports:
+        for k, n in r.checked["deadline"]["not_measured"].items():
+            cut[k] = cut.get(k, 0) + n
+    checked["deadline"] = _deadline(None if deadline_s is None or deadline_s <= 0 else float(deadline_s), cut)
     runs = [r.checked["run"] for r in reports]
     checked["run"] = {**(runs[-1] if runs else {}), "checks": [c for c in CHECKS if c in wanted], "focus": None,
                       "time_s": time.perf_counter() - t0}

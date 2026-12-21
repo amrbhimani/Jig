@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from jig.audit.context import Ctx
-from jig.audit.report import finding
+from jig.audit.report import finding, unknown
 from jig.snapshot.bvh import BVH
 
 
@@ -17,6 +17,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
     from jig.audit.checks.clearance import bridge, pass_through
 
     rows = []
+    late: list[tuple[str, str]] = []  # not measured before the deadline
     saved = ctx.pairs()
     for pose in poses:
         ids, lo, hi = ctx.boxes(pose)
@@ -34,6 +35,9 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             if p is not None and (p.touching or p.overlapping):
                 continue
             if not ctx.in_focus([a, b]):
+                continue
+            if ctx.past_stop():
+                late.append((a, b))
                 continue
             n += 1
             sa, sb = ctx.shape(a, pose), ctx.shape(b, pose)
@@ -64,6 +68,13 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=ctx.opt.floor_mm - d.distance_mm,
                             draw={"segment": [d.point_a.tolist(), d.point_b.tolist()], "label": f"{d.distance_mm:.2f} mm", "focus": [a, b], "pose": pose}))
         rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n, "bridged_pass_through": bridged})
+    if late:
+        ctx.note_cut("pairs in named poses", len(late))
+        parts = sorted({p for ab in late for p in ab})
+        report.unknowns.append(unknown(
+            "interference", "pose_pairs_not_measured",
+            f"{len(late)} pairs of parts close together in the named or given poses were not measured: deadline. Clashes there are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"pairs": len(late)}, reason="not measured: deadline"))
     report.checked["given_poses"] = rows
 
 

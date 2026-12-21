@@ -69,7 +69,7 @@ And some things it cannot know at all:
 - **Whether something meant to bend should.** A flexible part (TPU) that overlaps something is a
   warning, not a blocker: the CAD cannot show whether the bend is intended.
 - **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
-  sweeps share a budget. Whatever is not finished is listed as an unknown, never as passed. On a
+  sweeps share a budget, and the whole audit stops after 55 minutes (`--deadline-s`). Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled

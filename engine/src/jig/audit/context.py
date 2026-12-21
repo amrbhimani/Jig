@@ -140,6 +140,8 @@ class Ctx:
         self.sweeps: dict = {}  # cache shared by motion and clearance
         self.closest: dict = {}  # (a, b) -> closest approach of parts that move relative to each other
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
+        self.stop_at: float | None = None  # time.perf_counter() at which the running stage must stop (parallel.run_capped)
+        self.cut: dict[str, int] = {}  # what the deadline left undone: {what: count}
         self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
 
     # ------------------------------------------------------------ named poses (team.json)
@@ -170,6 +172,14 @@ class Ctx:
             if p["values"] == pose:
                 return f"the {p['name']!r} pose ({vals})" if vals else f"the {p['name']!r} pose"
         return f"the pose {vals}" if vals else "the saved pose"
+
+    # ------------------------------------------------------------ the deadline
+
+    def past_stop(self) -> bool:
+        return self.stop_at is not None and time.perf_counter() >= self.stop_at
+
+    def note_cut(self, what: str, n: int = 1) -> None:
+        self.cut[what] = self.cut.get(what, 0) + n
 
     # ------------------------------------------------------------ names and helpers
 
@@ -460,6 +470,11 @@ class Ctx:
                 stats["timed_out_contact"] += 1
             pa = (self.boxes_of(a)[0] + self.boxes_of(a)[1]) / 2
             return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"seconds": round(r.seconds, 1)})
+        if isinstance(r, parallel.NotRun):  # the deadline: never "apart"
+            if (a, b) == rep:
+                stats["not_run_contact"] = stats.get("not_run_contact", 0) + 1
+            pa = (self.boxes_of(a)[0] + self.boxes_of(a)[1]) / 2
+            return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"not_run": True})
         if r.get("apart"):
             stats["apart"] += (a, b) == rep
             return None
@@ -482,6 +497,11 @@ class Ctx:
                     stats["timed_out_overlap"] += 1
                 info.unmeasured = "overlap"
                 info.detail = {"seconds": round(ov.seconds, 1)}
+            elif isinstance(ov, parallel.NotRun):
+                if (a, b) == rep:
+                    stats["not_run_overlap"] = stats.get("not_run_overlap", 0) + 1
+                info.unmeasured = "overlap"
+                info.detail = {"not_run": True}
             elif ov is not None and math.isnan(ov["overlap_mm3"]):  # the boolean failed
                 info.unmeasured = "overlap"
                 info.detail = {"seconds": 0.0, "failed": True}
@@ -500,9 +520,12 @@ class Ctx:
         i = self._box_index[occ_id]
         return lo[i], hi[i]
 
-    def contacts_of(self, occ_id: str) -> list[str]:
+    def contacts_of(self, occ_id: str, *, measured: bool = False) -> list[str]:
+        """Parts touching this one; those whose contact was not measured count, unless measured=True."""
         out = []
-        for (a, b) in self.pairs():
+        for (a, b), p in self.pairs().items():
+            if measured and p.unmeasured:
+                continue
             if a == occ_id:
                 out.append(b)
             elif b == occ_id:

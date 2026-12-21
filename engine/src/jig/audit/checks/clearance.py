@@ -13,7 +13,7 @@ import numpy as np
 
 from jig.audit.checks import motion
 from jig.audit.context import Ctx
-from jig.audit.report import finding
+from jig.audit.report import finding, unknown
 from jig.audit.sweep import dof_by_label
 
 
@@ -60,6 +60,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         rows.append((label, a, b, cl["distance_mm"], cl["value"], cl["point_a"], cl["point_b"], "sampled"))
     # parts turning on their own axis: constant clearance, from the saved pose
     sym_checked = 0
+    late: list[tuple] = []  # not measured before the deadline
     ids, lo, hi = ctx.boxes()
     idx = {o: i for i, o in enumerate(ids)}
     from jig.snapshot.bvh import BVH
@@ -75,6 +76,9 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             for k in tree.query_box(lo[idx[a]], hi[idx[a]], pref):
                 b = ids[k]
                 if b in moving or (ctx.focus is not None and not ctx.in_focus([a, b])):
+                    continue
+                if ctx.past_stop():
+                    late.append((d.joint, a, b))
                     continue
                 sym_checked += 1
                 dd = geom.distance(ctx.shape(a), ctx.shape(b))
@@ -124,11 +128,19 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 draw={"segment": [pa, pb], "centre": ((np.asarray(pa) + np.asarray(pb)) / 2).tolist(), "label": f"{dist:.2f} mm", "focus": [a, b], "pose": pose},
             )
         )
+    if late:
+        ctx.note_cut("clearances", len(late))
+        parts = sorted({p for _j, a, b in late for p in (a, b)})
+        report.unknowns.append(unknown(
+            "clearance", "clearances_not_measured",
+            f"{len(late)} clearances of parts turning on their own axis were not measured: deadline. Tight ones are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({j for j, _a, _b in late}),
+            numbers={"pairs": len(late)}, reason="not measured: deadline"))
     belts = _belts(ctx, report, floor, pref, excluded)
     report.checked["clearance"] = {
         "floor_mm": floor,
         "preferred_mm": pref,
-        "moving_pairs_swept": sum(1 for k in ctx.sweeps if isinstance(k, tuple)),
+        "moving_pairs_swept": sum(1 for k, r in ctx.sweeps.items() if isinstance(k, tuple) and not r.get("not_run") and r.get("timed_out_s") is None),
         "turning_parts_pairs_measured": sym_checked,
         "excluded_counts": {k: len(v) for k, v in excluded.items()},
         "excluded": excluded,

@@ -118,7 +118,7 @@ Audit a robot snapshot (clashes, motion, clearance, modelling, drivetrain, rules
 usage: jig audit [-h] [--checks CHECKS] [--focus OCCURRENCE_ID] [--floor-mm FLOOR_MM]
                  [--preferred-mm PREFERRED_MM] [--pictures DIR] [--out OUT] [--rules RULES]
                  [--workers WORKERS] [--exact-cap-s SECONDS] [--motion-budget-s SECONDS]
-                 [--include-reference] [--since OLD]
+                 [--deadline-s SECONDS] [--include-reference] [--since OLD]
                  target [target ...]
 
 jig audit <snapshot-dir> [options] | jig audit score <report.json> <ground-truth.json>
@@ -145,6 +145,9 @@ options:
   --motion-budget-s SECONDS
                         CPU the motion sweeps may use per worker (the combined searches the same);
                         sweeps not run are unknowns (default 600; 0: no limit)
+  --deadline-s SECONDS  wall-clock time for the whole audit; what is not measured by then is a
+                        counted unknown, never a pass, and the reply says cut_off (default 3300,
+                        55 minutes; 0: no limit)
   --include-reference   audit parts tagged 'reference' too
   --since OLD           rerun only what changed since an earlier audit: the old snapshot folder
                         (its audit-report.json beside it) or the old report; the rest is carried

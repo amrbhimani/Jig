@@ -11,9 +11,10 @@ from __future__ import annotations
 import numpy as np
 
 from jig.audit import parallel
-from jig.audit.context import INTENDED_OVERLAP, Ctx
+from jig.audit.context import INTENDED_OVERLAP, Ctx, _log_progress
 from jig.audit.report import finding, unknown
 
+DEPTH_BUDGET_S = 120.0  # CPU per worker for the depths of all clashes
 MODELLING_KINDS = {"misaligned_fit", "duplicate"}
 
 
@@ -26,10 +27,15 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     deferred = []
     clashes = 0
     unmeasured: dict[tuple, list] = {}
+    not_run: list = []
     found = []
     for (a, b), info in sorted(pairs.items()):
         if info.unmeasured:
-            if ctx.in_focus([a, b]):
+            if not ctx.in_focus([a, b]):
+                continue
+            if info.detail.get("not_run"):
+                not_run.append(info)
+            else:
                 unmeasured.setdefault((info.unmeasured, ctx.occ[a].component, ctx.occ[b].component), []).append(info)
             continue
         if not info.overlapping:
@@ -46,12 +52,19 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         clashes += 1
         found.append((a, b, info))
     # the depth of each clash takes many booleans: in workers, each under the exact-check time limit
-    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b) for a, b, _ in found], ctx.opt.exact_cap_s)
+    # and all within a budget, largest overlaps first (a clash is reported with or without its depth)
+    found.sort(key=lambda t: (-t[2].overlap_mm3, t[0], t[1]))
+    budget = None if ctx.opt.exact_cap_s is None else DEPTH_BUDGET_S * max(1, ctx.opt.workers)
+    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b) for a, b, _ in found], ctx.opt.exact_cap_s,
+                                 budget_cpu_s=budget, progress=_log_progress("clash depths"))
     depth_timeouts = 0
     for (a, b, info), d in zip(found, depths):
         dep = centre = None
-        if isinstance(d, parallel.TimedOut):
+        cut = isinstance(d, (parallel.TimedOut, parallel.NotRun))
+        if cut:
             depth_timeouts += 1
+            if getattr(d, "deadline", False):
+                ctx.note_cut("clash depths")
         elif d is not None:
             dep = geom.Depth(d["depth_mm"], np.asarray(d["direction"]), np.asarray(d["point_from"]), np.asarray(d["point_to"]), d["exact"])
             centre = np.asarray(d["centre"])
@@ -65,7 +78,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time limit)" if isinstance(d, parallel.TimedOut) else "")
+        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time limit)" if cut else "")
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {info.overlap_mm3:.1f} mm³{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
@@ -108,10 +121,21 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
                                        numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its time limit"))
+    if not_run:
+        parts = sorted({p for i in not_run for p in (i.a, i.b)})
+        n = {w: sum(1 for i in not_run if i.unmeasured == w) for w in ("contact", "overlap")}
+        ctx.note_cut("pairs in the saved pose", len(not_run))
+        report.unknowns.append(unknown(
+            "interference", "pairs_not_measured",
+            f"{len(not_run)} pairs of parts close together in the saved pose were not measured: deadline. Whether they touch or overlap is "
+            f"not known for {n['contact']}, and {n['overlap']} touch but may also overlap. Clashes there are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
+            numbers={"pairs": len(not_run), "parts": len(parts), "contact_unknown": n["contact"], "overlap_unknown": n["overlap"]},
+            reason="not measured: deadline"))
     report.checked["interference"] = {
         "pairs_tested": ctx.checked_pair_candidates,
         "pair_stage": getattr(ctx, "pair_stats", None),
-        "not_measured": sum(len(v) for v in unmeasured.values()),
+        "not_measured": sum(len(v) for v in unmeasured.values()) + len(not_run),
         "touching_pairs": sum(contacts.values()),
         "contacts_by_kind": dict(sorted(contacts.items())),
         "contacts": contact_list(ctx),

@@ -3,10 +3,12 @@ duplicated bodies and parts, and bodies left at the design's default material.""
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from jig.audit.context import CONCENTRIC_TOL_MM, Ctx
-from jig.audit.report import finding
+from jig.audit.report import finding, unknown
 
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
@@ -194,6 +196,9 @@ def _nearest(ctx: Ctx, groups: list[list[str]]) -> dict[tuple, dict | None]:
     budget = None if cap is None else GAP_BUDGET_S * max(1, ctx.opt.workers)
     exact = dict(zip(pairs, parallel.run_capped(ctx, "jig.audit.checks.modelling.gap_task", pairs, cap, budget_cpu_s=budget,
                                                min_tasks=1)))  # even one is stopped at its limit
+    late = sum(1 for r in [*short.values(), *exact.values()] if getattr(r, "deadline", False))
+    if late:
+        ctx.note_cut("gaps of floating parts", late)
     out: dict[tuple, dict | None] = {}
     for k in keys:
         rows = short[k]
@@ -260,11 +265,45 @@ def gap_task(ctx: Ctx, pair) -> dict:
 # ---------------------------------------------------------------- duplicates
 
 
-def _duplicates(ctx: Ctx, report, checked: dict) -> None:
+def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]]:
+    """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice)."""
     from jig.audit import geom
+
+    out = []
+    sols = geom.solids(ctx.local_shape(cid))
+    if len(sols) != len(ctx.snap.components[cid].bodies):
+        return out
+    boxes = [geom.bbox(s) for s in sols]
+    vols = [geom.volume(s) for s in sols]
+    for i in range(len(sols)):
+        for j in range(i + 1, len(sols)):
+            if not _boxes_touch(boxes[i], boxes[j]):
+                continue
+            v, _ = geom.common(sols[i], sols[j])
+            if math.isnan(v) or v > ctx.opt.volume_tol_mm3:
+                same = abs(vols[i] - vols[j]) <= 1e-6 * max(vols[i], vols[j], 1.0) and v >= 0.999 * min(vols[i], vols[j])
+                out.append((i, j, v, bool(same)))
+    return out
+
+
+def _duplicates(ctx: Ctx, report, checked: dict) -> None:
+    from jig.audit import parallel
 
     rows = []
     seen_comp = set()
+    many = sorted({ctx.occ[o].component for o in ctx.robot_ids if len(ctx.comp_of[o].bodies) > 1})
+    shared = dict(zip(many, parallel.run_capped(ctx, "jig.audit.checks.modelling.bodies_task", many, ctx.opt.exact_cap_s)))
+    if any(getattr(r, "deadline", False) for r in shared.values()):
+        ctx.note_cut("parts with several bodies", sum(1 for r in shared.values() if getattr(r, "deadline", False)))
+    unsure = [c for c in many if not isinstance(shared[c], list) or any(math.isnan(v) for _i, _j, v, _s in shared[c])]
+    occs = sorted(o for o in ctx.robot_ids if ctx.occ[o].component in set(unsure))
+    if occs and ctx.in_focus(occs):
+        names = sorted({ctx.snap.components[c].name for c in unsure})
+        report.unknowns.append(unknown(
+            "modelling", "bodies_not_compared",
+            f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured (time limit, or the geometry "
+            f"kernel could not compute it): {', '.join(names[:6])}{' ...' if len(names) > 6 else ''}. Overlapping bodies count their volume and mass twice.",
+            parts=occs[:40], names=[ctx.name(o) for o in occs[:40]], numbers={"parts": len(unsure)}, reason="body overlap not measured"))
     for o in ctx.robot_ids:
         cid = ctx.occ[o].component
         if cid in seen_comp:
@@ -273,18 +312,10 @@ def _duplicates(ctx: Ctx, report, checked: dict) -> None:
         comp = ctx.comp_of[o]
         if len(comp.bodies) < 2:
             continue
-        sols = geom.solids(ctx.local_shape(cid))
-        if len(sols) != len(comp.bodies):
-            continue
-        vols = [geom.volume(s) for s in sols]
-        for i in range(len(sols)):
-            for j in range(i + 1, len(sols)):
-                if not _boxes_touch(geom.bbox(sols[i]), geom.bbox(sols[j])):
+        if isinstance(shared[cid], list):
+            for i, j, v, same in shared[cid]:
+                if math.isnan(v):
                     continue
-                v, _ = geom.common(sols[i], sols[j])
-                if v <= ctx.opt.volume_tol_mm3:
-                    continue
-                same = abs(vols[i] - vols[j]) <= 1e-6 * max(vols[i], vols[j], 1.0) and v >= 0.999 * min(vols[i], vols[j])
                 occs = sorted(x for x in ctx.robot_ids if ctx.occ[x].component == cid)
                 rows.append({"component": cid, "bodies": [comp.bodies[i].name, comp.bodies[j].name], "overlap_volume_mm3": v, "identical": same})
                 if not ctx.in_focus(occs):
