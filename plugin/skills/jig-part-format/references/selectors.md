@@ -19,7 +19,7 @@ Never refer to a face or edge by number. A rule picks by what the geometry is, a
 
 | Filter | Meaning |
 |---|---|
-| `planar`, `cylindrical`, `conical` | face type |
+| `planar`, `cylindrical`, `conical`, `spherical`, `toroidal` | face type (also written `type=planar`) |
 | `line`, `circle`, `arc`, `circular` | edge type (`circle` = full circle, `circular` = circle or arc) |
 | `parallel=Z` | edges running along Z; flat faces whose normal is along Z; round faces with their axis along Z; circles lying in a plane square to Z |
 | `perpendicular=Z` | edges square to Z (horizontal edges); faces whose normal is square to Z |
