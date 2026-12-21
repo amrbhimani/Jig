@@ -34,9 +34,9 @@ COPY = "jig-test-robot - Jig copy"
 def snapshot_dir(tmp_path_factory) -> Path:
     from jig.testrobot.write import make_snapshot
 
-    out = tmp_path_factory.getbasetemp() / "robots" / "clean"
+    out = tmp_path_factory.getbasetemp() / "robots" / "clean-r2"  # the revision built in Fusion
     if not (out / "ground-truth.json").is_file():
-        make_snapshot(out, faults=set())
+        make_snapshot(out, faults=set(), revision=2)
     return out / "snapshot"
 
 
@@ -261,9 +261,9 @@ def faulty_snapshot(tmp_path_factory) -> Path:
     """Revision 2 with every fault: the robot the sandbox copy is made from."""
     from jig.testrobot.write import make_snapshot
 
-    out = tmp_path_factory.getbasetemp() / "robots" / "faulty"
+    out = tmp_path_factory.getbasetemp() / "robots" / "faulty-r2"
     if not (out / "ground-truth.json").is_file():
-        make_snapshot(out)
+        make_snapshot(out, revision=2)
     return out / "snapshot"
 
 

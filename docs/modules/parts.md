@@ -4,7 +4,7 @@ The parts library holds published dimensions of goBILDA and REV parts, looked up
 
 ## Data
 
-The data is in `engine/src/jig/parts/data/library.json`. `scripts/build_parts_library.py` writes the file, and CI checks the two still agree. It holds 129 part numbers and 13 families, drawn from 54 sources.
+The data is in `engine/src/jig/parts/data/library.json`. `scripts/build_parts_library.py` writes the file, and CI checks the two still agree. It holds 132 part numbers and 13 families, drawn from 57 sources.
 
 - **Where every value comes from.** Every value is copied from one row of the `ftc-parts` skill's reference files (`plugin/skills/ftc-parts/references/gobilda.md` and `rev.md`). Each source records the vendor page or drawing (title and URL) and the reference file and section the value was read from.
 - **Nothing is guessed.** A dimension with no source is left out. Values the skill flags as conflicting are left out, or kept with a note and not compared. Examples:
@@ -53,15 +53,25 @@ Each component gets one status:
 
 Components with no part number are counted (`no_part_number`) and not checked.
 
-In `audit_findings`, the check name is `parts`. A size or bore mismatch is a `warning`; a mismatch on mass alone is a `note`. Confidence is `measured`. Unknowns get kind `part_not_checked`.
+Three things are not compared, because the comparison would say something false:
+
+- **Pieces.** An assembly that carries a part number and holds several bodies' worth of parts (a servo with its case, gears and stickers) is the part; its pieces often carry the same number. They are not compared with the whole part's size. `drawn_in_pieces` lists those numbers.
+- **Mass at the default material.** A body left at the design's default material weighs whatever that material makes it. The modelling check reports the material.
+- **A box at an angle.** A size that disagrees in the part frame is measured again in the part's own tightest box, and is a mismatch only if that disagrees too.
+
+## In `jig audit`
+
+The audit's `parts` check runs `audit_findings` with `holes=True` over the robot's parts (field parts left out; with a focus, only the focus's parts). A size or bore mismatch is a `warning`; a mismatch on mass alone is a `note`. Confidence is `measured`. Unknowns:
+
+| Kind | Meaning |
+|---|---|
+| `parts_not_in_library` | one for the whole robot, listing every part number the library does not hold |
+| `parts_drawn_in_pieces` | one for the whole robot, listing every part number drawn as an assembly of pieces |
+| `part_not_checked` | one part whose library entry had nothing to compare, with the reason |
 
 ## Results on the test robot (2026-12-16)
 
-The clean test robot (revision 2) gives 9 pass, 8 unknown and 1 mismatch, with 17 components that have no part number.
-
-- **Pass:** both 1120 rails, both Yellow Jacket motors (the 19.2:1 one also matches the published 437 g within 1 %), the Core Hex motor, the 14 mm REX flanged bearing, the 48 mm REX shaft and the M4 × 8 screw.
-- **Unknown:** the wheel (3614, not in the references), and seven components listed only by family: four REX shafts in lengths no source names, the 96 mm low-side channel, the 360 mm goRAIL and the 56T belt.
-- **Mismatch:** the 16T pulley (3417-4008-0016) is drawn 24 mm across, where goBILDA publishes a 28 mm flange (one check with `axes: 2`: a diameter spans two box axes and is reported once, the worse of the two). This is a real difference in the test robot's simplified model, not a check error.
+The clean test robot (revision 3) passes all 13 parts that have a number. The faulty one keeps its 16T pulleys (3417-4008-0016) at 24 mm, where goBILDA publishes a 28 mm flange: one mismatch, the 14th planted fault. Revision 2 has that mismatch, a wheel 38 mm wide where the 3614 is 32 mm, and five part numbers goBILDA does not sell.
 
 The planted variant models the 15-hole rails 376 mm long under the 384 mm part number. It adds exactly one mismatch: `length_mm` published 384, modelled 376, −8 mm, on both rail occurrences. With `--holes`, the rails still show 15 bores at 24 mm, because only the ends were cut.
 
@@ -69,15 +79,9 @@ Timings on this Mac: `jig parts check` takes 0.33 s from the command line (0.02 
 
 ## Limits
 
-- **Orientation.** The box comparison assumes the part frame is aligned with the part, as vendor STEP models are. A part modelled at an angle inside its own component reads as a size mismatch.
 - **Size only.** The check compares overall size. A pulley with the right flange and the wrong tooth count passes on size. Tooth counts, bores and hole patterns are in `lookup` for design work, but are compared only for channel bores.
-- **No real robot yet.** It has not been run on a real team's import, where the box comes from Fusion's own bounding box of vendor models.
+- **Real robot.** Run once on a real team's import: every size mismatch it first gave was a piece of a numbered assembly, and every mass mismatch a default material. Both are now left out as above.
 
 ## MCP
 
 `parts_lookup` and `parts_check` are MCP tools like every other command (the server builds its tools from the `jig` parser). `tests/mcp/test_parts_tools.py` runs both through the engine: an unknown part number is a tool error; a mismatch is a normal result with `status` `fail`; a second check reuses the loaded snapshot.
-
-## Not done
-
-- **Audit wiring.** The check is not wired into `jig audit` yet; the audit's owner does that. `audit_findings` is ready to append.
-- **Test robot pulley.** Its pulley could be redrawn at the published 28 mm flange (`jig.testrobot`, which belongs to another session). That would move the belt.

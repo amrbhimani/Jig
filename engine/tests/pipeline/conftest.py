@@ -16,9 +16,10 @@ from pipeline import defects
 def robot_root(tmp_path_factory) -> Path:
     from jig.testrobot.write import make_snapshot
 
-    out = tmp_path_factory.getbasetemp() / "robots" / "clean"
+    # revision 2: the example briefs name its occurrence ids (revision 3 renamed parts)
+    out = tmp_path_factory.getbasetemp() / "robots" / "clean-r2"
     if not (out / "ground-truth.json").is_file():
-        make_snapshot(out, faults=set())
+        make_snapshot(out, faults=set(), revision=2)
     return out
 
 

@@ -69,6 +69,7 @@ FAULTS: dict[str, str] = {
     "duplicate_body": "the shooter hood has two identical bodies on top of each other",
     "floating_part": "the turret motor floats 2 mm above the deck, touching nothing",
     "combined_pose_clash": "the shooter hood and the lift carriage clash at turret 180 deg with the lift raised",
+    "parts_mismatch": "the transfer pulleys are drawn without their 28 mm flanges (24 mm overall, the belt seat)",
 }
 
 RULES = {
@@ -127,11 +128,20 @@ WHIP_LONG = 37.5  # tip radius 45
 WHIP_SHORT = 20.5  # tip radius 28
 WHIP_TRIMMED = 36.5  # tip radius 44: shafts A and B from revision 2 (the 37.5 mm whip passed 4.89 mm from the deck)
 REX_HEX_AF = 7.0  # goBILDA 8 mm REX: a 7 mm hex with its corners turned to an 8 mm round
-REVISION = 2  # 1: the robot built in the sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B)
+REVISION = 3
+# 1: the robot first built in the sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B).
+# 2: REX transfer shafts, whips on A and B trimmed; also built in Fusion.
+# 3: bought parts drawn to their published sizes (28 mm pulley flanges, a 32 mm wide 3614 Rhino
+#    wheel) and no made-up part numbers (goRAIL, belt and REX shaft lengths goBILDA does not sell are
+#    named without one), so the parts check has nothing to report on the clean robot.
 PULLEY_R = 12.0
 PULLEY_X = 61.0
 PULLEY_X_R2 = 62.0  # revision 2: 6 mm from the side plate (a REX-bored pulley is swept; at 5.0 mm it sat exactly on the preferred clearance)
 PULLEY_HALF_W = 6.0
+PULLEY_FLANGE_R = 14.0  # revision 3: Ø28 flanges (3417-4008-0016 drawing)
+PULLEY_SEAT_HALF_W = 4.625  # revision 3: 9.25 mm between the flanges
+WHEEL_W_R3, WHEEL_X0_R3 = 32.0, 183.0  # revision 3: 3614-0014-0096 is 32 mm wide; outer face kept at 215
+REX_SOLD_MM = (48.0, 120.0)  # REX shaft lengths on the robot that goBILDA sells (2106-4008-0480, -1200)
 BELT_T = 3.8
 BELT_HALF_W = 4.5
 BRACE_GAP_FAULT, BRACE_GAP_CLEAN = 1.0, 6.0
@@ -296,12 +306,20 @@ def bearing_part() -> PartDef:
     )
 
 
-def rex_shaft_part(length_mm: float) -> PartDef:
+def _rex_name(length_mm: float, revision: int) -> str:
+    """Revision 3 gives a part number only to lengths goBILDA sells."""
+    code = round(length_mm * 10)
+    if revision >= 3 and length_mm not in REX_SOLD_MM:
+        return f"8mm REX Shaft ({length_mm:g}mm, cut to length)"
+    return f"2106-4008-{code:04d} 8mm REX Shaft ({length_mm:g}mm)"
+
+
+def rex_shaft_part(length_mm: float, revision: int = 2) -> PartDef:
     """8 mm REX shaft, drawn as an 8 mm round bar. Part frame: axis +z from 0 to length."""
     code = round(length_mm * 10)
     return PartDef(
         id=f"rex-shaft-{code}",
-        name=f"2106-4008-{code:04d} 8mm REX Shaft ({length_mm:g}mm)",
+        name=_rex_name(length_mm, revision),
         bodies=[BodyDef(name="Body1", material="Stainless Steel", solid=cyl_z(0, length_mm, 0, 0, SHAFT_R))],
     )
 
@@ -322,26 +340,32 @@ def rex_section(z0: float, z1: float):
     return cut(cyl_z(z0, z1, 0, 0, SHAFT_R), *tools)
 
 
-def rex_hex_shaft_part(length_mm: float) -> PartDef:
+def rex_hex_shaft_part(length_mm: float, revision: int = 2) -> PartDef:
     """8 mm REX shaft drawn with its real profile (rex_section). Part frame: axis +z, 0 to length."""
     code = round(length_mm * 10)
     return PartDef(
         id=f"rex-hex-shaft-{code}",
-        name=f"2106-4008-{code:04d} 8mm REX Shaft ({length_mm:g}mm)",
+        name=_rex_name(length_mm, revision),
         bodies=[BodyDef(name="Body1", material="Stainless Steel", solid=rex_section(0, length_mm))],
     )
 
 
-def pulley_part(rex_bore: bool = False) -> PartDef:
+def pulley_part(rex_bore: bool = False, flanged: bool = False) -> PartDef:
+    """16T HTD pulley, 12 mm wide: the belt seat (radius PULLEY_R), and with flanged its two Ø28
+    flanges either side of a 9.25 mm seat. Part frame: axis +z, centred."""
     bore = rex_section(-7, 7) if rex_bore else cyl_z(-7, 7, 0, 0, SHAFT_R)
+    body = cyl_z(-PULLEY_HALF_W, PULLEY_HALF_W, 0, 0, PULLEY_R)
+    if flanged:
+        body = union(body, cyl_z(-PULLEY_HALF_W, -PULLEY_SEAT_HALF_W, 0, 0, PULLEY_FLANGE_R),
+                     cyl_z(PULLEY_SEAT_HALF_W, PULLEY_HALF_W, 0, 0, PULLEY_FLANGE_R))
     return PartDef(
-        id="pulley-htd-16t-rex" if rex_bore else "pulley-htd-16t",
+        id=("pulley-htd-16t-rex" if rex_bore else "pulley-htd-16t") + ("-flanged" if flanged else ""),
         name="3417-4008-0016 5mm HTD Pinion Pulley (16 Tooth, 8mm REX Bore)",
-        bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=cut(cyl_z(-PULLEY_HALF_W, PULLEY_HALF_W, 0, 0, PULLEY_R), bore))],
+        bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=cut(body, bore))],
     )
 
 
-def belt_part() -> PartDef:
+def belt_part(revision: int = 2) -> PartDef:
     """56T HTD belt as a plain band (teeth not drawn). Part frame: loop around y = +-50 in the yz
     plane, inner radius 12 (pulley seat), 3.8 thick, 9 wide along x."""
     c = 50.0
@@ -351,24 +375,27 @@ def belt_part() -> PartDef:
     inner = union(box((-w - 1, -c, -ri), (w + 1, c, ri)), cyl_x(-w - 1, w + 1, -c, 0, ri), cyl_x(-w - 1, w + 1, c, 0, ri))
     return PartDef(
         id="belt-htd-56t",
-        name="3412-0009-0280 5mm HTD Belt (56 Tooth, 9mm Width)",
+        name=("5mm HTD Belt (56 Tooth, 9mm Width)" if revision >= 3 else "3412-0009-0280 5mm HTD Belt (56 Tooth, 9mm Width)"),
         bodies=[BodyDef(name="Body1", material="Neoprene", solid=cut(outer, inner))],
     )
 
 
-def wheel_part() -> PartDef:
+def wheel_part(revision: int = 2) -> PartDef:
+    """96 mm wheel as a solid disc. Revision 3: the 3614 Rhino wheel's published 32 mm width."""
+    w = WHEEL_W_R3 if revision >= 3 else WHEEL_W
     return PartDef(
-        id="wheel-96",
-        name="3614-0014-0096 Grip Wheel (96mm)",
-        bodies=[BodyDef(name="Body1", material="Wheel (lumped)", solid=cut(cyl_z(-WHEEL_W / 2, WHEEL_W / 2, 0, 0, WHEEL_R), cyl_z(-20, 20, 0, 0, SHAFT_R)))],
+        id="wheel-96" if revision < 3 else "wheel-96-rhino",
+        name="3614-0014-0096 Rhino Wheel (96mm, 30A)" if revision >= 3 else "3614-0014-0096 Grip Wheel (96mm)",
+        bodies=[BodyDef(name="Body1", material="Wheel (lumped)", solid=cut(cyl_z(-w / 2, w / 2, 0, 0, WHEEL_R), cyl_z(-20, 20, 0, 0, SHAFT_R)))],
     )
 
 
-def gorail_part(length_mm: float) -> PartDef:
-    """goRAIL drawn as a 24 mm square tube. Part frame: along +z from 0 to length."""
+def gorail_part(length_mm: float, revision: int = 2) -> PartDef:
+    """goRAIL drawn as a 24 mm square tube. Part frame: along +z from 0 to length. goBILDA sells
+    neither length the robot uses, so revision 3 names it without a part number."""
     return PartDef(
         id=f"gorail-{int(length_mm)}",
-        name=f"1109-0024-{int(length_mm):04d} goRAIL ({int(length_mm)}mm)",
+        name=(f"goRAIL ({int(length_mm)}mm, cut to length)" if revision >= 3 else f"1109-0024-{int(length_mm):04d} goRAIL ({int(length_mm)}mm)"),
         bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=cut(box((-12, -12, 0), (12, 12, length_mm)), box((-9.5, -9.5, -1), (9.5, 9.5, length_mm + 1))))],
     )
 
@@ -519,7 +546,9 @@ def rex_outside_area(offset_mm: float, bore: str, n: int = 400_000) -> float:
 def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: int = REVISION) -> tuple[RobotDef, GroundTruth, dict]:
     """Build the robot definition with the given faults planted.
 
-    revision 2 (the default): the transfer shafts are REX (a 7 mm hex with 8 mm round corners)
+    revision 3 (the default): revision 2 with its bought parts drawn to their published sizes and
+    no made-up part numbers (see REVISION); the parts_mismatch fault keeps the pulleys unflanged.
+    revision 2: the transfer shafts are REX (a 7 mm hex with 8 mm round corners)
     with REX bores in their hubs and pulleys, and the whips on shafts A and B are trimmed to
     36.5 mm so they clear the hidden deck by 5.9 mm. revision 1 is the robot as first built in the
     sandbox Fusion (round transfer shafts, 37.5 mm whips on A and B): the recorded Fusion import
@@ -532,13 +561,17 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         from jig.core import JigError
 
         raise JigError("unknown_fault", f"unknown fault names: {sorted(unknown)}", known=sorted(FAULTS))
-    if revision not in (1, 2):
+    if revision not in (1, 2, 3):
         from jig.core import JigError
 
-        raise JigError("unknown_revision", f"test robot revision {revision} does not exist", known=[1, 2],
-                       fix="use revision 2 (current) or 1 (the robot built in the sandbox Fusion)")
+        raise JigError("unknown_revision", f"test robot revision {revision} does not exist", known=[1, 2, 3],
+                       fix="use revision 3 (current), 2 (the Fusion-built robot's REX revision) or 1 (the robot built in the sandbox Fusion)")
     F = set(faults)
+    if revision < 3:
+        F.discard("parts_mismatch")  # those revisions predate the check: their pulleys and names stay as built
     rev2 = revision >= 2
+    rev3 = revision >= 3
+    wheel_w, wheel_x0 = (WHEEL_W_R3, WHEEL_X0_R3) if rev3 else (WHEEL_W, WHEEL_X0)
     a = _Asm()
     h: dict[str, str] = {}
 
@@ -584,7 +617,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
 
     # ---- drive modules
     motor19 = yellow_jacket_part("0019")
-    wheel = wheel_part()
+    wheel = wheel_part(revision)
     module_names = {}
     for label, (mirror, y) in {"FR": (False, -WHEEL_Y), "BR": (False, WHEEL_Y), "FL": (True, WHEEL_Y), "BL": (True, -WHEEL_Y)}.items():
         base = tf.rot_z(180) if mirror else np.eye(4)
@@ -594,7 +627,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         mod = a.container(f"drive-module-{label.lower()}", f"Drive Module {label}", placement=base @ tf.translation(0, y + WHEEL_Y, 0))
         module_names[label] = mod
         h[f"motor_{label}"] = a.add(motor19, base @ _place(R_X, RAIL_X_OUT - 2.5, y, AXLE_Z), mod)
-        h[f"wheel_{label}"] = a.add(wheel, base @ _place(R_X, WHEEL_X0 + WHEEL_W / 2, y, AXLE_Z), mod)
+        h[f"wheel_{label}"] = a.add(wheel, base @ _place(R_X, wheel_x0 + wheel_w / 2, y, AXLE_Z), mod)
         for dy in (-8, 8):
             for dz in (-8, 8):
                 a.add(screw8, base @ _place(R_X, RAIL_X_OUT, y + dy, AXLE_Z + dz), mod)
@@ -614,7 +647,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
     rot_in_l = _rot((0, 1, 0), (0, 0, 1), (1, 0, 0))  # flange toward +x
     a.add(brg, _place(rot_in_r, 96, py, pz), intake)
     a.add(brg, _place(rot_in_l, -96, py, pz), intake)
-    h["intake_pivot_shaft"] = a.add(rex_shaft_part(212), _place(R_X, -102, py, pz), intake)
+    h["intake_pivot_shaft"] = a.add(rex_shaft_part(212, revision), _place(R_X, -102, py, pz), intake)
     arm = PartDef(
         id="intake-arm",
         name="Intake Arm",
@@ -628,7 +661,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
     )
     h["intake_arm_l"] = a.add(arm, tf.translation(-90, 0, 0), intake)
     h["intake_arm_r"] = a.add(arm, tf.translation(84, 0, 0), intake)
-    h["intake_roller_shaft"] = a.add(rex_shaft_part(180), _place(R_X, -90, py, pz + INTAKE_ARM_R), intake)
+    h["intake_roller_shaft"] = a.add(rex_shaft_part(180, revision), _place(R_X, -90, py, pz + INTAKE_ARM_R), intake)
     roller = PartDef(
         id="intake-roller",
         name="Intake Roller",
@@ -677,7 +710,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         name=f"Surgical Tubing Whip ({WHIP_TRIMMED:g}mm)",
         bodies=[BodyDef(name="Body1", material="Latex Rubber", solid=cyl_z(0, WHIP_TRIMMED, 0, 0, WHIP_R))],
     )
-    pulley = pulley_part(rex_bore=rev2)
+    pulley = pulley_part(rex_bore=rev2, flanged=rev3 and "parts_mismatch" not in F)
     pulley_x = PULLEY_X_R2 if rev2 else PULLEY_X
     up_y = _rot((1, 0, 0), (0, 0, -1), (0, 1, 0))  # part z -> +y
     down_y = _rot((1, 0, 0), (0, 0, 1), (0, -1, 0))  # part z -> -y
@@ -688,7 +721,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
         y, z = centres[s]
         length = 100.0 if s == "C" else 120.0
         shaft_z = z + (SHAFT_B_OFFSET if (s == "B" and "shaft_off_bearing" in F) else 0.0)
-        shaft_part = rex_hex_shaft_part(length) if rev2 else rex_shaft_part(length)
+        shaft_part = rex_hex_shaft_part(length, revision) if rev2 else rex_shaft_part(length, revision)
         members = [a.add(shaft_part, _place(R_X, -PLATE_X_OUT, y, shaft_z), transfer)]
         h[f"shaft_{s}"] = members[0]
         a.add(brg, _place(rot_in_r, PLATE_X_IN, y, z), transfer)
@@ -707,7 +740,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
             members.append(a.add(pulley, _place(R_X, pulley_x, y, z), transfer))
             h[f"pulley_{s}"] = members[-1]
         rotor_groups[s] = members
-    h["belt"] = a.add(belt_part(), tf.translation(pulley_x, (SHAFT_A[0] + SHAFT_B[0]) / 2, SHAFT_A[1]), transfer)
+    h["belt"] = a.add(belt_part(revision), tf.translation(pulley_x, (SHAFT_A[0] + SHAFT_B[0]) / 2, SHAFT_A[1]), transfer)
     belt_top = SHAFT_A[1] + PULLEY_R + BELT_T
     brace_gap = BRACE_GAP_FAULT if "belt_near_channel" in F else BRACE_GAP_CLEAN
     brace_rot = _rot((0, 1, 0), (-1, 0, 0), (0, 0, 1))
@@ -735,7 +768,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
     fm2 = a.add(fmount, tf.translation(15, 0, 0), turret)
     # Everything inside a linked sub-assembly belongs to the linked document, so the turret's shaft
     # and motor are that document's own components (Fusion keeps them apart from the root's motors).
-    turret_shaft = rex_shaft_part(48).model_copy(update={"document": "turret", "linked": True})
+    turret_shaft = rex_shaft_part(48, revision).model_copy(update={"document": "turret", "linked": True})
     h["flywheel_shaft"] = a.add(turret_shaft, _place(R_X, -24, fy, fz), turret)
     h["flywheel"] = a.add(tpart("flywheel", "Flywheel", "Aluminum 6061", cut(cyl_x(-10, 10, fy, fz, 30.0), cyl_x(-11, 11, fy, fz, SHAFT_R))), None, turret)
     turret_rot = _rot((1, 0, 0), (0, 0, 1), (0, -1, 0))  # shaft toward -y
@@ -746,7 +779,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
     # ---- lift
     lift = a.container("lift", "Lift")
     rail_len = GORAIL_LEN_FAULT if "starting_size" in F else GORAIL_LEN_CLEAN
-    gr = gorail_part(rail_len)
+    gr = gorail_part(rail_len, revision)
     h["gorail_l"] = a.add(gr, tf.translation(-GORAIL_X, GORAIL_Y, GORAIL_Z0), lift)
     h["gorail_r"] = a.add(gr, tf.translation(GORAIL_X, GORAIL_Y, GORAIL_Z0), lift)
     carriage = PartDef(id="lift-carriage", name="Lift Carriage", bodies=[BodyDef(name="Body1", material="Aluminum 6061", solid=box(*CARRIAGE))])
@@ -766,7 +799,7 @@ def make_robot(faults: set[str] | frozenset[str] = frozenset(FAULTS), revision: 
     joints: list[Joint] = []
     for label, mod in module_names.items():
         y = -WHEEL_Y if label in ("FR", "FL") else WHEEL_Y
-        x = WHEEL_X0 + WHEEL_W / 2
+        x = wheel_x0 + wheel_w / 2
         x = -x if label in ("FL", "BL") else x
         joints.append(_revolute(f"Drive {label}", h[f"wheel_{label}"], h[f"motor_{label}"], (1.0, 0.0, 0.0), (x, y, AXLE_Z), 0.0, 360.0))
         joints.append(_rigid(f"Drive {label} Motor Mount", h[f"motor_{label}"], h["rail_r"] if label in ("FR", "BR") else h["rail_l"]))
@@ -890,6 +923,25 @@ def hood_reach_angle(hood_len: float, half_w: float, y_face: float) -> float:
 
 def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_len: float, belt_top: float, revision: int = REVISION) -> GroundTruth:
     faults: list[FaultTruth] = []
+    if revision < 3:
+        # Bought parts as revisions 1 and 2 draw them, whatever faults were asked for: the parts check
+        # (added with revision 3) reports them, so they are part of these robots' truth.
+        faults.append(FaultTruth(
+            id="parts_mismatch", check="parts", title=FAULTS["parts_mismatch"],
+            occurrences=[h["pulley_A"], h["pulley_B"]],
+            expected={"flange_od_mm_published": 2 * PULLEY_FLANGE_R, "flange_od_mm_diff_mm": 2 * (PULLEY_R - PULLEY_FLANGE_R)},
+            finding="The transfer pulleys are modelled 24 mm where 3417-4008-0016 is published at 28 mm (flange OD, -4 mm)."))
+        faults.append(FaultTruth(
+            id="wheel_width", check="parts", title="the wheels are drawn 38 mm wide; the 3614 Rhino wheel is 32 mm (revisions 1 and 2)",
+            occurrences=[h[f"wheel_{k}"] for k in ("FR", "FL", "BR", "BL")],
+            expected={"width_mm_published": WHEEL_W_R3, "width_mm_diff_mm": WHEEL_W - WHEEL_W_R3},
+            finding="The wheels are modelled 38 mm wide where 3614-0014-0096 is published at 32 mm (+6 mm)."))
+        faults.append(FaultTruth(
+            id="parts_not_in_library", check="parts_unknown",
+            title="goRAIL, belt and REX shaft part numbers goBILDA does not sell (revisions 1 and 2)",
+            occurrences=[h["gorail_l"], h["gorail_r"], h["belt"], h["shaft_C"], h["intake_pivot_shaft"], h["intake_roller_shaft"]],
+            expected={},
+            finding="One unknown: part numbers not in the parts library, listed."))
     # the shaft's cross-section outside a bore that is 1.5 mm off its axis: an 8 mm round bore in
     # the bearings; in revision 2 the shaft is REX and so are the hub and pulley bores
     if revision >= 2:
@@ -1124,6 +1176,17 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
                 finding="Turret at 180 deg with the lift between 83 and 153 mm puts the shooter hood 10 mm into the lift carriage; each alone is clear.",
             )
         )
+    if "parts_mismatch" in F:
+        faults.append(
+            FaultTruth(
+                id="parts_mismatch",
+                check="parts",
+                title=FAULTS["parts_mismatch"],
+                occurrences=[h["pulley_A"], h["pulley_B"]],
+                expected={"flange_od_mm_published": 2 * PULLEY_FLANGE_R, "flange_od_mm_diff_mm": 2 * (PULLEY_R - PULLEY_FLANGE_R)},
+                finding="The transfer pulleys are modelled 24 mm where 3417-4008-0016 is published at 28 mm (flange OD, -4 mm).",
+            )
+        )
     contacts = [
         ContactRule(kind="screw_in_hole", description="M4 screw shanks (4 mm) in 4 mm grid holes and motor face holes; heads seated on faces", examples=[[o.id, h["rail_r"]] for o in robot.occurrences if o.parent and o.parent == "Drive Module FR:1" and o.part == "screw-m4x8"][:1]),
         ContactRule(kind="shaft_in_bearing", description="8 mm shafts in 8 mm bearing bores (a REX shaft's round corners on the bore); 14 mm bearing bodies in 14 mm plate bores; flanges on plate faces", examples=[[h["shaft_A"], h["plate_r"]], [h["intake_pivot_shaft"], h["intake_mount_r"]]]),
@@ -1146,7 +1209,8 @@ def _ground_truth(F: set[str], h: dict, robot: RobotDef, hood_len: float, rail_l
         # passes under the hidden deck (revision 1: 4.89 mm, under the preferred 5 mm)
         "whip_ab_corner_to_deck_mm": whip_to_deck,
         "min_moving_clearance_mm_at_least": min(5.0, round(whip_to_deck, 6)),
-        "findings_expected": 0 if whip_to_deck >= RULES["clearance_preferred_mm"] else 2,
+        # revisions 1 and 2 have two bought parts at a size the vendor does not publish: pulley and wheel
+        "findings_expected": (0 if whip_to_deck >= RULES["clearance_preferred_mm"] else 2) + (0 if revision >= 3 else 2),
         "min_moving_clearance_excludes": "intended contacts, and shafts 3.0 mm inside the plate bores that hold their bearings",
         "motor_count": 8,
         "size_mm": [size_x, size_y, GORAIL_Z0 + GORAIL_LEN_CLEAN + TOP_BLOCK_T],
