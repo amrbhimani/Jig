@@ -6,7 +6,9 @@ The source is `version` in engine/pyproject.toml. Everything else must agree wit
 - engine/uv.lock               the jig-cad entry
 - plugin/.claude-plugin/plugin.json          `version`
 - .claude-plugin/marketplace.json            the jig plugin's `version`
-- plugin/.mcp.json             with --tag: the engine it starts is pinned to that tag
+- the engine pin               with --tag: every `Jig@...#subdirectory=engine` a user or agent runs
+                               (plugin/, README.md, docs/guide/, .github/) names that tag;
+                               plugin/.mcp.json and the planner's engine.md must have one
 - CHANGELOG.md                 with --tag: a `## [X.Y.Z]` section exists
 
     python scripts/version.py                  # check (CI); exit 1 on any mismatch
@@ -32,12 +34,32 @@ LOCK = ROOT / "engine" / "uv.lock"
 PLUGIN = ROOT / "plugin" / ".claude-plugin" / "plugin.json"
 MARKET = ROOT / ".claude-plugin" / "marketplace.json"
 MCP = ROOT / "plugin" / ".mcp.json"
+ENGINE_MD = ROOT / "plugin" / "skills" / "jig-planner" / "references" / "engine.md"
+PIN_REQUIRED = (MCP, ENGINE_MD)  # start the engine: a missing pin would run whatever is on main
+PIN_PLACES = ("plugin", "README.md", "docs/guide", ".github")  # not records: CHANGELOG.md, bench/
 CHANGELOG = ROOT / "CHANGELOG.md"
 DIST = "jig-cad"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+([.-]?(a|b|rc|dev)\d+)?$")
 INIT_RE = re.compile(r'^__version__ = "([^"]+)"', re.MULTILINE)
 LOCK_RE = re.compile(r'(\[\[package\]\]\nname = "' + DIST + r'"\nversion = ")([^"]+)(")')
 PIN_RE = re.compile(r"github\.com/amrbhimani/Jig@([^#\"}]+)#subdirectory=engine")
+
+
+def pins() -> dict[Path, list[str]]:
+    """Every file that pins the engine, with the refs it names. A required file is always listed."""
+    out: dict[Path, list[str]] = {p: [] for p in PIN_REQUIRED}
+    for place in PIN_PLACES:
+        top = ROOT / place
+        for path in sorted(top.rglob("*")) if top.is_dir() else [top]:
+            if not path.is_file():
+                continue
+            try:
+                found_here = PIN_RE.findall(path.read_text(encoding="utf-8"))
+            except UnicodeDecodeError:
+                continue  # a picture
+            if found_here:
+                out[path] = found_here
+    return out
 
 
 def source_version() -> str:
@@ -75,10 +97,12 @@ def check(tag: str | None) -> list[str]:
     if tag is not None:
         if tag != f"v{v}":
             problems.append(f"tag {tag} does not match the version: expected v{v}")
-        if MCP.exists():
-            pins = PIN_RE.findall(MCP.read_text(encoding="utf-8"))
-            if pins and any(p != tag for p in pins):
-                problems.append(f"plugin/.mcp.json starts the engine at {pins}, not at the tag "
+        for path, refs in pins().items():
+            where = path.relative_to(ROOT).as_posix()
+            if not refs:
+                problems.append(f"{where}: no engine pin found (expected {tag})")
+            elif wrong := sorted({ref for ref in refs if ref != tag}):
+                problems.append(f"{where} pins the engine to {', '.join(wrong)}, not to the tag "
                                 f"{tag}: users of this release would run a different engine")
         if not CHANGELOG.exists() or f"## [{v}]" not in CHANGELOG.read_text(encoding="utf-8"):
             problems.append(f"CHANGELOG.md has no '## [{v}]' section")
@@ -116,12 +140,12 @@ def set_version(v: str) -> list[str]:
                     p["version"] = v
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         changed.append(str(path.relative_to(ROOT)))
-    if MCP.exists():
-        text = MCP.read_text(encoding="utf-8")
-        new = PIN_RE.sub(f"github.com/amrbhimani/Jig@v{v}#subdirectory=engine", text)
-        if new != text:
-            MCP.write_text(new, encoding="utf-8")
-            changed.append("plugin/.mcp.json")
+    for path, refs in pins().items():
+        if any(ref != f"v{v}" for ref in refs):
+            text = path.read_text(encoding="utf-8")
+            new = PIN_RE.sub(f"github.com/amrbhimani/Jig@v{v}#subdirectory=engine", text)
+            path.write_text(new, encoding="utf-8")
+            changed.append(f"{path.relative_to(ROOT).as_posix()} (engine pin)")
     return changed
 
 

@@ -28,12 +28,17 @@ classifiers = [
 dependencies = [
     # 0.15 moved from cadquery-ocp (module OCP) to nanocct; Jig imports OCP directly, so it stays on 0.14
     "build123d>=0.14.0,<0.15",
+    # cadquery-ocp-novtk, numpy, scipy and threejs-materials are the four heaviest packages. They are
+    # held near the versions measured: Linux is within 10 MB of the 1,000 MB install limit. See docs/decisions/014-install-size.md.
+    "cadquery-ocp-novtk>=8.0.1.1.0,<8.0.2",
     "mcp>=1.20",
-    "numpy>=2.5.5",
+    "numpy>=2.5.5,<2.6",
     "pillow>=13.0.0",
     "psutil>=7.0",  # CPU time of audit workers, for the per-pair time cap
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
+    "scipy>=1.18.1,<1.19",
+    "threejs-materials>=1.2.5,<1.2.6",  # not imported by Jig; build123d imports it
 ]
 
 [project.urls]

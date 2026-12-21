@@ -137,7 +137,7 @@ uv also keeps the downloads in its cache (about 580 MB); `uv cache clean` remove
 report about 1.1 GB for a `uvx` run while the real use is close to the table above.
 
 CI measures this on macOS, Linux and Windows on every push and fails above 1,000 MB
-(`scripts/install_size.py`). Linux is now close. These could go, in order of size saved for the
-work involved: threejs-materials (90 MB), jedi with IPython (about 20 MB), and ezdxf (16 MB), by
-asking build123d to make them optional or by installing build123d without them; and the 89 MB of
-compiled bytecode, by not compiling at install (the first run is then slower).
+(`scripts/install_size.py`). Linux is close, so the four heaviest packages are held to the versions
+measured (`docs/decisions/014-install-size.md`). None of the heavy packages can be left out: build123d
+loads them when it starts, including threejs-materials (90 MB), whose textures Jig never uses. The 89 MB
+of compiled bytecode can go, by installing without `--compile-bytecode`; the first run is then slower.
