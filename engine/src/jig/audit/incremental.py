@@ -33,7 +33,7 @@ from jig.audit import DEADLINE_S
 from jig.core import JigError
 
 PAIR_CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain")
-GLOBAL_CHECKS = ("rules", "mass", "unknowns")
+GLOBAL_CHECKS = ("rules", "mass", "parts", "unknowns")
 TOUCH_MM = 0.5  # parts this close (by their boxes) count as touching when growing the rerun set
 SIGNATURE_VERSION = 1
 

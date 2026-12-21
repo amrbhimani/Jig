@@ -12,8 +12,13 @@ For each component with a goBILDA or REV part number:
 
 A comparison is within tolerance or it is a mismatch. A part number not in the library, or one
 whose entry has nothing to compare with the box, is an unknown: never a pass. Box comparisons
-assume the part frame is aligned with the part, as vendor models are; a part modelled at an angle
-in its own frame reads as a mismatch.
+use the part frame; a size that disagrees there is measured again in the part's own tightest box
+(a part modelled at an angle in its frame), and is a mismatch only if that disagrees too.
+
+A part number names a whole part. Pieces inside an assembly that carries the same number (a servo's
+case, gears and stickers) are not compared with the whole part's size: such numbers are listed as
+drawn in pieces, an unknown. Mass is not compared where a body has the design's default material,
+which nobody chose.
 """
 
 from __future__ import annotations
@@ -34,6 +39,16 @@ def _box(comp) -> tuple[list[float] | None, str | None]:
     if g is not None and g.mesh is not None:
         return [b - a for a, b in zip(g.mesh.bbox_min_mm, g.mesh.bbox_max_mm, strict=True)], "coarse mesh"
     return None, None
+
+
+def _tight_box(shape) -> list[float]:
+    """Extents of the shape's tightest box at any orientation (OpenCascade's optimal OBB)."""
+    from OCP.Bnd import Bnd_OBB
+    from OCP.BRepBndLib import BRepBndLib
+
+    obb = Bnd_OBB()
+    BRepBndLib.AddOBB_s(shape, obb, True, True, True)
+    return [2 * obb.XHSize(), 2 * obb.YHSize(), 2 * obb.ZHSize()]
 
 
 def _mass(comp) -> tuple[float | None, str | None]:
@@ -90,9 +105,11 @@ def _bores(shape, entry: Entry, tol_mm: float) -> dict | None:
     return {"count": len(pos), "spacings_mm": [round(b - a, 3) for a, b in itertools.pairwise(pos)]}
 
 
-def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape_fn=None) -> dict:
+def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape_fn=None, exact_fn=None,
+                    default_material: str | None = None) -> dict:
     """One component against its library entry. ``shape_fn()`` returns the exact part-frame shape
-    and is only called for the bore check."""
+    and is only called for the bore check; ``exact_fn()`` returns it too, and is only called when the
+    box disagrees, to measure the part at any orientation. ``default_material``: the design's."""
     tol = {**DEFAULT_TOLERANCES, **(tol or {})}
     sources = load_library()["sources"]
     pn = comp.part_number.sku if comp.part_number else None
@@ -109,6 +126,10 @@ def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape
 
     exp = _expected(entry)
     box, box_from = _box(comp)
+    if exp and box and exact_fn is not None and any(abs(m - v) > tol["length_mm"] for _, v, m in match_envelope(exp, box)):
+        tight = _tight_box(exact_fn())
+        if all(abs(m - v) <= tol["length_mm"] for _, v, m in match_envelope(exp, tight)):
+            box, box_from = tight, "exact shape, at the angle it is modelled"
     if exp and box:
         worst: dict[str, tuple[float, float, float, int]] = {}  # dim -> (published, modelled, diff, axes)
         for dim, pub, meas in match_envelope(exp, box):
@@ -130,7 +151,9 @@ def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape
     mass_pub = entry.value("mass_g")
     if isinstance(mass_pub, (int, float)):
         m, m_from = _mass(comp)
-        if m is None:
+        if default_material and any(b.material == default_material for b in comp.bodies):
+            out["unknown"].append(f"published mass not compared: its material is the design's default ({default_material})")
+        elif m is None:
             out["unknown"].append("published mass not compared: the component has no mass or material")
         else:
             frac = (m - mass_pub) / mass_pub
@@ -162,27 +185,64 @@ def check_component(comp, entry: Entry | None, *, tol: dict | None = None, shape
     return out
 
 
-def check_snapshot(snap, *, holes: bool = False, tol: dict | None = None) -> dict:
-    """Every component with a part number, checked once (results list its occurrences)."""
+def pieces(snap) -> dict[str, str]:
+    """Occurrences that are one piece of a part drawn as an assembly: {occurrence: the assembly's
+    occurrence id}. The assembly carries the same part number and holds other geometry too."""
+    occs, comps = snap.occurrences, snap.components
+    holds: dict[str, int] = {}  # occurrences with bodies at or under each one
+    for o in occs.values():
+        if comps[o.component].bodies:
+            p = o.id
+            while p is not None:
+                holds[p] = holds.get(p, 0) + 1
+                p = occs[p].parent
+    out = {}
+    for o in occs.values():
+        pn = comps[o.component].part_number
+        if pn is None or not comps[o.component].bodies:
+            continue
+        p = o.parent
+        while p is not None:
+            up = comps[occs[p].component].part_number
+            if up is not None and up.sku == pn.sku and holds[p] > 1:
+                out[o.id] = p
+            p = occs[p].parent
+    return out
+
+
+def check_snapshot(snap, *, holes: bool = False, tol: dict | None = None, occurrences=None) -> dict:
+    """Every component with a part number, checked once (results list its occurrences). With
+    ``occurrences``, only components that have one of those occurrences (and only those listed)."""
     t0 = time.perf_counter()
+    keep = None if occurrences is None else set(occurrences)
     occ: dict[str, list[str]] = {}
     for o in snap.structure.occurrences:
-        occ.setdefault(o.component, []).append(o.id)
-    results, no_pn = [], 0
+        if keep is None or o.id in keep:
+            occ.setdefault(o.component, []).append(o.id)
+    results, no_pn, in_pieces = [], 0, {}
+    piece = pieces(snap)
     for comp in snap.components.values():
         if comp.id not in occ or not comp.bodies:
             continue
         if comp.part_number is None:
             no_pn += 1
             continue
+        part_of = [piece[o] for o in occ[comp.id] if o in piece]
+        if part_of:
+            in_pieces.setdefault(comp.part_number.sku, set()).update(part_of)
+            occ[comp.id] = [o for o in occ[comp.id] if o not in piece]
+            if not occ[comp.id]:
+                continue
         entry = lookup(comp.part_number.sku)
         shape_fn = (lambda cid=comp.id: snap.local_shape(cid)) if holes else None
-        r = check_component(comp, entry, tol=tol, shape_fn=shape_fn)
+        r = check_component(comp, entry, tol=tol, shape_fn=shape_fn, exact_fn=lambda cid=comp.id: snap.local_shape(cid),
+                            default_material=snap.manifest.default_material)
         r["occurrences"] = occ[comp.id]
         results.append(r)
     results.sort(key=lambda r: (STATUSES.index(r["status"]), r["part_number"] or "", r["component"]))
     counts = {s: sum(r["status"] == s for r in results) for s in STATUSES}
-    return {"counts": {**counts, "no_part_number": no_pn}, "tolerance": {**DEFAULT_TOLERANCES, **(tol or {})},
+    return {"counts": {**counts, "no_part_number": no_pn, "drawn_in_pieces": len(in_pieces)},
+            "drawn_in_pieces": {k: sorted(v) for k, v in sorted(in_pieces.items())}, "tolerance": {**DEFAULT_TOLERANCES, **(tol or {})},
             "holes_checked": holes, "results": results, "time_s": round(time.perf_counter() - t0, 3)}
 
 
@@ -198,14 +258,37 @@ def _summary(r: dict, bad: list[dict]) -> str:
     return f"{r['name']} has {c['modelled']} bores where {r['part_number']} has {c['published']}."
 
 
-def audit_findings(snap, *, holes: bool = False, tol: dict | None = None) -> tuple[list[dict], list[dict], dict]:
-    """The check as audit findings and unknowns, in jig.audit.report's shapes, plus what was checked.
-
-    Not yet wired into jig.audit (owned elsewhere for now): the audit can call this and append."""
+def audit_findings(snap, *, holes: bool = False, tol: dict | None = None,
+                   occurrences=None) -> tuple[list[dict], list[dict], dict]:
+    """The check as audit findings and unknowns, in jig.audit.report's shapes, plus what was checked
+    (jig.audit's "parts" check). A part whose modelled size or mass disagrees with its published one
+    is a finding. Part numbers the library does not list are one grouped unknown, numbers listed:
+    never a pass. Any other part that could not be compared is an unknown of its own."""
     from jig.audit.report import finding, unknown
 
-    rep = check_snapshot(snap, holes=holes, tol=tol)
+    rep = check_snapshot(snap, holes=holes, tol=tol, occurrences=occurrences)
     findings, unknowns = [], []
+    missing = [r for r in rep["results"] if r["status"] == "unknown" and (r["part_number"] is not None)
+               and (lookup(r["part_number"]) is None or not r["listed"])]
+    if missing:
+        nums = sorted({r["part_number"] for r in missing})
+        occs = [o for r in missing for o in r["occurrences"]]
+        unknowns.append(unknown(
+            "parts", "parts_not_in_library",
+            f"{len(nums)} part number(s) not listed in the parts library, so their sizes were not checked against "
+            f"the vendor's: {', '.join(nums)}. Add them to the library (scripts/build_parts_library.py) or check them by hand.",
+            parts=occs, names=[snap.occurrences[o].name for o in occs], numbers={"part_numbers": nums},
+            reason="not in the parts library"))
+    gone = {id(r) for r in missing}
+    if rep["drawn_in_pieces"]:
+        nums = list(rep["drawn_in_pieces"])
+        occs = [o for v in rep["drawn_in_pieces"].values() for o in v]
+        unknowns.append(unknown(
+            "parts", "parts_drawn_in_pieces",
+            f"{len(nums)} part number(s) are drawn as assemblies of several pieces, whose overall size was not "
+            f"compared with the vendor's: {', '.join(nums)}.",
+            parts=occs, names=[snap.occurrences[o].name for o in occs], numbers={"part_numbers": nums},
+            reason="drawn as an assembly of pieces"))
     for r in rep["results"]:
         names = [snap.occurrences[o].name for o in r["occurrences"]]
         if r["status"] == "mismatch":
@@ -227,9 +310,10 @@ def audit_findings(snap, *, holes: bool = False, tol: dict | None = None) -> tup
                 _summary(r, bad), numbers=numbers,
                 limit={"tolerance_mm": rep["tolerance"]["length_mm"], "mass_tolerance_fraction": rep["tolerance"]["mass_fraction"]},
                 size=size))
-        elif r["status"] == "unknown":
+        elif r["status"] == "unknown" and id(r) not in gone:
             unknowns.append(unknown(
                 "parts", "part_not_checked", f"{r['name']}: {'; '.join(r['unknown'])}.",
                 parts=r["occurrences"], names=names, reason=r["unknown"][0]))
-    checked = {"parts_checked": len(rep["results"]), **rep["counts"], "time_s": rep["time_s"]}
+    checked = {"parts_checked": len(rep["results"]), **rep["counts"], "not_in_library": len(missing),
+               "holes_checked": holes, "time_s": rep["time_s"]}
     return findings, unknowns, checked

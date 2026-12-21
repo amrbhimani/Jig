@@ -43,16 +43,16 @@ def test_lookup_through_the_engine(engine_tools):
 def test_check_through_the_engine(engine_tools, tmp_path_factory):
     from jig.testrobot.write import make_snapshot
 
-    out_dir = tmp_path_factory.getbasetemp() / "robots" / "clean"
+    out_dir = tmp_path_factory.getbasetemp() / "robots" / "parts-mismatch"  # the pulleys without their flanges
     if not (out_dir / "ground-truth.json").is_file():
-        make_snapshot(out_dir, faults=set())
+        make_snapshot(out_dir, faults={"parts_mismatch"})
     engine, tools = engine_tools
     args = {"snapshot": str(out_dir / "snapshot"), "all": True}
     out, err = engine.call(tools["parts_check"], args)
     # A mismatch is a result the agent reads, not a tool error.
     assert not err and out["status"] == "fail"
     assert out["counts"]["mismatch"] == 1 and out["counts"]["pass"] >= 8
-    assert all(r["status"] != "pass" for r in out["results"] if r["part_number"] == "3614-0014-0096")
+    assert [r["part_number"] for r in out["results"] if r["status"] == "mismatch"] == ["3417-4008-0016"]
     loads = engine.snapshot_loads
     out2, err2 = engine.call(tools["parts_check"], {**args, "tolerance_mm": 5.0})
     assert not err2 and engine.snapshot_loads == loads  # the second call reused the loaded snapshot

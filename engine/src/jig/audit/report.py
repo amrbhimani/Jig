@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SEVERITY_RANK = {"blocker": 0, "warning": 1, "note": 2}
-CHECK_NAMES = ("interference", "motion", "combined", "clearance", "modelling", "drivetrain", "rules", "mass", "unknowns")
+CHECK_NAMES = ("interference", "motion", "combined", "clearance", "modelling", "drivetrain", "rules", "mass", "parts", "unknowns")
 
 
 def finding(

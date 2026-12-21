@@ -34,8 +34,8 @@ audit.score(report, "ground-truth.json")   # found / missed / extra against a te
 audit.load_rules()                          # the rules as data
 ```
 
-`audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass,
-unknowns. They run in the order `audit.RUN_ORDER`: rules and mass first, then the pairs of the
+`audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass, parts,
+unknowns. They run in the order `audit.RUN_ORDER`: rules, mass and parts first, then the pairs of the
 saved pose, drivetrain, modelling, motion, clearance, combined.
 
 CLI:
@@ -73,7 +73,7 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
   after (box distance 0.5 mm), every occurrence of the same part, and every part of an old pair
   finding or unknown that involves one of them;
 - interference, modelling, motion, clearance, combined and drivetrain rerun with that set as
-  their focus; rules, mass and unknowns rerun in full (about a second); the default-material
+  their focus; rules, mass, parts and unknowns rerun in full (about a second); the default-material
   finding is about the whole robot's mass, so the modelling rerun gives it for the whole robot
   and the old one is not carried over;
 - every other old finding and unknown of a pair check is carried over with
@@ -115,6 +115,7 @@ Each is a module in `jig/audit/checks/` with `run(ctx, report, enabled)` and can
 | drivetrain | pitch radii from round faces, tooth counts from names and part numbers | belt length against centre distance; gear mesh distance; two driven shafts on one belt; parts that wrap round two or more parallel axes like a belt but are not named as one (unknown `possible_belt`) |
 | rules | exact extremes in the saved pose; every joint through its range | starting size, expansion size and height, motor and servo counts, motors not on the legal list (unknown when the part number is missing) |
 | mass | body masses from the snapshot | total, centre of mass, by top-level subsystem (in `checked`); parts with no mass are an unknown |
+| parts | each bought goBILDA or REV part against its published size, mass and channel bores (`jig.parts`, docs/modules/parts.md) | a part modelled at another size than the vendor's; part numbers not in the library, and numbers drawn as assemblies of pieces, are one unknown each |
 | unknowns | the motion model, the manifest, the notes | joints with no limits, joints locked at one value, suppressed joints, parts tagged as differing from the robot, import issues, notes that contradict the CAD (note value, CAD value, difference) or that the audit cannot check |
 
 ## Contacts and overlaps (how a touching pair is classified)

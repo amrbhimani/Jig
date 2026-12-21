@@ -14,6 +14,9 @@ S = {
     "gb-1120-72": ("1120 U-Channel 72mm, schematic", "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", GB + " section 2"),
     "gb-1120-bundle": ("1120 U-Channel Bundle (lengths sold)", "https://www.gobilda.com/1120-series-u-channel-bundle", GB + " section 2"),
     "gb-1121-48": ("1121 Low-Side U-Channel 48mm, schematic", "https://www.gobilda.com/1121-series-low-side-u-channel-1-hole-48mm-length/", GB + " section 2"),
+    "gb-1121-lengths": ("1121 Low-Side U-Channel (lengths sold); 3 Hole, 96mm listing", "https://gobilda.com/1121-series-low-side-u-channel", GB + " section 2"),
+    "gb-2106-120": ("2106 REX Shaft 120mm", "https://www.gobilda.com/2106-series-stainless-steel-rex-shaft-8mm-diameter-120mm-length/", GB + " section 4"),
+    "gb-3614-96": ("3614 Rhino Wheel 96mm, page", "https://gobilda.com/3614-series-rhino-wheel-14mm-bore-96mm-diameter-30a-durometer", GB + " section 8"),
     "gb-model": ("goBILDA model in an FTC robot assembly, measured in Fusion 2026-12-10", None, GB + " section 9"),
     "gb-1109-48": ("1109 goRAIL 48mm, schematic", "https://www.gobilda.com/1109-series-gorail-48mm-length/", GB + " section 2"),
     "gb-1116-5x5": ("1116 Grid Plate 5x5, schematic", "https://www.gobilda.com/1116-series-grid-plate-5-x-5-hole-40-x-40mm/", GB + " section 2"),
@@ -204,6 +207,8 @@ for n in range(1, 18):
 
 part("1121-0001-0048", "gobilda-1121", "1121 Low-Side U-Channel, 1 hole, 48mm",
      length_mm=d(48, "gb-1121-48"), bore_count=d(1, "gb-1121-48"))
+part("1121-0003-0096", "gobilda-1121", "1121 Low-Side U-Channel, 3 hole, 96mm",
+     length_mm=d(96, "gb-1121-lengths"), bore_count=d(3, "gb-1121-lengths"))
 part("1121-0012-0312", "gobilda-1121", "1121 Low-Side U-Channel, 12 hole, 312mm",
      length_mm=d(312, "gb-model"), bore_count=d(12, "gb-model"), bore_pitch_mm=d(24, "gb-model"))
 part("1109-0024-0048", "gobilda-1109", "1109 goRAIL, 48mm", length_mm=d(48, "gb-1109-48"))
@@ -242,6 +247,7 @@ part("5203-2402-0100", "gobilda-5203", "5203 Yellow Jacket Motor, 99.5:1, 60 RPM
      ratio=d(99.5, "gb-yj-cat"))
 
 part("2106-4008-0480", "gobilda-2106", "8mm REX Shaft, 48mm", length_mm=d(48, "gb-2106-48"))
+part("2106-4008-1200", "gobilda-2106", "8mm REX Shaft, 120mm", length_mm=d(120, "gb-2106-120"))
 part("2101-0006-0100", None, "2101 6mm D-Shaft, 100mm", "shaft", "goBILDA",
      env(("length_mm", 1), ("diameter_mm", 1)),
      diameter_mm=d(6, "gb-2101-100"), flat_to_round_mm=d(5.5, "gb-2101-100"), length_mm=d(100, "gb-2101-100"))
@@ -282,6 +288,9 @@ part("3415-0014-0048", None, "3415 5mm HTD Hub-Mount Pulley, 14mm bore, 48 tooth
 part("3417-4008-0016", None, "3417 5mm HTD Pinion Pulley, 8mm REX bore, 16 tooth", "pulley", "goBILDA", pulley_env,
      tooth_count=d(16, "gb-3417", "the page description says 24; title, spec table and drawing say 16"),
      pitch_diameter_mm=d(25.46, "gb-3417"), flange_od_mm=d(28, "gb-3417"), width_mm=d(12, "gb-3417"))
+part("3614-0014-0096", None, "3614 Rhino Wheel, 14mm bore, 96mm diameter, 30A", "wheel", "goBILDA",
+     env(("diameter_mm", 2), ("width_mm", 1)),
+     diameter_mm=d(96, "gb-3614-96"), width_mm=d(32, "gb-3614-96"), mass_g=d(142, "gb-3614-96"), bore_mm=d(14, "gb-3614-96"))
 part("3422-4008-0020", None, "3422 GT2 Pinion Pulley, 8mm REX bore, 20 tooth", "pulley", "goBILDA",
      env(("flange_od_mm", 2), ("width_mm", 1)),
      tooth_count=d(20, "gb-3422"), pitch_diameter_mm=d(12.7, "gb-3422"), flange_od_mm=d(15, "gb-3422"),
