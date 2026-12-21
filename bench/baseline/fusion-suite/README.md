@@ -10,10 +10,12 @@
 4. **Score.** `jig fusion-suite-score`. A part passes when every feature, the final body, the parameter change and the re-imported STEP all match the native build: volume within 0.01 %, box within 0.001 mm, same face count.
 
 `score.json` is the full score. The commits it was scored at: 34e4e5c (two-sided through-all
-extents) and 36d72b1 (part documents re-import). The table's times are seconds: inside Fusion,
-then the whole MCP call.
+extents) and 36d72b1 (part documents re-import). format-trial/10-two-tab-clamp was rescored offline
+after pipeline 72ff42b (a symmetric extrude or cut is one solid), from the same saved Fusion results:
+its Fusion script did not change, only its native face count (15 to 14). The table's times are
+seconds: inside Fusion, then the whole MCP call.
 
-**22 of 24 pass. One is the expected STEP fallback, and one fails on the native build's face count.**
+**23 of 24 pass. The other is the expected STEP fallback.**
 
 | Part | Status | Export: final volume diff | Faces (native/Fusion) | Parameter change | Change matches | Re-import | Export s (in Fusion) | Params s | Export call s | Re-import calls s |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -34,7 +36,7 @@ then the whole MCP call.
 | format-trial/07-electronics-cup | pass | 3.9e-16 | 23/23 | (no parameters) | n/a | yes | 35.5 |  | 50.2 | 54.4 |
 | format-trial/08-servo-horn-adapter | pass | 4.5e-14 | 12/12 | (no parameters) | n/a | yes | 35.9 |  | 53.8 | 59.1 |
 | format-trial/09-belt-guard | pass | 5.7e-16 | 14/14 | (no parameters) | n/a | yes | 36.6 |  | 50.4 | 53.2 |
-| format-trial/10-two-tab-clamp | fail | 4.6e-16 | 15/14 | (no parameters) | n/a | no | 30.1 |  | 48.2 | 55.1 |
+| format-trial/10-two-tab-clamp | pass | 4.6e-16 | 14/14 | (no parameters) | n/a | yes | 30.1 |  | 48.2 | 55.1 |
 | briefs/rail-sensor-mount/rail-cover-strip | pass | 1.2e-16 | 8/8 | strip_len = 280.5 | yes | yes | 39.9 | 38.3 | 52.8 | 53.4 |
 | briefs/rail-sensor-mount/sensor-bracket | pass | 8.3e-16 | 20/20 | base_t = 4.4 | yes | yes | 36.3 | 42.6 | 56.3 | 52.2 |
 | briefs/rail-sensor-mount/sensor-plate | pass | 2.0e-15 | 8/8 | plate_t = 3.3 | yes | yes | 42.4 | 42.6 | 55.9 | 44.3 |
@@ -46,11 +48,9 @@ then the whole MCP call.
 ## Notes
 
 - **examples/loft-fallback.** This is a STEP fallback by design: Fusion's loft is outside the supported set, so the native "Neck" is imported. The export and re-import match. The parameter change cannot drive a STEP body, so it does not match.
-- **format-trial/10-two-tab-clamp.** The volume is identical, but the faces differ: native 15, Fusion 14.
-  - The "Saddle" cut is a circle on XZ cut symmetric through all.
-  - The native builder makes a symmetric extrude as two halves (`extrude(..., both=True)`) and `clean()` leaves the saddle's cylinder as two faces split at the mid plane.
-  - Fusion makes one face, which is the true topology.
-  - The fault is in the native builder (`jig.part`), not in the export. It has been reported to the builder's owner.
+- **format-trial/10-two-tab-clamp.** It failed at first on the face count: native 15, Fusion 14, volume identical.
+  - The "Saddle" cut is a circle on XZ cut symmetric through all. The native builder made a symmetric extrude as two halves, and `clean()` left the saddle's cylinder as two faces split at the mid plane. Fusion makes one face, the true topology.
+  - Fixed in the native builder (pipeline 72ff42b): a symmetric extrude or cut is one solid. Native is now 14 faces and the part passes, rescored from the saved Fusion results. No other suite part's expectations moved, apart from rounding at 1e-14.
 - **The finger rotor A fault (run2e).** The hex bore came out half cut because the retired `setAllExtent(Symmetric)` made a one-sided through-all from the mid plane. Re-exported with the fix, every feature matches (16,714.30 mm³, 20 faces). The `fusion-cases` part pins this case down.
 - **Before 36d72b1, every re-import was empty.** A single-part document keeps its bodies in the root component, which the importer reported and skipped, and the score skipped a re-import with no STEP. Both are fixed. Scored the old way, all 23 single-part documents fail.
 - **Call times.** The coverage-block export call time includes the runner's own write time. Opening a saved document takes 40–55 s, most of each re-import call.
