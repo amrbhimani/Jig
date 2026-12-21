@@ -289,7 +289,8 @@ jig check examples/briefs/rail-sensor-mount/brief.json --parts examples/briefs/r
 
 ```
 {"ok":false,...,"status":"fail","stages":{"part":{"status":"pass","counts":{"pass":13,"fail":0,...}},
- "fit":{"status":"fail","counts":{"pass":6,"fail":2,...}},"physics":{"status":"not_run"}},
+ "fit":{"status":"fail","counts":{"pass":6,"fail":2,...}},"physics":{"status":"not_run",
+ "reason":"the fit stage failed"}},
  "failures":[{"id":"style:sensor-plate","stage":"fit","message":"style:sensor-plate: Sensor plate has a 3.00 mm
  wall, thinner than any printed part on the robot (3.50 mm; median 13.50). Fix it, or the planner lists it in
  style.accepted with a reason."}, {"id":"style:rail-cover-strip",...}], ...,"time_s":14.83}

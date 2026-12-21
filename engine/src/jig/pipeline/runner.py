@@ -6,7 +6,8 @@ Run folder (stages exchange these files, never conversation):
     built/<part>.brep     the built parts (stage 1 writes, stages 2 and 3 read) + <part>.json
     checks/<check>.json   each check's fingerprint and last result (reused while unchanged)
     stage-<stage>.json    short: status, failures with their numbers, tightest margins, unknowns
-    stage-<stage>.detail.json   every check's full result (stage-part, stage-fit, stage-physics)
+    stage-<stage>.detail.json   every check's full result (stage-part, stage-fit, stage-physics);
+                          a stage left out because an earlier one failed is status not_run + reason
     style-profile.json    the robot's style profile, keyed by snapshot
     summary.json          the run's outcome: status, next failure for the builder, reruns. It holds
                           every stage run on this frozen brief: a stage this call did not run keeps
@@ -298,18 +299,19 @@ class Runner:
                 todo.discard(cid)
                 same_shape.append(cid)
         executed, reused = [], []
-        stage_out: dict[str, dict] = {}
-        stage_short: dict[str, dict] = {}
+        # {stage: (detail, short)} for every selected stage, not_run ones too (as _earlier_stages gives)
+        this_call: dict[str, tuple[dict, dict]] = {}
         consequences: list[dict] = []
-        blocked = False
+        blocked_by = None  # the failed stage that keeps the later ones from running
         for stage in STAGE_ORDER:
             if stage not in selected:
                 continue
             sp = [c for c in plans if c.stage == stage]
-            if blocked:
-                stage_out[stage] = {"stage": stage, "status": "not_run", "reason": "an earlier stage failed", "checks": []}
-                _write(self.run_dir / f"stage-{stage}{sfx}.json", {k: v for k, v in stage_out[stage].items() if k != "checks"})
-                _write(self.run_dir / f"stage-{stage}{sfx}.detail.json", stage_out[stage])
+            if blocked_by is not None:
+                short = {"stage": stage, "status": "not_run", "reason": f"the {blocked_by} stage failed"}
+                this_call[stage] = ({**short, "checks": []}, short)
+                _write(self.run_dir / f"stage-{stage}{sfx}.json", short)
+                _write(self.run_dir / f"stage-{stage}{sfx}.detail.json", this_call[stage][0])
                 continue
             ts = time.perf_counter()
             results: dict[str, dict] = {}
@@ -339,17 +341,16 @@ class Runner:
                 out["part"] = part
             if stage == "physics":
                 out["to_reviewer"] = [r["id"] for r in ordered if r.get("to_reviewer")]
-            stage_out[stage] = out
             _write(self.run_dir / f"stage-{stage}{sfx}.detail.json", {**out, "brief_sha256": approval["sha256"], "loop": state["loop"]})
             short = stage_summary(stage, ordered, status=out["status"], counts=out["counts"], rerun=out["rerun"],
                                   time_s=out["time_s"], to_reviewer=out.get("to_reviewer"))
-            stage_short[stage] = short
+            this_call[stage] = (out, short)
             _write(self.run_dir / f"stage-{stage}{sfx}.json", short)
             if out["status"] == "fail" and stop_on_fail:
-                blocked = True
+                blocked_by = stage
         # loops
         failed_now = []
-        for st in stage_out.values():
+        for st, _ in this_call.values():
             for r in st["checks"]:
                 rec = state["checks"].setdefault(r["id"], {"failed_loops": 0, "req_key": _req_key(by_id[r["id"]])})
                 rec["req_key"] = _req_key(by_id[r["id"]])
@@ -360,11 +361,11 @@ class Runner:
         stuck = sorted(r["id"] for r in failed_now if state["checks"][r["id"]]["failed_loops"] >= MAX_FAILED_LOOPS)
         # stages this call did not run keep their last result while its inputs are unchanged
         # (a one-part call reports its own checks only)
-        earlier = {} if part is not None else self._earlier_stages([s for s in STAGE_ORDER if s not in stage_out], plans, cached,
+        earlier = {} if part is not None else self._earlier_stages([s for s in STAGE_ORDER if s not in this_call], plans, cached,
                                                                     approval["sha256"])
-        this_call = stage_out
-        stage_out = {s: this_call.get(s) or earlier[s][0] for s in STAGE_ORDER if s in this_call or s in earlier}
-        stage_short = {s: stage_short.get(s) or earlier[s][1] for s in stage_out}
+        known = {**earlier, **this_call}
+        stage_out = {s: known[s][0] for s in STAGE_ORDER if s in known}
+        stage_short = {s: known[s][1] for s in stage_out}
         failed_all = failed_now + [r for s, (d, _) in earlier.items() for r in d["checks"] if r["status"] == "fail"]
         statuses = [st["status"] for st in stage_out.values()]
         if stuck:
@@ -380,6 +381,7 @@ class Runner:
         summary.update(
             status=status,
             stages={s: {"status": o["status"], **({"counts": o["counts"]} if "counts" in o else {}),
+                        **({"reason": o["reason"]} if "reason" in o else {}),
                         **({"from_loop": o["loop"]} if s in earlier else {}),
                         **({"from_parts": o["from_parts"]} if s in earlier and o.get("from_parts") else {})}
                     for s, o in stage_out.items()},
@@ -411,8 +413,8 @@ class Runner:
                     for o in stage_out.values() for r in o["checks"] if r["status"] == "accepted"]
         if accepted:
             summary["accepted"] = accepted  # risks the user accepted, still present: the planner says so
-        if "physics" in stage_out:
-            summary["to_reviewer"] = stage_out["physics"].get("to_reviewer", [])
+        if "to_reviewer" in stage_out.get("physics", {}):  # absent, not empty, when physics did not run
+            summary["to_reviewer"] = stage_out["physics"]["to_reviewer"]
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
                                  "rerun": len(executed), "reused": len(reused), "failed": [r["id"] for r in failed_now],
                                  **({"part": part} if part is not None else {})})
