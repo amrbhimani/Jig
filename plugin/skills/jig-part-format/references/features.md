@@ -1,6 +1,29 @@
-# Part format: more features
+# Part format: every field, and the features beyond the core
 
-The core (`SKILL.md`) has the skeleton, sketches, `extrude` and `cut`. This page has the rest. Face and edge rules for `fillet`, `chamfer`, `shell` and `on:` are in `selectors.md`.
+The core (`SKILL.md`) explains the skeleton, sketches, `extrude` and `cut`. This page explains the rest. Face and edge rules for `fillet`, `chamfer`, `shell` and `on:` are in `selectors.md`. Engine errors `bad_part`, `bad_field` and `bad_feature` point here: the field names below are exactly what the engine accepts, and any other name is an error.
+
+**The file:** `jig_part` (0, or left out), `name`, `description`, `material`, `print_orientation` (`bed_normal`, `bed_x`, `reason`), `params` (each `name`, `value`, `unit`, `comment`), `features`. Nothing else.
+
+**Every feature kind and its fields** (each feature also starts with its kind and name: `- extrude: Plate`):
+
+| Kind | Fields |
+|---|---|
+| `plane` | `base`, `offset` |
+| `sketch` | `plane` or `on`, `entities` (`point`, `line`, `arc`, `circle`, `rect`, `slot`, `polygon`) |
+| `extrude` | `sketch`, `distance`, `direction`, `op`, `body` |
+| `cut` | `sketch`, `distance` or `through_all`, `direction`, `body` |
+| `revolve` | `sketch`, `axis`, `angle`, `op`, `body` |
+| `hole` | `sketch`, `d`, `depth` or `through_all`, `counterbore` (`d`, `depth`), `countersink` (`d`, `angle`), `body` |
+| `fillet` | `edges`, `count`, `radius`, `body` |
+| `chamfer` | `edges`, `count`, `distance`, `body` |
+| `shell` | `faces`, `count`, `thickness`, `body` |
+| `pattern` | `features` or `bodies`, `direction`, `count`, `spacing`, `direction2`, `count2`, `spacing2` |
+| `circular_pattern` | `features` or `bodies`, `axis`, `count`, `angle` |
+| `mirror` | `features` or `bodies`, `plane`, `join` |
+| `combine` | `target`, `tools`, `op` (`join`, `cut`, `intersect`), `keep_tools` |
+| `loft` | `sketches`, `op`, `body` |
+
+`op` is `new`, `join`, `cut` or `intersect` unless the row says otherwise. Entities: `circle` takes `center` and `d` or `r`; `rect` takes `size` and `center` or `corner`; `line` and `slot` take `from` and `to` (`slot` also `width`); `arc` takes `from`, `to` and `center`; `polygon` takes `center`, `sides`, and `across_flats` or `d`, with an optional `angle`.
 
 ### revolve
 
