@@ -169,3 +169,51 @@ def test_the_mcp_engine_does_the_same(tmp_path, monkeypatch):
     monkeypatch.setenv("JIG_DEBUG", "1")
     out, is_err = engine.call(tools["build"], {"part": str(bad)})
     assert is_err and out["error"]["code"] == "not_utf8" and "UnicodeDecodeError" in "".join(out["error"]["traceback"])
+
+
+def _subcommands(parser):
+    import argparse
+
+    for a in parser._actions:
+        if isinstance(a, argparse._SubParsersAction):
+            return a.choices
+    return {}
+
+
+def test_every_fix_names_files_and_commands_that_exist():
+    """A wrong fix line is worse than none: every docs/ or plugin/ path a fix names exists, and every
+    `jig ...` it names is a real command (and sub-command)."""
+    import re
+
+    from jig.audit.next_step import NEXT
+    from jig.cli import _build_parser
+    from jig.errors import FIXES
+
+    repo = ENGINE.parent
+    top = _subcommands(_build_parser())
+    bad = []
+    for table, fixes in (("FIXES", FIXES), ("NEXT", NEXT)):
+        for code, fix in fixes.items():
+            for path in re.findall(r"\b((?:docs|plugin)/[\w./-]*\w)", fix):
+                if not (repo / path).exists():
+                    bad.append(f"{table}[{code}]: no file {path}")
+            for cmd in re.findall(r"`jig ([^`]*)`", fix):
+                words = cmd.split()
+                if not words or words[0].startswith("<"):
+                    continue
+                sub = top.get(words[0])
+                if sub is None:
+                    bad.append(f"{table}[{code}]: no command jig {words[0]}")
+                    continue
+                inner = _subcommands(sub)
+                if inner and len(words) > 1 and not words[1].startswith(("-", "<")) and words[1] not in inner:
+                    bad.append(f"{table}[{code}]: no command jig {words[0]} {words[1]}")
+    assert not bad, bad
+
+
+def test_the_part_file_fixes_name_the_real_field():
+    from jig.errors import FIXES
+    from jig.part.schema import FORMAT_VERSION
+
+    assert f"jig_part to {FORMAT_VERSION}" in FIXES["bad_version"]
+    assert f"jig_part: {FORMAT_VERSION}" in FIXES["bad_part"] and "name, params and features" in FIXES["bad_part"]
