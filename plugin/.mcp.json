@@ -7,7 +7,7 @@
         "--from", "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@d878e6aa9e734f32651392f3a71075ccc0a86b2f#subdirectory=engine}",
         "jig", "mcp"
       ],
-      "timeout": 600000
+      "timeout": 10800000
     }
   }
 }

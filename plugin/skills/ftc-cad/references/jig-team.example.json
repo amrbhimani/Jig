@@ -10,7 +10,7 @@
     "never_edit": ["competition", "subassemblies"]
   },
   "jig": {
-    "snapshot": "robots/competition/snapshot",
+    "snapshot": "robots/robot-v41/snapshot",
     "robot_document": "competition/robot",
     "briefs_dir": "jig/briefs",
     "floor_mm": 3.0,
