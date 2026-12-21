@@ -43,7 +43,9 @@ parameter change is fast. Start with `build` on a part .yaml file. For goBILDA a
 
 
 def _dumps(obj: Any) -> str:
-    return json.dumps(obj, separators=(",", ":"))
+    from jig.errors import finite
+
+    return json.dumps(finite(obj), separators=(",", ":"), allow_nan=False)
 
 
 def _image_paths(obj: Any, out: list[str]) -> list[str]:

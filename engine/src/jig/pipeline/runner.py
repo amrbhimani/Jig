@@ -99,7 +99,8 @@ def _req_key(plan) -> str:
 
 
 class Runner:
-    def __init__(self, brief_path, parts_dir, *, run_dir, snapshot=None, workers: int = 4) -> None:
+    def __init__(self, brief_path, parts_dir, *, run_dir, snapshot=None, workers: int = 4,
+                 audit_deadline_s: float | None = None) -> None:
         self.brief_path = Path(brief_path)
         self.parts_dir = Path(parts_dir)
         self.run_dir = Path(run_dir)
@@ -107,6 +108,7 @@ class Runner:
         self._snap = snapshot if hasattr(snapshot, "occurrences") else None
         self.snapshot_dir = None if snapshot is None else (Path(snapshot.root) if self._snap is not None else Path(snapshot))
         self.workers = max(1, workers)
+        self.audit_deadline_s = audit_deadline_s
 
     # ------------------------------------------------------------ helpers
 
@@ -269,7 +271,7 @@ class Runner:
 
         def cached(cid):
             rec = _read(cdir / f"{_safe(cid)}.json")
-            if rec and rec.get("fingerprint") == fps[cid]:
+            if rec and rec.get("fingerprint") == fps[cid] and self._reusable(rec):
                 return rec["result"]
             return None
 
@@ -293,7 +295,7 @@ class Runner:
         same_shape = []
         for cid in sorted(todo):
             rec = _read(cdir / f"{_safe(cid)}.json")
-            if cid in sfps and rec and rec.get("shape_fingerprint") == sfps[cid]:
+            if cid in sfps and rec and rec.get("shape_fingerprint") == sfps[cid] and self._reusable(rec):
                 rec["fingerprint"] = fps[cid]
                 _write(cdir / f"{_safe(cid)}.json", rec)
                 todo.discard(cid)
@@ -328,6 +330,8 @@ class Runner:
                     if prev is not None:
                         consequences.append(_before_after(c.id, prev["result"], r))
                     rec = {"fingerprint": fps[c.id], "result": r}
+                    if (r.get("measured") or {}).get("not_measured"):
+                        rec["audit_deadline_s"] = self.audit_deadline_s  # reused only under the same deadline
                     if c.id in sfps:
                         rec["shape_fingerprint"] = sfps[c.id]
                     _write(cdir / f"{_safe(c.id)}.json", rec)
@@ -413,6 +417,9 @@ class Runner:
                     for o in stage_out.values() for r in o["checks"] if r["status"] == "accepted"]
         if accepted:
             summary["accepted"] = accepted  # risks the user accepted, still present: the planner says so
+        cut = [{"id": r["id"], "cut_off": r["cut_off"]} for r in stage_out.get("fit", {}).get("checks", []) if r.get("cut_off")]
+        if cut:
+            summary["audit_cut_off"] = cut  # the fit stage's audit stopped at its deadline for these checks
         if "to_reviewer" in stage_out.get("physics", {}):  # absent, not empty, when physics did not run
             summary["to_reviewer"] = stage_out["physics"]["to_reviewer"]
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
@@ -421,6 +428,13 @@ class Runner:
         _write(self.run_dir / "state.json", state)
         _write(self.run_dir / f"summary{sfx}.json", summary)
         return summary
+
+    def _reusable(self, rec: dict) -> bool:
+        """A result the audit did not finish (measured.not_measured) is kept only for a call with the
+        same audit deadline: a longer one may measure what this one could not."""
+        if not ((rec.get("result") or {}).get("measured") or {}).get("not_measured"):
+            return True
+        return rec.get("audit_deadline_s") == self.audit_deadline_s
 
     def _earlier_stages(self, stages, plans, cached, brief_sha) -> dict[str, tuple[dict, dict]]:
         """{stage: (detail, short)} for each of these stages whose checks all ran in earlier calls on
@@ -546,7 +560,7 @@ class Runner:
                            "message": f"{c.id}: no robot snapshot was given, so the part cannot be placed and checked in the robot."} for c in plans}
         snap = self.snapshot()
         ov = fit.make_overlay(snap, brief, shapes)
-        ctx = fit.FitContext(brief, ov, shapes)
+        ctx = fit.FitContext(brief, ov, shapes, audit_deadline_s=self.audit_deadline_s)
         out = {}
         profile = None
         for c in plans:
@@ -607,10 +621,13 @@ class Runner:
 
 
 def run(brief_path, parts_dir, *, run_dir, snapshot=None, stages=STAGE_ORDER, tokens_used: int = 0,
-        token_budget: int | None = None, stop_on_fail: bool = True, workers: int = 4, part: str | None = None) -> dict:
+        token_budget: int | None = None, stop_on_fail: bool = True, workers: int = 4, part: str | None = None,
+        audit_deadline_s: float | None = None) -> dict:
     """Run (or rerun) the pipeline for a frozen brief. Returns the summary (also in summary.json, or
-    summary.<part>.json for a one-part call)."""
-    return Runner(brief_path, parts_dir, run_dir=run_dir, snapshot=snapshot, workers=workers).run(
+    summary.<part>.json for a one-part call). audit_deadline_s: the fit stage's audit deadline, per
+    clearance requirement (None: the audit's default)."""
+    return Runner(brief_path, parts_dir, run_dir=run_dir, snapshot=snapshot, workers=workers,
+                  audit_deadline_s=audit_deadline_s).run(
         stages=stages, tokens_used=tokens_used, token_budget=token_budget, stop_on_fail=stop_on_fail, part=part)
 
 

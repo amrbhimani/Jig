@@ -36,7 +36,10 @@ def round_floats(obj: Any, digits: int = 4) -> Any:
 
 
 def emit(obj: Any, *, digits: int = 4, stream=None) -> None:
-    """Print one compact JSON document. Every CLI command ends with exactly one call."""
+    """Print one compact JSON document. Every CLI command ends with exactly one call. NaN and
+    Infinity never reach it: they become null, listed under `not_finite` (jig.errors.finite)."""
+    from jig.errors import finite
+
     stream = stream or sys.stdout
-    json.dump(round_floats(obj, digits), stream, separators=(",", ":"), sort_keys=False)
+    json.dump(finite(round_floats(obj, digits)), stream, separators=(",", ":"), sort_keys=False, allow_nan=False)
     stream.write("\n")

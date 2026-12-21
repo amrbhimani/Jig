@@ -16,7 +16,13 @@ uv run --python 3.12 scripts/jig_doctor.py
 ```
 
 Every `jig` command answers with one line of JSON. When something is wrong you get
-`"ok":false` and an `error` with a `code`. Many errors also carry a `fix`: do what it says first.
+`"ok":false` and an `error` with a `code` and a `fix`: do what the fix says first. A file that
+cannot be read or written gives `file_not_found`, `is_a_folder`, `not_a_folder`,
+`permission_denied`, `disk_full`, `not_utf8`, `bad_json` or `file_unreadable`. An
+`internal_error` is a bug in Jig: it names the file and line (`where`); run the same command again
+with `JIG_DEBUG=1` in front (for the MCP server, set it in its environment) to see the full
+traceback, and report it. A number that is not finite (NaN, Infinity) is never printed: it comes
+out as `null` and its place is listed under `not_finite`.
 The errors below are the ones you are most likely to meet; each output was produced by running
 the command shown (some paths shortened).
 

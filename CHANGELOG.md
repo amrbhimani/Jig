@@ -34,12 +34,12 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   (`docs/spec-errata.md`).
 - **`jig audit --focus` with a subassembly** is accepted, but leaves out the parts inside it, so
   findings about them are missing. Name the parts themselves (`docs/guide/troubleshooting.md`).
-- **Bad input to some commands gives a Python traceback instead of a coded error**, and some
-  errors have no `fix` line. A sweep of the commands found about two dozen such faults: files that
-  are not UTF-8, damaged brief locks or run files, impossible numbers (NaN, zero, negative) accepted
-  for options, output folders that do not exist. It also found commands that answer `ok` to a
-  missing snapshot (`jig snapshot poses`, `jig snapshot differs`). Some commands have not been
-  swept: most of `jig snapshot`, `testrobot`, `export`, `plate`, `render`, `view`, `doctor`, the
+- **Some bad input is caught but not checked in its own words.** Every command now ends with a
+  coded error and a `fix` instead of a traceback (see Fixed below), but a sweep of the commands
+  found about twenty inputs still accepted or reported only generically: impossible numbers (NaN,
+  zero, negative) accepted for some options, damaged brief locks or run files reported as `bad_json`
+  or `internal_error` rather than by name, dates and approvers not checked by `jig brief freeze`.
+  Some commands have not been swept: most of `jig snapshot`, `testrobot`, `export`, `plate`, `render`, `view`, `doctor`, the
   Fusion script writers and the MCP tools as a group.
 - **The plugin's design steps have not been walked with this version.** An offline walk as a new team
   covered the install check, `/jig:import-robot` and the audit (`bench/rehearsal/walk-2026-12-20.md`).
@@ -51,6 +51,34 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The unknown for a part imported as a mesh only does not name the part.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
+
+### Fixed: commands that said ok when nothing happened (2026-12-21)
+- `jig build --brep` into a folder that does not exist, or onto a folder, answered ok and wrote
+  nothing (`--step` gave a traceback). Both now fail before building (`folder_not_found`,
+  `is_a_folder`), and a writer that fails without saying so is `brep_write_failed` or
+  `step_write_failed`.
+- `jig snapshot poses` and `jig snapshot differs` on a missing, empty or non-snapshot folder
+  answered ok with an empty list; they now fail with `snapshot_not_found` or `not_a_snapshot`.
+
+### Fixed: every command ends with coded JSON and a fix, never a traceback (2026-12-21)
+- A file that cannot be read or written, a text file that is not UTF-8, JSON that does not parse,
+  a junk .brep, a failure in the geometry kernel, a number that overflows or running out of memory
+  each give a coded error with a `fix`, from the command line and the MCP server alike. Anything
+  else is `internal_error` with the file and line; `JIG_DEBUG=1` shows the original traceback.
+  Every error code now has a fix (a table supplies one where the code had none).
+- NaN and Infinity are never printed (they were invalid JSON): they come out as `null`, listed
+  under `not_finite`.
+
+### Fixed: a clearance the audit did not finish measuring is unknown, not a pass (2026-12-21)
+- The fit stage passed a clearance when the audit under it stopped before measuring everything (its
+  deadline, the per-pair limit or the memory limit, the motion budget, a sweep's own limit, a
+  boolean the kernel could not compute): "nothing comes within 5 mm", while its own unknowns said
+  pairs were not measured. Such a clearance is now `unknown`, with the parts, joints and reason in
+  `measured.not_measured`; a measured clash still fails, and work about other parts or joints the
+  requirement does not count leaves it a pass. An audit cut off by its deadline is reported as
+  `audit_cut_off` in the reply and summary.json. New `jig check --audit-deadline-s`.
+- A keep-out or a screwdriver's path whose shared volume the kernel could not compute was taken as
+  no overlap (a pass); the check is now unknown.
 
 ### Fixed: `jig check --stage all` when the part or fit stage fails (2026-12-20)
 - The command crashed (`KeyError: 'physics'`) instead of reporting the failure, and wrote neither

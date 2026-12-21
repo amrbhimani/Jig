@@ -784,7 +784,7 @@ Run the verification stages for a frozen brief and its parts.
 usage: jig check [-h] --parts PARTS [--snapshot SNAPSHOT] [--stage {part,fit,physics,all}]
                  [--part PART] [--run-dir RUN_DIR] [--tokens-used TOKENS_USED]
                  [--token-budget TOKEN_BUDGET] [--keep-going] [--pictures] [--workers WORKERS]
-                 [--full]
+                 [--audit-deadline-s SECONDS] [--full]
                  brief
 
 positional arguments:
@@ -808,6 +808,11 @@ options:
   --keep-going          run later stages even when an earlier one fails
   --pictures            also draw the picture set (stage 4)
   --workers WORKERS     parallel checks within a stage (default 4)
+  --audit-deadline-s SECONDS
+                        wall-clock deadline of the fit stage's audit, for each clearance
+                        requirement (default the audit's, 3300; 0: no limit). What it does not
+                        measure in time makes the clearance unknown, never a pass; a longer
+                        deadline reruns it
   --full                print the whole summary (default: the short reply; the whole one is always
                         in run/summary.json)
 ```

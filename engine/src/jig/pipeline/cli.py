@@ -70,7 +70,7 @@ def _check(args: argparse.Namespace) -> dict:
     run_dir = Path(args.run_dir) if args.run_dir else Path(args.brief).parent / "run"
     summary = run(args.brief, args.parts, run_dir=run_dir, snapshot=args.snapshot, stages=stages,
                   tokens_used=args.tokens_used, token_budget=args.token_budget, stop_on_fail=not args.keep_going,
-                  workers=args.workers, part=args.part)
+                  workers=args.workers, part=args.part, audit_deadline_s=args.audit_deadline_s)
     out = {"ok": summary["status"] == "pass", "run_dir": str(run_dir), **(summary if args.full else compact(summary)),
            "summary": str(summary_file(run_dir, args.part))}
     if args.pictures:
@@ -86,6 +86,7 @@ def _check(args: argparse.Namespace) -> dict:
 
 # what `jig check` prints by default; the rest is in run/summary.json and the stage files (or --full)
 COMPACT_KEEP = ("status", "message", "part", "left_out", "stages", "failures", "next_failure", "back_to_planner", "stopped_on", "to_reviewer",
+                "audit_cut_off",
                 "rebuilt", "tokens_used", "tokens_added", "token_budget", "time_s")
 
 
@@ -168,6 +169,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     c.add_argument("--keep-going", action="store_true", help="run later stages even when an earlier one fails")
     c.add_argument("--pictures", action="store_true", help="also draw the picture set (stage 4)")
     c.add_argument("--workers", type=int, default=4, help="parallel checks within a stage (default 4)")
+    c.add_argument("--audit-deadline-s", type=float, default=None, metavar="SECONDS",
+                   help="wall-clock deadline of the fit stage's audit, for each clearance requirement (default the audit's, "
+                        "3300; 0: no limit). What it does not measure in time makes the clearance unknown, never a pass; "
+                        "a longer deadline reruns it")
     c.add_argument("--full", action="store_true", help="print the whole summary (default: the short reply; the whole one is always in run/summary.json)")
     c.set_defaults(func=_check)
 

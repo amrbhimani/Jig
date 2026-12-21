@@ -29,14 +29,46 @@ def _build(args) -> dict:
     if args.step or args.brep:
         from build123d import export_brep, export_step
 
+        for p in (args.step, args.brep):
+            if p:
+                _check_output(p)
         shape = r.shape()
         if args.step:
-            export_step(shape, args.step)
+            _write(lambda: export_step(shape, args.step), args.step, "step_write_failed", "STEP")
             out["step"] = args.step
         if args.brep:
-            export_brep(shape, args.brep)
+            _write(lambda: export_brep(shape, args.brep), args.brep, "brep_write_failed", "BREP")
             out["brep"] = args.brep
     return out
+
+
+def _check_output(path: str) -> None:
+    """An output path must be a file in a folder that exists: say so before building, not after."""
+    from pathlib import Path
+
+    p = Path(path)
+    if p.is_dir():
+        raise JigError("is_a_folder", f"{path} is a folder; give the file to write", path=path,
+                       fix=f"give a file name inside it, e.g. {p / 'part.brep'}")
+    if not p.parent.is_dir():
+        raise JigError("folder_not_found", f"the folder {p.parent} does not exist", path=path,
+                       fix=f"make the folder first (mkdir -p '{p.parent}') or write somewhere that exists")
+
+
+def _write(do, path: str, code: str, kind: str) -> None:
+    """Write a file and check it is there: build123d's writers can fail without raising."""
+    from pathlib import Path
+
+    try:
+        ok = do()
+    except Exception as e:  # noqa: BLE001 - the writer's own failure, reported with its reason
+        ok, why = False, f"{type(e).__name__}: {e}"
+    else:
+        why = "the writer reported a failure"
+    p = Path(path)
+    if ok is False or not p.is_file() or p.stat().st_size == 0:
+        raise JigError(code, f"the {kind} file {path} could not be written ({why})", path=path,
+                       fix="check that the folder can be written and that there is free disk space")
 
 
 def register(sub) -> None:
