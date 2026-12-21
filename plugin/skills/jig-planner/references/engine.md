@@ -8,7 +8,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@3ae1042c5e9cbd6b6e1dc898e85d5c50a94e92e4#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@d878e6aa9e734f32651392f3a71075ccc0a86b2f#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
@@ -47,7 +47,13 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 
 `snapshot_measure` replaces the plugin's own measuring script (the same seven measurements, which the rehearsal used as that script).
 
-**Dry walk (2026-12-17, engine 0be10f7, test robot, no Fusion):** these ran and gave sensible results: `audit` (whole robot 77 s; `--since` 1.7 s), `brief_validate`, `check` for every stage and `--pictures`, `view`, `plate`, `fusion_candidates_script`, `fusion_import_script` (read pass and hidden pass written), `snapshot_prepare` on a recorded Fusion scan, `fusion_import_changes` on two recorded scans, `fusion_script`, `fusion_place_script`, and `fusion_compare` against all eight recorded Fusion outputs (each matched the native build). Nothing here has run against live Fusion with the plugin yet. Not run in the walk: `render --snapshot`, `snapshot_poses set`, `snapshot_differs`, `parts_check`. If a tool fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
+**What has run (test robot).**
+
+- **Without Fusion (2026-12-17 and 2026-12-20):** `audit` (whole robot 77 s; `--since` 1.7 s), `brief_validate`, `check` for every stage and `--pictures`, `view` (also with `--report`), `plate`, `render --snapshot`, `parts_check`, `snapshot_poses` (set, list, remove), `snapshot_differs`, and the script writers.
+- **In live Fusion, all in a sandbox (2026-12-17 and 2026-12-20):** the read-only import and a re-import with `--previous`, `snapshot_prepare` and `snapshot_verify` on the result, one part's export and `fusion_compare`, the robot copy (`fusion_copy_script`), placement in that copy with the brief's `replaces` (three occurrences deleted, the new part jointed to its shaft), `fusion_place_compare`, the re-import of the copy, `fusion_place_verify` and `fusion_import_changes`. All passed in the end; the first tries found engine faults, since fixed.
+- **Not run with the plugin in Fusion:** anything in a team's own project; the listing of candidate robots (`fusion_candidates_script`); the exact hidden pass (`--hidden-pass`); `fusion_params`; placing more than one part. Tested offline only: placement's refusal of an unknown occurrence or one inside a linked component, and the brief's own `remove` list. Before the first Fusion write in a team's own project, tell the user these steps have only been run in a sandbox.
+
+If a tool fails in a way its error's `fix` does not explain, say so to the user rather than working around it.
 
 | Tool | `jig` command | Use |
 |---|---|---|
@@ -57,13 +63,14 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `fusion_candidates_script` | `jig fusion-candidates-script -o FILE [--out JSON]` | read-only Fusion script that lists the team project's documents (run again until complete) |
 | `fusion_import_script` | `jig fusion-import-script -o FILE --doc-name NAME [--project P] [--folder F] [--out DIR] [--previous DIR] [--hidden-parts mesh/skip] [--hidden-pass]` | the import, read-only (hidden parts as meshes by default); `--hidden-pass` (exact hidden parts, not read-only, never saves) only in a sandbox or on the robot copy, never the team's own document |
 | `fusion_import_changes` | `jig fusion-import-changes PREVIOUS CURRENT` | what changed between two imports of the same robot |
-| `fusion_place_script`, `fusion_place_compare`, `fusion_place_verify` | `jig fusion-place-script BRIEF --snapshot COPY_SNAPSHOT -o FILE`, `jig fusion-place-compare EXPECT OUTPUT`, `jig fusion-place-verify --snapshot DIR EXPECT` | place checked parts in the robot copy (each part's document from the export records `fusion_script` and `fusion_compare` leave in the folder of `-o`), then check the placement from Fusion's output and from a re-import of the copy |
+| `fusion_copy_script` | `jig fusion-copy-script -o FILE --copy-name NAME [--source NAME] [--action copy/open/close]` | copy the robot document into a named copy beside it, and open or close that copy; sandbox only (in a team's project the team makes the copy) |
+| `fusion_place_script`, `fusion_place_compare`, `fusion_place_verify` | `jig fusion-place-script BRIEF --snapshot COPY_SNAPSHOT -o FILE`, `jig fusion-place-compare EXPECT OUTPUT`, `jig fusion-place-verify --snapshot DIR EXPECT` | place checked parts in the robot copy (each part's document from the export records `fusion_script` and `fusion_compare` leave in the folder of `-o`), deleting from the copy the occurrences the brief replaces or removes, then check the placement from Fusion's output and from a re-import of the copy |
 
 Every script command refuses `-o` into a missing folder (`output_folder_missing`): make the folder first.
 
-The engine's `check --pictures` draws the spec's picture set (`picture_set` in the engine); newer engines also return short stage results and a `fix` field on every error: follow the `fix`.
+The engine's `check --pictures` draws the spec's picture set (`picture_set` in the engine).
 
-Errors come back as `{"ok": false, "error": {"code", "message", ...}}` with the numbers needed to fix them. Never retry an error unchanged.
+Errors come back as `{"ok": false, "error": {"code", "message", ...}}` with the numbers needed to fix them, most with a `fix` field: follow it. Never retry an error unchanged.
 
 ## Measuring the robot: `snapshot_measure`
 

@@ -12,7 +12,7 @@ Safety rules that apply (the hooks enforce the starred ones):
 
 - Only parts whose brief is frozen and whose run passed every stage (`run/summary.json` `status: pass`), or that the user explicitly accepted with the failures named.
 - Ask before every Fusion write, naming the document it will create and the folder. * A write script must assert the active document and carry the work-folder guard, or it is refused; * Claude Code asks you to approve each write.
-- * Writes only new documents in the team's work folder; never edits, saves or closes the team's own documents or a linked component; * never touches paths in `never_edit` or `robot_originals`.
+- * Writes only new documents in the team's work folder and, for placement, the robot copy; never edits, saves or closes the team's own documents or a linked component; * never touches paths in `never_edit` or `robot_originals`.
 - * One Fusion script at a time; * subagents never call Fusion. Ask the user not to click in Fusion during the export.
 - Never save a document the user did not approve.
 

@@ -32,7 +32,7 @@ The set also has a `sheet` (`kind: sheet`): every new part's drawing, then the p
 
 If the close-up is missing because the brief checks moving parts with `keep_out` boxes only (they report overlap, not distance), say so: there is no measured tightest clearance, and any clearance you quote is a calculation. The in-place picture draws the robot as it is in the snapshot: when the new part replaces an occurrence, say which neighbours it does not show (in a rehearsal it left out the whips that clashed).
 
-More pictures and files (the viewer and the plate were run in the dry walk; `render --snapshot` was not): `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
+More pictures and files: `render --snapshot <dir> --near X,Y,Z,R --pose J=V` draws any spot of the robot the set did not cover, such as a calculated clearance; `view <part or snapshot> -o viewer.html` writes a read-only 3D viewer the user can turn in a browser (send the file); `plate <parts> --bed-mm 256 256 256` writes the print plate as one 3MF.
 
 ### Sending them (spec 6.5: they reach the user's phone when they follow remotely)
 
