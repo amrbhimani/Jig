@@ -9,11 +9,11 @@ The audit finds what the CAD can show and says plainly what it cannot (spec 6.2)
 
 ## Running it
 
-- Whole robot: `audit` with the snapshot folder (`jig audit <snapshot> --pictures <dir> --out <report.json>`). On the test robot (100 occurrences, 22 joints) it took 77 s with pictures in the dry walk (16 GB laptop); a real robot can take several minutes, so say so before you start.
+- Whole robot: `audit` with the snapshot folder (`jig audit <snapshot> --pictures <dir> --out <report.json>`). On the test robot (100 occurrences, 22 joints) it took 77 s with pictures in the dry walk (16 GB laptop); a real robot takes longer, up to the audit's own deadline of 55 minutes (`deadline_s`, default 3300 s; 0: no limit). Say so before you start, and offer one mechanism first when the user is waiting. The engine runs one call at a time, so its other tools wait until the audit ends.
 - One mechanism: add `focus` (occurrence ids from `snapshot_measure find`, repeat for each) and `checks` (e.g. `interference,motion,clearance,combined,modelling` for a jam). Only findings involving the focus parts come back.
-- After a re-import or a small change: `since` with the old snapshot folder (or its report) reruns only what changed; findings carried over are marked `carried_over`. Say which were rerun and which carried over.
+- After a re-import or a small change: `since` with the old snapshot folder (or its report) reruns only what changed; findings carried over are marked `carried_over`. Say which were rerun and which carried over. It needs an earlier audit that finished, of the whole robot, with the same checks and floor: from one that was cut off, focused or run with other settings, everything runs again (`incremental.full: true`, with the `reason`; pass that on).
 - Options: `floor_mm` (default 3) is the minimum moving clearance; `preferred_mm` (5) makes 3 to 5 mm a note. Use the team's values if `jig-team.json` sets them. `pictures` writes one picture per finding. For a closer look: `view <snapshot> --report <report.json> -o audit.html` puts every finding as a marker in a read-only 3D viewer, and `render --snapshot <dir> --show-hidden --near X,Y,Z,R` draws a finding with hidden parts shown.
-- The printed JSON holds counts by severity, the top 10 findings, every unknown and the report path. Read the full report file (`findings`, `unknowns`, `checked`) before you state anything beyond the top 10.
+- The printed JSON holds `cut_off` (only when the deadline stopped the audit), counts by severity, the top 10 findings, every unknown, the report path, `time_s` and `time_by_check` (where the time went, slowest first). Read the full report file (`findings`, `unknowns`, `checked`) before you state anything beyond the top 10.
 
 ## Reading a finding
 
@@ -23,14 +23,39 @@ The audit finds what the CAD can show and says plainly what it cannot (spec 6.2)
 - **confidence**: `measured` (exact at that pose), `sampled` (found by sweeping in steps; the step is in `numbers`, e.g. `step_while_touching_deg`; the clash range is real, the deepest point was searched, not proven), `inferred` (from names, materials or part numbers).
 - **numbers** are the evidence: overlap depth and volume, clearance, clash range (`clash_from_deg` to `clash_to_deg`), axis offset. Quote them with units.
 - **hidden_involved**: a part hidden in the saved view takes part. Say so: hidden parts are still on the robot.
+- **approximate**: true when a size in the finding was measured on a part known only as a mesh (a hidden part from Fusion); `approximate_parts` names them and the summary ends with "(Approximate: ...)". The finding is real, the number is the mesh's: say "about", and never use it as a design dimension or to call a gap at the floor met. A floating part's gap may instead carry `gap_within_mm`, how far off it can be.
 - `checked` says what was actually examined (pairs, poses, joints, steps, time). Use it to say what the audit covered.
 
 ## Reading the unknowns
 
 Unknowns are never passes. Kinds you will see: `joint_no_limits` (swept a full turn; the real range is unknown), `pose_not_modelled` (a joint locked at one value: its other positions are not checked, e.g. a deployed intake), `note_contradicts_cad` (a team note disagrees with the CAD by a stated amount: ask which is real), `note_not_checked`, `mass_unknown`, `motor_not_identified`, `belt_length_not_checked`, `gear_mesh_not_checked`, `import_issue`, parts tagged as differing from the robot.
 
+Work the audit did not finish is also an unknown; the `reason` (or the summary) says why, and what helps depends on it:
+
+| The unknown says | Why | What helps |
+|---|---|---|
+| "not measured: deadline" | the whole audit ran out of time (`cut_off` is set) | the next section |
+| "ran past its N s limit" | one pair or sweep was too heavy for `exact_cap_s` (20 s) | rerun with `focus` on those parts and a larger `exact_cap_s` |
+| "time budget ... was spent first" | the motion sweeps used up `motion_budget_s` (600 s per worker) | a larger `motion_budget_s`, or `focus` |
+| "needed more than the audit's 3.5 GB of memory, even run alone" | the audit's fixed memory limit | more time does not help; measure that pair at the poses that matter (`snapshot_measure distance`), and say it was not swept |
+
+## When the audit was cut off
+
+If the reply has `cut_off`, that is the first thing you say, before any finding: "This audit ran out of time after 55 minutes, so it is not complete." Then:
+
+1. **What was not measured, by stage**, with the counts from the report's `checked.deadline.not_measured`, in plain words, and which mechanisms (the `joints` and `names` of the unknowns with the reason "not measured: deadline"):
+   - pairs in the saved pose: parts that may touch or overlap as drawn;
+   - motion sweeps: clashes while one joint moves (one unknown per joint);
+   - clearances: how close parts turning on their own axis come;
+   - combined searches: clashes with two joints moved at once;
+   - pairs in named poses, gaps of floating parts, parts with several bodies, clash depths (the clash itself is reported);
+   - pictures: findings without a picture, nothing unmeasured.
+2. **The findings it did make**: they stand. The counts are a minimum: say "at least 4 blockers", never "4 blockers". A mechanism with no finding and an unmeasured stage is "not checked", never fine, and "no clash found" may name only stages that finished.
+3. **Offer the next run, and let the user pick**: a longer deadline (`deadline_s` 7200 for two hours, 0 for none); or a narrower audit, which is usually better: `focus` on the mechanism they care about, or `checks` limited to a stage that was cut. `since` does not help here: an audit that was cut off is no base for it and everything runs again. It helps after a change to a robot whose last audit finished.
+
 ## Reporting to the user
 
+0. If the reply has `cut_off`: that first, as in "When the audit was cut off".
 1. One line: what was audited (which parts or the whole robot, which checks, which snapshot), and how long it took.
 2. The findings that matter for their question, most serious first, each as: what, where (part names), the number, at what pose, and what it means on the robot. Example: "The six whips on shaft C reach 9.1 mm into the field tiles between 229 and 311 deg of each turn (sampled every 0.8 deg): that drag is load on the motor every revolution."
 3. The unknowns that touch their question, as questions when the user can answer them ("The intake's deployed angle is not modelled; what angle does it sit at when it feeds the transfer?").
@@ -38,7 +63,7 @@ Unknowns are never passes. Kinds you will see: `joint_no_limits` (swept a full t
 
 Rules:
 
-- Never call something "fine", "clear" or "no clash" beyond what `checked` covers. "No clash found at 24 sampled poses of shaft A" is a claim; "it's clear" is not.
+- Never call something "fine", "clear" or "no clash" beyond what `checked` covers. "No clash found at 24 sampled poses of shaft A" is a claim; "it's clear" is not. An unknown is never evidence that something is fine, however many findings came back clean around it.
 - A modelling error may be a CAD mistake, not a robot fault (a shaft drawn 1.5 mm off its bearings). Say both possibilities and ask: "is shaft B really 1.5 mm off its bearings on the robot, or only in the CAD?".
 - A flexible part (TPU, tubing) that overlaps is a warning: the CAD cannot show whether it is meant to deform. Ask or calculate (`physics_run fin_bending`, `elastic_band_force`).
 - A team note that contradicts the CAD: say both numbers and ask; never pick one silently.
