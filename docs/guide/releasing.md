@@ -167,7 +167,7 @@ started the plugin may keep the old engine from uv's cache.
 ## What can stop a release
 
 - **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-20 the Linux figure was
-  991.5 MB.
+  991.8 MB.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).

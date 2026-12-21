@@ -12,8 +12,11 @@ As of version 0.1.0 (December 2026):
 - **One team's real robot has been imported, by Jig's author, read-only.** The import from Fusion
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
-- **The full audit of a real robot is not shown.** It did not finish on 2026-12-17. **PENDING (audit
-  session):** the result with the faster sweeps. No team has checked its findings.
+- **The audit does not cover a whole large robot in an hour.** On a real robot of about 2,000
+  occurrences, comparing the parts in the saved pose took about 25 minutes, and most motion sweeps were
+  not reached. No full audit of it has been completed, and no team has checked findings. The audit
+  now ends on its own after 55 minutes and says what it did not measure. On a robot that size, audit one
+  mechanism at a time with `--focus`.
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
   runs the tests on Windows and Linux.
@@ -69,8 +72,11 @@ And some things it cannot know at all:
 - **Whether something meant to bend should.** A flexible part (TPU) that overlaps something is a
   warning, not a blocker: the CAD cannot show whether the bend is intended.
 - **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
-  sweeps share a budget, and the whole audit stops after 55 minutes (`--deadline-s`). Whatever is not finished is listed as an unknown, never as passed. On a
+  sweeps share a budget. The whole audit stops after 55 minutes (`--deadline-s`). It also keeps
+  itself under 3.5 GB of memory. Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
+- **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
+  measure one are marked `approximate`.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled
   results say `"confidence":"sampled"` and give their step.
@@ -104,11 +110,11 @@ its Python on 2026-12-20:
 
 | System | Environment, MB | Python, MB | Total, MB |
 |---|---|---|---|
-| Linux | 895.2 | 96.4 | **991.5** |
-| macOS | 622.9 | 287.2 | **910.1** |
-| Windows | 639.8 | 187.6 | **827.4** |
+| Linux | 895.4 | 96.4 | **991.8** |
+| macOS | 623.1 | 287.2 | **910.3** |
+| Windows | 640.0 | 187.6 | **827.6** |
 
-Linux is only 8.5 MB under the budget. CI's figure includes the test runner, and on macOS its Python
+Linux is only 8.2 MB under the budget. CI's figure includes the test runner, and on macOS its Python
 is a larger build than the one uv installs. By hand on a Mac (Apple silicon), a fresh environment
 from the wheel with Python 3.12.14 from uv:
 

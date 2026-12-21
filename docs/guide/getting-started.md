@@ -136,7 +136,7 @@ jig audit robot/snapshot --pictures robot/findings
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to
   153.0 mm); each joint alone is clear.", ... "picture":"robot/findings/combined-0001.png"},
  {"id":"motion-0001","severity":"blocker","confidence":"sampled","summary":"Moving Lift from 4.0 to 47.0 mm
-  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 12.0 mm.", ...},
+  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 15.7 mm.", ...},
  {"id":"rules-0001","severity":"blocker","confidence":"measured","summary":"9 motors against a limit of 8
   (R503): 1 too many.", ...},
  {"id":"rules-0002","severity":"blocker","confidence":"measured","summary":"Starting height is 458.0 mm
@@ -276,7 +276,7 @@ jig brief freeze examples/briefs/rail-sensor-mount/brief.json --by user
 ```
 {"ok":true,"brief":"Rail sensor mount","parts":["sensor-bracket","sensor-plate","rail-cover-strip"],
  "requirements":18,"interfaces":1,"by_stage":{"part":13,"fit":4,"physics":1},"unknown_kinds":[]}
-{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"58834dd5...","changed":true}
+{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"a9cdfb37...","changed":true}
 ```
 
 Now run every check: the parts against the brief, then the fit on the robot (clashes, clearances
@@ -368,7 +368,7 @@ jig doctor
  {"check":"engine","status":"ok","detail":"jig 0.1.0, given with --engine-python",...},
  {"check":"kernel","status":"warn","detail":"build123d imports in 44.94 s; a 10 mm cube measures 1000.0 mm3",
   "fix":"The first import after installing is slow (files being checked and compiled); run this again. ..."},
- {"check":"mcp","status":"ok","detail":"MCP server 'jig' starts and lists 46 tools (1.3 s)",...},
+ {"check":"mcp","status":"ok","detail":"MCP server 'jig' starts and lists 47 tools (1.3 s)",...},
  ...,
  {"check":"team config","status":"warn","detail":"no jig-team.json in this folder or above it",
   "fix":"Fine for trying Jig on the test robot. For your own robot, ..."}]}
@@ -385,7 +385,7 @@ does not install:
 [ok  ] engine: jig 0.1.0, this interpreter imports jig
 [ok  ] python: Python 3.12.13 (arm64)
 [ok  ] kernel: build123d imports in 4.47 s; a 10 mm cube measures 1000.0 mm3
-[ok  ] mcp: MCP server 'jig' starts and lists 46 tools (2.3 s)
+[ok  ] mcp: MCP server 'jig' starts and lists 47 tools (2.3 s)
 [ok  ] memory: 17.2 GB total, about 2.8 GB free now
 [ok  ] disk: 72.2 GB free where you are
 [warn] team config: no jig-team.json in this folder or above it

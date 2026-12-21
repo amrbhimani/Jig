@@ -77,9 +77,10 @@ nothing has been measured on an 8 GB machine.
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **the audit's contact stage took 48 minutes** when last measured, against a target of about 4,
-    so the audit is not yet usable on a robot that size. **PENDING (audit session):** the full
-    audit's time, memory and findings after the changes of 2026-12-20.
+  - **its full audit has never been completed.** Three attempts ended unfinished. Comparing the parts in
+    the saved pose alone took about 25 minutes, against a target of about 4 for the whole static
+    audit, and most motion sweeps would not be measured within an hour. The audit now stops itself
+    after 55 minutes and lists what it did not measure as unknowns.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 

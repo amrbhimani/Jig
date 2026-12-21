@@ -17,10 +17,14 @@ part builder, briefs and checks, physics, print plates and export, scripts that 
 Fusion). The plugin's import and send commands have run end to end in Fusion, in a sandbox: a part
 exported, placed in a copy of the robot and checked by re-import. Of 24 parts scored in Fusion, 23
 match Jig's build and one is a STEP fallback by design. The import, prepare, verify and pictures
-have also run on one team's real robot. PENDING (audit session): the full audit on that robot.
+have also run on one team's real robot. The full audit has not been completed on it: known limits
+below.
 
 Not shown yet: no part designed with Jig has been printed and mounted, no outside team has used it,
-and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
+and nothing has been measured on an 8 GB laptop. On a real robot of about 2,000 occurrences, three
+audit attempts ended before they finished; comparing the parts in the saved pose took about
+25 minutes, and most motion sweeps would not be measured within an hour. The audit now ends on its own
+(`--deadline-s`, 55 minutes by default) and lists what it did not measure as unknowns. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
 ### Fixed: `jig check --stage all` when the part or fit stage fails (2026-12-20)
@@ -33,7 +37,7 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
 ### Changed: heavy dependencies are held to measured versions (2026-12-20)
 - cadquery-ocp-novtk, scipy, numpy and threejs-materials have upper bounds. On Linux the install is
-  991.5 MB against a limit of 1,000 MB, so a larger new version could have stopped a release
+  about 992 MB against a limit of 1,000 MB, so a larger new version could have stopped a release
   (`docs/decisions/014-install-size.md`).
 
 ### Fixed and proven: placing a part in the robot copy (2026-12-20)
@@ -44,6 +48,10 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   the parts it replaced.
 - Placement finds a part's export record when the brief writes a size as `72.0` and the part file
   as `72`.
+- The digest that ties an export to its record covers only what the part file declares, so it is the same
+  on every system. Digests changed once; records of older exports are still found on the kind of
+  system that made them.
+- Fusion scripts wait for the version a save makes and report that one, or say it is unknown.
 - The interference report no longer reads a property Fusion's result does not have, which stopped
   the placement whenever a clash was found.
 
@@ -61,6 +69,15 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   `screw_on_big_hole`, tests it.
 
 ### Changed: the audit's limits, and what it says when it reaches them (2026-12-17 and 2026-12-20)
+- The whole audit has a wall-clock deadline (`--deadline-s`, 3300 s by default, 0 for none). Each stage
+  has a share of it. What is not measured is counted by stage as an unknown, the reply says `cut_off`,
+  and the report is still written in full. A cut-off audit cannot be the base of `--since`.
+- The audit's 3.5 GB memory limit now holds while tasks run: the largest worker is stopped and its task
+  runs again alone. A task that does not fit even alone is an unknown.
+- The search for floating parts runs under the audit's time limits. A gap that was cut off is given
+  from the coarse meshes, with how far off it can be. Clash depths share a CPU budget too.
+- Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings
+  that measure such a part are marked `approximate`.
 - Motion sweeps and combined searches bound distances with the coarse meshes and measure exactly
   only near contact. They share a CPU budget per worker (`--motion-budget-s`, 600 s by default).
   Whatever is not finished is an unknown, never a pass.

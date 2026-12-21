@@ -85,7 +85,7 @@ jig brief freeze examples/briefs/rail-sensor-mount/brief.json --by user
 ```
 {"ok":true,"brief":"Rail sensor mount","parts":["sensor-bracket","sensor-plate","rail-cover-strip"],
  "requirements":18,"interfaces":1,"by_stage":{"part":13,"fit":4,"physics":1},"unknown_kinds":[]}
-{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"58834dd5...","changed":true}
+{"ok":true,"brief":"examples/briefs/rail-sensor-mount/brief.json","version":1,"sha256":"a9cdfb37...","changed":true}
 ```
 
 ### Building with a known clash: accepted risks
