@@ -469,7 +469,7 @@ class Ctx:
             if (a, b) == rep:
                 stats["timed_out_contact"] += 1
             pa = (self.boxes_of(a)[0] + self.boxes_of(a)[1]) / 2
-            return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"seconds": round(r.seconds, 1)})
+            return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"seconds": round(r.seconds, 1), "why": r.why})
         if isinstance(r, parallel.NotRun):  # the deadline: never "apart"
             if (a, b) == rep:
                 stats["not_run_contact"] = stats.get("not_run_contact", 0) + 1
@@ -496,7 +496,7 @@ class Ctx:
                 if (a, b) == rep:
                     stats["timed_out_overlap"] += 1
                 info.unmeasured = "overlap"
-                info.detail = {"seconds": round(ov.seconds, 1)}
+                info.detail = {"seconds": round(ov.seconds, 1), "why": ov.why}
             elif isinstance(ov, parallel.NotRun):
                 if (a, b) == rep:
                     stats["not_run_overlap"] = stats.get("not_run_overlap", 0) + 1

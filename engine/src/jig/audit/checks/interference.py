@@ -78,7 +78,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time limit)" if cut else "")
+        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time or memory limit)" if cut else "")
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {info.overlap_mm3:.1f} mm³{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
@@ -108,19 +108,20 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     for (what, _ca, _cb), infos in sorted(unmeasured.items()):
         a, b = infos[0].a, infos[0].b
         more = f" (and {len(infos) - 1} more pairs like them)" if len(infos) > 1 else ""
-        secs = max(i.detail.get("seconds", 0.0) for i in infos)
+        worst = max(infos, key=lambda i: i.detail.get("seconds", 0.0))
+        secs, why = worst.detail.get("seconds", 0.0), worst.detail.get("why", "was stopped")
         if what == "overlap" and any(i.detail.get("failed") for i in infos):
             summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
                        f"the geometry kernel could not compute their shared volume. A clash there is possible.")
         elif what == "overlap":
             summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
-                       f"the shared-volume check ran past its {secs:.0f} s limit. A clash there is possible.")
+                       f"the shared-volume check {why}. A clash there is possible.")
         else:
             summary = (f"Whether {ctx.label(a)} and {ctx.label(b)}{more} touch or overlap in the saved pose was not checked: "
-                       f"the exact check ran past its {secs:.0f} s limit. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
+                       f"the exact check {why}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
-                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its time limit"))
+                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its limit"))
     if not_run:
         parts = sorted({p for i in not_run for p in (i.a, i.b)})
         n = {w: sum(1 for i in not_run if i.unmeasured == w) for w in ("contact", "overlap")}

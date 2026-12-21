@@ -335,11 +335,11 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
             continue
         t = items[0][0]
         more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""
-        secs = [r["timed_out_s"] for _t, r in items if r.get("timed_out_s") is not None]
+        secs = [(r["timed_out_s"], r["why"]) for _t, r in items if r.get("timed_out_s") is not None]
         if all(r.get("not_run") for _t, r in items):
             why = "was not run: the combined check's time budget was spent first"
         elif secs:
-            why = f"ran past its {max(secs):.0f} s limit"
+            why = max(secs)[1]
         else:
             why = f"used its {MAX_EVALS_PER_PAIR} distance evaluations"
         report.unknowns.append(unknown(
@@ -347,7 +347,7 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
             f"Whether {l1} and {l2} moving together drive {ctx.label(t[2])} into {ctx.label(t[3])}{more} was not fully checked: "
             f"the search {why}. A clash there is possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({dof_by_label(ctx, x).joint for x in (l1, l2)}),
-            numbers={"pairs": len(items), **({"time_limit_s": max(secs)} if secs else {"evaluations_per_pair": MAX_EVALS_PER_PAIR})},
+            numbers={"pairs": len(items), **({"time_limit_s": max(secs)[0]} if secs else {"evaluations_per_pair": MAX_EVALS_PER_PAIR})},
             reason="combined search stopped short"))
 
 
@@ -391,7 +391,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         elif isinstance(r, parallel.TimedOut):  # an unknown, never a pass
             results[k] = {"pair": [t[2], t[3]], "dofs": [t[0], t[1]], "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
                           "exhausted_budget": True, "clash": None, "floor_mm": t[6],
-                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "timed_out_s": r.seconds}
+                          "closest": {"distance_mm": float("inf"), "at": None, "exact": False}, "timed_out_s": r.seconds, "why": r.why}
     groups: dict[tuple, list] = {}
     evals = exact = 0
     for t, r in zip(tasks, results):

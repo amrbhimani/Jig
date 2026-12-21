@@ -60,7 +60,30 @@ def faulty_robot(tmp_path_factory) -> Path:
 
 # ------------------------------------------------------------------ section 10
 
-SCALE_SCRIPT = r"""
+# Memory of the audit and its workers together, sampled every 0.1 s (run at the start of a script).
+# A sum of each process's own peak (bound_mb) would count peaks that came at different times.
+PEAK_SCRIPT = r"""
+import sys, time
+from jig.audit import parallel
+import threading, psutil
+peak = {"total": 0.0, "own": 0.0, "workers": 0.0, "largest": 0.0, "count": 0}
+def sample():
+    me = psutil.Process()
+    while True:
+        rows = []
+        for c in me.children(recursive=True):
+            try:
+                rows.append(c.memory_info().rss / 2**20)
+            except psutil.Error:
+                pass
+        own = me.memory_info().rss / 2**20
+        if own + sum(rows) > peak["total"]:
+            peak.update(total=own + sum(rows), own=own, workers=sum(rows), largest=max(rows, default=0.0), count=len(rows))
+        time.sleep(0.1)
+threading.Thread(target=sample, daemon=True).start()
+"""
+
+SCALE_SCRIPT = PEAK_SCRIPT + r"""
 import json, resource, sys, time
 from jig.snapshot.loader import load
 from jig import audit
@@ -74,10 +97,10 @@ unit = 1e6 if sys.platform == "darwin" else 1e3
 own_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / unit
 worker_mb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / unit  # the largest worker
 workers = parallel.default_workers()
-peak_mb = own_mb + workers * worker_mb  # every worker at the largest one's peak at once: an upper bound
+bound_mb = own_mb + workers * worker_mb  # every worker at the largest one's peak at once: an upper bound
 print(json.dumps({"occurrences": len(snap.structure.occurrences), "load_s": load_s,
                   "static_s": r.checked["run"]["time_s"], "static_parts": r.checked["run"]["parts_with_geometry"],
-                  "motion_s": s.checked["run"]["time_s"], "joints": len(snap.joints), "peak_memory_mb": peak_mb,
+                  "motion_s": s.checked["run"]["time_s"], "joints": len(snap.joints), "peak_memory_mb": peak["total"], "at_peak": peak, "bound_mb": bound_mb,
                   "own_mb": own_mb, "worker_mb": worker_mb, "workers": workers}))
 """
 
@@ -141,11 +164,10 @@ def test_s10_rebuild_after_one_parameter_change():
     assert max(times) < _bound(1.0)
 
 
-DENSE_SCRIPT = r"""
+DENSE_SCRIPT = PEAK_SCRIPT + r"""
 import json, resource, sys, time
 from jig.snapshot.loader import load
 from jig import audit
-from jig.audit import parallel
 snap = load(sys.argv[1])
 static = [c for c in audit.CHECKS if c not in ("motion", "combined")]
 r = audit.run(snap, checks=static)
@@ -156,7 +178,7 @@ workers = parallel.default_workers()
 st = r.checked["interference"]["pair_stage"]
 n = len(snap.structure.occurrences)
 print(json.dumps({"occurrences": n, "static_s": r.checked["run"]["time_s"], "pairs_per_occurrence": st["candidates"] / n,
-                  "pair_stage": st, "peak_memory_mb": own_mb + workers * worker_mb, "own_mb": own_mb, "worker_mb": worker_mb,
+                  "pair_stage": st, "peak_memory_mb": peak["total"], "at_peak": peak, "bound_mb": own_mb + workers * worker_mb, "own_mb": own_mb, "worker_mb": worker_mb,
                   "workers": workers, "timed_out": st["timed_out_contact"] + st["timed_out_overlap"],
                   "not_measured_unknowns": sum(1 for u in r.unknowns if u["kind"] in ("contact_not_measured", "overlap_not_measured"))}))
 """
@@ -181,7 +203,11 @@ def test_s10_static_audit_of_a_dense_1000_occurrence_robot(dense_run):
     _report("10 static audit (dense)", seconds=dense_run["static_s"], occurrences=dense_run["occurrences"],
             pairs_per_occurrence=dense_run["pairs_per_occurrence"], distinct_pairs=st["distinct"], touching=st["touching"],
             contact_cpu_s=st["contact_cpu_s"], overlap_cpu_s=st["overlap_cpu_s"], timed_out=dense_run["timed_out"],
-            peak_mb=dense_run["peak_memory_mb"], target_s=120)
+            target_s=120)
+    # memory: measured, all processes at once, every 0.1 s; own_mb and worker_mb are each process's own
+    # peak, whenever it was, and bound_mb adds them up as if they had come together
+    _report("10 peak memory (dense)", mb=dense_run["peak_memory_mb"], at_peak=dense_run["at_peak"], own_mb=dense_run["own_mb"],
+            worker_mb=dense_run["worker_mb"], workers=dense_run["workers"], bound_mb=dense_run["bound_mb"], target_mb=4096)
     assert dense_run["occurrences"] >= 1000 and dense_run["pairs_per_occurrence"] >= 3.0
     assert (dense_run["timed_out"] == 0) == (dense_run["not_measured_unknowns"] == 0)
     assert dense_run["peak_memory_mb"] < 4096
@@ -235,10 +261,11 @@ def test_s10_snapshot_load(scale_run):
 @pytest.mark.slow
 def test_s10_peak_memory_whole_robot_loaded(scale_run):
     """Under 4 GB for the whole process, after loading the 1,000-occurrence robot and auditing it
-    fully (every exact shape loaded): the main process plus every worker process, each counted at
-    the largest worker's peak (an upper bound; the workers do not all peak at once)."""
-    _report("10 peak memory", mb=scale_run["peak_memory_mb"], own_mb=scale_run["own_mb"], worker_mb=scale_run["worker_mb"],
-            workers=scale_run["workers"], target_mb=4096)
+    fully (every exact shape loaded): the main process and every worker process together, measured
+    every 0.1 s. bound_mb, printed beside it, is the main process's own peak plus every worker at
+    the largest one's, as if they had all come at once."""
+    _report("10 peak memory", mb=scale_run["peak_memory_mb"], at_peak=scale_run["at_peak"], own_mb=scale_run["own_mb"],
+            worker_mb=scale_run["worker_mb"], workers=scale_run["workers"], bound_mb=scale_run["bound_mb"], target_mb=4096)
     assert scale_run["peak_memory_mb"] < 4096
 
 
