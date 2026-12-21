@@ -360,7 +360,7 @@ def test_s12_g3_planted_faults_all_found_with_numbers(faulty_robot, clean_robot)
     clean = audit.run(clean_robot / "snapshot")
     _report("12 G3", faults=sc["faults"], found=sc["found"], found_with_numbers=sc["found_with_numbers"],
             extra=len(sc["extra_findings"]), audit_s=took, clean_findings=len(clean.findings), clean_unknowns=len(clean.unknowns))
-    assert sc["found"] == sc["found_with_numbers"] == sc["faults"] == 13
+    assert sc["found"] == sc["found_with_numbers"] == sc["faults"] == 14
     assert sc["missed"] == [] and sc["extra_findings"] == []
     assert clean.findings == [] and clean.unknowns == []
 

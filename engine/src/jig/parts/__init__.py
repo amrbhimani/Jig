@@ -14,7 +14,7 @@ Public API:
 - ``check_snapshot(snapshot, holes=False, tol=None) -> dict``: status pass, mismatch or unknown
   per part-numbered component. A part number not in the library is an unknown, never a pass.
 - ``audit_findings(snapshot, holes=False, tol=None) -> (findings, unknowns, checked)``: in the
-  audit's finding and unknown shapes, check name "parts"; not yet wired into ``jig.audit``.
+  audit's finding and unknown shapes, check name "parts"; ``jig audit`` runs it.
 - ``DEFAULT_TOLERANCES``: size 0.5 mm, mass 15 %, bore pitch 0.3 mm.
 
 CLI: ``jig parts lookup PART_NUMBER``, ``jig parts check SNAPSHOT [--holes]``.

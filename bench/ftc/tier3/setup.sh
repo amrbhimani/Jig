@@ -10,7 +10,7 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 JIG="$REPO/engine/.venv/bin/jig"
 FIX="$HERE/runs/fixture"
 if [ ! -f "$FIX/snapshot/manifest.json" ]; then
-  rm -rf "$FIX"; "$JIG" testrobot make "$FIX" > /dev/null
+  rm -rf "$FIX"; "$JIG" testrobot make "$FIX" --revision 2 > /dev/null  # revision 2: the cases name its parts
 fi
 W="$HERE/runs/$A/$C-r$R"
 rm -rf "$W"; mkdir -p "$W"

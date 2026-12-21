@@ -1,5 +1,5 @@
 """Robot audit (spec 6.2): clashes, motion, clearances, modelling errors, drivetrain, rules, mass,
-and what the CAD cannot show. The interface is the audit-pipeline contract in
+bought parts against their published sizes, and what the CAD cannot show. The interface is the audit-pipeline contract in
 docs/ARCHITECTURE.md.
 
 Public API:
@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import time
 
-CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain", "rules", "mass", "unknowns")
-RUN_ORDER = ("rules", "mass", "interference", "drivetrain", "modelling", "motion", "clearance", "combined", "unknowns")
+CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain", "rules", "mass", "parts", "unknowns")
+RUN_ORDER = ("rules", "mass", "parts", "interference", "drivetrain", "modelling", "motion", "clearance", "combined", "unknowns")
 DEADLINE_S = 3300.0  # default wall-clock deadline: 55 minutes, so that the whole audit ends within the hour
 # Each stage's share of the deadline. A stage must stop when the shares up to it are used; time a
 # stage leaves is there for the ones after it. The saved pose's pairs are measured by the first
 # check that needs them.
-SHARES = {"rules": 1.0, "mass": 0.5, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 22.0, "clearance": 2.0,
+SHARES = {"rules": 1.0, "mass": 0.5, "parts": 1.0, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 22.0, "clearance": 2.0,
           "combined": 12.0, "unknowns": 0.5, "poses": 2.0, "pictures": 5.0}
 PAIRS_SHARE = 46.0
 PAIR_CHECKS = ("interference", "drivetrain", "modelling", "motion", "clearance", "combined")

@@ -48,13 +48,18 @@ Occurrence tags: "field" = tiles, "reference" = scale filler, "removed" = taken 
 
 ## Test robot
 
-Revision 2 (default; `--revision 1` is the robot built in the sandbox Fusion): REX transfer shafts
-(7 mm across flats, corners on the 8 mm circle), whips on shafts A and B trimmed to 36.5 mm,
-named poses Starting, Lift up and Intake deployed. The clean robot audits to zero findings and
-zero unknowns; the faulty one scores 13/13 with numbers and nothing extra.
+Revision 3 (default): revision 2 with its bought parts drawn to their published sizes (Ø28 flanges
+on the 16T pulleys, the 3614 Rhino wheel's 32 mm width, outer face kept) and no made-up part
+numbers (goRAIL, belt and REX shaft lengths goBILDA does not sell are named without one), so the
+parts check passes every numbered part. Revision 2 (`--revision 2`; the Fusion-recorded tests and
+the example briefs use it): REX transfer shafts (7 mm across flats, corners on the 8 mm circle),
+whips on shafts A and B trimmed to 36.5 mm, named poses Starting, Lift up and Intake deployed.
+`--revision 1` is the robot built in the sandbox Fusion. The clean robot audits to zero findings
+and zero unknowns; the faulty one scores 14/14 with numbers and nothing extra (fault 14,
+`parts_mismatch`, keeps the pulleys unflanged; revisions 1 and 2 have 13 faults).
 
 `jig testrobot make <dir> [--clean | --faults a,b] [--scale N] [--revision N]` writes `<dir>/snapshot`,
-`<dir>/ground-truth.json` (13 faults with exact numbers, contact rules, clean claims) and
+`<dir>/ground-truth.json` (14 faults with exact numbers, contact rules, clean claims) and
 `<dir>/robot-definition.json` (neutral recipe data: box, cylinder, prism, union, cut).
 A stand-in audit used by the tests is in engine/tests/testrobot/geomcheck.py.
 

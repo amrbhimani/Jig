@@ -237,7 +237,8 @@ def test_audit_with_mesh_only_parts_is_quick_and_marked_approximate(mesh_import,
     # the team notes are not in this import; everything else is found with the native numbers
     assert [m["fault"] for m in sc["missed"]] == ["stale_note"], sc["missed"]
     assert sc["found_with_numbers"] == sc["found"] == len(truth["faults"]) - 1, sc["matches"]
-    assert {u["kind"] for u in rep.unknowns} <= {"import_issue", "joint_no_limits", "pose_not_modelled", "starting_pose_not_named"}, rep.unknowns
+    assert {u["kind"] for u in rep.unknowns} <= {"import_issue", "joint_no_limits", "pose_not_modelled", "starting_pose_not_named",
+                                                "parts_not_in_library"}, rep.unknowns
     hidden = {o.id for o in load(mesh_import).structure.occurrences if o.component in HIDDEN}
     marked = [f for f in rep.findings if f.get("approximate")]
     assert {f["check"] for f in marked} >= {"motion", "modelling"}  # the hidden deck: hit by the lift, 2 mm under a motor
