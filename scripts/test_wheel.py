@@ -133,6 +133,10 @@ def main(argv: list[str] | None = None) -> int:
         if (work / rel).exists():
             shutil.rmtree(work / rel)
         shutil.copytree(ROOT / rel, work / rel, ignore=shutil.ignore_patterns("__pycache__", "runs"))
+    # The part whose export digest tests/fusion/test_place_digest.py pins.
+    rotor = Path("bench/rehearsal/runs/run2e/brief/parts/finger-rotor-a.yaml")
+    (work / rotor.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / rotor, work / rotor)
     (work / "scripts").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "scripts" / "jig_doctor.py", work / "scripts" / "jig_doctor.py")
     (proj / "tests" / "test_zz_installed_wheel.py").write_text(INSTALLED_CHECK, encoding="utf-8")
