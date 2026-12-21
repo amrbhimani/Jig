@@ -62,6 +62,8 @@ Each gets a fresh context: never paste a builder's report, your plan or the othe
 - Fit `fail` (a clash, a clearance under its floor, an interface off, a style difference not accepted): send the builder of the part that failed that one failure (loop n+1), run the part stage, then rerun the stage that failed. A shared interface hole that does not line up: compare the builder's measured hole with the part-frame point in its view. A builder that missed the point gets that failure; a hole that sits where the view says and still does not line up is a brief error (the interface or a placement). Fix the brief, not a builder.
 - A check with status `accepted` (an accepted risk in the brief that is no worse than its record): the stage passes and it is not a failed loop. Report it as "accepted, still present" with the record's id, who and when, and the reason (`summary.json` `accepted`), every time, never as a pass.
 - Physics `fail`: usually the design, not the builder. Start the reviewer, then take its judgement and the numbers to the user.
+- **A clearance that rests on an unfinished audit is not a pass**, whatever its status: if a fit check's file (`run/checks/<id>.json`) lists unknowns saying something was "not measured", "not run", "not checked" or stopped at a limit, tell the user which parts and motion were not measured, and measure them (`audit` with `focus` on the mechanism and a longer limit, or `snapshot_measure distance` at the worst poses) before calling the fit checked.
+- **A later stage with status `not_run`** has a `reason` ("the fit stage failed"): it was not tried on this version. Say so; it is neither passed nor failed. `to_reviewer` is missing from the summary, not empty, when physics did not run.
 - Run `status == "review"` (`ok: false`, no failures, `to_reviewer` not empty): every stage ran, but some checks are `unknown` or borderline and need the reviewer. Start the reviewer; the run is not "passed" until the user accepts what it says, and `/jig:send-to-fusion` treats it as not passed.
   - **Borderline** means the number passes but rests on a judgement the engine flags: a margin within 20% above the required factor, or a calculation outside its theory (a fin bending beyond small-deflection theory: the strength factor can be 36 and the result still borderline). Present it as "borderline: <the reason in the message>, factor <n> against <required>", never as a pass, with what would settle it (usually a test of the printed part). The brief does not change for a borderline result unless the user wants a design with more margin; if they choose to build and test instead, record that in brief.md's risks.
   - **Unknown with `unmeasured_sizes`**: a `load_calc` size the engine could not find on the part (the message gives the calculation's own result as `calc_status`, the nearest feature sizes and the `measure` to add). That is a gap in the brief, not in the part: propose the brief edit (the `measure` it names), and on the user's yes edit, refreeze, commit and rerun physics.
@@ -78,13 +80,13 @@ Give it the brief, the run folder and the snapshot path, and the list of check i
 
 ## The loop rules (enforced by the engine where it can)
 
-- Each `jig check` call is one loop. A check that fails in two loops with its brief inputs unchanged makes the next call return `status: "stopped"` with `back_to_planner`: the engine refuses to go on. Bring it to the user.
+- Each `jig check` call is one loop, a `--stage all` call too: it stops at the first stage that fails, returns that stage's failures, and marks the later ones `not_run`. Fix the failure and call the failed stage again. A check that fails in two loops with its brief inputs unchanged makes the next call return `status: "stopped"` with `back_to_planner`: the engine refuses to go on. Bring it to the user.
 - An approved brief edit gives the affected checks fresh loops; part-file changes do not.
 - `jig check` refuses an unfrozen brief, or one changed since its approval (`brief_not_approved`): nobody can build to a contract the user did not approve.
 
 ## Stage 4: present
 
-When every stage passes (or the user accepted what does not): `check --stage all --pictures` (all checks are reused; only the pictures are drawn), then the `jig-show` skill.
+When every stage passes (or the user accepted what does not): `check --stage all --pictures` (all checks are reused; only the pictures are drawn). If it comes back with a failure or a `not_run` stage, something changed since the stages passed: go back to that stage, do not present. Then the `jig-show` skill.
 
 ## After an edit
 
