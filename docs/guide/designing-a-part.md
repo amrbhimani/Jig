@@ -6,7 +6,8 @@ shown so you know what is being checked and can run any step yourself.
 
 The engine commands on this page were run on the test robot ([getting started](getting-started.md))
 on 2026-12-16; outputs are trimmed. The conversation itself, the plugin's agents and the Fusion
-steps were not run for this guide (see the notes in each section).
+steps were not run for this guide; the people building Jig have run them since (see the notes in
+each section).
 
 ## 1. The conversation
 
@@ -54,6 +55,18 @@ The kinds of requirement, and which check stage tests each:
 | Part (the part alone) | size (`bounding_box`), `volume_range`, `holes` (position, size, through), `faces`, `points` inside or outside, `keep_out` boxes, `bed_fit`, `parameter_drives` (changing a size really changes the feature), `mass_limit`, `material`, `print_orientation` (contact area on the bed), `min_wall` |
 | Fit (the part on the robot) | `clearance` through named motions, `interface` (new holes line up with existing ones), `tool_access` (a screwdriver can reach each screw), `keep_out` in the robot frame, plus the style comparison |
 | Physics | `load_hex_bore`, `load_beam`, `load_bolt_bearing`, `load_insert_pullout`, and `load_calc` for any of the 39 calculations in `jig physics list` |
+
+Three things to know when you read or edit a brief:
+
+- **Materials are exact.** Write the engine's name for the plastic, such as `bambu_petg_basic`. If
+  the part names a specific material, a requirement that says only `PETG` is refused, because any
+  PETG would pass it.
+- **`replaces` lists the robot parts a new part takes the place of.** The fit checks leave them out,
+  and placing the part in the robot copy in Fusion deletes them from the copy, after showing you the
+  list.
+- **A screw hole must land on a hole of its own size.** An `interface` hole that lines up with an
+  existing hole more than 1 mm larger fails, because the screw would fall through. If the larger
+  hole is right, set `existing_diameter_max_mm` on that hole.
 
 The full format, with a worked example for the transfer belts of the spec's example session, is
 [`docs/brief-format.md`](../brief-format.md). An example you can run is
@@ -213,7 +226,8 @@ can edit it like your own work. The script then compares volume, bounding box an
 Fusion with Jig's build, feature by feature; a mismatch names the first feature where they differ.
 In the plugin: `/jig:send-to-fusion`.
 
-Writing the script was run for this guide; running it in Fusion was not. It needs a
+Writing the script was run for this guide. Running it in Fusion was done separately, in the
+developers' sandbox (`bench/rehearsal/fusion-runs.md`). It needs a
 `jig-team.json` in the folder you run it from (or above it): without one it stops with
 `no_team_config`. To try it, copy the example in [your robot](your-robot.md#the-team-config-jig-teamjson)
 into `jig-team.json` and make the output folder first:
@@ -232,12 +246,16 @@ jig fusion-script examples/parts/motor-bracket.yaml -o out/bracket.py
 It took 3.8 s. Before it creates anything, the script checks that Fusion's active project is the
 one in `jig-team.json`, that the folder is one of its work subfolders, and that nothing it touches
 is on the never-edit list or one of your robot originals ([your robot](your-robot.md#where-jig-writes-in-fusion)).
-On the engine's 8 example parts, every feature matched Fusion to within 1e-10 of the volume
-(decision 001).
+Of 24 parts scored in Fusion on 2026-12-20, 23 matched Jig's build at every feature
+(`bench/baseline/fusion-suite/`). The other is a loft, which comes across as a STEP body by design.
 
 Today's limits, stated plainly:
 
-- The script makes a *new* document in the work folder. Placing the part in the team's robot copy
-  is written (`jig fusion-place-script`) but has not been run in a team's project.
+- The script makes a *new* document in the work folder. If you also ask for it, Jig places the part
+  in your **copy** of the robot (`jig fusion-place-script`): on its mount with a rigid joint, with
+  the parts it replaces deleted from the copy. A re-import of the copy then checks where it sits.
+  This has passed in the sandbox, not yet in a team's project. You make the copy yourself.
+- Jig refuses to remove a part that sits inside a linked component, because that would change the
+  component's own document.
 - Features the Fusion writer does not support come across as a STEP body from that point on, and
   the report says which feature stopped it (`fallback_from`).

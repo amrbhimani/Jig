@@ -3,12 +3,10 @@
 How Jig gets your team's robot out of Autodesk Fusion, what it promises about your files, and how
 to keep its copy of the robot current.
 
-> **Not run for this guide.** The Fusion steps on this page were not run in this pass: they need
-> Fusion open with a real robot, and this guide's author was not allowed to use Fusion. They are
-> written from the engine's own notes (`docs/modules/snapshot-testrobot.md`) and the import's
-> decision record (`docs/decisions/007-fusion-import.md`), where the import was tested on a
-> 100-part test robot built in Fusion, and since then on one team's real robot (365 parts, read-only;
-> nothing from it is in the repository). The
+> **Where the Fusion steps were run.** Not by this guide's author, but by the people building Jig:
+> the plugin's import command ran end to end on the 100-part test robot in Fusion
+> (`bench/rehearsal/fusion-runs.md`), and the import has run on one team's real robot (365 parts,
+> read-only; nothing from it is in the repository). No team has run them yet. The
 > commands that do not need Fusion (`jig snapshot info`, `jig snapshot verify`, the doctor) were
 > run on the test robot, and their output is shown.
 
@@ -182,6 +180,23 @@ type them.
 
 On the test robot in Fusion, steps 2 to 4 took 17 to 20 seconds in all (decision 007).
 
+### Field tiles are not your robot
+
+If your robot document has floor tiles or other field parts in it, they must not count towards the
+robot's size or mass. `jig snapshot prepare` proposes which parts are the field, and says why: a
+grounded part whose name says "field" or "tile", or a grounded part much wider than the starting-size
+limit. Claude names them to you and asks once. To set them yourself:
+
+```bash
+jig snapshot field robots/<name>
+jig snapshot field robots/<name> --add "Field Tile (24 in)"
+jig snapshot field robots/<name> --remove "Base Plate"
+```
+
+The first command lists what is marked. A name without its `:1` covers every copy of that part. Your
+choice is kept in `team.json`, so a re-import keeps it and Jig does not propose again. The audit
+says in one line which parts it left out.
+
 ### What a good snapshot looks like
 
 These two commands were run on the test robot:
@@ -238,8 +253,9 @@ spaces the bores of goBILDA channels (slower: it loads the exact shapes). `jig p
 1120-0015-0384` prints one part's published sizes with their sources.
 
 What the import cannot see yet: contact sets, motion links (gear ratios between joints), joint
-drive relationships, surface and mesh bodies, bodies in the root component, sketches and
-parameters (decision 007).
+drive relationships, surface and mesh bodies, sketches and parameters (decision 007). Bodies in the
+root component of an assembly are left out and reported; a document that is a single part, with no
+components, imports as one part.
 
 ## Keeping the snapshot current
 
@@ -255,8 +271,10 @@ the old robot.
   ```
 
   The new import keeps what the team said about the robot: `team.json` (named poses, parts that
-  differ from the real robot) is copied from the earlier import.
+  differ from the real robot, field parts) is copied from the earlier import.
 - **See what changed** between two imports: `jig fusion-import-changes robots/<old> robots/<new>`.
+  Documents are matched by Fusion's own id, so one you renamed is listed as `renamed`, not as a new
+  robot.
 - **Then re-run the audit, on what changed only.** Claude does this after `/jig:import-robot`:
 
   ```bash

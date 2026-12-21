@@ -43,6 +43,19 @@ uv picked a Python the geometry kernel has no build for (3.15 here). Install wit
 `--python 3.12`, as the guide shows. Python 3.13 and 3.14 have kernel builds too, but Jig is
 tested on 3.12 only.
 
+### `No module named 'OCP'`
+
+Every command that builds or measures a part fails with this when the geometry library, build123d,
+is version 0.15 or newer: that version replaced the kernel module Jig uses. Jig now asks for a version
+below 0.15, so installing again fixes it:
+
+```bash
+uv tool install --reinstall --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig#subdirectory=engine"
+```
+
+In Claude Code, update the plugin instead. To check either one, build a part; a server that lists its
+tools can still have a broken kernel.
+
 ### The first command is slow
 
 The first command after installing loads the geometry kernel for the first time; on the test Mac
@@ -105,6 +118,13 @@ $ jig audit examples
 
 Point at the snapshot folder itself, the one holding `manifest.json` (for the test robot,
 `robot/snapshot`, not `robot`). After a Fusion import, run `jig snapshot prepare` on it first.
+
+### `snapshot_in_use`
+
+Another program has the snapshot's mesh files open, and Windows will not replace a file that is in
+use. Close the viewer or other Jig process that uses this snapshot, then run the command again. If
+Claude Code has the robot loaded, either ask Claude to prepare the snapshot (Jig then closes its own
+copy first) or restart Claude Code.
 
 ### `joint_value_out_of_limits`
 
@@ -208,7 +228,15 @@ MCP server the reply comes back as a normal result, not a tool error.
 
 A whole-robot audit took about 1.2 GB on the 100-part test robot; pictures of a 1,000-part robot
 about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
-and audit one area with `--focus` if a whole-robot audit runs out of memory.
+and audit one area with `--focus` if a whole-robot audit runs out of memory. The audit uses several
+worker processes; set the environment variable `JIG_WORKERS` to a small number, such as 2, to use
+fewer.
+
+### The audit lists many unknowns about time
+
+Each contact check and each motion sweep has a CPU limit, and what does not finish is an unknown, not
+a pass. On a large robot, audit one mechanism with `--focus`, or give the motion sweeps more time
+with `--motion-budget-s 1800`.
 
 ## Still stuck
 

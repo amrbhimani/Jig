@@ -55,27 +55,31 @@ the test robot:
 - **The engine**, from the command line and as an MCP server: robot import from Fusion, the
   audit, the part builder, exact measurement, briefs and the check pipeline, 39 physics
   calculations, pictures, a 3D viewer, print plates, and STEP, STL and 3MF export.
-- **Fusion scripts** that rebuild a part with a real, parameter-driven timeline. 8 example parts
-  match Fusion at every feature.
+- **Fusion scripts** that rebuild a part with a real, parameter-driven timeline. Of 24 parts scored
+  in Fusion, 23 match Jig's own build at every feature; the other, a loft, comes across as a STEP
+  body by design.
+- **Placing a part in a copy of the robot**, on its joint, with the parts it replaces taken out.
+  Done in Fusion in the developers' sandbox, not yet in a team's project.
 - **The Claude Code plugin**: planner, one builder per part working in parallel, checker agents,
   five commands, and safety hooks (Fusion reads and writes ask first, web tools ask while a real
   robot is in the project, each approved brief version is committed to git).
-- **Ten planted design defects** are each caught by the right check stage, and the 13 planted
+- **Eleven planted design defects** are each caught by the right check stage, and the 13 planted
   faults in the test robot are all found by the audit with their numbers.
-- **Tests**: 753 in the default set and about 80 slow ones, run on macOS, Linux and Windows on
-  every change. The default set also passes against the installed wheel.
-- **Install**: one command; about 0.7 GB on disk.
+- **Tests**: 837 in the default set, run on macOS, Linux and Windows on every change, and 94 slow
+  ones, run on Linux. The default set also passes against the installed wheel.
+- **Install**: one command; about 0.7 GB on disk on a Mac, close to 1 GB on Linux.
 
 **Measured, and where it falls short.** Every number comes from one Mac with 16 GB of memory;
 nothing has been measured on an 8 GB machine.
-- **Test robot**: the audit runs in under a minute at about 1.2 GB, and a part checked through
+- **Test robot**: its full audit runs in under a minute at about 1.2 GB, and a part checked through
   every stage in about 17 s.
 - **One real robot** (about 2,000 part occurrences), imported from Fusion with read-only scripts:
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **the audit's contact stage takes 48 minutes**, against a target of about 4, so the audit is
-    not yet usable on a robot that size.
+  - **the audit's contact stage took 48 minutes** when last measured, against a target of about 4,
+    so the audit is not yet usable on a robot that size. **PENDING (audit session):** the full
+    audit's time, memory and findings after the changes of 2026-12-20.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 
@@ -83,9 +87,9 @@ nothing has been measured on an 8 GB machine.
 - **No part designed with Jig has been printed and mounted on a real robot.**
 - **No outside team has installed Jig**, and no team has checked audit findings against its real
   robot. The guide's steps were run on one Mac; Windows and Linux are covered by CI only.
-- **Some Fusion steps have never run in Fusion**: sending parts into a team's work folder,
-  placing them in the robot copy, and the plugin's import and send commands. They are written
-  and tested offline.
+- **Nothing has been written to a team's own Fusion project.** The plugin's import and send
+  commands have run end to end in Fusion, but only in the developers' sandbox. One real robot was
+  imported read-only, by Jig's author.
 
 What Jig does not do and cannot know is in [limits](docs/guide/limits.md). The details are in
 [`docs/STATUS.md`](docs/STATUS.md).
