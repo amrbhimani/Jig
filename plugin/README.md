@@ -11,7 +11,7 @@ An engineering partner for robot design (FTC first). It audits your robot snapsh
 
 You need **uv** (https://docs.astral.sh/uv/). The plugin starts the engine as an MCP server with `uvx`, pinned to one engine commit (see `.mcp.json`): the first start downloads Python 3.12 and the geometry kernel (about 600 MB, prebuilt, no compiler) and can take a few minutes; after that it runs offline from uv's cache. For Fusion import and send-back you also need Autodesk Fusion with its MCP connector.
 
-To check the install, ask Claude to run the Jig `doctor` tool and build a part. A server that only lists its tools has not proved the geometry kernel loads.
+To check the install, ask Claude to check the Jig install: it runs the engine's `doctor` and builds a small test plate that comes with the plugin. A server that only lists its tools has not proved the geometry kernel loads.
 
 Set `JIG_ENGINE_SOURCE` to a local `engine/` folder to run a development checkout of the engine.
 

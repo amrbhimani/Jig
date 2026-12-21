@@ -13,11 +13,15 @@ uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
 
-**Install check.** Tools that start and list do not prove the engine works: the server lists every tool even when the geometry kernel cannot import. Before saying the engine is installed, call `doctor` (its `kernel` check builds a 10 mm cube) and `build` on one part file. Both must answer `ok: true`. If `build` fails with `No module named 'OCP'` or another import error, the engine's dependencies resolved to a kernel it cannot use: report it as an engine fault, with the `doctor` output.
+One engine call may take up to 3 hours (`timeout` in `.mcp.json`); past that Claude Code ends it and nothing comes back. Only a whole-robot audit comes near it, and it stops itself first (`deadline_s`, 55 minutes unless you change it).
+
+**Install check.** Tools that start and list do not prove the engine works: the server lists every tool even when the geometry kernel cannot import. Before saying the engine is installed, call `doctor` (its `kernel` check builds a 10 mm cube) and `build` on `check-plate.yaml` in this folder (volume 5923.973 mm3). Both must answer `ok: true`. This does not test Fusion: the first read in `/jig:import-robot` does, so say it is not tested yet. If `build` fails with `No module named 'OCP'` or another import error, the engine's dependencies resolved to a kernel it cannot use: report it as an engine fault, with the `doctor` output.
 
 `JIG_ENGINE_SOURCE` overrides where the engine comes from: a local checkout's `engine/` folder for development (set it in the environment Claude Code starts in).
 
 ## Tools (MCP name = `mcp__plugin_jig_jig__<tool>`; same arguments as the `jig` command)
+
+Read a tool's schema before its first call: argument names differ between tools (the snapshot folder is `dir` for the `snapshot_*` tools, `target`, a list, for `audit`, and `snapshot` for `check`, `style` and `parts_check`). A wrong name is refused with `bad_arguments`.
 
 | Tool | `jig` command | Use |
 |---|---|---|
@@ -26,12 +30,12 @@ The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so afte
 | `snapshot_verify`, `snapshot_prepare` | | check / prepare an imported snapshot |
 | `snapshot_field` | `jig snapshot field DIR [--add NAME] [--remove NAME] [--propose]` | which occurrences are the field (tiles, field elements), left out of the robot's size, mass and rules; prepare proposes them, the user decides (`/jig:import-robot` step 4) |
 | `snapshot_measure` | `jig snapshot measure DIR WHAT ...` | exact numbers between robot parts at any pose (below) |
-| `snapshot_poses` | `jig snapshot poses DIR [list / set NAME J=V ... / remove NAME]` | the poses the team named (team.json); `set` and `remove` only when the user asks |
+| `snapshot_poses` | `jig snapshot poses DIR [list / set NAME J=V ... / remove NAME]` | the poses the team named (team.json); `set` and `remove` only when the user asks or confirms the pose |
 | `snapshot_tree`, `snapshot_differs` | `jig snapshot tree DIR`, `jig snapshot differs DIR [OCC --reason ...]` | the joint tree; parts the team says differ from the real robot (setting one only on the user's words) |
 | `parts_lookup` | `jig parts lookup PART_NUMBER` | a goBILDA or REV part's published dimensions, each with its source; `part_not_in_library` means unknown |
 | `parts_check` | `jig parts check SNAPSHOT [--holes] [--all]` | every part-numbered component's modelled size against the library: `mismatch`, `unknown` (not a pass), `no_part_number` |
 | `doctor` | `jig doctor [--skip-mcp]` | what is installed and what is missing, each with a `fix`: run it first when the tools fail to start |
-| `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE] [--deadline-s 3300] [--since OLD]` | findings, unknowns, what was checked, `time_by_check`; stops at `--deadline-s` (55 minutes; 0: no limit) with `cut_off` in the reply and what it did not measure as counted unknowns; findings measured on a mesh-only part are marked `approximate`; uses at most about 3.5 GB of memory; `--since` (the old snapshot folder or its report) reruns only what changed and marks the rest `carried_over` |
+| `audit` | `jig audit DIR [--checks a,b] [--focus OCC] [--floor-mm 3] [--pictures DIR] [--out FILE] [--deadline-s 3300] [--since OLD]` | findings (the `parts` check among them: bought parts drawn at another size or mass than published), unknowns, what was checked, `time_by_check`; stops at `--deadline-s` (55 minutes) with `cut_off` in the reply and what it did not measure as counted unknowns; findings measured on a mesh-only part are marked `approximate`; uses at most about 3.5 GB of memory; `--since` (the old snapshot folder or its report) reruns only what changed and marks the rest `carried_over` |
 | `physics_list`, `physics_describe`, `physics_run` | `jig physics list / describe CALC / run CALC --json '{...}'` | closed-form calculations with stated assumptions |
 | `brief_validate`, `brief_freeze`, `brief_diff` | `jig brief validate / freeze --by user / diff` | the contract |
 | `brief_show` | `jig brief show BRIEF --part ID [--stage part/fit/physics/all]` | one part's view of the brief for one stage: its params, material, print orientation, that stage's requirements, printer and print settings, and a count of the other stages' requirements; the fit view adds the placement, `attach_to`, what the part replaces, its holes in the robot frame, the motions swept, removed occurrences, shared interfaces and accepted risks naming it. The builder and the physics checker read this instead of the whole brief |

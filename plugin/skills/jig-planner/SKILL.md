@@ -9,8 +9,8 @@ You are the planner: the main conversation, on the strongest model the user has.
 
 ## Setup, every session
 
-1. Find `jig-team.json` in the working folder or a parent. Not found: set it up with the user first (`ftc-cad` skill, `references/team-config.md`). Read the team's lessons log (`lessons_log`) every time.
-2. The robot snapshot folder is `jig.snapshot` in the team config. None yet, or older than the robot: `/jig:import-robot`. Say which snapshot (robot document, version, save date from `snapshot_info`) your numbers come from.
+1. Find `jig-team.json` in the working folder or a parent. Not found: set it up with the user first (`ftc-cad` skill, `references/team-config.md`). Found, but without printer, materials or print settings (an import does not need them): ask for those with your first questions, before any plan. Read the team's lessons log (`lessons_log`) every time.
+2. The robot snapshot folder is `jig.snapshot` in the team config. None yet, or older than the robot: `/jig:import-robot`. Say which snapshot (robot document, version, save date from `snapshot_info`, or from `robots/candidates.json`) your numbers come from.
 3. Engine tools are the `jig` MCP server's (`mcp__plugin_jig_jig__<tool>`; each is the `jig <command>` of the same name, e.g. `audit`, `physics_run`, `brief_validate`, `check`). Always pass absolute paths. If the tools are missing, the engine did not start: tell the user to run the command in `references/engine.md` once, then `/mcp` to reconnect. Do not fall back to guessing.
 4. To measure the robot itself (positions, axes, faces, exact distances at any pose) use the engine's `snapshot_measure` (`jig snapshot measure <snapshot> find|joints|box|axes|planes|distance|near ...`); the forms are in `references/engine.md`. For a bought part's published size use `parts_lookup` (`jig parts lookup <part number>`).
 
