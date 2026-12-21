@@ -313,7 +313,7 @@ run, a real team robot or the 8 GB machine are skipped there, and each skip name
 | G8 | Export suite, every benchmark part | Volume within 0.01 %, same box and faces, parameters drive features | Scored in Fusion on 2026-12-20: 23 of 24 parts match at every feature and after re-import, and in all 17 of them that have parameters a changed parameter matches a native rebuild. The 24th, a loft, is a STEP fallback by design (6.6), so its parameters cannot drive it. The two-tab clamp was rescored from saved Fusion results after a fix to the native builder (`bench/baseline/fusion-suite/`) | **met**, except the by-design fallback |
 | G9 | Measure on an 8 GB machine | Section 10 targets met | Not measured; section 10 above is from the 16 GB machine | **not shown** |
 | Real world | A team prints and mounts a Jig part | It fits and works without rework | Not done, and no team outside the builders has installed Jig | **not shown** |
-| (all) | All run on every change to skills, agents or engine | | The engine's share runs in CI on every push; the last run on GitHub was at 8748dee (2026-12-20): every job had passed except the slow audit tests, which were still running when this was written. Skills and agents are tested by the plugin's hook tests and `claude plugin validate`, plus bench runs by hand | **partial** |
+| (all) | All run on every change to skills, agents or engine | | The engine's share runs in CI on every push; the last run on GitHub was at 8748dee (2026-12-20): every job passed except the slow audit tests, which a newer push cancelled after 50 minutes. Skills and agents are tested by the plugin's hook tests and `claude plugin validate`, plus bench runs by hand | **partial** |
 
 ## 6.8, checked again (2026-12-20)
 
@@ -321,6 +321,6 @@ The 6.8 rows above still hold after the merges of 2026-12-20:
 - The plugin's five commands are in `plugin/commands/`.
 - The four agents are in `plugin/agents/`.
 - The skills include the stage checklists.
-- `plugin/.mcp.json` starts the engine pinned to commit 3ae1042, which is older than the fixes to
-  placement and the screw-hole check. `docs/guide/releasing.md` moves the pin to the tag when a release is made.
+- `plugin/.mcp.json` starts the engine pinned to a commit on `main`.
+  `docs/guide/releasing.md` moves the pin to the tag when a release is made.
 - The team config, `jig-team.json` version 2, has `fits_mm` and `lessons_log`. The planner skill reads the lessons log every time.

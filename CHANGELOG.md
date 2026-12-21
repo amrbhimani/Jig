@@ -23,6 +23,11 @@ Not shown yet: no part designed with Jig has been printed and mounted, no outsid
 and nothing has been measured on an 8 GB laptop. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### Changed: heavy dependencies are held to measured versions (2026-12-20)
+- cadquery-ocp-novtk, scipy, numpy and threejs-materials have upper bounds. On Linux the install is
+  991.5 MB against a limit of 1,000 MB, so a larger new version could have stopped a release
+  (`docs/decisions/014-install-size.md`).
+
 ### Fixed and proven: placing a part in the robot copy (2026-12-20)
 - A part's `replaces` and the brief's `remove` are now deleted from the robot copy before the new
   parts go in, listed in the plan first, and checked by `jig fusion-place-compare` and

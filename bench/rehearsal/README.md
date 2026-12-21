@@ -10,7 +10,7 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | File | What |
 |---|---|
 | `script.md` | the scripted user: fact sheet, the seven turns word for word, what each turn should show |
-| `pin-check.py` | the engine-pin check: starts the server exactly as `plugin/.mcp.json` does, then calls `doctor`, `build` on a part file, `testrobot_make`, `snapshot_info` and `snapshot_measure`; exits 1 on any failure. Run it after every pin move: `python3 bench/rehearsal/pin-check.py plugin/.mcp.json <empty folder> engine/examples/parts/motor-bracket.yaml` |
+| `pin-check.py` | the engine-pin check: starts the server exactly as `plugin/.mcp.json` does, then calls `doctor`, `build` on a part file, `testrobot_make`, `snapshot_info`, `snapshot_measure` and `fusion_place_script` (offline: the run2e brief's three `replaces` must be in the plan, so an engine older than that feature fails); exits 1 on any failure. Run it after every pin move: `python3 bench/rehearsal/pin-check.py plugin/.mcp.json <empty folder> engine/examples/parts/motor-bracket.yaml` |
 | `harness.md` | how the plugin is emulated (planner as an agent, LAUNCH blocks for subagents, engine CLI for MCP tools) and the exact text each agent gets |
 | `setup.sh` | makes a fresh team folder: test robot, team config, empty lessons log; ground truth kept outside the team folder |
 | `team/` | the team config (`jig-team.json`) and the empty lessons log copied into each run |
