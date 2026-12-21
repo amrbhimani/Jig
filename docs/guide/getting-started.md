@@ -85,8 +85,9 @@ jig --version
 Python 3.12 is the tested version. Do not use 3.15: the geometry kernel has no build for it yet
 (see [troubleshooting](troubleshooting.md#no-solution-found-cadquery-ocp-novtk)).
 
-To update later: `uv tool upgrade jig-cad` (or install again with `--reinstall`). To remove:
-`uv tool uninstall jig-cad`.
+To update later, run the install line again as the guide then shows it, with `--reinstall`. (`uv tool
+upgrade jig-cad` also works, unless your install line named a version, as in `Jig@v0.1.0`: then it stays on
+that version.) To remove: `uv tool uninstall jig-cad`.
 
 ### Get the examples
 
