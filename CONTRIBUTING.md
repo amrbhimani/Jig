@@ -29,8 +29,8 @@ Tests marked `fusion` need a running Fusion with the MCP and never run in CI. Fr
 root, the checks CI also runs:
 
 ```bash
-python scripts/version.py              # one version everywhere
-python scripts/check_private.py        # no personal paths, emails or private names
+uv run --no-project python scripts/version.py              # one version everywhere
+uv run --no-project python scripts/check_private.py        # no personal paths, emails or private names
 cd engine && uv run python ../scripts/gen_commands.py --check   # command reference up to date
 ```
 
@@ -38,7 +38,7 @@ To test what users install rather than the source tree:
 
 ```bash
 cd engine && uv build && cd ..
-python scripts/test_wheel.py engine/dist/jig_cad-*.whl
+uv run --no-project --python 3.12 python scripts/test_wheel.py engine/dist/jig_cad-*.whl
 ```
 
 ## How the code is organised

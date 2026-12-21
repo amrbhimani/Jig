@@ -108,12 +108,13 @@ A part file picks faces and edges by a rule, and says how many it expects. Jig s
 guess when the rule matches nothing or a different number. Fix the rule (here the corner edges are
 parallel to Z, not X) or the expected `count`.
 
-### `snapshot_file_missing`, `snapshot_not_found`, `snapshot_not_prepared`
+### `not_a_snapshot`, `snapshot_file_missing`, `snapshot_not_prepared`
 
 ```
 $ jig audit examples
-{"ok":false,"error":{"code":"snapshot_file_missing","message":"manifest.json is missing from the snapshot",
- "path":"examples/manifest.json","fix":"re-export or re-prepare the snapshot (`jig snapshot prepare`); a file it lists is missing"}}
+{"ok":false,"error":{"code":"not_a_snapshot","message":"examples is not a Jig robot snapshot: it has no manifest.json.",
+ "path":"examples","holds":["briefs","parts"],"fix":"point at the snapshot folder itself, the one holding manifest.json,
+ structure.json and motion.json"}}
 ```
 
 Point at the snapshot folder itself, the one holding `manifest.json` (for the test robot,
@@ -131,7 +132,8 @@ copy first) or restart Claude Code.
 ```
 $ jig render --snapshot robot/snapshot --pose Lift=999
 {"ok":false,"error":{"code":"joint_value_out_of_limits","message":"Lift slide = 999.0 mm is outside its limits",
- "joint":"Lift","dof":"slide","value_mm":999.0,"min_mm":0.0,"max_mm":300.0}}
+ "joint":"Lift","dof":"slide","value_mm":999.0,"min_mm":0.0,"max_mm":300.0,
+ "fix":"give a value inside the joint's limits, ..."}}
 ```
 
 Give a value between `min` and `max`. If the limits in your CAD are wrong, fix them in Fusion and
@@ -226,7 +228,8 @@ MCP server the reply comes back as a normal result, not a tool error.
 
 ## Memory
 
-A whole-robot audit took about 1.2 GB on the 100-part test robot; pictures of a 1,000-part robot
+A whole-robot audit took about 2.4 GB in all on the 100-part test robot with 4 worker processes, the
+largest under 0.6 GB of it. The audit keeps itself under 3.5 GB. Pictures of a 1,000-part robot
 about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
 and audit one area with `--focus` if a whole-robot audit runs out of memory. The audit uses several
 worker processes; set the environment variable `JIG_WORKERS` to a small number, such as 2, to use
@@ -235,9 +238,20 @@ fewer.
 ### The audit lists many unknowns about time
 
 Each contact check and each motion sweep has a CPU limit, and what does not finish is an unknown, not
-a pass. On a large robot, audit one mechanism with `--focus`, or give the motion sweeps more time
+a pass. On a large robot, audit a few parts at a time with `--focus`, or give the motion sweeps more time
 with `--motion-budget-s 1800`. If the reply has `cut_off`, the whole audit ran into its deadline (55
 minutes): `--deadline-s 7200` gives it two hours, `--deadline-s 0` no limit.
+
+`--focus` takes the id of one part, as `jig snapshot tree` prints it, and can be repeated:
+
+```bash
+jig audit robot/snapshot --focus "Lift:1+Lift Carriage:1" --focus "Lift:1+Lift Top Block:1"
+```
+
+<!-- Remove this paragraph when the audit's --focus fix (a subassembly id covers its parts) is merged. -->
+Name every part you mean. The id of a subassembly, such as `Lift:1`, is accepted but does not include the
+parts inside it, so the audit then finds nothing about them. A focused audit replaces
+`audit-report.json` unless you give it another path with `--out`.
 
 ## Still stuck
 
