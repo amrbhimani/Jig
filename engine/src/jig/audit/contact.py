@@ -569,6 +569,8 @@ def _measured(ctx, a, b, ca, cb, Pa, Pb, la, ha, lb, hb, moa: bool, mob: bool, d
         r = Dist(dm - dev, exact=False)
     else:
         w = dm + dev + 1e-9 if exact else window
+        if exact and (moa or mob):
+            w += MESH_SAFETY * FINE_MM  # the exact side is measured on its fine mesh
         best = _staged(ctx, a, b, Pa, Pb, w, {"exact_face_pairs": 0})
         if best[0] <= w:
             r = Dist(best[0], best[1], best[2])
@@ -627,7 +629,12 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
     deviations is a lower bound for its two faces (a mesh-only part's triangle is its own face),
     and face pairs are measured exactly in order of their triangle distance until the lower bound
     passes the best distance found. Faces that would not mesh are measured against every face of
-    the other side whose box is within tol."""
+    the other side whose box is within tol.
+
+    Between a mesh-only part and an exact one, the triangle distance is the answer (within the
+    exact side's fine-mesh deviation): the mesh is all there is of the one part, so an exact search
+    against each of its triangles (thousands of tiny faces) would cost much and say no more.
+    Findings that involve a mesh-only part are marked approximate (jig.audit.run)."""
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.Extrema import Extrema_ExtFlag_MIN
 
@@ -639,9 +646,11 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
     if len(A["T"]) and len(B["T"]):
         i, j, d, pa, pb = trimesh.pair_distances(A["T"], B["T"], tol + dev)
         stats["triangle_pairs"] = len(i)
-        if len(d) and dev == 0.0:
+        if len(d) and (dev == 0.0 or A["dev"] == 0.0 or B["dev"] == 0.0):
             k = int(np.argmin(d))
             best = (float(d[k]), pa[k], pb[k])
+            if dev > 0.0:
+                stats["approximate"] = True
     ca, cb = ctx.occ[a].component, ctx.occ[b].component
 
     def face(side, own, tri, P, cid):
@@ -650,7 +659,7 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
         return geom.place(faces(ctx, cid)[0][own], P)
 
     jobs = []  # (lower bound, order key, face a, face b)
-    if dev > 0.0 and len(d):
+    if dev > 0.0 and len(d) and A["dev"] > 0.0 and B["dev"] > 0.0:
         oa, ob = A["own"][i], B["own"][j]
         # one entry per face pair (a mesh-only triangle is its own face): its closest triangle pair
         ka = np.where(oa < 0, -1 - i, oa)

@@ -103,6 +103,7 @@ def run(
             t = time.perf_counter()
             extra.run(ctx, report, enabled, all_poses)
             times["poses"] = time.perf_counter() - t
+        _mark_approximate(ctx, report.findings)
         rank(report.findings)
         number_unknowns(report.unknowns)
         if focus:
@@ -147,6 +148,32 @@ def run(
         "exact_shapes_loaded": len(ctx._local),
     }
     return report
+
+
+def _mark_approximate(ctx, findings: list[dict]) -> None:
+    """Dimensions measured on a part known only as a mesh (a hidden part imported from Fusion as
+    STL) are the mesh's, not exact geometry's: findings that report one, and closest approaches, are
+    marked approximate. A finding with no dimension (a material, a count) is not."""
+    def mesh_parts(parts) -> list[str]:
+        out = []
+        for p in parts:
+            g = getattr(ctx.comp_of.get(p), "geometry", None)
+            if g is not None and g.mesh_only:
+                out.append(p)
+        return out
+
+    for f in findings:
+        if not any(k.endswith(("_mm", "_mm3", "_deg")) for k in f.get("numbers") or {}):
+            continue
+        hit = mesh_parts(f["parts"])
+        if hit:
+            f["approximate"] = True
+            f["approximate_parts"] = hit
+            names = sorted({ctx.name(p) for p in hit})
+            f["summary"] = f"{f['summary'].rstrip()} (Approximate: {', '.join(names)} known only as a mesh.)"
+    for c in ctx.closest.values():
+        if mesh_parts(c["parts"]):
+            c["approximate"] = True
 
 
 def score(report, ground_truth):
