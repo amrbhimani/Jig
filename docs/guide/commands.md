@@ -131,7 +131,8 @@ options:
   --checks CHECKS       comma-separated: interference,modelling,motion,clearance,combined,drivetra
                         in,rules,mass,parts,unknowns
   --focus OCCURRENCE_ID
-                        only findings involving this occurrence (repeat for more)
+                        only findings involving this occurrence; a subassembly stands for every
+                        part under it (repeat for more)
   --floor-mm FLOOR_MM   clearance floor for moving parts (default 3)
   --preferred-mm PREFERRED_MM
                         preferred clearance (default 5)
