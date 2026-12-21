@@ -89,7 +89,7 @@ def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target, expo
     """The Fusion document each part was exported to, and where that name came from: given
     (--doc), else the export record of the same build (the name Fusion saved it under when
     fusion-compare has recorded it), else the name `jig fusion-script` gives it."""
-    from jig.fusion.writer import export_name, export_names, make_plan
+    from jig.fusion.writer import export_name, export_names, make_plan, plan_digest
     from jig.part import build
 
     records = export_names(exports) if exports else {}
@@ -101,7 +101,8 @@ def _doc_names(brief, ids, parts_dir: Path, documents: dict | None, target, expo
         spec = brief.part(pid)
         r = build(parts_dir / spec.filename, dict(spec.params) or None)
         plan = make_plan(r, overrides=dict(spec.params) or None, target=target)
-        rec = export_name(records, plan["digest"])
+        # an export from before the digest left out computed numbers is recorded under the older one
+        rec = export_name(records, plan["digest"]) or export_name(records, plan_digest(plan))
         if rec:
             out[pid] = rec["document"]
             source[pid] = f"export record {rec['record']}" + ("" if rec["saved"] else " (not yet compared: the planned name)")
@@ -333,9 +334,9 @@ def make_place_plan(brief_path, snapshot_dir, *, copy_name: str | None = None, p
 
 
 def script_text(plan: dict, entry: str = "place") -> str:
-    from jig.fusion.writer import guard_text
+    from jig.fusion.writer import guard_text, save_text
 
-    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text()
+    runtime = RUNTIME.read_text(encoding="utf-8") + guard_text() + save_text()
     data = json.dumps(plan, separators=(",", ":"))
     call = {"place": "Placer(PLAN).run()", "copy": "copy_robot(PLAN)", "open": "open_copy(PLAN)",
             "close": "close_copy(PLAN)"}[entry]
@@ -412,6 +413,21 @@ def parse_output(text: str, tag: str = "JIG_PLACE") -> dict:
     raise JigError("no_report", f"the {tag} line is not valid JSON")
 
 
+def _saved_version(report: dict) -> dict:
+    """The version the save made, or None and why. A report without 'version_before_save' is from a
+    script that read the version before Fusion had updated it, so its number is not used."""
+    v, before = report.get("version"), report.get("version_before_save")
+    if v is not None and before is not None and v > before:
+        return {"saved_version": v}
+    if not report.get("saved"):
+        note = "nothing was saved"
+    elif before is None:
+        note = "version after save: unknown (the script that ran read it too early; write the script again)"
+    else:
+        note = report.get("version_note") or "version after save: unknown"
+    return {"saved_version": None, "saved_version_note": note}
+
+
 def compare(expect: dict, report: dict) -> dict:
     """The self-check table: placements, motion, the occurrences the brief removes or replaces (gone
     from the copy), and Fusion's interference against jig.audit."""
@@ -465,7 +481,7 @@ def compare(expect: dict, report: dict) -> dict:
                      "fusion_clashes": len(f_clash), "jig_clashes": len(j_clash),
                      "fusion_touching": len(f_touch), "jig_touching": len(j_touch)})
     ok = all(r["ok"] is not False for r in rows) and bool(report.get("ok", True))
-    return {"ok": ok, "copy": expect["copy_name"], "saved_version": report.get("version"), "rows": rows,
+    return {"ok": ok, "copy": expect["copy_name"], **_saved_version(report), "rows": rows,
             "interference": inter, "time_s": report.get("time_s")}
 
 

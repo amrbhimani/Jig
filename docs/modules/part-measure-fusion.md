@@ -35,7 +35,8 @@ m.holes(m.load_shape("part.yaml"))
 
 - **Commands:**
   - `jig fusion-script part.yaml -o x.py` writes one self-contained script, and beside it the
-    export record `x.export.json`: the part, the build's digest (parameters and features) and the
+    export record `x.export.json`: the part, the build's digest (the features and parameter values the part file
+    declares, never a computed number, so it is the same on every system) and the
     document name the script will use (the engine's `Jig - <part> - <digest>`, or `--doc-name`).
   - `jig fusion-compare part.yaml output.txt` names the first feature where Fusion and native
     diverge, and writes the name Fusion saved the document under (the self-check's `document`,

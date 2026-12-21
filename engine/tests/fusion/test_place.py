@@ -145,6 +145,7 @@ def test_script_and_expectation_files(tmp_path, snapshot_dir, local_config):
     ast.parse(text)
     assert "Placer(PLAN).run()" in text and "HUB_1" not in text  # names are read in Fusion, never written
     assert json.loads((tmp_path / "place.expect.json").read_text(encoding="utf-8"))["copy_name"] == COPY
+    assert "def version_after_save(" in Path(r["script"]).read_text(encoding="utf-8")
 
 
 def test_copy_script(tmp_path, local_config):
@@ -170,7 +171,7 @@ def _report(plan, expect, *, shift=0.0, fusion_pairs=None):
                "restored_diff_mm": 0.0, "ok": True} for m in plan["motion_tests"]]
     pairs = fusion_pairs if fusion_pairs is not None else [
         {"parts": c["parts"], "volume_mm3": 0.0, "coincident": True} for c in expect["audit"]["contacts"]]
-    return {"ok": True, "placements": parts, "motion": motion, "version": 5,
+    return {"ok": True, "placements": parts, "motion": motion, "saved": True, "version": 5, "version_before_save": 4,
             "interference": {"bodies": 3, "results": len(pairs), "pairs": pairs, "time_s": 1.0}}
 
 
