@@ -86,13 +86,14 @@ robot. The doctor warns when it is not ignored.
 
 Sending a part to Fusion (`jig fusion-script`, `/jig:send-to-fusion`) reads the `fusion` section
 of `jig-team.json`: the new document goes into one of `work_subfolders` inside `work_folder`, and
-the script refuses anything on `never_edit` or in `robot_originals`. Run on 2026-12-16 with the
+the script refuses anything on `never_edit` or in `robot_originals`. Run on 2026-12-20 with the
 plugin's example team file (`plugin/skills/ftc-cad/references/jig-team.example.json`) and a copy
 of the motor bracket next to it:
 
 ```
 $ jig fusion-script parts/motor-bracket.yaml -o out/bracket.py
-{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - d3a6af74","folder":"parts",
+{"ok":true,"script":"out/bracket.py","document":"Jig - Motor bracket - 13769330",
+ "record":"out/bracket.export.json","folder":"parts",
  "target":"team","config":{"decided_by":".../jig-team.json","why":"jig-team.json's work folder",...},
  "features":11,"fallback_from":null,"fallback_step":null,
  "native":{"part":"Motor bracket","bodies":1,"volume_mm3":8946.301,...}}
@@ -190,7 +191,7 @@ limit. Claude names them to you and asks once. To set them yourself:
 ```bash
 jig snapshot field robots/<name>
 jig snapshot field robots/<name> --add "Field Tile (24 in)"
-jig snapshot field robots/<name> --remove "Base Plate"
+jig snapshot field robots/<name> --remove "Field Tile (24 in):1"
 ```
 
 The first command lists what is marked. A name without its `:1` covers every copy of that part. Your
@@ -208,8 +209,8 @@ jig snapshot info robot/snapshot
 ```
 {"ok":true,"robot":"jig-test-robot","stage":"ready",...,"documents":[{"name":"jig-test-robot","version":42,
  "saved_at":"2026-12-01T10:00:00Z","root":true},{"name":"Turret","version":7,...,"root":false}],
- "counts":{"components":43,"components_with_geometry":34,"occurrences":100,"occurrences_with_geometry":91,
- "hidden_occurrences":2,"linked_components":9,"bodies":35,"joints":22,"rigid_groups":6,...},
+ "counts":{"components":44,"components_with_geometry":35,...,"occurrences":100,"occurrences_with_geometry":91,
+ "hidden_occurrences":2,"linked_components":9,"bodies":36,"joints":22,"rigid_groups":6,...},
  "joints":[{"name":"Drive FR","type":"revolute","rotation_deg":[0.0,0.0,360.0],"moves":1}, ...]}
 ```
 
@@ -218,8 +219,8 @@ jig snapshot verify robot/snapshot
 ```
 
 ```
-{"ok":true,"checked":34,"mismatch_count":0,"mismatches":[],"unchecked":[],"tolerances":{"volume_rel_ratio":0.0001,
- "volume_abs_mm3":0.001,"bbox_mm":0.01,"com_mm":0.01,"face_count":0}}
+{"ok":true,"checked":35,"mismatch_count":0,"mismatches":[],"unchecked":[],"approximate":[],...,
+ "tolerances":{"volume_rel_ratio":0.0001,...,"volume_abs_mm3":0.001,"bbox_mm":0.01,"com_mm":0.01,"face_count":0}}
 ```
 
 Check in `info` that the document and version are the ones you meant, that hidden parts are

@@ -5,7 +5,8 @@ installed Jig, made a test robot, audited it, looked at its pictures and its 3D 
 example bracket and checked it against an example design brief.
 
 Everything shown here was run on a Mac (Apple silicon, 16 GB) on 2026-12-16, in empty folders
-with nothing cached. Outputs are trimmed where you see `...`. Times will differ on your computer.
+with nothing cached. The commands in steps 2 to 5 were run again on 2026-12-20, from GitHub. Outputs are
+trimmed where you see `...`. Times will differ on your computer.
 
 ## What you are installing
 
@@ -164,8 +165,8 @@ How to read it:
 - The whole report, all 12 findings, is in `robot/audit-report.json`. The terminal shows the top
   ten.
 
-The audit took 49 to 72 s here, depending on what else the computer was doing, and about 1.2 GB
-of memory.
+The audit took 49 to 72 s here, depending on what else the computer was doing, and about 2.4 GB
+of memory in all, with 4 worker processes.
 
 Because the test robot's problems were planted, Jig can score itself against the list:
 
@@ -375,8 +376,8 @@ jig doctor
 ```
 
 That was the first run after installing: the kernel's first import is slow once. Run it again and
-the kernel line says `ok` in a few seconds. If you have the repository, `python
-scripts/jig_doctor.py` prints the same checks as text, one per line, and works even when the engine
+the kernel line says `ok` in a few seconds. If you have the repository, `uv run --python
+3.12 scripts/jig_doctor.py` prints the same checks as text, one per line, and works even when the engine
 does not install:
 
 ```

@@ -71,7 +71,8 @@ the test robot:
 
 **Measured, and where it falls short.** Every number comes from one Mac with 16 GB of memory;
 nothing has been measured on an 8 GB machine.
-- **Test robot**: its full audit runs in under a minute at about 1.2 GB, and a part checked through
+- **Test robot**: its full audit runs in under a minute at about 2.4 GB (all processes, 4
+  workers), and a part checked through
   every stage in about 17 s.
 - **One real robot** (about 2,000 part occurrences), imported from Fusion with read-only scripts:
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;

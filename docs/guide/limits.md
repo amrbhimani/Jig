@@ -15,8 +15,8 @@ As of version 0.1.0 (December 2026):
 - **The audit does not cover a whole large robot in an hour.** On a real robot of about 2,000
   occurrences, comparing the parts in the saved pose took about 25 minutes, and most motion sweeps were
   not reached. No full audit of it has been completed, and no team has checked findings. The audit
-  now ends on its own after 55 minutes and says what it did not measure. On a robot that size, audit one
-  mechanism at a time with `--focus`.
+  now ends on its own after 55 minutes and says what it did not measure. On a robot that size, audit a
+  few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
   runs the tests on Windows and Linux.
