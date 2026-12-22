@@ -82,10 +82,10 @@ def sample():
         rows = []
         for c in me.children(recursive=True):
             try:
-                rows.append(c.memory_info().rss / 2**20)
+                rows.append(parallel.footprint_mb(c))
             except psutil.Error:
                 pass
-        own = me.memory_info().rss / 2**20
+        own = parallel.footprint_mb(me)
         if own + sum(rows) > peak["total"]:
             peak.update(total=own + sum(rows), own=own, workers=sum(rows), largest=max(rows, default=0.0), count=len(rows))
         time.sleep(0.1)

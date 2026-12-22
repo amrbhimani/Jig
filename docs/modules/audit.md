@@ -175,8 +175,13 @@ From the exact distance, the shared volume and the round faces of the two parts:
   process together) after a task drops its geometry caches, and is replaced if that does not
   bring it under (fewer workers when the budget cannot give each 0.5 GB). If the workers and the main
   process pass 3.5 GB while tasks run, the largest worker is stopped and its task runs again at the
-  end with nothing beside it; one that does not fit even so is cut off like one past its time. The
-  main process drops its own geometry before workers start when it holds over a quarter of that. `checked.interference.pair_stage`
+  end with nothing beside it; one that does not fit even so is cut off like one past its time. Memory is
+  counted as what each process holds, in RAM, compressed or swapped out (macOS: physical footprint;
+  Linux: resident plus swapped; Windows: private bytes), and looked at every 0.1 s while tasks run.
+  The main process drops its own geometry before workers start when it holds over a quarter of the
+  limit. Tasks that run in the main process (`workers=1`, an overlay) have no memory limit. A
+  worker process that is killed or crashes costs only the task it had: that is an unknown which says
+  the process ended, with its signal or exit code, and the audit goes on. `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
 - Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
   are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap

@@ -6,9 +6,11 @@ overlay), everything runs in this process."""
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import multiprocessing as mp
 import os
+import sys
 import time
 import traceback
 from collections import deque
@@ -98,6 +100,23 @@ class OverMemory(TimedOut):
         return f"OverMemory(after {self.seconds:.0f} s)"
 
 
+class WorkerLost(TimedOut):
+    """The result of a task whose worker process ended before it did: killed from outside (by the system
+    for memory, or by the user) or crashed. Not measured, like a task cut off, but for its own reason."""
+
+    def __init__(self, seconds: float, code: int | None) -> None:
+        super().__init__(seconds)
+        self.code = code  # the process's exit code; -9 when signal 9 killed it
+
+    @property
+    def why(self) -> str:
+        how = "" if self.code is None else f" (signal {-self.code})" if self.code < 0 else f" (exit code {self.code})"
+        return f"did not finish: its worker process ended unexpectedly{how}"
+
+    def __repr__(self) -> str:
+        return f"WorkerLost(code {self.code}, after {self.seconds:.0f} s)"
+
+
 _PENDING = object()  # a task without a result yet (None can be a result)
 SWEEP_CAP_FACTOR = 10.0  # a motion sweep or combined search may use this many times exact_cap_s of CPU
 
@@ -119,6 +138,8 @@ MEMORY_BUDGET_MB = 3500.0  # all capped workers and this process together (spec:
 MEMORY_CEILING_MB = 3500.0  # the same total while tasks run: past it the largest worker is stopped
 WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
 POLL_S = 0.5
+FAILED_STARTS = 3  # this many workers in a row that end before they are ready: no more are started
+MEMORY_POLL_S = 0.1  # while tasks run, their memory is looked at this often: one can grow by over 1 GB a second
 
 
 def _cpu_s(proc) -> float:
@@ -126,13 +147,53 @@ def _cpu_s(proc) -> float:
     return t.user + t.system
 
 
-def _rss_mb(proc) -> float:
+class _RusageV2(ctypes.Structure):
+    """macOS struct rusage_info_v2 (sys/resource.h); ri_phys_footprint is what Activity Monitor shows."""
+
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [(n, ctypes.c_uint64) for n in (
+        "ri_user_time", "ri_system_time", "ri_pkg_idle_wkups", "ri_interrupt_wkups", "ri_pageins", "ri_wired_size",
+        "ri_resident_size", "ri_phys_footprint", "ri_proc_start_abstime", "ri_proc_exit_abstime", "ri_child_user_time",
+        "ri_child_system_time", "ri_child_pkg_idle_wkups", "ri_child_interrupt_wkups", "ri_child_pageins",
+        "ri_child_elapsed_abstime", "ri_diskio_bytesread", "ri_diskio_byteswritten")]
+
+
+_LIBPROC = None
+
+
+def _footprint_mac(pid: int) -> float | None:
+    global _LIBPROC
+    try:
+        if _LIBPROC is None:
+            _LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib")
+        r = _RusageV2()
+        return r.ri_phys_footprint / 2**20 if _LIBPROC.proc_pid_rusage(pid, 2, ctypes.byref(r)) == 0 else None
+    except (OSError, AttributeError):
+        return None
+
+
+def _footprint_linux(pid: int) -> float | None:
+    try:
+        with open(f"/proc/{pid}/status", encoding="ascii", errors="replace") as f:
+            kb = {k: int(v.split()[0]) for k, _, v in (ln.partition(":") for ln in f) if k in ("VmRSS", "VmSwap")}
+    except (OSError, ValueError, IndexError):
+        return None
+    return sum(kb.values()) / 1024 if "VmRSS" in kb else None
+
+
+def footprint_mb(proc) -> float:
+    """The memory a process (psutil.Process) holds, wherever the system keeps it: in RAM, compressed or
+    swapped out. Its resident size leaves the last two out: on a real robot a worker held 13 GB of which
+    19 MB was resident, so a limit on that never saw it. 0 for a process that has ended."""
     import psutil
 
+    held = _footprint_mac(proc.pid) if sys.platform == "darwin" else _footprint_linux(proc.pid) if sys.platform.startswith("linux") else None
+    if held is not None:
+        return held
     try:
-        return proc.memory_info().rss / 2**20
+        m = proc.memory_info()
     except psutil.Error:
         return 0.0
+    return getattr(m, "private", m.rss) / 2**20  # Windows: private bytes, in RAM or not
 
 
 def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None,
@@ -142,7 +203,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     after a task drops its caches, and is replaced if that does not bring it under. If the workers
     and this process pass MEMORY_CEILING_MB while tasks run, the largest worker is stopped and its task
     runs again at the end with nothing beside it; one that does not fit even so is OverMemory (a
-    TimedOut). CPU time, not wall time, so that a busy or
+    TimedOut). A worker that ends unexpectedly costs the task it had (WorkerLost, a TimedOut) and is
+    replaced; if workers cannot start at all, every task left is WorkerLost. CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
@@ -192,10 +254,10 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     opt = dataclasses.asdict(ctx.opt)
     root = str(ctx.snap.root)
     me = psutil.Process()
-    own_mb = _rss_mb(me)
+    own_mb = footprint_mb(me)
     if own_mb > MEMORY_BUDGET_MB / 4:  # what this process keeps is not at hand for the workers
         drop_caches(ctx)
-        own_mb = _rss_mb(me)
+        own_mb = footprint_mb(me)
     n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
     mpc = mp.get_context("spawn")
@@ -219,6 +281,29 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         w["proc"].join()
         w["conn"].close()
 
+    def lose(w):
+        """Take out a worker whose process has ended by itself; its task is lost, the others go on."""
+        nonlocal left, failed_starts
+        w["proc"].join(timeout=5)
+        code = w["proc"].exitcode
+        workers.remove(w)
+        w["conn"].close()
+        if not w["ready"]:
+            failed_starts += 1
+        if w["task"] is not None:
+            results[w["task"]] = WorkerLost(time.perf_counter() - w["since"], code)
+            left -= 1
+            if progress:
+                progress(len(tasks) - left, len(tasks))
+        log.warning("an audit worker ended unexpectedly (exit code %s)%s", code, "; its task was not measured" if w["task"] is not None else "")
+        if failed_starts < FAILED_STARTS:
+            if todo:
+                start()
+        elif not workers:
+            while todo or alone:
+                results[(todo or alone).popleft()] = WorkerLost(0.0, code)
+                left -= 1
+
     import signal
     import threading
 
@@ -233,6 +318,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     left = len(tasks)
     spent = 0.0  # CPU of the tasks ended so far
     finished = False
+    failed_starts = 0
     try:
         while left:
             if stop_at is not None and time.perf_counter() >= stop_at:
@@ -251,21 +337,29 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 workers.clear()
                 start()
                 todo.append(alone.popleft())
-            for w in workers:
+            for w in workers[:]:
                 if w["ready"] and w["task"] is None and todo:
                     i = todo.popleft()
-                    w["task"], w["since"], w["cpu0"] = i, time.perf_counter(), _cpu_s(w["ps"])
-                    w["conn"].send((fn_path, tasks[i]))
+                    try:
+                        w["since"], w["cpu0"] = time.perf_counter(), _cpu_s(w["ps"])
+                        w["conn"].send((fn_path, tasks[i]))
+                    except (psutil.Error, OSError):  # it ended while it had nothing to do
+                        todo.appendleft(i)
+                        lose(w)
+                        continue
+                    w["task"] = i
             busy = any(w["task"] is not None for w in workers)
-            ready = wait([w["conn"] for w in workers], timeout=POLL_S if busy or stop_at is not None else None)
+            ready = wait([w["conn"] for w in workers], timeout=min(POLL_S, MEMORY_POLL_S) if busy else POLL_S if stop_at is not None else None)
             for conn in ready:
                 w = next(x for x in workers if x["conn"] is conn)
                 try:
                     kind, value = conn.recv()
-                except EOFError:
-                    raise RuntimeError(f"an audit worker stopped unexpectedly (exit code {w['proc'].exitcode})") from None
+                except (EOFError, OSError):
+                    lose(w)
+                    continue
                 if kind == "ready":
                     w["ready"] = True
+                    failed_starts = 0
                 elif kind == "error":
                     raise RuntimeError(f"audit worker task failed:\n{value}")
                 else:
@@ -288,6 +382,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         workers.remove(w)
                         if todo:
                             start()
+            for w in workers[:]:
+                if w["proc"].exitcode:  # killed or crashed since (0: it retired, its result is on the way)
+                    lose(w)
             now = time.perf_counter()
             for w in list(workers):
                 if w["task"] is None:
@@ -308,9 +405,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     workers.remove(w)
                     if todo:
                         start()
-            total = _rss_mb(me) + sum(_rss_mb(w["ps"]) for w in workers)
+            total = footprint_mb(me) + sum(footprint_mb(w["ps"]) for w in workers)
             if total > max(MEMORY_CEILING_MB, own_mb + WORKER_FLOOR_MB):
-                w = max(workers, key=lambda w: (w["task"] is not None, _rss_mb(w["ps"])), default=None)
+                w = max(workers, key=lambda w: (w["task"] is not None, footprint_mb(w["ps"])), default=None)
                 if w is not None and w["task"] is not None:
                     try:
                         used = _cpu_s(w["ps"]) - w["cpu0"]
@@ -318,7 +415,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         used = 0.0
                     spent += used
                     log.info("%.0f MB in use, over the %.0f MB limit: stopped a task at %.0f MB%s", total, MEMORY_CEILING_MB,
-                             _rss_mb(w["ps"]), "" if solo else ", to run again alone")
+                             footprint_mb(w["ps"]), "" if solo else ", to run again alone")
                     if solo:
                         results[w["task"]] = OverMemory(used)
                         left -= 1
@@ -357,7 +454,7 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
         import psutil
 
         me = psutil.Process()
-        start_mb = me.memory_info().rss / 2**20  # a fresh worker: never retire below 1.25 x this
+        start_mb = footprint_mb(me)  # a fresh worker: never retire below 1.25 x this
     while True:
         job = conn.recv()
         if job is None:
@@ -368,9 +465,9 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
             conn.send(("error", traceback.format_exc()))
             continue
         retire = False
-        if me is not None and me.memory_info().rss / 2**20 > limit_mb:
+        if me is not None and footprint_mb(me) > limit_mb:
             drop_caches(_WORKER_CTX)
-            retire = me.memory_info().rss / 2**20 > max(limit_mb, 1.25 * start_mb)  # the kernel kept it
+            retire = footprint_mb(me) > max(limit_mb, 1.25 * start_mb)  # the kernel kept it
         conn.send(("done_retire" if retire else "done", result))
         if retire:
             return
@@ -466,6 +563,26 @@ def fill_task(ctx, mb) -> int:
     block = bytearray(int(mb) * 2**20)
     block[:: 4096] = b"x" * len(block[:: 4096])
     time.sleep(2.0)
+    return int(mb)
+
+
+def end_task(ctx, code) -> int:
+    """End this process with an exit code, or by a signal (code below 0); 0: return (for tests of lost workers)."""
+    if code < 0:
+        os.kill(os.getpid(), -code)
+        time.sleep(30)
+    if code > 0:
+        os._exit(code)
+    return code
+
+
+def climb_task(ctx, mb) -> int:
+    """Take mb megabytes of compressible data 50 at a time, about 500 a second (for tests of the memory limit)."""
+    held = []
+    for _ in range(int(mb) // 50):
+        held.append(bytearray(50 * 2**20))
+        held[-1][:: 4096] = b"x" * len(held[-1][:: 4096])
+        time.sleep(0.1)
     return int(mb)
 
 

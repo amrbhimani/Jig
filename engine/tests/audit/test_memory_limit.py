@@ -16,7 +16,9 @@ def ctx(bench_dir):
 def _own_mb() -> float:
     import psutil
 
-    return psutil.Process().memory_info().rss / 2**20
+    from jig.audit import parallel
+
+    return parallel.footprint_mb(psutil.Process())
 
 
 def test_tasks_that_pass_the_limit_together_run_again_alone(ctx, monkeypatch):
@@ -42,3 +44,42 @@ def test_this_process_drops_its_geometry_before_workers_start(ctx, monkeypatch):
     monkeypatch.setattr(parallel, "MEMORY_BUDGET_MB", _own_mb())
     parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.0, 0.0], cap_s=30.0)
     assert not ctx._local
+
+
+def test_the_footprint_counts_what_a_process_holds():
+    """Pages a process has written count in full, and go when it frees them."""
+    import mmap
+
+    before = _own_mb()
+    block = mmap.mmap(-1, 200 * 2**20)  # a mapping of its own: closing it gives the pages back at once
+    for at in range(0, len(block), 4096):
+        block[at] = 1
+    assert 190 <= _own_mb() - before <= 230
+    block.close()
+    assert _own_mb() - before < 40
+
+
+def test_memory_that_is_not_resident_counts_too(ctx, monkeypatch):
+    """macOS compresses what a worker has not touched for a while: its resident size falls to a few MB
+    and the memory is still held. Every process reads 20 MB resident here, as then; the task that
+    fills 900 MB is stopped all the same, and soon after it passes the limit."""
+    import psutil
+
+    from jig.audit import parallel
+
+    real = psutil.Process.memory_info
+    monkeypatch.setattr(psutil.Process, "memory_info", lambda self: real(self)._replace(rss=20 * 2**20))
+    monkeypatch.setattr(parallel, "WORKER_FLOOR_MB", 100.0)
+    limit = _own_mb() + 500.0
+    monkeypatch.setattr(parallel, "MEMORY_CEILING_MB", limit)
+    seen, held = [], parallel.footprint_mb
+
+    def watched(proc):
+        mb = held(proc)
+        seen.append(mb)
+        return mb
+
+    monkeypatch.setattr(parallel, "footprint_mb", watched)
+    out = parallel.run_capped(ctx, "jig.audit.parallel.climb_task", [900, 10], cap_s=60.0)
+    assert out[1] == 10 and isinstance(out[0], parallel.OverMemory)
+    assert max(seen) < 800, "stopped long after it passed the limit"
