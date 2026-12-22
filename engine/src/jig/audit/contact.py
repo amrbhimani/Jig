@@ -127,13 +127,11 @@ def covering_mesh(ctx, cid: str) -> tuple[np.ndarray, np.ndarray]:
         return v, t
     if cid not in _COVER:
         f = _scratch(ctx, cid, "cover")  # told once per audit, not once per worker process
-        if f is not None and f.is_file():
-            kept = np.load(f)
-        else:
+        kept = _read(f)
+        if kept is None:
             T, n = (np.zeros((0, 3, 3)), 0) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
             kept = np.concatenate([np.full((1, 3, 3), float(n)), T])  # the count, then the triangles (none: no gap)
-            if f is not None:
-                _write(f, kept)
+            _write(f, kept)
         _COVER[cid] = (kept[1:] if len(kept) > 1 else None, int(kept[0, 0, 0]))
     T = _COVER[cid][0]
     return (v, t) if T is None else (T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3))
@@ -549,12 +547,11 @@ def _kept(ctx, cid: str) -> np.ndarray | None:
     from jig.audit import geom, shared
 
     f = _scratch(ctx, cid, "mesh")
-    if f is not None and f.is_file():
-        T = np.load(f, mmap_mode="r")  # one copy in memory, whichever processes use it
+    T = _read(f, mapped=True)
+    if T is not None:
         return T if len(T) else None
     T = geom.solid_triangles(ctx.local_shape(cid), shared.MESH_MM)
-    if f is not None:
-        _write(f, np.zeros((0, 3, 3)) if T is None else T)
+    _write(f, np.zeros((0, 3, 3)) if T is None else T)
     return T
 
 
@@ -567,25 +564,33 @@ def _scratch(ctx, cid: str, what: str):
     return Path(ctx.opt.scratch_dir) / f"{hashlib.sha256(cid.encode()).hexdigest()[:24]}.{what}.npy"
 
 
+def _read(f, mapped: bool = False) -> np.ndarray | None:
+    """What another process of this audit has kept in the file; None when there is nothing to be read."""
+    if f is None or not f.is_file():
+        return None
+    try:
+        return np.load(f, mmap_mode="r" if mapped else None)  # mapped: one copy in memory, whichever processes use it
+    except (OSError, ValueError, EOFError):  # EOFError: an empty file
+        return None
+
+
 def _write(f, a: np.ndarray) -> None:
+    """Keep an array for the other processes of this audit. Only a saving: a file that cannot be written costs
+    them the work again, and never a measurement. (Windows does not replace a file that another process has
+    mapped: two made the same mesh, and a third was reading the first one's.)"""
     import os
 
+    if f is None or f.is_file():
+        return
     part = f.with_name(f"{os.getpid()}.{f.name}")
-    np.save(part, a)
-    os.replace(part, f)  # whole or not there at all, whoever else is writing it
-
-
-def face_counts(ctx, cid: str) -> tuple[int, int]:
-    """(faces, freeform faces) of an exact part, counted by the first process that needs them: the
-    others need not load the part for it."""
-    f = _scratch(ctx, cid, "faces")
-    if cid not in _ANALYTIC and f is not None and f.is_file():
-        n = np.load(f)
-        return int(n[0]), int(n[1])
-    an = analytic(ctx, cid)
-    if f is not None and not f.is_file():
-        _write(f, np.array([len(an), int((~an).sum())]))
-    return len(an), int((~an).sum())
+    try:
+        np.save(part, a)
+        os.replace(part, f)  # whole or not there at all, whoever else is writing it
+    except OSError:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass  # it goes with the folder
 
 
 def shrunk_mesh(ctx, cid: str) -> np.ndarray | None:

@@ -524,39 +524,22 @@ class Ctx:
 
     def _overlaps(self, zero: list, found: dict) -> tuple[dict, dict]:
         """What the parts of each pair at distance 0 share: (pair -> overlap_task's result, or why there is none,
-        counts). Every pair is asked by the same rule. Two parts with many faces get a quarter of the time
-        limit for it at first, and most need less. For those that run past it the meshes and a small move are asked, and then
-        the rule again with the whole time limit, so that the answer does not hang on how fast the computer is. What the
-        meshes and the move know stays only when that runs out too. (An overlap that the meshes show for certain and that is
-        only listed, a thread or a press fit, is not asked again.)"""
-        from collections import defaultdict
-
-        from jig.audit import parallel, shared
+        counts). Every pair is asked by the same rule and has the whole time limit at once: the first pair that uses a part
+        pays for loading and preparing it, so with a shorter first limit each pair stopped makes the next one late too. For
+        a pair that runs past the limit, what the meshes and a small move show counts instead, where they show something."""
+        from jig.audit import parallel
 
         cap = self.opt.exact_cap_s
 
-        def run(fn: str, pairs: list, limit, what: str) -> dict:
-            return dict(zip(pairs, parallel.run_capped(self, f"jig.audit.contact.{fn}", pairs, limit, progress=_log_progress(what))))
+        def run(fn: str, pairs: list, what: str) -> dict:
+            return dict(zip(pairs, parallel.run_capped(self, f"jig.audit.contact.{fn}", pairs, cap, progress=_log_progress(what))))
 
-        many = {p for p in zero if shared.heavy(self, *p)} if cap is not None and parallel.can_fork(self) else set()
-        over = run("overlap_task", [p for p in zero if p not in many], cap, "overlaps")
-        over |= run("overlap_task", [p for p in zero if p in many], None if cap is None else cap / 4, "overlaps of parts with many faces")
-        late = [p for p in zero if p in many and type(over[p]) in (parallel.TimedOut, parallel.OverMemory)]
-        meshes = run("mesh_overlap_task", late, cap, "overlaps by the meshes")
-        again = []
-        for p, r in meshes.items():
-            if isinstance(r, dict):
+        over = run("overlap_task", zero, "overlaps")
+        late = [p for p in zero if type(over[p]) in (parallel.TimedOut, parallel.OverMemory)]
+        for p, r in run("mesh_overlap_task", late, "overlaps by the meshes").items():
+            if isinstance(r, dict) and (not math.isnan(r["overlap_mm3"]) or r["below_mm"] is not None):
                 over[p] = r
-                if r["overlap_mm3"] > 0:  # not for NaN
-                    info = self._pair_info(*p, p, found[p], r, defaultdict(int))
-                    classify(self, info)
-                    if info.kind in INTENDED_OVERLAP:
-                        continue
-            again.append(p)
-        for p, r in run("overlap_task", again, cap, "overlaps, with the whole time").items():
-            if isinstance(r, dict) and not math.isnan(r["overlap_mm3"]) or not isinstance(over[p], dict):
-                over[p] = r
-        return over, {"many_faces": len(many), "past_a_quarter_of_the_time": len(late), "asked_again": len(again)}
+        return over, {"overlaps_past_the_limit": len(late)}
 
     def _pair_info(self, a: str, b: str, rep: tuple, r, ov, stats: dict) -> PairInfo | None:
         """PairInfo of (a, b) from the result for its group's first pair `rep` (moved into place)."""

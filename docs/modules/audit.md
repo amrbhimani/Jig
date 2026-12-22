@@ -193,14 +193,15 @@ triangles whose shadows overlap. A sweep of two parts with small meshes asks the
 the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
 middle, and if one is an overlap the sweep is walked again asking everywhere.
 
-In the pair stage every pair is asked by this one rule. Two parts with more than 300 faces between them, or 20 freeform
-ones, get a quarter of `exact_cap_s` for it at first: most need less. A pair that runs past that is asked without
-the kernel (`shared.without_kernel`: an overlap only where the meshes show one for certain, a touch only where the
-0.005 mm move frees the two), and then the rule once more with the whole limit, so that the report does not depend on how
-fast the computer is. What the first two know stays only when that runs out too: a touch, an `approximate` volume, or an
-unknown with its bound. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the touch
-floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a temporary
-folder.
+In the pair stage every pair is asked by this one rule, with the whole of `exact_cap_s` at once. A shorter first limit for
+parts with many faces was tried and taken out: the first pair that uses a part pays for loading and preparing it, a
+stopped pair costs its worker all of that, and so on slower machines most of such pairs ran past the short limit, one
+after the other, though none needs the whole one. A pair that runs past the
+limit is asked without the kernel (`shared.without_kernel`): an overlap only where the meshes show one for
+certain, its volume `approximate`; a touch only where the 0.005 mm move frees the two; otherwise unknown, with the
+bound that is known. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the
+touch floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a
+temporary folder; a process that cannot read or write there makes its own.
 
 ## Which joint values are looked at (`jig.audit.reach`, `jig.audit.firsthit`)
 

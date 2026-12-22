@@ -157,20 +157,6 @@ class Overlap:
                                   lambda v: meshsolid.shared_volume(A + v, B) <= tol, *box, self.centre())
 
 
-HEAVY_FACES, HEAVY_FREEFORM = 300, 20  # two parts with more faces than this between them: their boolean may take seconds
-
-
-def heavy(ctx, a: str, b: str) -> bool:
-    """Is the kernel's boolean of these two parts of a snapshot likely to be slow?"""
-    from jig.audit import contact
-
-    ca, cb = ctx.occ[a].component, ctx.occ[b].component
-    if contact.mesh_only(ctx, ca) or contact.mesh_only(ctx, cb):
-        return False  # not asked anyway
-    (na, fa), (nb, fb) = contact.face_counts(ctx, ca), contact.face_counts(ctx, cb)
-    return na + nb > HEAVY_FACES or fa + fb > HEAVY_FREEFORM
-
-
 def between(a, b, *, volume_tol_mm3: float = 1e-3, mover=None) -> Overlap:
     """What two solids share, as the module says. a, b: shapes, or Parts that keep their meshes.
     mover: moves a and measures its distance to b (default: Mover, on the shapes themselves)."""
