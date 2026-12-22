@@ -25,6 +25,12 @@ def missing_geometry_fix(root: Path) -> str:
             f"`jig snapshot prepare {root}`; `manifest.json` issues name each part")
 
 
+def _differs(root: Path) -> dict:
+    """The parts the team marked as different from the real robot, with their reasons."""
+    marks = store.read_team(root).differs
+    return {"differs": [{"occurrence": d.occurrence, "reason": d.reason} for d in marks]} if marks else {}
+
+
 def info(root: str | Path) -> dict:
     root = Path(root)
     manifest = store.read_manifest(root)
@@ -84,6 +90,7 @@ def info(root: str | Path) -> dict:
         },
         "joints": joints,
         **_field(root),
+        **_differs(root),
         "unknowns": {
             "joints_without_limits": no_limits,
             "components_without_material": no_material,

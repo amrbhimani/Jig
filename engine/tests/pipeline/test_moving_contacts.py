@@ -7,6 +7,7 @@ whose parts could reach a new part. The audit is the real one, on a small robot 
     arm     box x 200..210, y -5..5, z 0..60, locked at 0 deg about the X axis through z 0 (joint Arm)
     drawer  box x 300..340, y 100..140, z 0..20, locked at 0 mm along X (joint Drawer)
     race    a bearing: ring r 8 to 5 round the shaft at x 150..155, fixed
+    post    box x -100..-90, y 0..10, z 0..60, fixed, inside the assembly Frame:1
     holder  a Bearing Holder: ring r 8 to 5.5 round the shaft at x 175..180, fixed"""
 
 from __future__ import annotations
@@ -60,15 +61,20 @@ def small(tmp_path_factory):
         "arm": box((200, -5, 0), (210, 5, 60)),
         "drawer": box((300, 100, 0), (340, 140, 20)),
         "race": cut(cyl_x(150, 155, 0, 50, 8.0), cyl_x(149, 156, 0, 50, 5.0)),
+        "post": box((-100, 0, 0), (-90, 10, 60)),
         "holder": cut(cyl_x(175, 180, 0, 50, 8.0), cyl_x(174, 181, 0, 50, 5.5)),
     }
     names = {"race": "Ball Bearing", "holder": "Bearing Holder"}
     parts = [PartDef(id=k, name=names.get(k, k.title()), bodies=[BodyDef(name="Body1", material=ALU, solid=s)]) for k, s in solids.items()]
+    frame = PartDef(id="frame", name="Frame", bodies=[])  # an assembly: it only holds the post
     robot = RobotDef(
         name="small", documents=[SourceDocument(key="root", name="small", version=1, saved_at="2026-12-10T09:00:00Z", is_root=True)],
         default_material="Steel", materials=[MaterialDef(name=ALU, density_g_per_cm3=2.68), MaterialDef(name="Steel", density_g_per_cm3=7.85)],
-        parts=parts,
-        occurrences=[OccurrenceDef(id=f"{p.name}:1", name=f"{p.name}:1", part=p.id, grounded=p.id == "base", placement=tf.to_flat(np.eye(4))) for p in parts],
+        parts=[*parts, frame],
+        occurrences=[OccurrenceDef(id=f"{p.name}:1", name=f"{p.name}:1", part=p.id, grounded=p.id == "base", placement=tf.to_flat(np.eye(4)))
+                     for p in parts if p.id != "post"]
+        + [OccurrenceDef(id="Frame:1", name="Frame:1", part=frame.id, placement=tf.to_flat(np.eye(4))),
+           OccurrenceDef(id="Frame:1+Post:1", name="Post:1", part="post", parent="Frame:1", placement=tf.to_flat(np.eye(4)))],
         joints=[_turn("Shaft", "Shaft:1", None, None, "none"), _slide("Sled", "Sled:1", -20.0, 20.0),
                 _turn("Arm", "Arm:1", 0.0, 0.0, "both"), _slide("Drawer", "Drawer:1", 0.0, 0.0)],
         poses=[])
@@ -265,3 +271,113 @@ def test_the_nearest_radius_is_of_the_surface_not_of_its_corners():
 def test_a_text_is_listed_once_with_the_checks_it_came_from():
     rows = [{"id": "R1", "moving_contacts": [{"text": "a"}]}, {"id": "R2", "moving_contacts": [{"text": "a"}, {"text": "b"}]}, {"id": "R3"}]
     assert moving.texts(rows, "moving_contacts") == [{"ids": ["R1", "R2"], "text": "a"}, {"ids": ["R2"], "text": "b"}]
+
+
+# ---------------------------------------------------------------- parts marked as different on the real robot
+
+
+def _marked(small, tmp_path, occurrence, reason="moved 5 mm to the left"):
+    """A copy of the small robot with one part (or assembly) marked by the team."""
+    import shutil
+
+    from jig.snapshot import team
+    from jig.snapshot.loader import load
+
+    out = tmp_path / "marked" / "snapshot"
+    shutil.copytree(small.root, out)
+    if occurrence is not None:
+        team.set_differs(out, occurrence, reason, noted_by="the build lead")
+    return load(out)
+
+
+def _beside(gap, w=10):  # a block at this distance from the post's side
+    return box((-90 + gap, 0, 0), (-90 + gap + w, 10, 10))
+
+
+POST = "Frame:1+Post:1"
+
+
+@pytest.mark.parametrize("marked", [POST, "Frame:1"], ids=["on-the-part", "on-its-assembly"])
+@pytest.mark.parametrize(("gap", "attach", "how", "says"), [
+    (0.0, POST, ["mounts to", "touches"], ["where it sits on Post:1", "its contact with Post:1"]),
+    (0.0, None, ["touches"], ["its contact with Post:1"]),
+    (1.2, None, ["near"], ["the 1.20 mm gap to Post:1 as drawn"]),
+    (10.0, None, [], []),
+], ids=["mounted", "touching", "near", "far"])
+def test_a_marked_neighbour_is_said(small, tmp_path, marked, gap, attach, how, says):
+    raw, _ = _raw(tmp_path, attach=attach, min_mm=3)
+    res = _check(_marked(small, tmp_path, marked), raw, _beside(gap))
+    assert res["status"] == "pass", res.get("message")  # it still passes against the CAD
+    rows = res.get("differs_nearby", [])
+    assert [r["how"] for r in rows] == ([how] if how else [])
+    for r in rows:
+        assert r["uncertain"] == says and r["reason"] == "moved 5 mm to the left"
+        name = "Post:1" if marked == POST else "Frame:1"
+        assert r["text"].startswith(f'{name} is marked as different on the real robot (the build lead): "moved 5 mm to the left". ')
+        assert all(s in r["text"] for s in says)
+
+
+def test_an_unmarked_robot_says_nothing(small, tmp_path):
+    raw, _ = _raw(tmp_path, attach=POST)
+    assert "differs_nearby" not in _check(_marked(small, tmp_path, None), raw, _beside(0.0))
+
+
+def test_a_clearance_measured_through_a_motion_names_the_marked_part(small, tmp_path):
+    raw, _ = _raw(tmp_path, min_mm=1)
+    block = box((62, 100, 0), (70, 140, 20))  # the sled comes to x 60
+    res = _check(_marked(small, tmp_path, "Sled:1"), raw, block)
+    assert res["status"] == "pass"
+    (r,) = res["differs_nearby"]
+    assert r["uncertain"] == ["the 2.00 mm clearance to Sled:1"]
+
+
+def test_a_mark_is_said_without_a_clearance_requirement_and_redoes_a_cached_pass(small, tmp_path):
+    from jig.pipeline.brief import freeze
+    from jig.pipeline.runner import run
+    from jig.snapshot import team
+
+    root = _marked(small, tmp_path, None).root
+    raw, src = _raw(tmp_path, attach=POST)
+    raw["parts"][0]["params"] = {}
+    m = np.eye(4)
+    m[:3, 3] = (-90, 0, 0)
+    raw["parts"][0]["placement"]["matrix"] = m.ravel().tolist()
+    raw["requirements"] = [{"id": "R1", "kind": "bounding_box", "part": "ring", "size_mm": [10, 10, 10], "source": src}]
+    case = tmp_path / "run-case"
+    (case / "parts").mkdir(parents=True)
+    (case / "parts" / "ring.yaml").write_text(
+        "jig_part: 0\nname: Ring\nfeatures:\n  - sketch: Outline\n    plane: XY\n    entities:\n"
+        "      - rect: {corner: [0, 0], size: [10, 10]}\n  - extrude: Block\n    sketch: Outline\n    distance: 10\n", encoding="utf-8")
+    (case / "brief.json").write_text(json.dumps(raw), encoding="utf-8")
+    freeze(case / "brief.json", approved_by="user", approved_on="2026-12-21")
+
+    def go():
+        s = run(case / "brief.json", case / "parts", run_dir=case / "run", snapshot=root, stages=("fit",))
+        short = json.loads((case / "run" / "stage-fit.json").read_text(encoding="utf-8"))
+        assert short.get("differs_nearby") == s.get("differs_nearby") == compact(s).get("differs_nearby")
+        return s
+
+    assert "differs_nearby" not in go()
+    assert go()["rerun"] == []  # from the cache
+    team.set_differs(root, POST, "a new post, 2 mm thicker")
+    s = go()
+    assert s["rerun"] == ["style:ring"]
+    (row,) = s["differs_nearby"]
+    assert row["ids"] == ["style:ring"] and "a new post, 2 mm thicker" in row["text"] and "where it sits on Post:1" in row["text"]
+    team.clear_differs(root, POST)
+    assert "differs_nearby" not in go()
+
+
+def test_one_line_for_a_mark_several_checks_carry():
+    a = {"parts": ["Ring:1", "Post:1"], "names": ["Ring:1", "Post:1"], "reason": "moved", "noted_by": None, "uncertain": ["x", "y"]}
+    b = {**a, "parts": ["Clip:1", "Post:1"], "names": ["Clip:1", "Post:1"], "uncertain": ["y", "z"]}
+    (row,) = moving.texts([{"id": "style:ring", "differs_nearby": [a]}, {"id": "R1", "differs_nearby": [a, b]}], "differs_nearby")
+    assert row["ids"] == ["style:ring", "R1"]
+    assert row["text"].endswith("Checked against the CAD only, for Ring:1, Clip:1: x; y; z.")
+
+
+def test_snapshot_info_lists_the_marks(small, tmp_path):
+    from jig.snapshot.summary import info
+
+    assert info(_marked(small, tmp_path, POST).root)["differs"] == [{"occurrence": POST, "reason": "moved 5 mm to the left"}]
+    assert "differs" not in info(small.root)

@@ -1,4 +1,4 @@
-"""What a clearance check cannot decide about moving parts, said in its result rather than passed over.
+"""What the fit stage cannot decide, said in its results rather than passed over.
 
 - ``moving_contacts``: a new part and a part that moves against it (a joint moves one of the two and
   not the other) touch in the saved pose. The audit takes parts that touch as joined, so it measures
@@ -6,8 +6,12 @@
   the brief says the contact is meant.
 - ``positions_not_checked``: a joint locked at one value in the CAD moves parts that could reach a new
   part in another position. The new part is not on that joint, so nothing else says so.
+- ``differs_nearby``: a robot part the team marked as different from the real robot (itself, or an
+  assembly it belongs to) that a new part mounts to, touches, or comes near. What was measured against
+  it was measured against the CAD. Every placed part's style check carries what it mounts to and
+  touches, so this does not depend on the brief asking for a clearance.
 
-Neither changes the check's status."""
+None of them changes the check's status."""
 
 from __future__ import annotations
 
@@ -241,8 +245,134 @@ def positions_not_checked(ctx, r, unknowns: list[dict], focus: list[str], named_
     return out
 
 
+# ---------------------------------------------------------------- parts marked as different
+
+TOUCH_MM = 0.05  # the audit's contact tolerance
+MAX_UNCERTAIN = 6  # what one mark makes uncertain, listed at most
+
+
+def _marks(ov) -> dict[str, dict]:
+    """The team's marks as they are on disk now (what the check's cache key was made from)."""
+    from jig.snapshot import store
+
+    return {d.occurrence: {"reason": d.reason, "noted_by": d.noted_by} for d in store.read_team(ov.root).differs if d.occurrence in ov.occurrences}
+
+
+def _mark_of(ov, marks: dict, occ: str) -> str | None:
+    """The nearest mark on this occurrence or an assembly it is in."""
+    o = occ
+    while o is not None:
+        if o in marks:
+            return o
+        o = ov.occurrences[o].parent
+    return None
+
+
+def _differs_text(names: list[str], marked: str, reason: str, noted_by: str | None, uncertain: list[str]) -> str:
+    who = f" ({noted_by})" if noted_by else ""
+    more = f"; and {len(uncertain) - MAX_UNCERTAIN} more" if len(uncertain) > MAX_UNCERTAIN else ""
+    return (f"{marked} is marked as different on the real robot{who}: \"{reason}\". Checked against the CAD only, for "
+            f"{', '.join(names)}: {'; '.join(uncertain[:MAX_UNCERTAIN])}{more}.")
+
+
+def differs_nearby(ctx, parts: list[str], *, reach_mm: float = TOUCH_MM, rep: dict | None = None, interface=None) -> list[dict]:
+    """The marked robot parts these new parts mount to, touch or come within reach_mm of in the saved
+    pose, with what that makes uncertain. rep: the audit's result, for the clearances it measured
+    through the motions. interface: an interface requirement, for the part its holes line up with."""
+    ov, brief = ctx.ov, ctx.brief
+    marks = _marks(ov)
+    focus = {ov.new_occurrences[p]: p for p in parts if p in ov.new_occurrences}
+    if not marks or not focus:
+        return []
+    rows: dict[tuple[str, str], dict] = {}
+
+    def note(new: str, occ: str, how: str, text: str) -> None:
+        m = _mark_of(ov, marks, occ)
+        if m is None or "removed" in ov.occurrences[occ].tags:
+            return
+        row = rows.setdefault((new, m), {"parts": [new, m], "names": [ov.occurrences[new].name, ov.occurrences[m].name], **marks[m], "how": [], "uncertain": []})
+        if how not in row["how"]:
+            row["how"].append(how)
+        if text not in row["uncertain"]:
+            row["uncertain"].append(text)
+
+    def nm(occ: str) -> str:
+        return ov.occurrences[occ].name
+
+    if interface is not None:
+        for new in focus:
+            note(new, interface.occurrence, "mounts to", f"the holes that line up with {nm(interface.occurrence)} ({interface.id})")
+    for new, pid in focus.items():
+        at = brief.part(pid).placement.attach_to
+        if at is not None:
+            note(new, at, "mounts to", f"where it sits on {nm(at)}")
+    measured: dict[tuple[str, str], float] = {}
+    for c in (rep or {}).get("closest_all", []):
+        a, b = c["parts"]
+        for new, other in ((a, b), (b, a)):
+            if new in focus and not ov.is_new(other):
+                measured[(new, other)] = c["clearance_mm"]
+                what = f"the {c['clearance_mm']:.2f} mm clearance to {nm(other)}" if c["clearance_mm"] > TOUCH_MM else f"its contact with {nm(other)}"
+                note(new, other, "clearance measured to", what)
+    for new, other, d in _saved_gaps(ov, focus, marks, max(reach_mm, TOUCH_MM)):
+        if d is None:
+            note(new, other, "near", f"how near {nm(other)} is (it could not be measured)")
+        elif d <= TOUCH_MM:
+            note(new, other, "touches", f"its contact with {nm(other)}")
+        elif (new, other) not in measured:
+            note(new, other, "near", f"the {d:.2f} mm gap to {nm(other)} as drawn")
+    out = [rows[k] for k in sorted(rows)]
+    for row in out:
+        row["text"] = _differs_text(row["names"][:1], row["names"][1], row["reason"], row["noted_by"], row["uncertain"])
+    return out
+
+
+def _saved_gaps(ov, focus, marks: dict, reach: float) -> list[tuple[str, str, float | None]]:
+    """(new part, marked part, distance) for the marked parts within reach in the saved pose, nearest
+    first; the distance is None when the kernel could not measure it."""
+    ids, tree = ov.bvh(None)
+    row = {o: i for i, o in enumerate(ids)}
+    near = []
+    for new in focus:
+        k = row[new]
+        for i in tree.query_box(tree.lo[k], tree.hi[k], reach):
+            o = ids[i]
+            if not ov.is_new(o) and "removed" not in ov.occurrences[o].tags and _mark_of(ov, marks, o) is not None:
+                near.append((new, o))
+    if not near:
+        return []
+    from jig.audit import contact
+    from jig.audit.context import Ctx, Options
+
+    actx = Ctx(ov, Options(workers=1))
+    out = []
+    for new, o in near:
+        try:
+            r = contact.distance(actx, new, o, np.asarray(ov.placement(new)), np.asarray(ov.placement(o)), reach)
+        except RuntimeError:
+            out.append((new, o, None))
+            continue
+        if r.exact and r.distance_mm <= reach:
+            out.append((new, o, r.distance_mm))
+    return sorted(out, key=lambda t: (t[2] is not None, t[2] or 0.0, t[0], t[1]))
+
+
+def _merged(results: list[dict]) -> list[dict]:
+    """differs_nearby of several checks: one line for each mark, whatever the number of checks."""
+    by: dict[str, dict] = {}
+    for res in results:
+        for row in res.get("differs_nearby") or []:
+            m = by.setdefault(row["parts"][1], {"ids": [], "names": [], "uncertain": [], "row": row})
+            for key, values in (("ids", [res["id"]]), ("names", row["names"][:1]), ("uncertain", row["uncertain"])):
+                m[key] += [v for v in values if v not in m[key]]
+    return [{"ids": m["ids"], "text": _differs_text(m["names"], m["row"]["names"][1], m["row"]["reason"], m["row"]["noted_by"], m["uncertain"])}
+            for m in by.values()]
+
+
 def texts(results: list[dict], key: str) -> list[dict]:
     """[{ids, text}] of what the checks carry under key, each text once with the checks it came from."""
+    if key == "differs_nearby":
+        return _merged(results)
     seen: dict[str, list[str]] = {}
     for res in results:
         for row in res.get(key) or []:
@@ -250,4 +380,4 @@ def texts(results: list[dict], key: str) -> list[dict]:
     return [{"ids": ids, "text": t} for t, ids in seen.items()]
 
 
-KEYS = ("moving_contacts", "positions_not_checked")
+KEYS = ("moving_contacts", "positions_not_checked", "differs_nearby")

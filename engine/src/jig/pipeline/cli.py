@@ -86,7 +86,7 @@ def _check(args: argparse.Namespace) -> dict:
 
 # what `jig check` prints by default; the rest is in run/summary.json and the stage files (or --full)
 COMPACT_KEEP = ("status", "message", "part", "left_out", "stages", "failures", "next_failure", "back_to_planner", "stopped_on", "to_reviewer",
-                "audit_cut_off", "moving_contacts", "positions_not_checked",
+                "audit_cut_off", "moving_contacts", "positions_not_checked", "differs_nearby",
                 "rebuilt", "tokens_used", "tokens_added", "token_budget", "time_s")
 
 

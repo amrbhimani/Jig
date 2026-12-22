@@ -164,8 +164,9 @@ def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include
 def check_clearance(r, ctx: FitContext) -> dict:
     """The clearance result (_judge_clearance), plus what it cannot decide and must not pass over:
     `moving_contacts` (a new part touching a part that moves against it: a bearing, or a rub?) and
-    `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part). See
-    jig.pipeline.moving. Neither changes the status."""
+    `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part) and
+    `differs_nearby` (a robot part marked as different on the real robot). See jig.pipeline.moving.
+    None changes the status."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
@@ -183,6 +184,9 @@ def check_clearance(r, ctx: FitContext) -> dict:
     locked = moving.positions_not_checked(ctx, r, rep["unknowns"], focus, named_joints)
     if locked:
         res["positions_not_checked"] = locked
+    marked = moving.differs_nearby(ctx, parts, reach_mm=r.min_mm, rep=rep)
+    if marked:
+        res["differs_nearby"] = marked
     return res
 
 
