@@ -37,6 +37,7 @@ OVERLAP_TOL = 0.05  # or, when a depth is not known, share the same volume (a pa
 OVERLAP_TOL_MM3 = 0.05
 SHALLOW_MM = 0.1  # a clash measured shallower than this is listed after the others of its severity
 VENDORS = ("goBILDA", "REV")
+ABOUT = "These lines are about the CAD: a clash in it can be a design problem, a modelling mistake, or already different on the real robot."
 
 
 class Shapes:
@@ -378,7 +379,8 @@ def depth_text(d: float) -> str:
 
 
 def read(snap, report, protect=()) -> dict:
-    """{"findings": lines, "unknowns": lines} of a Report, or of a saved report's dict."""
+    """{"about": what the lines are about, "findings": lines, "unknowns": lines} of a Report, or of a saved
+    report's dict."""
     d = report if isinstance(report, dict) else {"findings": report.findings, "unknowns": report.unknowns}
     protect = set(protect) | {o for o in snap.occurrences if getattr(snap, "is_new", lambda _o: False)(o)}
-    return {"findings": finding_lines(snap, d["findings"], protect), "unknowns": unknown_lines(d["unknowns"])}
+    return {"about": ABOUT, "findings": finding_lines(snap, d["findings"], protect), "unknowns": unknown_lines(d["unknowns"])}

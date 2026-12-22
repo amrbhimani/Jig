@@ -137,7 +137,9 @@ jig audit robot/snapshot --pictures robot/findings
 ```
 
 ```
-{"ok":true,"counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":4,
+{"ok":true,"about":"These lines are about the CAD: a clash in it can be a design problem, a modelling
+  mistake, or already different on the real robot.",
+ "counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":4,
  "lines":{"findings":13,"blocker":4,"warning":7,"note":2},"top":[
  {"line":1,"findings":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to

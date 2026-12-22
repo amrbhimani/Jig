@@ -36,7 +36,9 @@ audit.load_rules()                          # the rules as data
 
 `report.lines` (and `lines` in the report file, first) is the same list as a person reads it
 (`jig.audit.groups`); `findings` and `unknowns` keep every pair, unchanged, and are what the fit
-stage uses. In the lines:
+stage uses. `lines.about` says once what they are: findings about the CAD, which can be a design problem, a
+modelling mistake, or already different on the real robot. The reply has the same sentence (`about`) before
+the counts. In the lines:
 - clashes in the saved pose of the same two shapes, in the same or the mirrored arrangement and equally
   deep, are one line with a count and every place; so are those of the same two components at other
   places along one shared axis (rollers on a shaft), equally deep and sharing the same volume. Equally

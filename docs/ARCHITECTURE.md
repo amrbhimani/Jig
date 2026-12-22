@@ -125,7 +125,7 @@ A finding is a plain dict:
 }
 ```
 
-`report.findings` holds every pair and is what the fit stage reads. `report.lines` (in the report file, and the source of the command's reply) is a second view of the same list, `{"findings": [...], "unknowns": [...]}`, made by `jig.audit.groups` from the snapshot and the findings alone. A findings line has the fields of the finding it shows, and:
+`report.findings` holds every pair and is what the fit stage reads. `report.lines` (in the report file, and the source of the command's reply) is a second view of the same list, `{"about": "...", "findings": [...], "unknowns": [...]}` (`about`: one sentence, that these are findings about the CAD and not the real robot), made by `jig.audit.groups` from the snapshot and the findings alone. A findings line has the fields of the finding it shows, and:
 
 ```python
 {

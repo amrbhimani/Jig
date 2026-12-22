@@ -545,6 +545,9 @@ def test_a_mixed_robot_adds_up_and_since_equals_a_full_audit(tmp_path, capsys):
     reports = {n: json.loads((tmp_path / f"{n}.json").read_text(encoding="utf-8")) for n in replies}
     for n, r in replies.items():
         d = reports[n]
+        # said once, before the counts and the lines, and on no line
+        assert list(r)[:3] == ["ok", "about", "counts"] and "about the CAD" in r["about"] and "real robot" in r["about"]
+        assert d["lines"]["about"] == r["about"] and not any("real robot" in x["summary"] for x in d["lines"]["findings"])
         shown = d["lines"]["findings"]
         assert sorted(i for x in shown for i in x["findings"]) == sorted(f["id"] for f in d["findings"])
         assert sum(x["count"] for x in shown) == len(d["findings"]) == sum(r["counts"].values()) and r["lines"]["findings"] == len(shown)

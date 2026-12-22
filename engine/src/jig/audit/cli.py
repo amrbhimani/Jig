@@ -134,6 +134,7 @@ def _main(args: argparse.Namespace) -> dict:
         **({"cut_off": cut["summary"]} if cut["cut_off"] else {}),
         **({"internal_error": errors["summary"]} if "summary" in errors else {}),
         **({"task_errors": errors["count"]} if errors else {}),
+        **({"about": report.lines["about"]} if report.findings else {}),
         "counts": report.counts(),
         "unknowns_count": len(report.unknowns),
         **({"touches": len(thin), "touches_are": "overlaps so thin that two surfaces are drawn in one place: listed in the report, not findings"} if thin else {}),
@@ -152,7 +153,7 @@ def _short(lines: dict, base: dict) -> dict:
     from jig.core import round_floats
 
     found, unknown = lines["findings"], lines["unknowns"]
-    front = ("ok", "cut_off", "internal_error", "task_errors", "counts", "unknowns_count")
+    front = ("ok", "cut_off", "internal_error", "task_errors", "about", "counts", "unknowns_count")
 
     def reply(n: int, chars: int, by_kind: bool, example: int, listed: int, kinds: int) -> dict:
         top = [{"line": x["line"], "findings": x["findings"][0] if x["count"] == 1 else f"{x['findings'][0]} and {x['count'] - 1} more",
