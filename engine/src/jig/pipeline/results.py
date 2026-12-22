@@ -4,7 +4,8 @@ Each stage writes two files:
 
 - ``stage-<stage>.json``: what an agent reads. Status, counts, every failure and unknown with its
   message (the message carries the numbers), the tightest margins among the checks that passed,
-  the unknowns the CAD cannot show (in the audit's words), and a status per check.
+  the unknowns the CAD cannot show (in the audit's words), contacts with moving parts and joint
+  positions that were not checked (jig.pipeline.moving), and a status per check.
 - ``stage-<stage>.detail.json``: every check's full result (measured values, limits, audit
   findings, assumptions), for when the summary is not enough.
 
@@ -14,6 +15,8 @@ the limit (0 at the limit, negative past it).
 """
 
 from __future__ import annotations
+
+from jig.pipeline import moving
 
 TIGHTEST = 3  # margins listed in a stage summary
 
@@ -114,6 +117,10 @@ def stage_summary(stage: str, results: list[dict], *, status: str, counts: dict,
                 unknowns.append(text)
     if unknowns:
         out["unknowns"] = unknowns
+    for key in moving.KEYS:  # not failures, and not to be passed over: the planner puts them to the user
+        rows = moving.texts(results, key)
+        if rows:
+            out[key] = rows
     if to_reviewer:
         out["to_reviewer"] = to_reviewer
     return out

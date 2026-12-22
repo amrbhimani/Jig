@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from jig.core import JigError, round_floats
+from jig.pipeline import moving
 from jig.pipeline.brief import canonical, require_frozen
 from jig.pipeline.impact import fingerprint, plan_checks, restate
 from jig.pipeline.results import TIGHTEST, headline, stage_summary
@@ -420,6 +421,9 @@ class Runner:
         cut = [{"id": r["id"], "cut_off": r["cut_off"]} for r in stage_out.get("fit", {}).get("checks", []) if r.get("cut_off")]
         if cut:
             summary["audit_cut_off"] = cut  # the fit stage's audit stopped at its deadline for these checks
+        for key in moving.KEYS:
+            if stage_short.get("fit", {}).get(key):
+                summary[key] = stage_short["fit"][key]
         if "to_reviewer" in stage_out.get("physics", {}):  # absent, not empty, when physics did not run
             summary["to_reviewer"] = stage_out["physics"]["to_reviewer"]
         state["history"].append({"loop": state["loop"], "brief_version": approval["version"], "status": status,
