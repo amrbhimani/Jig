@@ -131,6 +131,7 @@ class Ctx:
         mt = getattr(snap.manifest, "mesh_tolerance_mm", None)
         self.mesh_pad = float(mt) if mt else 0.5
         self._local: dict[str, object] = {}
+        self.worker_events: dict[str, int] = {}  # what became of the worker processes (parallel.EVENTS)
         self.task_errors: list[tuple] = []  # (stage, its tasks, [(task, parallel.TaskError)])
         self._rounds_local: dict[str, list] = {}
         self._pairs: dict[tuple[str, str], PairInfo] | None = None

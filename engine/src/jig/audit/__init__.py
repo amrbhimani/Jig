@@ -172,6 +172,8 @@ def run(
         "time_s": time.perf_counter() - t0,
         "time_by_check_s": times,
         "exact_shapes_loaded": len(ctx._local),
+        "worker_processes": {k: ctx.worker_events.get(k, 0) for k in parallel.EVENTS},
+        "memory": dict(parallel.MEMORY_COUNT),
     }
     return report
 

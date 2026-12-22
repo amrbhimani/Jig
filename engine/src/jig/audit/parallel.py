@@ -213,29 +213,62 @@ def _footprint_mac(pid: int) -> float | None:
         return None
 
 
+def _held_linux(status: str) -> float | None:
+    """MB a process holds, from the text of its /proc/PID/status: its own pages in RAM and what is swapped
+    out. Not the files it maps (libraries, shared by every worker), unless the kernel does not tell them apart."""
+    kb = {}
+    for ln in status.splitlines():
+        k, _, v = ln.partition(":")
+        if k in ("VmRSS", "RssAnon", "RssShmem", "VmSwap") and v.split() and v.split()[0].isdigit():
+            kb[k] = int(v.split()[0])
+    if "RssAnon" in kb:
+        return (kb["RssAnon"] + kb.get("RssShmem", 0) + kb.get("VmSwap", 0)) / 1024
+    return (kb["VmRSS"] + kb.get("VmSwap", 0)) / 1024 if "VmRSS" in kb else None
+
+
 def _footprint_linux(pid: int) -> float | None:
     try:
         with open(f"/proc/{pid}/status", encoding="ascii", errors="replace") as f:
-            kb = {k: int(v.split()[0]) for k, _, v in (ln.partition(":") for ln in f) if k in ("VmRSS", "VmSwap")}
-    except (OSError, ValueError, IndexError):
+            return _held_linux(f.read())
+    except OSError:
         return None
-    return sum(kb.values()) / 1024 if "VmRSS" in kb else None
+
+
+MEMORY_COUNT = {"how": "footprint"}  # what footprint_mb goes by in this process; "why" when it had to fall back
 
 
 def footprint_mb(proc) -> float:
     """The memory a process (psutil.Process) holds, wherever the system keeps it: in RAM, compressed or
     swapped out. Its resident size leaves the last two out: on a real robot a worker held 13 GB of which
-    19 MB was resident, so a limit on that never saw it. 0 for a process that has ended."""
+    19 MB was resident, so a limit on that never saw it. 0 for a process that has ended. Where the system
+    does not say, the resident size, with a warning once and in the report (checked.run.memory)."""
     import psutil
 
-    held = _footprint_mac(proc.pid) if sys.platform == "darwin" else _footprint_linux(proc.pid) if sys.platform.startswith("linux") else None
-    if held is not None:
-        return held
+    if sys.platform != "win32":
+        held = _footprint_mac(proc.pid) if sys.platform == "darwin" else _footprint_linux(proc.pid)
+        if held is not None:
+            return held
     try:
         m = proc.memory_info()
     except psutil.Error:
         return 0.0
-    return getattr(m, "private", m.rss) / 2**20  # Windows: private bytes, in RAM or not
+    private = getattr(m, "private", None)  # Windows: private bytes, in RAM or not
+    if private is None:
+        try:
+            gone = proc.status() == psutil.STATUS_ZOMBIE
+        except psutil.Error:
+            gone = True
+        if not gone and "why" not in MEMORY_COUNT:
+            MEMORY_COUNT.update(how="resident size", why="the system did not give the process's footprint: memory that is compressed or swapped out is not counted")
+            log.warning("memory limit: %s", MEMORY_COUNT["why"])
+    return (m.rss if private is None else private) / 2**20
+
+
+EVENTS = ("started", "retired_for_memory", "stopped_for_memory", "run_again_alone", "over_memory", "stopped_at_limit", "lost")
+
+
+def _count(ctx, what: str, n: int = 1) -> None:
+    ctx.worker_events[what] = ctx.worker_events.get(what, 0) + n
 
 
 def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks: int = 2, progress=None,
@@ -317,6 +350,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         there.close()
         w = {"proc": p, "ps": psutil.Process(p.pid), "conn": here, "task": None, "since": 0.0, "cpu0": 0.0, "ready": False}
         workers.append(w)
+        _count(ctx, "started")
         return w
 
     def stop(w):
@@ -330,13 +364,14 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
             try:
                 w["ps"].cpu_times()
             except psutil.Error:  # on its way out: its exit code comes in a moment
-                w["proc"].join(timeout=5)
+                w["proc"].join(timeout=2)
         return bool(w["proc"].exitcode)
 
     def lose(w):
         """Take out a worker whose process has ended by itself; its task is lost, the others go on."""
         nonlocal left, failed_starts
-        w["proc"].join(timeout=5)
+        w["proc"].join(timeout=2)
+        _count(ctx, "lost")
         code = w["proc"].exitcode
         workers.remove(w)
         w["conn"].close()
@@ -388,6 +423,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     stop(w)
                 workers.clear()
                 start()
+                _count(ctx, "run_again_alone")
                 todo.append(alone.popleft())
             for w in workers[:]:
                 if w["ready"] and w["task"] is None and todo:
@@ -423,10 +459,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                     if progress:
                         progress(len(tasks) - left, len(tasks))
                     if kind == "done_retire":  # past its memory share even with its caches dropped
-                        w["proc"].join(timeout=30)
-                        if w["proc"].is_alive():
-                            w["proc"].kill()
-                        w["conn"].close()
+                        _count(ctx, "retired_for_memory")
+                        stop(w)  # its result is here: no waiting for it to end by itself, the others are watched meanwhile
                         workers.remove(w)
                         if todo:
                             start()
@@ -446,6 +480,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         lose(w)
                         continue
                     results[w["task"]] = TimedOut(used)
+                    _count(ctx, "stopped_at_limit")
                     spent += used
                     left -= 1
                     if progress:
@@ -469,11 +504,13 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                              footprint_mb(w["ps"]), "" if solo else ", to run again alone")
                     if solo:
                         results[w["task"]] = OverMemory(used)
+                        _count(ctx, "over_memory")
                         left -= 1
                         if progress:
                             progress(len(tasks) - left, len(tasks))
                     else:
                         alone.append(w["task"])
+                    _count(ctx, "stopped_for_memory")
                     stop(w)
                     workers.remove(w)
                     if todo:
