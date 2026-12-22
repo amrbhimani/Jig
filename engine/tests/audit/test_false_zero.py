@@ -261,7 +261,7 @@ def test_no_check_asks_the_kernel_for_a_shared_volume_by_itself():
 
     root = Path(jig.__file__).parent
     asks = re.compile(r"geom\.(common|common_local|_common_of)\(|BRepAlgoAPI_Common|BOPAlgo_COMMON")
-    found = {str(f.relative_to(root)) for f in root.rglob("*.py") if asks.search(f.read_text(encoding="utf-8"))}
+    found = {f.relative_to(root).as_posix() for f in root.rglob("*.py") if asks.search(f.read_text(encoding="utf-8"))}
     assert found <= {"audit/geom.py", "audit/shared.py", "snapshot/geometry.py"}
 
 
