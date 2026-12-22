@@ -183,3 +183,27 @@ def test_a_folder_that_is_not_a_snapshot(clean_dir, tmp_path):
     with pytest.raises(JigError) as e:
         load(clean_dir)  # the robot folder, which holds the snapshot one level down
     assert e.value.code == "not_a_snapshot" and "snapshot" in e.value.data["fix"]
+
+
+@pytest.mark.parametrize("name, at", [("structure.json", ("components", 0, "geometry")), ("structure.json", ("occurrences", 0)), ("motion.json", ()), ("manifest.json", ())])
+def test_a_snapshot_with_a_field_this_version_does_not_know_says_so(copy, name, at):
+    """A later version adds a field: the error says that the snapshot is newer, names the field, and what to do."""
+    data = json.loads((copy / name).read_text(encoding="utf-8"))
+    d = data
+    for k in at:
+        d = d[k]
+    d["added_later"] = 3
+    (copy / name).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(JigError) as e:
+        load(copy)
+    assert e.value.code == "snapshot_newer" and "newer Jig" in e.value.message and "added_later" in e.value.message
+    assert e.value.data["fields"] == ["added_later"] and "update Jig" in e.value.data["fix"]
+
+
+def test_an_unknown_field_in_the_hand_written_team_file_is_not_a_newer_version(copy):
+    path = copy / store.TEAM
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    path.write_text(json.dumps({**data, "naemd_poses": []}), encoding="utf-8")
+    with pytest.raises(JigError) as e:
+        store.read_team(copy)
+    assert e.value.code == "snapshot_invalid" and e.value.data["where"] == "naemd_poses"

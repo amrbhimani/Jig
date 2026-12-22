@@ -157,7 +157,7 @@ jig audit robot/snapshot --pictures robot/findings
   were not checked as Transfer B moves, alone or with another joint: a deeper clash, or one elsewhere,
   is possible."},
  {"kind":"joint_no_limits","summary":"The Turret joint has no limits: its real range is unknown,
-  so the sweeps cover a full turn."},
+  so it is checked only as far as it turns freely."},
  {"kind":"note_contradicts_cad","summary":"Note 'Team notes' (2026-10-02) says \"The transfer
   channel is about 146 mm wide between the side plates.\"; the CAD has 88.0 mm ..., 58.0 mm different.
   Which one is the real robot?"},

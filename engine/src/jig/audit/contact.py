@@ -14,12 +14,14 @@ answered in stages, each exact about what it rules out:
    tolerance of the other, so the parts do not touch (MESH_SAFETY allows for a mesh a little
    further from its surface than asked).
 2. Faces. Only the faces of each part whose boxes meet a near chunk (grown by MESH_SAFETY x d)
-   can hold a contact point. Those faces are meshed finely (FINE_MM, once per face) and their
-   triangles measured against each other in numpy (jig.audit.trimesh). A face pair's triangle
-   distance less both meshes' deviation (MESH_SAFETY x FINE_MM each) is a lower bound for it; face
-   pairs are measured exactly in order of triangle distance until that bound passes the best
-   distance found (or the contact tolerance), and the search stops at the first zero. A face that
-   will not mesh is measured against every face of the other part whose box is near. A mesh-only
+   can hold a contact point, and of those only the ones whose surfaces do not keep them apart
+   (surface_bounds). They are meshed finely (FINE_MM, once per face); OpenCascade's triangle search
+   picks out the faces that may be near (it misses none, but names some that are not), and the
+   triangles of those are measured in numpy (jig.audit.trimesh). A face pair's triangle distance less
+   both meshes' deviation (MESH_SAFETY x FINE_MM each) is a lower bound for it; face pairs are
+   measured exactly in order of triangle distance until that bound passes the best distance found
+   (or the contact tolerance), and the search stops at the first zero. A face that will not mesh is
+   stood in for by the patch of surface it is trimmed from. A mesh-only
    part (a hidden part imported as triangles) is its own triangles: its chunks are measured as
    they are, and between two such parts the triangle distance is the answer. (The exact distance
    of two B-spline faces, a thread's or a tyre's, can take seconds; most face pairs whose boxes
@@ -27,7 +29,7 @@ answered in stages, each exact about what it rules out:
 3. Containment. Two surfaces that never meet are either apart or one part lies wholly inside the
    other; a point-in-solid test settles which, for each solid whose own points all lie in the other's box.
 
-The overlap volume of parts at zero distance is a separate task (overlap_task): a boolean.
+Whether parts at zero distance overlap is a separate task (overlap_task, jig.audit.shared).
 """
 
 from __future__ import annotations
@@ -38,7 +40,6 @@ MESH_SAFETY = 1.5  # the window allows each mesh to stray 1.5 times its toleranc
 FINE_MM = 0.03  # second stage: the candidate faces alone, meshed this finely
 CHUNK_TRIANGLES = 128
 TOUCH_MM = 1e-7  # a distance this small is zero: the parts touch or overlap
-DIRECT_PAIRS = 50  # analytic faces only, and at most this many face pairs: measure them directly (above it the fine meshes were faster on a real robot)
 
 
 # ---------------------------------------------------------------- per-process caches
@@ -50,7 +51,9 @@ _OWNER: list = [None]  # weak reference to the snapshot the caches were filled f
 _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
-_FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
+_FINE: dict = {}  # (component, face index) -> its fine triangles
+_MESHED: dict = {}  # (component, face index) -> the face (or the patch it lies on) with its fine mesh
+_COVER: dict = {}  # component -> (triangles that cover it when its coarse mesh has a gap, else None; faces stood in for)
 _CLOSED: dict = {}  # component -> its whole closed mesh (closed_mesh)
 _SHRUNK: dict = {}  # component -> the same drawn in a little (shrunk_mesh)
 _SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
@@ -64,6 +67,8 @@ def clear_caches() -> None:
     _FACES.clear()
     _ANALYTIC.clear()
     _FINE.clear()
+    _COVER.clear()
+    _MESHED.clear()
     _CLOSED.clear()
     _SHRUNK.clear()
     _SURF.clear()
@@ -106,6 +111,67 @@ def _morton(q: np.ndarray) -> np.ndarray:
     return out
 
 
+def covering_mesh(ctx, cid: str) -> tuple[np.ndarray, np.ndarray]:
+    """The component's coarse mesh (vertices, triangles), with nothing of the part left out.
+
+    A few faces of real parts do not mesh, or mesh with a piece missing, and the snapshot's mesh then has
+    a gap (26 of a real robot's 365 parts): another part could touch the face there with no triangle
+    near. A part whose mesh is not closed is meshed again here, and each face that does not mesh, or lies
+    at a gap, is covered by the whole patch of surface it is trimmed from, which contains it; one that has
+    no such mesh either, by its box. So "no triangle within the window" always means that the part is not there."""
+    from jig.audit import trimesh
+
+    v, t = ctx.snap.local_mesh(cid)
+    v, t = np.asarray(v, dtype=np.float64), np.asarray(t, dtype=np.int64)
+    if mesh_only(ctx, cid):
+        return v, t
+    if cid not in _COVER:
+        _COVER[cid] = (None, 0) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
+    T = _COVER[cid][0]
+    return (v, t) if T is None else (T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3))
+
+
+def open_meshes(ctx, *occ_ids: str) -> dict[str, int]:
+    """Of these parts, those whose snapshot mesh has a gap: component -> faces that a patch or a box
+    stands in for (0: every face meshed when it was tried again)."""
+    cids = {ctx.occ[o].component for o in occ_ids}
+    return {c: _COVER[c][1] for c in sorted(cids) if _COVER.get(c, (None, 0))[0] is not None}
+
+
+def _gap_cover(ctx, cid: str) -> tuple[np.ndarray, int]:
+    """Triangles near every point of the part's surface, also where a face does not mesh (covering_mesh),
+    and the number of faces that a patch or a box stands in for."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepTools import BRepTools
+
+    from jig.audit import geom, trimesh
+
+    shape = ctx.local_shape(cid)
+    fs = geom.faces(shape)
+    meshes = geom.face_triangles(shape, ctx.mesh_pad, 0.5)
+    whole = [m for m in meshes if m is not None]
+    own = np.repeat([k for k, m in enumerate(meshes) if m is not None], [len(m) for m in whole]) if whole else np.zeros(0, int)
+    gaps = set(own[trimesh.open_triangles(np.concatenate(whole))].tolist()) if whole else set()
+    out = [np.zeros((0, 3, 3)), *whole]
+    for k, f in enumerate(fs):
+        if meshes[k] is not None and k not in gaps:
+            continue
+        T = None
+        try:
+            patch = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(f), *BRepTools.UVBounds_s(f), 1e-6)
+            T = geom.face_triangles(patch.Face(), ctx.mesh_pad, 0.5)[0] if patch.IsDone() else None
+        except Exception:  # noqa: BLE001 - a surface the kernel cannot bound: its box does
+            T = None
+        if T is None:
+            lo, hi = geom.bbox(f, optimal=False)
+            c = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+            T = np.array([c[[a, b, d]] for a, b, d, e in q] + [c[[a, d, e]] for a, b, d, e in q])
+        out.append(T)
+    return np.concatenate(out), len(out) - 1 - len(whole)
+
+
 def chunks(ctx, cid: str) -> dict:
     """The component's coarse mesh in chunks of CHUNK_TRIANGLES nearby triangles (Z-order of their
     centres), with each chunk's box in the part frame. OpenCascade faces are made per chunk on
@@ -113,9 +179,7 @@ def chunks(ctx, cid: str) -> dict:
     _own(ctx)
     c = _CHUNKS.get(cid)
     if c is None:
-        v, t = ctx.snap.local_mesh(cid)
-        v = np.asarray(v, dtype=np.float64)
-        t = np.asarray(t, dtype=np.int64)
+        v, t = covering_mesh(ctx, cid)
         if len(t):
             cent = v[t].mean(axis=1)
             lo, hi = cent.min(axis=0), cent.max(axis=0)
@@ -397,24 +461,50 @@ def mesh_only(ctx, cid: str) -> bool:
     return bool(g is not None and g.mesh_only)
 
 
-def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
-    """Face k of the component meshed to FINE_MM (once), as triangles (n,3,3) in the part frame;
-    None if it would not mesh."""
+def _meshed(ctx, cid: str, k: int):
+    """Face k of the component carrying a FINE_MM mesh (made once; it stays on the face). A face
+    that will not mesh (a few small cones on real parts) is stood in for by the whole patch of
+    surface it is trimmed from, which contains it: the patch can only be nearer than the face.
+    None if neither meshes."""
     _own(ctx)
     key = (cid, k)
-    _own(ctx)
-    if key not in _FINE:
+    if key not in _MESHED:
         from OCP.BRep import BRep_Tool
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        from OCP.BRepTools import BRepTools
         from OCP.TopLoc import TopLoc_Location
         from OCP.TopoDS import TopoDS
 
-        f = faces(ctx, cid)[0][k]
-        BRepMesh_IncrementalMesh(f, FINE_MM, False, 0.25, False)  # one thread: workers run in parallel already
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(TopoDS.Face(f), loc)
-        out = None
-        if tri is not None and tri.NbTriangles() > 0:
+        def mesh(f):
+            BRepMesh_IncrementalMesh(f, FINE_MM, False, 0.25, False)  # one thread: workers run in parallel already
+            tri = BRep_Tool.Triangulation_s(TopoDS.Face(f), TopLoc_Location())
+            return f if tri is not None and tri.NbTriangles() > 0 else None
+
+        f = TopoDS.Face(faces(ctx, cid)[0][k])
+        out = mesh(f)
+        if out is None:
+            u0, u1, v0, v1 = BRepTools.UVBounds_s(f)
+            patch = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(f), u0, u1, v0, v1, 1e-6)
+            out = mesh(patch.Face()) if patch.IsDone() else None
+        _MESHED[key] = out
+    return _MESHED[key]
+
+
+def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
+    """The fine mesh of face k of the component (_meshed) as triangles (n,3,3) in the part frame;
+    None if it has none."""
+    _own(ctx)
+    key = (cid, k)
+    if key not in _FINE:
+        from OCP.BRep import BRep_Tool
+        from OCP.TopLoc import TopLoc_Location
+        from OCP.TopoDS import TopoDS
+
+        f, out = _meshed(ctx, cid, k), None
+        if f is not None:
+            loc = TopLoc_Location()
+            tri = BRep_Tool.Triangulation_s(TopoDS.Face(f), loc)
             v = np.array([(q.X(), q.Y(), q.Z()) for q in (tri.Node(i) for i in range(1, tri.NbNodes() + 1))])
             t = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], dtype=np.int64) - 1
             if not loc.IsIdentity():
@@ -433,16 +523,61 @@ def closed_mesh(ctx, cid: str) -> np.ndarray | None:
     of it can be made. Made once."""
     _own(ctx)
     if cid not in _CLOSED:
-        from jig.audit import geom, shared, trimesh
+        from jig.audit import trimesh
 
         if mesh_only(ctx, cid):
             v, t = ctx.snap.local_mesh(cid)
             T = np.asarray(v, dtype=np.float64)[np.asarray(t, dtype=np.int64)]
             T = T if trimesh.closed(T) else None
         else:
-            T = geom.solid_triangles(ctx.local_shape(cid), shared.MESH_MM)
+            T = _kept(ctx, cid)
         _CLOSED[cid] = T
     return _CLOSED[cid]
+
+
+def _kept(ctx, cid: str) -> np.ndarray | None:
+    """An exact part's closed mesh, made by the first process of this audit that needs it and read
+    by the others (Options.scratch_dir, removed when the audit ends)."""
+    from jig.audit import geom, shared
+
+    f = _scratch(ctx, cid, "mesh")
+    if f is not None and f.is_file():
+        T = np.load(f, mmap_mode="r")  # one copy in memory, whichever processes use it
+        return T if len(T) else None
+    T = geom.solid_triangles(ctx.local_shape(cid), shared.MESH_MM)
+    if f is not None:
+        _write(f, np.zeros((0, 3, 3)) if T is None else T)
+    return T
+
+
+def _scratch(ctx, cid: str, what: str):
+    import hashlib
+    from pathlib import Path
+
+    if not ctx.opt.scratch_dir:
+        return None
+    return Path(ctx.opt.scratch_dir) / f"{hashlib.sha256(cid.encode()).hexdigest()[:24]}.{what}.npy"
+
+
+def _write(f, a: np.ndarray) -> None:
+    import os
+
+    part = f.with_name(f"{os.getpid()}.{f.name}")
+    np.save(part, a)
+    os.replace(part, f)  # whole or not there at all, whoever else is writing it
+
+
+def face_counts(ctx, cid: str) -> tuple[int, int]:
+    """(faces, freeform faces) of an exact part, counted by the first process that needs them: the
+    others need not load the part for it."""
+    f = _scratch(ctx, cid, "faces")
+    if cid not in _ANALYTIC and f is not None and f.is_file():
+        n = np.load(f)
+        return int(n[0]), int(n[1])
+    an = analytic(ctx, cid)
+    if f is not None and not f.is_file():
+        _write(f, np.array([len(an), int((~an).sum())]))
+    return len(an), int((~an).sum())
 
 
 def shrunk_mesh(ctx, cid: str) -> np.ndarray | None:
@@ -523,6 +658,8 @@ def contact(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
         best = _staged(ctx, a, b, Pa, Pb, tol, stats)
     except NotMeasured as e:
         return {"not_measured": str(e), **stats}
+    if gaps := open_meshes(ctx, a, b):
+        stats["open_meshes"] = gaps
     inner = _inside(ctx, a, b, Pa, Pb) if best[0] > TOUCH_MM else None  # surfaces apart: one may hold the other
     if inner is not None:
         p = inner[1]
@@ -560,9 +697,7 @@ def _stages(ctx, a, b, Pa, Pb, tol: float, stats: dict):
     if near is None:
         return (np.inf, None, None)
     if not mesh_only(ctx, ctx.occ[a].component) and not mesh_only(ctx, ctx.occ[b].component):
-        done, best = _direct(ctx, a, b, Pa, Pb, near, tol, pad, stats)
-        if done:
-            return best
+        return _closest_faces(ctx, a, b, Pa, Pb, near, tol, pad, stats)
     A = _side(ctx, a, Pa, near[0], near[1], near[4], near[2], near[3], tol, pad)
     B = _side(ctx, b, Pb, near[2], near[3], near[5], near[0], near[1], tol, pad)
     stats["faces"] = [A["nfaces"], B["nfaces"]]
@@ -702,51 +837,93 @@ def _measured(ctx, a, b, ca, cb, Pa, Pb, la, ha, lb, hb, moa: bool, mob: bool, d
     return r
 
 
-def _direct(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
-    """(True, best) when the faces near the other part are all analytic and their pairs few: then
-    each face pair is measured exactly, in order of box distance, without fine meshes. (False,
-    None) otherwise."""
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.Extrema import Extrema_ExtFlag_MIN
+def _closest_faces(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
+    """(distance, point on a, point on b) of two exact parts when it is within tol (else a distance
+    above tol, or inf).
 
-    from jig.audit import geom
+    Face pairs whose boxes or surfaces (surface_bounds) keep them farther apart than tol need no
+    more. The faces of the others are meshed finely, and OpenCascade's triangle search names those
+    whose meshes may come within tol plus both meshes' deviation: it is quick and misses none, but
+    also names some that are farther apart. The triangles of the named faces are measured in numpy
+    (trimesh); a face pair's triangle distance less both deviations is a lower bound for its exact
+    distance, and face pairs are measured exactly in order of triangle distance until that bound
+    passes the best distance found. The search stops at the first zero. A face that will not mesh at
+    all is measured against every face of the other part whose box is within tol."""
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepExtrema import BRepExtrema_ShapeProximity
+    from OCP.TopoDS import TopoDS_Compound
+
+    from jig.audit import geom, trimesh
 
     ca, cb = ctx.occ[a].component, ctx.occ[b].component
-    ia, la, ha = _faces_near(ctx, a, Pa, near[0], near[1], MESH_SAFETY * pad)
-    jb, lb, hb = _faces_near(ctx, b, Pb, near[2], near[3], MESH_SAFETY * pad)
-    # face pairs whose surfaces alone keep them farther apart than tol (a shaft in a clearance
-    # hole: coaxial cylinders) need no measuring; with none left, the parts are apart. More than
-    # DIRECT_PAIRS of the others is too many for this path, so no more than that are gathered
-    kept, n = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0))], 0
-    for i, j, g in _box_blocks(la, ha, lb, hb, tol):
-        keep = surface_bounds(ctx, ca, ia[i], Pa, cb, jb[j], Pb) <= tol
+    ka, la, ha = _faces_near(ctx, a, Pa, near[0], near[1], MESH_SAFETY * pad)
+    kb, lb, hb = _faces_near(ctx, b, Pb, near[2], near[3], MESH_SAFETY * pad)
+    ua, ub = np.zeros(len(ka), dtype=bool), np.zeros(len(kb), dtype=bool)
+    for i, j, _ in _box_blocks(la, ha, lb, hb, tol):
+        keep = surface_bounds(ctx, ca, ka[i], Pa, cb, kb[j], Pb) <= tol
+        ua[i[keep]] = True
+        ub[j[keep]] = True
         stats["surface_pairs"] = stats.get("surface_pairs", 0) + int((~keep).sum())
-        kept.append((i[keep], j[keep], g[keep]))
-        n += int(keep.sum())
-        if n > DIRECT_PAIRS:
-            return False, None
-    i, j, g = (np.concatenate(x) for x in zip(*kept))
-    if len(i) > DIRECT_PAIRS or not analytic(ctx, ca)[ia[i]].all() or not analytic(ctx, cb)[jb[j]].all():
-        return False, None
-    stats["faces"] = [len(np.unique(i)), len(np.unique(j))]
-    stats["face_pairs"] = len(i)
-    stats["path"] = "analytic"
-    fa, fb = faces(ctx, ca)[0], faces(ctx, cb)[0]
+    ka, la, ha, kb, lb, hb = ka[ua], la[ua], ha[ua], kb[ub], lb[ub], hb[ub]
+    stats["faces"] = [len(ka), len(kb)]
     best = (np.inf, None, None)
-    for k in np.argsort(g, kind="stable"):
-        if g[k] > min(best[0], tol) or best[0] <= TOUCH_MM:
-            break
-        m = BRepExtrema_DistShapeShape()
-        m.LoadS1(geom.place(fa[int(ia[i[k]])], Pa))
-        m.LoadS2(geom.place(fb[int(jb[j[k]])], Pb))
-        m.SetFlag(Extrema_ExtFlag_MIN)
-        m.Perform()
-        stats["exact_face_pairs"] += 1
-        if not (m.IsDone() and m.NbSolution()):
-            stats["failed_face_pairs"] = stats.get("failed_face_pairs", 0) + 1
-        elif m.Value() < best[0]:
-            best = (float(m.Value()), geom._pt(m.PointOnShape1(1)), geom._pt(m.PointOnShape2(1)))
-    return True, best
+    if not len(ka) or not len(kb):
+        return best
+    mesh_a, mesh_b = [_meshed(ctx, ca, int(k)) for k in ka], [_meshed(ctx, cb, int(k)) for k in kb]
+    oka, okb = np.array([f is not None for f in mesh_a]), np.array([f is not None for f in mesh_b])
+    placed: dict = {}
+
+    def face(side, own, tri, P, cid):
+        k = (cid, own, P is Pa)
+        f = placed.get(k)
+        if f is None:
+            f = placed[k] = geom.place(faces(ctx, cid)[0][own], P)
+        return f
+
+    def measure(jobs, best):
+        return _measure_jobs(jobs, best, face, {}, {}, Pa, Pb, ca, cb, tol, stats)
+
+    ma, mb = np.nonzero(oka)[0], np.nonzero(okb)[0]
+    dev = 2 * MESH_SAFETY * FINE_MM
+    if len(ma) and len(mb):
+        def compound(meshes, P):
+            comp = TopoDS_Compound()
+            bld = BRep_Builder()
+            bld.MakeCompound(comp)
+            for f in meshes:
+                bld.Add(comp, geom.place(f, P))
+            return comp
+
+        prox = BRepExtrema_ShapeProximity(tol + dev)
+        if not (prox.LoadShape1(compound([mesh_a[k] for k in ma], Pa)) and prox.LoadShape2(compound([mesh_b[k] for k in mb], Pb))):
+            raise RuntimeError("mesh proximity search could not load the fine meshes")
+        prox.Perform()
+        if prox.IsDone():  # OpenCascade's IsDone: some triangles may be within the distance
+            m1, m2 = prox.OverlapSubShapes1(), prox.OverlapSubShapes2()
+            na = [int(ka[k]) for n, k in enumerate(ma) if m1.IsBound(n)]
+            nb = [int(kb[k]) for n, k in enumerate(mb) if m2.IsBound(n)]
+            if na and nb:
+                TA, TB = [_world(_fine(ctx, ca, k), Pa) for k in na], [_world(_fine(ctx, cb, k), Pb) for k in nb]
+                own_a, own_b = np.repeat(na, [len(t) for t in TA]), np.repeat(nb, [len(t) for t in TB])
+                TA, TB = np.concatenate(TA), np.concatenate(TB)
+
+                def near_faces(slack: float) -> list:
+                    p, q, d = trimesh.owner_distances(TA, TB, own_a, own_b, tol + dev, slack)
+                    return [(float(x) - dev, float(x), ("a", int(f), -1), ("b", int(g), -1)) for f, g, x in zip(p, q, d)]
+
+                # the surfaces are within dev of the meshes: no farther apart than the closest triangles
+                # plus dev, so face pairs whose triangles are 2 dev beyond those cannot be the closest
+                jobs = near_faces(2 * dev + 1e-6)
+                best = measure(jobs, best)
+                if jobs and best[0] > jobs[0][1] + dev:  # not where the meshes had it: leave nothing out
+                    best = measure(near_faces(np.inf), best)
+    if not (oka.all() and okb.all()) and best[0] > TOUCH_MM:
+        jobs = []
+        for i, j, g in _box_blocks(la, ha, lb, hb, tol):
+            bad = ~(oka[i] & okb[j])
+            jobs += [(float(x), float(x), ("a", int(ka[p]), -1), ("b", int(kb[q]), -1)) for p, q, x in zip(i[bad], j[bad], g[bad])]
+        best = measure(jobs, best)
+    return best
 
 
 def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
@@ -965,10 +1142,24 @@ def overlap_task(ctx, task) -> dict:
     a, b = task
     t = time.process_time()
     o = shared.overlap(ctx, a, b)
-    out = {"overlap_mm3": o.volume_mm3, "below_mm": o.below_mm, "approximate": o.approximate, "why": o.why}
+    return {**_overlap_result(o), "cpu_s": time.process_time() - t}
+
+
+def mesh_overlap_task(ctx, task) -> dict:
+    """The same without the kernel's boolean, for a pair that ran past its time (shared.without_kernel)."""
+    import time
+
+    from jig.audit import shared
+
+    t = time.process_time()
+    return {**_overlap_result(shared.without_kernel(ctx, *task)), "cpu_s": time.process_time() - t}
+
+
+def _overlap_result(o) -> dict:
+    out = {"overlap_mm3": o.volume_mm3, "below_mm": o.below_mm, "approximate": o.approximate, "why": o.why,
+           **({"way": o.way.tolist()} if o.way is not None else {})}
     if o.overlapping:
         pts = o.points()
         if len(pts) <= 20000:  # larger overlaps are meshed again where they are needed
             out["overlap_points"] = np.asarray(pts).tolist()
-    out["cpu_s"] = time.process_time() - t
     return out

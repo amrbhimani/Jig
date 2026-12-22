@@ -237,7 +237,14 @@ def read_shape(path: Path) -> TopoDS_Shape:
 
 
 def mesh(shape: TopoDS_Shape, tolerance_mm: float, angular_tolerance_deg: float) -> tuple[np.ndarray, np.ndarray]:
-    """Coarse triangle mesh: (N, 3) float32 vertices and (M, 3) uint32 triangles, outward normals."""
+    """Coarse triangle mesh: (N, 3) float32 vertices and (M, 3) uint32 triangles, outward normals. Faces
+    that will not mesh are left out: mesh_counted says how many."""
+    return mesh_counted(shape, tolerance_mm, angular_tolerance_deg)[:2]
+
+
+def mesh_counted(shape: TopoDS_Shape, tolerance_mm: float, angular_tolerance_deg: float) -> tuple[np.ndarray, np.ndarray, int]:
+    """mesh(), and the number of faces the kernel could not mesh, which are missing from it."""
+    left_out = 0
     s = unwrap(shape)
     BRepMesh_IncrementalMesh(s, tolerance_mm, False, np.radians(angular_tolerance_deg), True)
     verts: list[np.ndarray] = []
@@ -248,7 +255,9 @@ def mesh(shape: TopoDS_Shape, tolerance_mm: float, angular_tolerance_deg: float)
         face = TopoDS.Face(exp.Current())
         loc = TopLoc_Location()
         tri = BRep_Tool.Triangulation_s(face, loc)
-        if tri is not None:
+        if tri is None or tri.NbTriangles() == 0:
+            left_out += 1
+        else:
             trsf = loc.Transformation()
             n = tri.NbNodes()
             pts = np.empty((n, 3), dtype=np.float64)
@@ -267,8 +276,8 @@ def mesh(shape: TopoDS_Shape, tolerance_mm: float, angular_tolerance_deg: float)
             offset += n
         exp.Next()
     if not verts:
-        return np.zeros((0, 3), np.float32), np.zeros((0, 3), np.uint32)
-    return np.concatenate(verts).astype(np.float32), np.concatenate(tris).astype(np.uint32)
+        return np.zeros((0, 3), np.float32), np.zeros((0, 3), np.uint32), left_out
+    return np.concatenate(verts).astype(np.float32), np.concatenate(tris).astype(np.uint32), left_out
 
 
 # ---------------------------------------------------------------- measurement

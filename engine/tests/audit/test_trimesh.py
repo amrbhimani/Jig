@@ -134,3 +134,23 @@ def test_box_pairs_are_compared_in_bounded_blocks():
     assert set(zip(p.tolist(), q.tolist())) == set(zip(k[near].tolist(), m[near].tolist())) and (g <= 1.5).all()
     i, j = contact._any_within(lo1, lo1 + 1, lo2, lo2 + 1, 1.5)
     assert (i == np.unique(k[near])).all() and (j == np.unique(m[near])).all()
+def test_separated_never_rules_out_a_near_pair():
+    """separated() may only rule out triangle pairs that are more than the window apart: random ones,
+    slivers, degenerate ones (a point, a line) and coplanar ones at a known gap."""
+    rng = np.random.default_rng(5)
+    for shape in ([1, 1, 1], [1, 1, 0.01], [2, 0.02, 0.001]):
+        A = rng.uniform(-1, 1, (4000, 3, 3)) * shape
+        B = rng.uniform(-1, 1, (4000, 3, 3)) * shape + rng.normal(size=(4000, 1, 3)) * 0.8
+        A[:50, 1] = A[:50, 0]  # a line
+        A[50:100, 1] = A[50:100, 2] = A[50:100, 0]  # a point
+        d, _, _ = trimesh.triangle_pairs(A, B)
+        for w in (0.0, 0.05, 0.3):
+            out = trimesh.separated(A, B, w)
+            assert not (out & (d <= w)).any()
+            assert out[100:].sum() > 0.5 * (d[100:] > w).sum()  # and it does rule most of the others out
+    flat = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], dtype=float)
+    for gap, w, want in ((0.05, 0.05, False), (0.0501, 0.05, True), (0.0, 0.0, False)):
+        assert trimesh.separated(flat, flat + [0, 0, gap], w)[0] == want
+        assert trimesh.separated(flat, flat * [-1, 1, 1] - [gap, 0, 0], w)[0] == want
+
+

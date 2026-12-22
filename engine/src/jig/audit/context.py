@@ -32,6 +32,7 @@ class Options:
     workers: int = 1
     rules: dict | None = None
     motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
+    scratch_dir: str | None = None  # where this audit's processes share the meshes they make (contact.closed_mesh)
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
     drawn_in: dict = field(default_factory=dict)  # pair -> (part, move): pairs under the touch floor, see Ctx.for_pair
 
@@ -56,6 +57,11 @@ class DofRange:
     @property
     def label(self) -> str:
         return f"{self.joint}.{self.dof}" if self.multi else self.joint
+
+    @property
+    def unlimited(self) -> bool:
+        """A turn with no limit on either side: its real range is not in the CAD."""
+        return self.kind == "rotate" and self.lo is None and self.hi is None
 
     def sweep_range(self) -> tuple[float, float] | None:
         """The range to sweep: the limits; a full turn from the saved value for a rotation with no
@@ -154,6 +160,9 @@ class Ctx:
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
         self.stop_at: float | None = None  # time.perf_counter() at which the running stage must stop (parallel.run_capped)
         self.cut: dict[str, int] = {}  # what the deadline left undone: {what: count}
+        self.search_ranges: dict[str, tuple[float, float]] = {}  # joint -> the values a combined search is held to
+        self.changed: set[str] | None = None  # an audit --since: the new and changed parts among the focus
+        self.whole: set[str] = set()  # joints with no limits whose free range is searched among all parts, focus or not
         self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
 
     # ------------------------------------------------------------ named poses (team.json)
@@ -488,9 +497,10 @@ class Ctx:
             cap = self.opt.exact_cap_s
             found = dict(zip(reps, parallel.run_capped(self, "jig.audit.contact.contact_task", reps, cap, progress=_log_progress("contacts"))))
             zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and found[p].get("inside") is None]
-            over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
+            over, asked = self._overlaps(zero, found)
             stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
-                     "overlap_booleans": len(zero), "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
+                     "open_meshes": {c: n for r in found.values() if isinstance(r, dict) for c, n in r.get("open_meshes", {}).items()},
+                     "overlap_booleans": len(zero), **asked, "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
                      "contact_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in found.values() if isinstance(r, dict)), 1),
                      "overlap_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in over.values() if isinstance(r, dict)), 1)}
             self._pairs = {}
@@ -511,6 +521,42 @@ class Ctx:
             self.pair_stats = stats
             self.timed("pairs_s", t0)
         return self._pairs
+
+    def _overlaps(self, zero: list, found: dict) -> tuple[dict, dict]:
+        """What the parts of each pair at distance 0 share: (pair -> overlap_task's result, or why there is none,
+        counts). Every pair is asked by the same rule. Two parts with many faces get a quarter of the time
+        limit for it at first, and most need less. For those that run past it the meshes and a small move are asked, and then
+        the rule again with the whole time limit, so that the answer does not hang on how fast the computer is. What the
+        meshes and the move know stays only when that runs out too. (An overlap that the meshes show for certain and that is
+        only listed, a thread or a press fit, is not asked again.)"""
+        from collections import defaultdict
+
+        from jig.audit import parallel, shared
+
+        cap = self.opt.exact_cap_s
+
+        def run(fn: str, pairs: list, limit, what: str) -> dict:
+            return dict(zip(pairs, parallel.run_capped(self, f"jig.audit.contact.{fn}", pairs, limit, progress=_log_progress(what))))
+
+        many = {p for p in zero if shared.heavy(self, *p)} if cap is not None and parallel.can_fork(self) else set()
+        over = run("overlap_task", [p for p in zero if p not in many], cap, "overlaps")
+        over |= run("overlap_task", [p for p in zero if p in many], None if cap is None else cap / 4, "overlaps of parts with many faces")
+        late = [p for p in zero if p in many and type(over[p]) in (parallel.TimedOut, parallel.OverMemory)]
+        meshes = run("mesh_overlap_task", late, cap, "overlaps by the meshes")
+        again = []
+        for p, r in meshes.items():
+            if isinstance(r, dict):
+                over[p] = r
+                if r["overlap_mm3"] > 0:  # not for NaN
+                    info = self._pair_info(*p, p, found[p], r, defaultdict(int))
+                    classify(self, info)
+                    if info.kind in INTENDED_OVERLAP:
+                        continue
+            again.append(p)
+        for p, r in run("overlap_task", again, cap, "overlaps, with the whole time").items():
+            if isinstance(r, dict) and not math.isnan(r["overlap_mm3"]) or not isinstance(over[p], dict):
+                over[p] = r
+        return over, {"many_faces": len(many), "past_a_quarter_of_the_time": len(late), "asked_again": len(again)}
 
     def _pair_info(self, a: str, b: str, rep: tuple, r, ov, stats: dict) -> PairInfo | None:
         """PairInfo of (a, b) from the result for its group's first pair `rep` (moved into place)."""
@@ -564,6 +610,8 @@ class Ctx:
                 info.overlap_mm3 = ov["overlap_mm3"]
                 info.approximate = bool(ov.get("approximate")) and info.overlapping
                 info.overlap_below_mm = ov.get("below_mm")
+                if ov.get("way") is not None:  # they may still share a few thousandths: swept as drawn flush (for_pair)
+                    self.opt.drawn_in.setdefault((a, b), (a, (move[:3, :3] @ np.asarray(ov["way"], dtype=np.float64)).tolist()))
                 if ov.get("overlap_points") is not None:
                     info.overlap_points = np.asarray(ov["overlap_points"], dtype=np.float64) @ move[:3, :3].T + move[:3, 3]
         if not (info.touching or info.overlapping or info.unmeasured):

@@ -56,7 +56,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             label = j.name if len(j.dofs) == 1 else f"{j.name} {d.name}"
             if d.limits != "both":
                 if d.kind == "rotate":
-                    how = "the sweeps cover a full turn"
+                    free = d.limits == "none" and (ctx.focus is None or ctx.changed is not None)
+                    how = "it is checked only as far as it turns freely" if free else "the sweeps cover a full turn"
                 else:
                     how = "the slide was not swept"
                 report.unknowns.append(

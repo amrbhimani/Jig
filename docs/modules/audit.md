@@ -193,10 +193,39 @@ triangles whose shadows overlap. A sweep of two parts with small meshes asks the
 the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
 middle, and if one is an overlap the sweep is walked again asking everywhere.
 
+In the pair stage every pair is asked by this one rule. Two parts with more than 300 faces between them, or 20 freeform
+ones, get a quarter of `exact_cap_s` for it at first: most need less. A pair that runs past that is asked without
+the kernel (`shared.without_kernel`: an overlap only where the meshes show one for certain, a touch only where the
+0.005 mm move frees the two), and then the rule once more with the whole limit, so that the report does not depend on how
+fast the computer is. What the first two know stays only when that runs out too: a touch, an `approximate` volume, or an
+unknown with its bound. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the touch
+floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a temporary
+folder.
+
+## Which joint values are looked at (`jig.audit.reach`, `jig.audit.firsthit`)
+
+`reach.near_ranges` gives every joint value at which two parts can come within a distance, at once, from
+their mesh patches in cylindrical coordinates about the joint's axis (decision 015 says why it cannot miss).
+Sweeps sample only those. A joint with limits is swept through them. A rotation with no limits is searched
+only as far as it turns freely (`firsthit.search`): pairs in the order in which they can first be near, on each
+side, up to the first clash. `checked.motion.joints[label]` then has `free_range`, `first_hits` and
+`beyond_free_range` (`clash` and `may_clash`: moving part, part it meets, angles), and one warning
+sums up the last. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
+done, the clash is reported without its depth; when something on the way was not measured, the warning says "as far as
+measured" and for how many pairs, and `free_range_measured` is false. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
+part are swept over the whole turn and reported on their own.
+
+Two joints together (`jig.audit.slices`): one joint is cut into slabs; in each it is held at the middle, and
+`reach` gives the values of the other at which the parts can come within the clearance floor plus the most
+a point moves in half the slab. An empty slab is clear for all its values; one that is not is halved, down to
+2 mm of travel. The branch-and-bound search covers only the values left. Joints with no limits take part
+over their free range.
+
 ## What the audit cannot be sure of, and how it says so
 
-- Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
-  swept through a full turn; a slide is not swept at all. A joint in a closed loop cannot be moved
+- Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation with no
+  limits is checked as far as it turns freely (with `--focus`, through a full turn), one with a single limit
+  through a full turn from it; a slide is not swept at all. A joint in a closed loop cannot be moved
   on its own and is not swept: `joint_not_movable_alone`. Suppressed joints: `joint_suppressed`.
   Problems the import recorded in the manifest: `import_issue`.
 - Joints locked at one value in the CAD (min = max): an unknown `pose_not_modelled`; their other
@@ -213,17 +242,21 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   1. Mesh: the snapshot's coarse meshes, in chunks of 128 nearby triangles, go through
      OpenCascade's triangle proximity search with the window contact tolerance + 1.5 x (both mesh
      tolerances). No chunk within the window: the parts do not touch. The window allows each
-     mesh 1.5 times its tolerance from its surface.
-  2. Faces: when the faces whose boxes meet a near chunk are all planes, cylinders, cones,
-     spheres or tori and their box-near pairs number at most 50, each pair is measured exactly
-     (OpenCascade) in order of box distance. Otherwise those faces are meshed finely (0.03 mm, once per face)
-     and their triangles measured in numpy (`trimesh.py`: box trees walked together, then exact
-     triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation
-     is a lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle
-     distance until that bound passes the best distance found or the contact tolerance, and the
-     search stops at the first zero. A face that will not mesh is measured against every face
-     near it. A part imported as a mesh (mesh-only) is its own triangles: between two such parts
-     the triangle distance is the answer.
+     mesh 1.5 times its tolerance from its surface. A part whose coarse mesh is not closed (a face did
+     not mesh, or not whole) is meshed again, and what still fails is covered by the untrimmed patch of
+     surface or the face's box (`contact.covering_mesh`), so a gap never reads as "nothing there".
+  2. Faces: the faces whose boxes meet a near chunk, less those whose surfaces alone keep them apart
+     (coaxial cylinders, parallel planes), are meshed finely (0.03 mm, once per face; a face that will not
+     mesh is stood in for by the patch of surface it is trimmed from). OpenCascade's triangle search
+     names those that may be within the tolerance plus both meshes' deviation: it misses none, but
+     names some that are not. The triangles of the named faces are measured in numpy (`trimesh.py`: box
+     trees walked together in blocks of bounded size, a separating-axis test, then exact
+     triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation is a
+     lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle distance
+     until that bound passes the best distance found or the contact tolerance, and the search stops at
+     the first zero. When the kernel cannot measure one of them, the whole parts are measured; if that
+     fails too the pair is unmeasured. A part imported as a mesh (mesh-only) is its own triangles:
+     between two such parts the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
      other (point-in-solid test for each solid whose own extreme points all lie in the other's box; when only
      some of a part's solids are inside, the shared volume is measured).
@@ -386,7 +419,7 @@ belt; a chain guard or tensioner is not a chain; a pulley cover or mount is not 
 
 ## Files
 
-`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `context.py` (Ctx: shapes, placements, boxes, pairs and
+`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `reach.py` and `firsthit.py` (which joint values are looked at), `context.py` (Ctx: shapes, placements, boxes, pairs and
 their classification), `geom.py` (OpenCascade helpers: distance, common, overlap depth, round
 faces), `sweep.py` (one moving part against one obstacle through a range), `parallel.py`,
 `report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `next_step.py`, `cli.py`, `checks/*.py`,

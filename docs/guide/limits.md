@@ -49,8 +49,9 @@ From the spec's non-goals and version 1 scope:
 
 The CAD is not the robot. Jig reports these as **unknowns**, in their own list, never as passed:
 
-- **Joints with no limits.** Their real range is unknown; a rotation is swept a full turn, a slide
-  is not swept at all.
+- **Joints with no limits.** Their real range is unknown. A rotation is checked exactly as far as it turns
+  freely, to the first part it hits on each side; what lies past that is one warning with approximate angles
+  that asks for the limits. A slide is not swept at all.
 - **Poses that are not modelled.** An intake locked at 0° in the CAD may deploy to 90° on the
   robot; Jig cannot check where it goes.
 - **Team notes that disagree with the CAD.** "The channel is about 146 mm wide" when the CAD says
@@ -79,6 +80,10 @@ And some things it cannot know at all:
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
   measure one are marked `approximate`.
+- **Very thin overlaps of parts that touch.** Where the geometry kernel finds no overlap and the parts' meshes
+  agree, an overlap of up to 0.17 mm can still be there; the contact list gives the bound for each pair
+  (`overlap_below_mm`). Where neither can tell, the pair is an unknown, with the most the overlap can be
+  when that is known.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled
   results say `"confidence":"sampled"` and give their step.

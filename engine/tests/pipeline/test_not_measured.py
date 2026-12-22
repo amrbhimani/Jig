@@ -110,6 +110,18 @@ def test_a_clearance_a_closed_loop_can_reach_is_unknown(linkage, tmp_path, solid
     assert "closed loop" in res["message"] and "named poses" in res["message"] and "on the robot" in res["message"]
 
 
+@pytest.mark.parametrize(("solid", "says"), [
+    (_at(-90, 215, 0), "no part that moves against it comes within 5 mm through the motions, nor is one within 50 mm"),  # 5 mm from the fixed mast
+    (_at(-185, -5, 20), "The nearest part that moves against it is Arm:1, 15.00 mm from Ring:1"),
+], ids=["only-a-fixed-one", "a-moving-one"])
+def test_the_note_speaks_of_parts_that_move_against_the_new_one(linkage, tmp_path, solid, says):
+    raw, _ = _raw(tmp_path)
+    res = _check(linkage, raw, solid)
+    assert res["status"] == "pass" and says in res["note"]
+    assert res["note"].endswith("Parts fixed to the same body, or standing still like it, were not looked at here.")
+    assert "nothing comes within" not in res["note"] and "no robot part" not in res["note"]
+
+
 def test_the_nearest_part_of_the_loop_is_named(linkage, tmp_path):
     raw, _ = _raw(tmp_path)
     assert "as drawn Bar:1 is nearest, about 5 mm away" in _check(linkage, raw, ABOVE)["message"]
@@ -377,3 +389,43 @@ def test_a_keep_out_zone_with_an_unread_part_is_unknown(linkage, tmp_path):
         res = fit.check_shared_interface(brief.interfaces[0], fit.FitContext(brief, fit.make_overlay(snap, brief, shapes), shapes))
         assert res["status"] == status, res
         assert "Mast:1" in res["message"]
+
+
+def _old_with_a_gap(snap, tmp_path, part, cut_above):
+    """The snapshot as a format 1.0 one: no exact boxes, and this part's coarse mesh without its triangles
+    that reach above cut_above, so that its box ends below them."""
+    from jig.snapshot import store
+
+    out = _copy(snap, tmp_path)
+    s = store.read_structure(out)
+    T = np.array(np.load(out / store.MESH_TRIANGLES))
+    V = np.load(out / store.MESH_VERTICES)
+    for c in s.components:
+        if c.geometry is not None:
+            c.geometry.box_min_mm = c.geometry.box_max_mm = None
+        if c.id == part:
+            m = c.geometry.mesh
+            mine = T[m.triangle_start:m.triangle_start + m.triangle_count]
+            v = np.array(V[m.vertex_start:m.vertex_start + m.vertex_count])
+            keep = mine[(v[mine][:, :, 2] <= cut_above).all(axis=1)]
+            T[m.triangle_start:m.triangle_start + len(keep)] = keep
+            m.triangle_count = len(keep)
+            used = v[np.unique(keep)]
+            m.bbox_min_mm, m.bbox_max_mm = tuple(map(float, used.min(axis=0))), tuple(map(float, used.max(axis=0)))
+    np.save(out / store.MESH_TRIANGLES, T)
+    store.write_json(out / store.STRUCTURE, s)
+    m = store.read_manifest(out)
+    m.format_version = "1.0"
+    store.write_json(out / store.MANIFEST, m)
+    return load(out)
+
+
+def test_a_neighbour_with_a_gap_in_an_old_snapshot_makes_the_clearance_unknown(linkage, tmp_path):
+    raw, _ = _raw(tmp_path)
+    inside = _at(-98, 202, 40, 4)  # in the mast, above what is left of its mesh
+    old = _old_with_a_gap(linkage, tmp_path, "mast", cut_above=0.0)
+    res = _check(old, raw, inside)
+    assert res["status"] == "unknown", res
+    (u,) = [u for u in res["measured"]["not_measured"] if u["kind"] == "neighbour_box_not_known"]
+    assert "Mast:1" in u["names"] and "snapshot prepare" in res["message"]
+    assert _check(linkage, raw, inside)["status"] == "fail"  # prepared by this version it is seen for what it is

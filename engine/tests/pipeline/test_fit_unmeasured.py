@@ -29,6 +29,7 @@ REASONS = [
     ("pairs_not_measured", "interference", "not measured: deadline", ()),
     ("contact_not_measured", "interference", "exact contact check stopped at its limit", ()),  # per-pair limit or memory limit
     ("overlap_not_measured", "interference", "exact overlap check stopped at its limit", ()),  # also a failed boolean
+    ("part_box_not_known", "interference", "no exact box for a part whose mesh is not closed", ()),
     ("pose_pairs_not_measured", "interference", "not measured: deadline", ()),
     ("sweeps_not_run", "motion", "motion check time budget spent", ("lift",)),
     ("sweeps_not_run", "motion", "not measured: deadline", ("lift",)),
