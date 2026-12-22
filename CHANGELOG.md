@@ -72,6 +72,18 @@ More are in [limits](https://github.com/amrbhimani/Jig/blob/main/docs/guide/limi
 number is in [STATUS](https://github.com/amrbhimani/Jig/blob/main/docs/STATUS.md).
 
 ### Planned for 0.1.1
+Speed on a large robot first. Every gain below is an estimate for one real robot of about 2,000 occurrences,
+where a full audit of 0.1.0 is expected to take about 50 minutes; none has been measured.
+- Keep the results of pairs and sweeps between audits: after one changed part you wait 3 to 6 minutes
+  instead of 35 to 45.
+- Check the inside of bought assemblies last, or only when you ask: about 10 minutes less. What is left out
+  is counted as not checked, never as passed.
+- Follow touching parts through a joint's travel on their meshes, and use the exact shapes only where the meshes
+  cannot tell: about 7 minutes less.
+- Check your own parts and the parts that joints move first, so that a 10 minute audit answers what you
+  asked. The whole audit takes as long as before.
+
+Then:
 - Run every audit check in a worker process, so that the memory limit covers them all.
 - Judge a thin overlap one face at a time, and measure a clash's depth without the faces it only touches.
 - Give a tighter bound than 0.17 mm where moving a part by 0.005 mm frees it.
@@ -79,10 +91,6 @@ number is in [STATUS](https://github.com/amrbhimani/Jig/blob/main/docs/STATUS.md
 - Say in the fit result what is already wrong with a new part's neighbours: notes, sizes, clashes.
 - Check in Fusion how a part grounded inside a turning assembly behaves, and the ground-to-parent setting.
 - Bring a robot like a real one (1,000 parts, dense) under 2 minutes.
-- Win back the time that 0.1.0's speed work costs a robot with many loose parts. With 2 workers on a Mac the
-  dense test robot became 19 % faster (281 to 227 s) and the plain one 6 % slower (125 to 132 s). Two causes
-  are known: a pre-test that does not pay in the search for the part nearest a loose group, and a check
-  of the coarse meshes that every worker process repeats.
 - Limit the snapshot's cache of exact shapes by memory, not by file size.
 - Check the remaining bad input by name, and test the commands not yet swept.
 - Walk the plugin's design conversation with a user, and an audit of over 10 minutes in a real session.
@@ -112,7 +120,7 @@ Run `jig check` again too, for parts you have not printed yet.
 
 **A snapshot prepared before 2026-12-16 (format 1.0) has to be prepared again once.** It needs no Fusion:
 `jig snapshot prepare <folder>`. The audit asks for it when a part's mesh has a gap. `jig snapshot info`
-shows the format. PENDING (director): its time and memory on a real robot.
+shows the format. On a real robot of about 2,000 occurrences it took 107 s and 2.0 GB of memory, on a 16 GB Mac.
 
 ### History before this release
 For those who used Jig from `main`, newest first.
