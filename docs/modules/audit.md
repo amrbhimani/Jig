@@ -163,7 +163,8 @@ From the exact distance, the shared volume and the round faces of the two parts:
      near it. A part imported as a mesh (mesh-only) is its own triangles: between two such parts
      the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
-     other (point-in-solid test when one part's box lies inside the other's).
+     other (point-in-solid test for each solid whose own extreme points all lie in the other's box; when only
+     some of a part's solids are inside, the boolean measures what they share).
   4. Overlap: the shared solid of parts at zero distance (every boolean in the audit uses
      OpenCascade's oriented-box prefilter: 2 to 3 times faster on a real robot's parts).
   Pairs of the same two components in the same relative placement are checked once. Each pair's
@@ -197,6 +198,18 @@ From the exact distance, the shared volume and the round faces of the two parts:
   `exact_cap_s` (200 s by default). One stopped there, or a combined search that used its
   4,000 distance evaluations without settling, is an unknown (`sweep_not_finished`,
   `combined_search_not_finished`, grouped by joint(s) and the two components), never a pass.
+- **A calculation that fails is an unknown, not "no clash".** A shared volume the kernel cannot
+  compute makes the pair unknown unless a clash is measured anyway: `overlap_not_measured`,
+  `sweep_boolean_failed`, `pose_pairs_not_measured`, and `combined_search_not_finished` with the
+  reason "shared-volume boolean failed during the combined search". The combined search refines every
+  leaf that could hold a clash (as many evaluations again as the search); leaves left over also make
+  it unfinished. `checked.combined.not_settled` lists those pairs. Joined parts are measured at the
+  leaf's centre and corners, so a clash of two joined parts smaller than that spacing (2 mm of
+  travel) can still be missed.
+- A pair that overlaps in the saved pose without being a clash there (a press fit, a thread) is not
+  swept; unless the joint only turns it about its own axis, that is the unknown
+  `overlapping_pair_not_swept`. An unknown that lists only the first parts (20 or 40) gives their
+  number in `numbers.parts`.
 - The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
   on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit).
   Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
@@ -256,7 +269,12 @@ From the exact distance, the shared volume and the round faces of the two parts:
   the audit's own words).
 - Given poses: two parts are moved relative to each other in a pose when their placements
   changed differently (not when their boxes changed: a round shaft turning keeps its box). Parts
-  that move together keep their saved-pose relation and are not re-measured.
+  that move together keep their saved-pose relation and are not re-measured. A pair that touches or
+  overlaps in the saved pose is checked for clashes only, and reported unless the overlap is the
+  saved one: no larger, no deeper (0.05 mm) and in the same place. Parts that come into contact in the
+  pose without sharing volume are a clearance of 0.
+- A slide with an open end is not swept; its `joint_no_limits` has `numbers.not_swept`, and the fit
+  stage takes a clearance that slide can reach as unknown.
 
 ## Errors
 

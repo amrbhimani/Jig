@@ -365,7 +365,8 @@ class Ctx:
         from jig.audit import geom
 
         s = self.shape(occ_id)
-        ok = True
+        faces = geom.faces(s)
+        ok = bool(faces)  # a shape with no faces says nothing about itself: sweep it
         ax, org = d.axis, d.origin
 
         def on_axis(p, dirn=None) -> bool:
@@ -374,7 +375,7 @@ class Ctx:
                 return False
             return dirn is None or abs(abs(float(dirn @ ax)) - 1) < 1e-7
 
-        for f in geom.faces(s):
+        for f in faces:
             ad = BRepAdaptor_Surface(f)
             t = ad.GetType()
             if t == GeomAbs_Plane:
@@ -436,7 +437,7 @@ class Ctx:
             reps = [g[0] for g in groups.values()]
             cap = self.opt.exact_cap_s
             found = dict(zip(reps, parallel.run_capped(self, "jig.audit.contact.contact_task", reps, cap, progress=_log_progress("contacts"))))
-            zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and "inside" not in found[p]]
+            zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and found[p].get("inside") is None]
             over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
             stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
                      "overlap_booleans": len(zero), "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
@@ -486,7 +487,7 @@ class Ctx:
         info = PairInfo(a, b, r["distance_mm"], moved(r["point_a"]), moved(r["point_b"]), 0.0)
         if (a, b) == rep:
             stats["touching"] += 1
-        if "inside" in r:
+        if r.get("inside") is not None:  # the whole part is inside; when only some of its solids are, the boolean measures them
             inner = a if r["inside"] == rep[0] else b
             info.overlap_mm3 = self.part_volume(inner)
             info.overlap = self.shape(inner)
