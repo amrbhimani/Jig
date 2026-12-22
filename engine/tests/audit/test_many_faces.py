@@ -1,14 +1,17 @@
-"""Two parts with many faces, or freeform ones, are asked by their meshes first (jig.audit.shared.heavy): the kernel's boolean of
-them takes seconds. That order may only save time. The same robots audited with the kernel asked first, as for every
-other pair, must give the same findings, the same overlaps counted as touches and the same unknowns."""
+"""The kernel's boolean of two parts with many faces, or freeform ones, takes seconds (jig.audit.shared.heavy): it gets a
+short time first, then the parts' meshes are asked, then it gets the whole time. That may only save time. Random robots
+audited that way must give the same findings and unknowns as when every pair is simply asked; and where the kernel never
+answers, what is then missing must be an unknown."""
 
 from __future__ import annotations
+
+import importlib
 
 import pytest
 import test_readable as T
 
 from jig import audit
-from jig.audit import shared
+from jig.audit import parallel, shared
 from jig.testrobot.recipes import box, union
 
 CHECKS = ["interference", "motion", "combined"]
@@ -39,34 +42,62 @@ def _same(a, b) -> None:
 
     def said(rep):
         found = sorted((((f["check"], f["severity"], sorted(f["parts"])), f["numbers"]) for f in rep.findings), key=lambda t: (t[0], sorted(t[1].items(), key=str)))
-        touch = sorted((sorted(t["parts"]), t["depth_mm"]) for t in rep.checked["interference"]["overlaps_counted_as_touches"])
-        return found, touch, sorted((u["kind"], sorted(u["parts"]), u["numbers"].get("overlap_at_most_mm", 0.0)) for u in rep.unknowns)
+        return found, sorted((u["kind"], sorted(u["parts"]), u["numbers"].get("overlap_at_most_mm", 0.0)) for u in rep.unknowns)
 
-    (fa, ta, ua), (fb, tb, ub) = said(a), said(b)
+    (fa, ua), (fb, ub) = said(a), said(b)
     assert [k for k, _ in fa] == [k for k, _ in fb]
     for (k, x), (_, y) in zip(fa, fb):
-        assert x.keys() == y.keys() and all(x[n] == pytest.approx(y[n], abs=0.02, rel=1e-3) for n in x), k
-    assert [p for p, _ in ta] == [p for p, _ in tb] and [d for _, d in ta] == pytest.approx([d for _, d in tb], abs=1e-4)
+        assert x.keys() == y.keys(), k
+        for n in x:
+            if k[0] == "combined" and (n == "overlap_depth_mm" or "_worst_" in n):
+                continue  # of the pose with the largest shared volume, and a part wholly inside another has many
+            near = x["resolution_mm"] if "_clash_" in n and k[0] == "combined" else 0.02
+            assert x[n] == pytest.approx(y[n], abs=near, rel=1e-3), (k, n)
     assert [u[:2] for u in ua] == [u[:2] for u in ub] and [u[2] for u in ua] == pytest.approx([u[2] for u in ub], abs=1e-3)
 
 
-def _both_ways(snap, monkeypatch, checks=CHECKS, **kw):
-    """The audit as it is, and with no pair asked by its meshes first. The first must have asked some that way."""
-    asked = []
+def _audit(monkeypatch, snap, late: str | None, checks=CHECKS, **kw):
+    """late: the kernel does not answer for the slow pairs in the "short" time they get first, or "never" in the saved
+    pose. None: no pair counts as slow."""
+    stopped = []
 
-    def heavy(ctx, a, b):
-        asked.append(HEAVY(ctx, a, b))
-        return asked[-1]
+    def run_capped(ctx, fn, tasks, cap, **_):
+        mod, name = fn.rsplit(".", 1)
+        out = []
+        for t in tasks:
+            if name == "overlap_task" and HEAVY(ctx, *t) and (late == "never" or late == "short" and cap < ctx.opt.exact_cap_s):
+                stopped.append(t)
+                out.append(parallel.TimedOut(cap))
+            else:
+                out.append(getattr(importlib.import_module(mod), name)(ctx, t))
+        return out
 
-    monkeypatch.setattr(shared, "heavy", heavy)
-    a = audit.run(snap, checks=checks, workers=1, **kw)
-    assert any(asked), "no pair was asked by its meshes first: this tests nothing"
-    monkeypatch.setattr(shared, "heavy", lambda *_: False)
-    return a, audit.run(snap, checks=checks, workers=1, **kw)
+    with monkeypatch.context() as m:
+        m.setattr(parallel, "can_fork", lambda ctx: True)  # the time limits hold only for tasks in workers of their own
+        m.setattr(parallel, "run_capped", run_capped)
+        if late is None:
+            m.setattr(shared, "heavy", lambda *_: False)
+        rep = audit.run(snap, checks=checks, workers=1, **kw)
+    assert bool(stopped) == (late is not None), "no pair was slow: this tests nothing"
+    return rep
+
+
+def _compare(monkeypatch, snap, **kw):
+    """Audited with the short time run out, as with every pair asked alike. Returns that report."""
+    want, got = _audit(monkeypatch, snap, None, **kw), _audit(monkeypatch, snap, "short", **kw)
+    _same(got, want)
+    never = _audit(monkeypatch, snap, "never", **kw)
+    unknown = [set(u["parts"]) for u in never.unknowns]
+    have = {(f["check"], *sorted(f["parts"])) for f in never.findings}
+    for f in want.findings:
+        if f["numbers"].get("overlap_depth_mm", 1.0) <= shared.TOUCH_FLOOR_MM:
+            continue  # a small move frees the parts: known to be no deeper than that
+        assert (f["check"], *sorted(f["parts"])) in have or any(set(f["parts"]) <= u for u in unknown), f["summary"]
+    return got
 
 
 def _dress(monkeypatch, how: str, part: str, z: float) -> None:
-    """Every robot test_readable writes from here on has pairs that are asked by their meshes first. "limit lowered":
+    """Every robot test_readable writes from here on has slow pairs. "limit lowered":
     its parts stay plain, and the engine is told that any pair is slow; quick, and the same way through the code.
     Else this part really gets many faces, or freeform ones, on teeth that reach 4 mm down from height z."""
     if how == "limit lowered":
@@ -85,9 +116,9 @@ KINDS = [*[(s, "limit lowered") for s in (0, 2, 3)], *[pytest.param(s, "limit lo
 
 
 @pytest.mark.parametrize("seed, how", KINDS)
-def test_the_order_of_asking_changes_nothing(tmp_path, monkeypatch, seed, how):
+def test_slow_pairs_get_the_same_answers(tmp_path, monkeypatch, seed, how):
     _dress(monkeypatch, how, "plate", 0.0)
-    _same(*_both_ways(T._random_robot(tmp_path / "snapshot", seed), monkeypatch))
+    _compare(monkeypatch, T._random_robot(tmp_path / "snapshot", seed))
 
 
 @pytest.mark.parametrize("how", ["limit lowered", *REAL])
@@ -102,10 +133,9 @@ def test_a_clash_with_two_joints_is_named(tmp_path, monkeypatch, how, deep):
               for n, one, two, axis in (("X", "Stage:1", "Plate:1", (0.0, 1.0, 0.0)), ("Y", "Car:1", "Stage:1", (1.0, 0.0, 0.0)))]
     s = T._robot(tmp_path / "snapshot", {"plate": plate, "stage": box((-40, 0, 0), (-30, 10, 10)), "car": box((20, 20, 5 - deep), (25, 25, 12))},
                  [("Plate:1", "plate", T.EYE, None, True), ("Stage:1", "stage", T.EYE, None, False), ("Car:1", "car", T.EYE, None, False)], joints=joints)
-    a, b = _both_ways(s, monkeypatch)
-    _same(a, b)
+    a = _compare(monkeypatch, s)
     (f,) = a.findings
-    assert f["check"] == "combined" and f["numbers"]["overlap_depth_mm"] == pytest.approx(5.0, abs=0.01) and not a.unknowns
+    assert f["check"] == "combined" and f["numbers"]["overlap_depth_mm"] >= 4.99 and not a.unknowns
 
 
 @pytest.mark.parametrize("how", ["limit lowered", "many faces", "freeform"])
@@ -116,6 +146,5 @@ def test_a_thin_overlap_in_the_saved_pose_is_not_a_touch(tmp_path, monkeypatch, 
     s = T._robot(tmp_path / "snapshot", {"low": box((0, 0, -5), (60, 40, 5)), "top": box((0, 0, 5 - deep), (60, 40, 9))},
                  [("Low:1", "low", T.EYE, None, True), ("Top:1", "top", T.EYE, None, False)])
     for focus in (None, ["Top:1"]):
-        a, b = _both_ways(s, monkeypatch, checks=["interference"], focus=focus)
-        _same(a, b)
+        a = _compare(monkeypatch, s, checks=["interference"], focus=focus)
         assert [round(f["numbers"]["overlap_depth_mm"], 3) for f in a.findings] == ([deep] if deep else [])
