@@ -208,17 +208,20 @@ plugin must always work with the engine its own `.mcp.json` names (step 10 check
 ## What can stop a release
 
 - **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-20 the Linux figure was
-  991.8 MB.
+  991.8 MB, with the test tools installed beside Jig and after the smoke checks. It is now measured on a
+  clean install, before any test; CI has not printed that figure yet.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).
 
 ## What was not run
 
-This workflow has never been triggered: no tag has been pushed and nothing has been published.
-`version.py --set 0.1.0` and `--tag v0.1.0` were run on a copy of the repository on 2026-12-20 and
-passed (before the script also moved the pin in `engine.md`; that is covered by
-`engine/tests/test_version_script.py`). The wheel was built and the whole default set run against it on macOS the same day; Linux
-and Windows have run only CI's smoke checks on the wheel. The `github-release` and `pypi` jobs have
-never run. `PYPI_PUBLISH` was not set on the repository on that day, so a tag pushed then would have
-published to GitHub only.
+On 2026-12-21 steps 1 to 8 were run as written on a copy of the repository on a Mac, without the
+pushes. The version check passed, step 5's search printed nothing, and the wheel passed the whole
+default set (947 passed, 10 skipped) and every smoke check.
+
+The release workflow itself has never run, neither for a branch nor for a tag. So the whole default set
+has not been run on the installed wheel on Linux or Windows: CI runs only the smoke checks there. The
+push of `main` and the tag together, the `github-release` and `pypi` jobs, and steps 9 and 10 have not
+been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-20; if that is still so, a
+tag publishes to GitHub only.

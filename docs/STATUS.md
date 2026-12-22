@@ -14,9 +14,9 @@ The finish line for 0.1.0 is that every part of Jig works end to end. The spec's
 
 | Run | Result | Where it runs |
 |---|---|---|
-| Default set | 837 tests: 827 passed, 10 skipped, in about 4 minutes on one Mac | CI on every push, on macOS, Linux and Windows |
-| Installed wheel | Default set: 828 passed, 10 skipped, plus smoke checks of every data file (2026-12-20) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems. CI runs the smoke checks on all three on every push |
-| Slow set | 94 tests | CI, Linux, in three parts |
+| Default set | 946 passed, 10 skipped, in about 8 minutes on one Mac (2026-12-21) | CI on every push, on macOS, Linux and Windows |
+| Installed wheel | Default set: 947 passed, 10 skipped, plus smoke checks of every data file (2026-12-21) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag, and has not run yet. CI runs the smoke checks on all three on every push |
+| Slow set | 103 tests | CI, Linux, in four parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
 Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work. The install check builds a part, because a server lists all its tools even when the geometry kernel cannot load (`bench/rehearsal/pin-check.py`).
@@ -63,7 +63,7 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 | Real robot: full audit | 2026-12-21, 16 GB Mac, 4 workers, default options, nothing reused from earlier runs: stopped by its own 55 minute deadline after 3,219 s, with a full report marked `cut_off`. It does not finish on this robot. Saved-pose pairs 29.5 min: 7,993 close pairs (4,114 distinct), 235 of the 7,993 not measured; none of the 353 clash depths measured. Motion 756 s: 139 of 6,171 sweeps finished, 6,030 never ran, so motion was not checked. Combined: 6 of 186 searches finished. 378 findings (353 blockers, 18 warnings, 7 notes) and 196 unknowns. A guard paused the run once for 76 s, and one worker that had reached 13 GB was stopped by hand. The ten worst findings were checked by a second method: all ten overlaps are in the CAD, but they are five distinct problems, and nine of the ten involve a hidden part. The team has checked none | static 2 minutes per 1,000 occurrences, motion 10 minutes: **missed** |
 | Real robot: full audit, memory | One worker reached 13 GB, and swap grew by up to 9.6 GB. The 3.5 GB limit counts resident memory, which leaves out what macOS compresses | 4 GB: **missed** |
 | Dense synthetic robot (1,027 occurrences), 4 workers | static audit 243.6 to 265.7 s on CI, 158 s on the Mac; peak, all processes at one time: 3,102 MB on the Mac with compressed and swapped memory counted (2026-12-21, code a17fd05); 2,282 MB on CI by the older count, resident memory only | 120 s: **missed** for 0.1.0 (`docs/spec-errata.md`); 4 GB: **met** |
-| Plain synthetic robot (990 parts), CI, 4 workers | static audit 133 s, motion 51 s; peak 1,970 MB, all processes together | 120 s: over on CI's runner, met on the Mac (44 s); 10 minutes and 4 GB: **met** |
+| Plain synthetic robot (990 parts), CI, 4 workers | static audit 133 s, motion 51 s; peak 1,970 MB, all processes together (older count, resident memory only); on the Mac 2,788 MB with compressed and swapped memory counted (2026-12-21, code a17fd05) | 120 s: over on CI's runner, met on the Mac (44 s); 10 minutes and 4 GB: **met** |
 | Builder tokens per part | 80 to 81k in the rehearsal harness; 24k to 34k in a narrow stand-in agent | about 34k: met in the stand-in only. A clean install has not been measured |
 | Fusion export with self-check, 21-feature part | 14.5 s inside Fusion, 45.2 s for the whole call | under 60 s: **met** |
 | From "go" to a checked part with pictures | about 6 minutes (about 4 from the frozen brief) | under 5 minutes: **missed** |
