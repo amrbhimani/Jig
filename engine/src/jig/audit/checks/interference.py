@@ -121,7 +121,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                        f"the exact check {why}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
-                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its limit"))
+                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check {'stopped at its limit' if why.startswith(('ran past', 'needed more')) else why}"))
     if not_run:
         parts = sorted({p for i in not_run for p in (i.a, i.b)})
         n = {w: sum(1 for i in not_run if i.unmeasured == w) for w in ("contact", "overlap")}

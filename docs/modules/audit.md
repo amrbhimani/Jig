@@ -175,8 +175,20 @@ From the exact distance, the shared volume and the round faces of the two parts:
   process together) after a task drops its geometry caches, and is replaced if that does not
   bring it under (fewer workers when the budget cannot give each 0.5 GB). If the workers and the main
   process pass 3.5 GB while tasks run, the largest worker is stopped and its task runs again at the
-  end with nothing beside it; one that does not fit even so is cut off like one past its time. The
-  main process drops its own geometry before workers start when it holds over a quarter of that. `checked.interference.pair_stage`
+  end with nothing beside it; one that does not fit even so is cut off like one past its time. Memory is
+  counted as what each process holds, in RAM, compressed or swapped out (macOS: physical footprint;
+  Linux: its own resident pages plus swapped ones, without the library files it maps; Windows: private bytes), and looked at every 0.1 s while tasks run.
+  The main process drops its own geometry before workers start when it holds over a quarter of the
+  limit. Tasks that run in the main process (`workers=1`, an overlay) have no memory limit. `checked.run.worker_processes`
+  counts the workers started, retired, stopped for memory, run again alone, stopped at their limit and
+  lost; `checked.run.memory` says how memory was counted, and why when the system did not give the
+  footprint and the resident size had to do. A
+  worker process that is killed or crashes costs only the task it had: that is an unknown which says
+  the process ended, with its signal or exit code, and the audit goes on. An error raised inside a task (a
+  bug in Jig, a kernel failure, no memory) also costs only that task: an unknown with the error's type,
+  file and line. They are counted in `checked.task_errors` (with the traceback) and in the reply's
+  `task_errors`; the same error in more than a quarter of a stage's tasks is `internal_error`, near the
+  top of the reply. `JIG_DEBUG=1` raises instead. `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
 - Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
   are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap
