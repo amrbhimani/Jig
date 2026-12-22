@@ -79,6 +79,10 @@ number is in [STATUS](https://github.com/amrbhimani/Jig/blob/main/docs/STATUS.md
 - Say in the fit result what is already wrong with a new part's neighbours: notes, sizes, clashes.
 - Check in Fusion how a part grounded inside a turning assembly behaves, and the ground-to-parent setting.
 - Bring a robot like a real one (1,000 parts, dense) under 2 minutes.
+- Win back the time that 0.1.0's speed work costs a robot with many loose parts. With 2 workers on a Mac the
+  dense test robot became 19 % faster (281 to 227 s) and the plain one 6 % slower (125 to 132 s). Two causes
+  are known: a pre-test that does not pay in the search for the part nearest a loose group, and a check
+  of the coarse meshes that every worker process repeats.
 - Limit the snapshot's cache of exact shapes by memory, not by file size.
 - Check the remaining bad input by name, and test the commands not yet swept.
 - Walk the plugin's design conversation with a user, and an audit of over 10 minutes in a real session.
