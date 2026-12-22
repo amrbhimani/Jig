@@ -5,7 +5,7 @@ the audit's own sampling, so a pose the caller names is never only approached by
 
 A pair that touches or overlaps in the saved pose is checked too, for clashes only (it is joined, so
 a small gap says nothing): once one part has moved, the other may be deep inside it. It is reported
-unless the overlap is the saved pose's own: in the same place, and no deeper. A pair whose shared
+unless the overlap is the saved pose's own: in the same place, no larger and reaching no further. A pair whose shared
 volume or distance the kernel cannot compute is an unknown."""
 
 from __future__ import annotations
@@ -67,10 +67,10 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             if not joined:
                 ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
             if vol is not None and vol > ctx.opt.volume_tol_mm3:
-                dep = geom.overlap_depth(sa, sb, shp)
-                if joined and _as_saved(ctx, p, vol, dep.depth_mm, shp, place[a], place[b]):
+                if joined and _as_saved(ctx, p, vol, shp, place[a], place[b]):
                     same += 1
                     continue
+                dep = geom.overlap_depth(sa, sb, shp)
                 flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
                 report.findings.append(
                     finding("interference", "warning" if flexible else "blocker", "measured", [a, b], [ctx.name(a), ctx.name(b)],
@@ -128,13 +128,14 @@ def _shared(sa, sb):
     return (None if math.isnan(v) else v), shp
 
 
-SAME_MM = 0.05  # an overlap this much deeper than in the saved pose, or this far from it, is another one
+SAME_MM = 0.05  # an overlap that reaches this much further than in the saved pose is another one
 
 
-def _as_saved(ctx: Ctx, p, vol: float, depth: float, shp, Pa, Pb) -> bool:
-    """Is this overlap the one the pair has in the saved pose? No larger and no deeper, and in the
-    same place: its centre has not moved, seen from the robot, from one part or from the other (a
-    press fit's ring stays with its bore while the shaft slides through)."""
+def _as_saved(ctx: Ctx, p, vol: float, shp, Pa, Pb) -> bool:
+    """Is this overlap the one the pair has in the saved pose? No larger, and reaching no further in
+    any direction, seen from the robot, from one part or from the other (a press fit's ring stays
+    with its bore while the shaft slides through). Not judged by how far the parts must move to come
+    clear: for a ring that depends on how much shaft is left beyond it."""
     from jig.audit import geom
 
     if not p.overlapping or vol > p.overlap_mm3 * 1.02 + ctx.opt.volume_tol_mm3:
@@ -142,11 +143,10 @@ def _as_saved(ctx: Ctx, p, vol: float, depth: float, shp, Pa, Pb) -> bool:
     was = ctx.overlap_shape(p)
     if was is None:
         return False
-    if depth > geom.overlap_depth(ctx.shape(p.a), ctx.shape(p.b), was).depth_mm + SAME_MM:
-        return False
-    c0, c1 = geom.volume_centroid(was)[1], geom.volume_centroid(shp)[1]
+    lo, hi = geom.bbox(was)
     for m in (np.eye(4), Pa @ np.linalg.inv(ctx.placement(p.a)), Pb @ np.linalg.inv(ctx.placement(p.b))):
-        if np.linalg.norm(m[:3, :3] @ c0 + m[:3, 3] - c1) <= SAME_MM:
+        lo1, hi1 = geom.bbox(geom.place(shp, np.linalg.inv(m)))
+        if np.all(lo1 >= lo - SAME_MM) and np.all(hi1 <= hi + SAME_MM):
             return True
     return False
 

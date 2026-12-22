@@ -252,7 +252,7 @@ def test_a_deeper_overlap_than_the_saved_one_is_reported(snap):
     for place, same in ((Pb, True), (up, False)):
         sa, sb = ctx.shape(p.a, placement=Pa), ctx.shape(p.b, placement=place)
         vol, shp = geom.common(sa, sb)
-        assert poses._as_saved(ctx, p, vol, geom.overlap_depth(sa, sb, shp).depth_mm, shp, Pa, place) is same
+        assert poses._as_saved(ctx, p, vol, shp, Pa, place) is same
 
 
 def test_a_kernel_that_fails_in_a_pose_is_an_unknown(snap, monkeypatch):
@@ -343,7 +343,7 @@ def test_a_new_part_pressed_on_the_shaft_it_moves_with_is_not_unknown(snap):
         occ = next(o for o in ov.occurrences if "ollar" in o)
         rep = ad.run_audit(ov, focus=[occ], poses=[{}, {"Rod": 5.0}], floor_mm=3.0)
         assert [u["kind"] for u in rep["unmeasured"]] == status, to
-        assert not [f for f in rep["findings"] if f["severity"] == "blocker"]
+        assert not [f["summary"] for f in rep["findings"] if f["severity"] == "blocker"], to
 
 
 def test_a_slide_with_no_limits_says_it_was_not_swept(snap):

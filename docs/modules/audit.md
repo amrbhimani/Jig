@@ -271,7 +271,7 @@ From the exact distance, the shared volume and the round faces of the two parts:
   changed differently (not when their boxes changed: a round shaft turning keeps its box). Parts
   that move together keep their saved-pose relation and are not re-measured. A pair that touches or
   overlaps in the saved pose is checked for clashes only, and reported unless the overlap is the
-  saved one: no larger, no deeper (0.05 mm) and in the same place. Parts that come into contact in the
+  saved one: in the same place, no larger, and reaching no further (0.05 mm). Parts that come into contact in the
   pose without sharing volume are a clearance of 0.
 - A slide with an open end is not swept; its `joint_no_limits` has `numbers.not_swept`, and the fit
   stage takes a clearance that slide can reach as unknown.
