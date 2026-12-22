@@ -73,12 +73,12 @@ class Pair2:
         return r
 
     def vol(self, x1, x2) -> float:
-        from jig.audit import geom
+        """The volume the parts share there; NaN when it cannot be known (jig.audit.shared)."""
+        from jig.audit import shared
 
         self.booleans += 1
-        sa, sb = self.shapes(x1, x2)
-        v, _ = geom.common(sa, sb)
-        return v
+        pl = self.ctx.placements_for([self.a, self.b], self.pose(x1, x2))
+        return shared.overlap(self.ctx, self.a, self.b, pl[self.a], pl[self.b]).volume_mm3
 
 
 def search_task(ctx: Ctx, task) -> dict:

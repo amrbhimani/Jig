@@ -195,8 +195,11 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
                     n = -n
                 runs = []
                 for sgn in (1.0, -1.0):
-                    _, part = geom.common(shape, geom.half_space_box(c1, sgn * n))
+                    part = geom.boolean_common(shape, geom.half_space_box(c1, sgn * n)).shape
                     runs.append((_run_name(sgn * n), part))
+                if any(part is None for _, part in runs):  # the kernel could not split it
+                    runs = [("belt", shape)]
+                    entry["runs_note"] = "the belt could not be split into its runs: measured whole"
         else:
             entry["runs_note"] = f"{len(pulleys)} pulleys touch the belt: runs not split"
         touching = set(ctx.contacts_of(belt))

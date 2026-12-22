@@ -220,17 +220,44 @@ def test_a_wide_window_needs_little_memory(contacts_dir):
 
 
 def test_a_failed_boolean_is_an_unknown_not_a_pass(contacts_dir, monkeypatch):
-    """When the kernel cannot compute a shared volume (it fails on some platforms where it works on
-    others), the pair is not measured: an unknown, never a contact with no overlap."""
+    """When neither the kernel nor the parts' meshes can tell whether two touching parts overlap, the
+    pair is not measured: an unknown, never a contact with no overlap."""
     from jig import audit
-    from jig.audit import geom
+    from jig.audit import contact, geom
     from jig.snapshot.loader import load
 
-    monkeypatch.setattr(geom, "common", lambda a, b: (float("nan"), None))
+    monkeypatch.setattr(geom, "_common_of", lambda a, b, fuzzy: geom.Common(float("nan"), None, False, "patched"))
+    monkeypatch.setattr(contact, "closed_mesh", lambda ctx, cid: None)
     r = audit.run(load(contacts_dir / "snapshot"), checks=["interference"], workers=1)
     (u,) = [u for u in r.unknowns if u["kind"] == "overlap_not_measured" and "Sunk:1" in u["parts"]]
     assert "Plate:1" in u["parts"] and "could not compute" in u["summary"]
     assert not [f for f in r.findings if set(f["parts"]) == {"Plate:1", "Sunk:1"}]
+
+
+def test_faces_the_kernel_cannot_measure_are_not_apart(contacts_dir, monkeypatch):
+    """A face pair whose distance search fails says nothing: the whole parts are measured instead, and
+    when that fails as well the pair is unmeasured, never "apart"."""
+    import OCP.BRepExtrema
+
+    from jig import audit
+    from jig.audit import contact, geom
+    from jig.snapshot.loader import load
+
+    class Fails:
+        def __getattr__(self, name):
+            return lambda *a: name not in ("IsDone",) and 0
+
+    real = OCP.BRepExtrema.BRepExtrema_DistShapeShape
+    monkeypatch.setattr(OCP.BRepExtrema, "BRepExtrema_DistShapeShape", Fails)
+    ctx = _ctx(contacts_dir, workers=1)
+    assert geom.BRepExtrema_DistShapeShape is real  # the whole parts can still be measured
+    r = contact.contact(ctx, "Plate:1", "Touch:1")
+    assert r["distance_mm"] == pytest.approx(TOUCH_GAP, abs=1e-6)
+    monkeypatch.setattr(geom, "BRepExtrema_DistShapeShape", Fails)
+    assert "not_measured" in contact.contact(ctx, "Plate:1", "Touch:1")
+    assert contact.contact(ctx, "Plate:1", "Post:1").get("apart") or "not_measured" in contact.contact(ctx, "Plate:1", "Post:1")
+    rep = audit.run(load(contacts_dir / "snapshot"), checks=["interference"], workers=1)
+    assert any(u["kind"] == "contact_not_measured" and "Touch:1" in u["parts"] and "could not measure" in u["summary"] for u in rep.unknowns)
 
 
 def test_surface_bounds_never_exceed_face_distances(contacts_dir):

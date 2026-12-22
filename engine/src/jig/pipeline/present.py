@@ -284,19 +284,14 @@ def _pose_items(snap, occ_ids, pose) -> list[dict]:
 
 
 def _overlap_centre(ov, occ_ids, pose):
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from jig.audit import shared
 
-    a, b = (ov.shape(o, pose) for o in occ_ids)
-    op = BRepAlgoAPI_Common(a.wrapped, b.wrapped)
-    op.Build()
-    from build123d import Shape
-
-    common = Shape.cast(op.Shape())
-    bb = common.bounding_box()
-    size = [bb.size.X, bb.size.Y, bb.size.Z]
-    if max(size) <= 0:
+    points = shared.between(*(ov.shape(o, pose) for o in occ_ids)).points()
+    if not len(points):
         return None, None
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    size = (hi - lo).tolist()
     # look across the overlap's thinnest direction so its depth shows; a centre inside both
     # solids hides everything from an oblique camera
     view = "right" if size.index(min(size)) == 1 else "front"
-    return [bb.center().X, bb.center().Y, bb.center().Z], view
+    return ((lo + hi) / 2).tolist(), view

@@ -110,13 +110,25 @@ def min_distance(a, b) -> dict:
     return out
 
 
+def copy_of(shape):
+    """A copy of a shape to give to a build123d boolean: the kernel's booleans raise tolerances inside
+    the shapes they are given, and the caller's shape is used again."""
+    from build123d import Shape
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    return Shape.cast(BRepBuilderAPI_Copy(getattr(shape, "wrapped", shape), True, False).Shape())
+
+
 def _overlap_volume(a, b) -> dict:
-    try:
-        common = a.intersect(b)
-        v = sum(s.volume for s in common.solids()) if common is not None else 0.0
-    except Exception:  # noqa: BLE001 - kernel failure: say unknown, never guess
-        return {"overlap_volume_mm3": None, "reason": "boolean failed"}
-    return {"overlap_volume_mm3": v, "touching_only": v < EPS}
+    """What two shapes at distance 0 share, by the rule every check uses (jig.audit.shared)."""
+    from jig.audit import shared
+
+    o = shared.between(a, b, volume_tol_mm3=EPS)
+    if o.status == "unknown":
+        return {"overlap_volume_mm3": None, "reason": o.why}
+    return {"overlap_volume_mm3": o.volume_mm3, "touching_only": not o.overlapping,
+            **({"approximate": True} if o.approximate and o.overlapping else {}),
+            **({"overlap_below_mm": o.below_mm} if o.below_mm is not None else {})}
 
 
 def point_inside(shape, point_mm) -> dict:
@@ -474,7 +486,7 @@ def section(shape, origin_mm=(0, 0, 0), normal=(0, 0, 1)) -> dict:
     size = 4 * (bb.diagonal + math.dist(origin_mm, (bb.center().X, bb.center().Y, bb.center().Z))) + 10
     pl = Plane(origin=origin_mm, x_dir=u, z_dir=n)
     big = Face.make_rect(size, size, pl)
-    cut = shape.intersect(big)
+    cut = copy_of(shape).intersect(big)
     faces = cut.faces() if cut is not None else []
     if not faces:
         return {"area_mm2": 0.0, "origin_mm": list(origin_mm), "normal": list(n), "pieces": 0}

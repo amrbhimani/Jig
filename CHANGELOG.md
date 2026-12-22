@@ -52,6 +52,18 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Fixed: parts that overlap could be reported as only touching (2026-12-21)
+- The geometry kernel sometimes says that two solids share nothing when they do, without an error:
+  where faces nearly coincide, and for a part whose own bodies overlap. It also altered the shapes it
+  was given, so that later volumes could be wrong. The audit took such a zero as a contact, and
+  `jig check` could pass a filled keep-out or a blocked screwdriver path. On a real robot four such
+  pairs were found, sharing up to 217 mm³.
+- Every check now goes through one function that never changes its inputs and, when the kernel finds
+  nothing or is not sure, asks fine closed meshes of the two parts. A certain overlap is reported,
+  marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
+  (`overlap_below_mm`, 0.17 mm); and what cannot be told is unknown, never clear.
+- Two faces whose distance the kernel cannot measure no longer make their parts "apart".
+
 ### Fixed: a distance between two detailed parts could take over 10 GB (2026-12-21)
 - The audit listed every pair of nearby triangles of two parts before measuring any. In a search
   over two joints nearly all of them are "nearby": 159 million for one pair of a real robot, 13 GB.

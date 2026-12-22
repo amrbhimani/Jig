@@ -68,8 +68,8 @@ def _concentric(ctx: Ctx, report, checked: dict) -> None:
         # picture: down the shaft axis at the fit with the largest overlap, where the offset shows as
         # a crescent between shaft and bore
         big = max(ps, key=lambda p: p.overlap_mm3)
-        shp = ctx.overlap_shape(big)
-        centre = (geom.volume_centroid(shp)[1] if shp is not None else np.asarray(big.point_a)).tolist()
+        over = ctx.overlap_of(big)
+        centre = (over.centre() if over.overlapping else np.asarray(big.point_a)).tolist()
         view = big.detail.get("axis")
         report.findings.append(
             finding(
@@ -267,7 +267,7 @@ def gap_task(ctx: Ctx, pair) -> dict:
 
 def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]]:
     """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice)."""
-    from jig.audit import geom
+    from jig.audit import geom, shared
 
     out = []
     sols = geom.solids(ctx.local_shape(cid))
@@ -279,7 +279,7 @@ def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]]:
         for j in range(i + 1, len(sols)):
             if not _boxes_touch(boxes[i], boxes[j]):
                 continue
-            v, _ = geom.common(sols[i], sols[j])
+            v = shared.between(sols[i], sols[j], volume_tol_mm3=ctx.opt.volume_tol_mm3).volume_mm3
             if math.isnan(v) or v > ctx.opt.volume_tol_mm3:
                 same = abs(vols[i] - vols[j]) <= 1e-6 * max(vols[i], vols[j], 1.0) and v >= 0.999 * min(vols[i], vols[j])
                 out.append((i, j, v, bool(same)))

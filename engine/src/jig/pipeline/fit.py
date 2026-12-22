@@ -19,6 +19,7 @@ from jig.pipeline.partcheck import (
     axis_offset,
     box_solid,
     match_hole,
+    overlap_of,
     overlap_volume,
 )
 
@@ -466,10 +467,9 @@ def _obstructions(ctx: FitContext, solid, exclude=()) -> list[dict]:
     for oid in ctx.ov.near_box(lo, hi, 0.0):
         if oid in exclude or "field" in ctx.ov.occurrences[oid].tags:
             continue
-        v = overlap_volume(ctx.ov.shape(oid), solid)
-        if v > EPS_MM3:
-            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": v,
-                        "common": solid.intersect(ctx.ov.shape(oid))})
+        o = overlap_of(ctx.ov.shape(oid), solid)
+        if o.volume_mm3 > EPS_MM3:
+            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": o.volume_mm3, "points": o.points()})
     return out
 
 
@@ -523,7 +523,7 @@ def check_tool_access(r, ctx: FitContext) -> dict:
         first = math.inf
         for o in obs:
             ax = np.asarray(axis)
-            ts = [float((np.array([v.X, v.Y, v.Z]) - np.asarray(head)) @ ax) for v in o["common"].vertices()]
+            ts = ((o["points"] - np.asarray(head)) @ ax).tolist()
             o["from_mm"] = max(0.0, min(ts)) if ts else 0.0
             first = min(first, o["from_mm"])
         blockers = sorted(obs, key=lambda o: o["from_mm"])

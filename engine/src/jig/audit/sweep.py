@@ -28,6 +28,7 @@ GOLDEN = (math.sqrt(5) - 1) / 2
 BISECT_MM = 1e-3
 MIN_TRAVEL_MM = 0.02
 DEPTH_SAMPLES = 12  # penetration depth samples per clash interval
+QUICK_TRIANGLES = 6000  # two parts whose closed meshes have at most this many: asked wherever the boolean finds nothing
 DEPTH_TOL_MM = 0.01  # travel tolerance when refining the deepest point
 
 
@@ -59,7 +60,9 @@ class PairEval:
         self.shape_b = ctx.shape(b, self.base or None)
         self.place_b = ctx.placement(b, self.base or None)
         self.window = window_mm
-        self._overlap = None  # (x, volume, shared solid) of the last boolean
+        self._overlap = None  # (x, volume, jig.audit.shared.Overlap or None) of the last boolean
+        self.most = None  # the Overlap with the largest volume measured so far
+        self.thorough = False  # ask the meshes at every sample where the boolean finds nothing
         self.evals = 0
         self.exact_evals = 0
         self.booleans = 0
@@ -68,14 +71,37 @@ class PairEval:
     def shape_a(self, x: float):
         return self.ctx.shape(self.a, motion_matrix(self.ctx, self.d, x, self.base))
 
+    def place_a(self, x: float) -> np.ndarray:
+        return self.ctx.placement(self.a, motion_matrix(self.ctx, self.d, x, self.base))
+
+    def quick(self) -> bool:
+        """Are the parts' closed meshes small enough to be asked at every sample?"""
+        from jig.audit import contact
+
+        T = [contact.closed_mesh(self.ctx, self.ctx.occ[o].component) for o in (self.a, self.b)]
+        return all(t is not None for t in T) and sum(map(len, T)) <= QUICK_TRIANGLES
+
+    def shared(self, x: float):
+        """What the parts share at x, by the rule every check uses (jig.audit.shared)."""
+        from jig.audit import shared
+
+        o = shared.overlap(self.ctx, self.a, self.b, self.place_a(x), self.place_b)
+        if o.overlapping and (self.most is None or o.volume_mm3 > self.most.volume_mm3):
+            self.most = o
+        return o
+
     def dist(self, x: float, exact: bool = False):
         """Exact distance when within the window (or exact=True), else a lower bound of at least the window."""
         from jig.audit import contact
 
         self.evals += 1
         vt = self.ctx.opt.volume_tol_mm3
-        r = contact.distance(self.ctx, self.a, self.b, self.ctx.placement(self.a, motion_matrix(self.ctx, self.d, x, self.base)),
-                             self.place_b, self.window, exact=exact, overlaps=lambda: self.overlap(x)[0] > vt)
+        try:
+            r = contact.distance(self.ctx, self.a, self.b, self.place_a(x), self.place_b, self.window, exact=exact,
+                                 overlaps=lambda: self.overlap(x)[0] > vt)
+        except contact.NotMeasured:  # taken as touching here, and the sweep reported as not fully checked
+            self.failed_booleans += 1
+            return contact.Dist(0.0, self.place_b[:3, 3], self.place_b[:3, 3], exact=False)
         self.exact_evals += r.exact
         return r
 
@@ -85,12 +111,17 @@ class PairEval:
         if self._overlap is not None and self._overlap[0] == x:
             return self._overlap[1:]
         self.booleans += 1
-        v, shp = geom.common(self.shape_a(x), self.shape_b)
-        if math.isnan(v):  # the kernel failed: counted, and the sweep reported as not fully checked
+        o = None
+        c = geom.boolean_common(self.shape_a(x), self.shape_b)
+        v = c.volume_mm3 if c.proven else math.nan
+        if not v > self.ctx.opt.volume_tol_mm3 and (self.thorough or not c.proven):
+            o = self.shared(x)
+            v = o.volume_mm3
+        if math.isnan(v):  # nothing can tell: counted, and the sweep reported as not fully checked
             self.failed_booleans += 1
             v = 0.0
-        self._overlap = (x, v, shp)
-        return v, shp
+        self._overlap = (x, v, o)
+        return v, o
 
 
 def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: float, threshold_mm: float, base_pose=None) -> dict:
@@ -103,37 +134,11 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     vt = ctx.opt.volume_tol_mm3
     ctol = ctx.opt.contact_tol_mm
     fine = ctx.opt.sweep_step_mm / v
-    floor_step = MIN_TRAVEL_MM / v
-    samples: list[tuple[float, float, float]] = []  # (x, distance, overlap volume)
-    x = lo
-    state_prev = None
-    while True:
-        x = min(x, hi)
-        vol = ev.overlap(x)[0] if state_prev else 0.0  # inside a clash: a shared volume is distance 0
-        if vol > vt:
-            dist = 0.0
-        else:
-            dd = ev.dist(x)
-            dist = dd.distance_mm
-            if dist <= 1e-7:
-                vol, _ = ev.overlap(x)
-        samples.append((x, dist, vol))
-        state = vol > vt
-        if state_prev is not None and state != state_prev:
-            xa = samples[-2][0]
-            edge = _bisect(ev, xa, x, state_prev, vt, BISECT_MM / v)
-            samples.append((edge[0], math.nan, edge[1]))
-            samples.append((edge[2], math.nan, edge[3]))
-        state_prev = state
-        if x >= hi:
-            break
-        if dist <= ctol:
-            step = fine
-        elif dist >= threshold_mm + ctx.opt.sweep_step_mm:
-            step = (dist - threshold_mm) / v
-        else:
-            step = max(min(dist / v, fine), floor_step)
-        x = x + step
+    ev.thorough = ev.quick()
+    samples = _walk(ev, lo, hi, v, threshold_mm)
+    if not ev.thorough and _missed(ev, samples, vt):  # the boolean said "nothing shared" where the parts overlap: trust it nowhere
+        ev.thorough, ev._overlap = True, None
+        samples = _walk(ev, lo, hi, v, threshold_mm)
     samples.sort()
     out = {
         "dof": d.label,
@@ -181,9 +186,8 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
         def at(t: float, seen=seen) -> tuple[float, float]:
             """(overlap volume, penetration depth) with A at t."""
             if t not in seen:
-                sa_t = ev.shape_a(t)
-                vol_t, s2 = geom.common(sa_t, ev.shape_b)
-                seen[t] = (0.0, 0.0) if s2 is None else (vol_t, geom.overlap_depth(sa_t, ev.shape_b, s2).depth_mm)
+                o = ev.shared(t)
+                seen[t] = (o.volume_mm3, o.depth().depth_mm) if o.overlapping else (0.0, 0.0)
             return seen[t]
 
         def depth(t: float, at=at) -> float:
@@ -203,14 +207,19 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
         else:
             xd = xs[k]
         vmax, xv = max((vol_t, t) for t, (vol_t, _) in seen.items())
-        sa = ev.shape_a(xd)
-        vol_d, shp_d = geom.common(sa, ev.shape_b)
-        if shp_d is None:  # an edge point: fall back to the largest overlap
+        worst = ev.shared(xd)
+        if not worst.overlapping:  # an edge point: fall back to the largest overlap
             xd = xv
-            sa = ev.shape_a(xd)
-            vol_d, shp_d = geom.common(sa, ev.shape_b)
-        dep_d = geom.overlap_depth(sa, ev.shape_b, shp_d)
-        _, centre = geom.volume_centroid(shp_d)
+            worst = ev.shared(xd)
+        if not worst.overlapping:  # nor there, though the boolean had found one: the middle of what it found
+            xd = (start + end) / 2
+            worst = ev.shared(xd) if ev.most is None else ev.most
+        if not worst.overlapping:
+            ev.failed_booleans += 1
+            worst = None
+        dep_d = worst.depth() if worst is not None else geom.Depth(0.0, np.array([0.0, 0.0, 1.0]), *([(ev.place_a(xd)[:3, 3])] * 2), False)
+        vol_d = worst.volume_mm3 if worst is not None else max(vmax, max(s[2] for s in iv))
+        centre = worst.centre() if worst is not None else dep_d.point_from
         intervals_out = {
             "from": start,
             "to": end,
@@ -232,6 +241,68 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     out["failed_booleans"] = ev.failed_booleans
     out["time_s"] = time.perf_counter() - t0
     return out
+
+
+def _walk(ev: PairEval, lo: float, hi: float, v: float, threshold_mm: float) -> list[tuple[float, float, float]]:
+    """Samples (x, distance, overlap volume) of the sweep, by conservative advancement, with the edges
+    of every clash."""
+    opt = ev.ctx.opt
+    vt, ctol = opt.volume_tol_mm3, opt.contact_tol_mm
+    fine = opt.sweep_step_mm / v
+    floor_step = MIN_TRAVEL_MM / v
+    samples: list[tuple[float, float, float]] = []  # (x, distance, overlap volume)
+    x = lo
+    state_prev = None
+    while True:
+        x = min(x, hi)
+        vol = ev.overlap(x)[0] if state_prev else 0.0  # inside a clash: a shared volume is distance 0
+        if vol > vt:
+            dist = 0.0
+        else:
+            dd = ev.dist(x)
+            dist = dd.distance_mm
+            if dist <= 1e-7:
+                vol, _ = ev.overlap(x)
+        samples.append((x, dist, vol))
+        state = vol > vt
+        if state_prev is not None and state != state_prev:
+            xa = samples[-2][0]
+            edge = _bisect(ev, xa, x, state_prev, vt, BISECT_MM / v)
+            samples.append((edge[0], math.nan, edge[1]))
+            samples.append((edge[2], math.nan, edge[3]))
+        state_prev = state
+        if x >= hi:
+            break
+        if dist <= ctol:
+            step = fine
+        elif dist >= threshold_mm + opt.sweep_step_mm:
+            step = (dist - threshold_mm) / v
+        else:
+            step = max(min(dist / v, fine), floor_step)
+        x = x + step
+    return samples
+
+
+def _missed(ev: PairEval, samples: list, vt: float) -> bool:
+    """Where the parts touch (distance 0) and the boolean found nothing shared, is there an overlap after
+    all? Each stretch of such samples is checked with the meshes at both ends and in its middle."""
+    touching = [s[1] <= 1e-7 and s[2] <= vt for s in samples if s[1] == s[1]]
+    xs = [s[0] for s in samples if s[1] == s[1]]
+    k = 0
+    while k < len(xs):
+        if not touching[k]:
+            k += 1
+            continue
+        first = k
+        while k < len(xs) and touching[k]:
+            k += 1
+        for x in sorted({xs[first], xs[(first + k - 1) // 2], xs[k - 1]}):
+            o = ev.shared(x)
+            if o.overlapping:
+                return True
+            if o.status == "unknown":
+                ev.failed_booleans += 1
+    return False
 
 
 def _bisect(ev: PairEval, xa: float, xb: float, state_a: bool, vt: float, tol: float):
