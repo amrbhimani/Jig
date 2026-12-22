@@ -101,6 +101,64 @@ def test_each_stage_has_its_share():
     assert alone["motion"] > 0.95
 
 
+def test_the_shares_of_motion_and_combined():
+    """Motion ran out of its share on a real robot while 500 s of the deadline were left over. The combined searches still
+    have several times what they need there (30 s), and all that motion leaves."""
+    ends = audit._stage_ends([*audit.RUN_ORDER, "poses"])
+    assert (ends["combined"] - ends["clearance"]) * audit.DEADLINE_S > 150
+    assert ends["motion"] * audit.DEADLINE_S > 2900
+
+
+def test_the_deadline_and_not_the_default_budget_ends_motion(faulty):
+    from jig.audit import firsthit, parallel
+    from jig.audit.context import Ctx, Options
+    from jig.snapshot.loader import load
+
+    snap = load(faulty / "snapshot")
+
+    def spend(deadline: bool = True, **opt):
+        ctx = Ctx(snap, Options(**opt))
+        ctx.stop_at = time.perf_counter() + 4.0 if deadline else None
+        return firsthit.Spend(ctx, lambda what: None)
+
+    assert spend(workers=6).left is None
+    assert spend(workers=6, deadline=False).left == 3600.0  # nothing else would end it
+    assert spend(workers=1).left == 600.0  # as in the fit check: a deadline stops no sweep there
+    s = spend(workers=2, motion_budget_s=0.05)  # what the user asks for holds, with a deadline too
+    assert s.left == 0.1
+    s.left -= 1.0
+    (r,) = s.run("jig.audit.parallel.spin_task", [0.0], "sweeps")
+    assert isinstance(r, parallel.NotRun) and not r.deadline
+    (r,) = spend(workers=2).run("jig.audit.parallel.spin_task", [1e6], "sweeps")
+    assert isinstance(r, parallel.NotRun) and r.deadline
+
+
+def test_the_combined_searches_are_done_when_time_is_short(faulty):
+    """The faulty robot with a few minutes (it needs under one here, more on a slow machine): nothing is cut off."""
+    rep = audit.run(faulty / "snapshot", checks=["interference", "motion", "combined"], workers=2, deadline_s=300.0)
+    assert not rep.checked["deadline"]["cut_off"], rep.checked["deadline"]
+    assert [f for f in rep.findings if f["check"] == "combined"] and not [u for u in rep.unknowns if u["kind"] == "combined_searches_not_run"]
+
+
+def test_the_joint_with_the_fewest_pairs_has_its_free_range_first(monkeypatch):
+    """Two joints of a real robot had none, because the one with 4,237 pairs came first."""
+    from jig.audit import firsthit
+    from jig.audit.checks import motion
+
+    class Seen(Exception):
+        pass
+
+    def search(ctx, spend, d, pairs, *_):
+        raise Seen(d)
+
+    monkeypatch.setattr(firsthit, "look", lambda *_: {})
+    monkeypatch.setattr(firsthit, "search", search)
+    free = {"A": ("A", [("a", str(k), 1.0) for k in range(9)], []), "B": ("B", [("b", "c", 1.0)], []), "C": ("C", [("d", str(k), 1.0) for k in range(3)], [])}
+    ctx = type("C", (), {"opt": type("O", (), {"sweep_step_mm": 1.0}), "sweeps": {}})
+    with pytest.raises(Seen, match="B"):
+        motion._free_ranges(ctx, None, {k: {"range": (0.0, 360.0)} for k in free}, free, 5.0)
+
+
 def test_running_workers_are_stopped_at_the_deadline(faulty):
     """A task that would run for a minute is stopped at the deadline, not at its own limit; with no
     limit of its own too."""

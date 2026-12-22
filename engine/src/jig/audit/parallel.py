@@ -169,9 +169,14 @@ def sweep_cap(ctx) -> float | None:
 
 
 def sweep_budget(ctx) -> float | None:
-    """CPU all motion sweeps (or all combined searches) may use between them."""
+    """CPU all motion sweeps (or all combined searches) may use between them. With a deadline and workers the default
+    is no limit: it ended the motion check of a real robot with 500 s of the deadline to go."""
+    from jig.audit.context import Options
+
     b = ctx.opt.motion_budget_s
-    return None if b is None else b * max(1, ctx.opt.workers)
+    if b is None or (b == Options.motion_budget_s and getattr(ctx, "stop_at", None) is not None and can_fork(ctx)):
+        return None
+    return b * max(1, ctx.opt.workers)
 
 
 WALL_BACKSTOP = 10.0  # a task is stopped after this many times its cap in wall time, whatever its CPU time

@@ -25,8 +25,8 @@ DEADLINE_S = 3300.0  # default wall-clock deadline: 55 minutes, so that the whol
 # Each stage's share of the deadline. A stage must stop when the shares up to it are used; time a
 # stage leaves is there for the ones after it. The saved pose's pairs are measured by the first
 # check that needs them.
-SHARES = {"rules": 1.0, "mass": 0.5, "parts": 1.0, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 22.0, "clearance": 2.0,
-          "combined": 12.0, "unknowns": 0.5, "poses": 2.0, "pictures": 5.0}
+SHARES = {"rules": 1.0, "mass": 0.5, "parts": 1.0, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 29.0, "clearance": 2.0,
+          "combined": 5.0, "unknowns": 0.5, "poses": 2.0, "pictures": 5.0}
 PAIRS_SHARE = 46.0
 PAIR_CHECKS = ("interference", "drivetrain", "modelling", "motion", "clearance", "combined")
 
@@ -58,7 +58,8 @@ def run(
     exact_cap_s: longest exact check of one part pair in the saved pose; a pair that runs past it
     is reported as an unknown (needs workers > 1; None: no limit).
     motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
-    again); sweeps not started when it is spent are unknowns (None: no limit).
+    again); sweeps not started when it is spent are unknowns (None: no limit). Its default holds only without
+    a deadline, or where everything runs in one process: otherwise the deadline alone decides. Any other value holds always.
     rerun: the focus is what --since runs again, not parts asked about: the touch floor holds for them too.
     deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
     what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a

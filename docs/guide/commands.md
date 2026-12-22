@@ -145,7 +145,8 @@ options:
                         a pass (default 20; 0: no limit)
   --motion-budget-s SECONDS
                         CPU the motion sweeps may use per worker (the combined searches the same);
-                        sweeps not run are unknowns (default 600; 0: no limit)
+                        sweeps not run are unknowns (default 600, and with a deadline and workers
+                        only the deadline; 0: no limit)
   --deadline-s SECONDS  wall-clock time for the whole audit; what is not measured by then is a
                         counted unknown, never a pass, and the reply says cut_off (default 3300,
                         55 minutes; 0: no limit)
