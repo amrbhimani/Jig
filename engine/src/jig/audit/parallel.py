@@ -294,8 +294,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
     task runs to its end. A result counts only if its task stayed within cap_s of CPU, however fast
-    it finished: one past it is TimedOut even if it ended before the next check, and so is one of
-    fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
+    it finished: one past it is TimedOut even if it ended before the next check. However few tasks there are, they
+    get a worker: a single boolean can take longer than all the rest of an audit. Only without a cap and without
+    a deadline do fewer than min_tasks tasks run here.
     The CPU of a task that ended is measured by its worker, around the task alone: not its start-up
     or imports, and not in the clock ticks other processes' times come in.
     So whether a result is cut off depends on the work, not on how soon this process looked.
@@ -312,9 +313,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
             return [NotRun(deadline=True) for _ in tasks]
         if cap_s is None and can_fork(ctx):
             cap_s = float("inf")  # workers all the same: only they can be stopped at the deadline
-    if cap_s is None or not can_fork(ctx) or len(tasks) < min_tasks:
-        measured = cap_s is not None and can_fork(ctx)  # few tasks: run here, held to the cap all the same
-        if budget_cpu_s is None and not measured and stop_at is None:
+    if cap_s is None or not can_fork(ctx):
+        if budget_cpu_s is None and stop_at is None:
             return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
         mod, name = fn_path.rsplit(".", 1)
         fn = getattr(importlib.import_module(mod), name)
@@ -326,10 +326,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
             if out and budget_cpu_s is not None and time.process_time() - t0 >= budget_cpu_s:
                 out.append(NotRun())
                 continue
-            t1 = time.process_time()
-            r = _safe(fn, ctx, t)
-            used = time.process_time() - t1
-            out.append(TimedOut(used) if measured and used >= cap_s and not isinstance(r, TaskError) else r)
+            out.append(_safe(fn, ctx, t))
         return _noted(ctx, fn_path, tasks, out)
     import dataclasses
 
