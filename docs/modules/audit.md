@@ -197,14 +197,15 @@ triangles whose shadows overlap. A sweep of two parts with small meshes asks the
 the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
 middle, and if one is an overlap the sweep is walked again asking everywhere.
 
-In the pair stage every pair is asked by this one rule. Two parts with more than 300 faces between them, or 20 freeform
-ones, get a quarter of `exact_cap_s` for it at first: most need less. A pair that runs past that is asked without
-the kernel (`shared.without_kernel`: an overlap only where the meshes show one for certain, a touch only where the
-0.005 mm move frees the two), and then the rule once more with the whole limit, so that the report does not depend on how
-fast the computer is. What the first two know stays only when that runs out too: a touch, an `approximate` volume, or an
-unknown with its bound. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the touch
-floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a temporary
-folder.
+In the pair stage every pair is asked by this one rule, with the whole of `exact_cap_s` at once. A shorter first limit for
+parts with many faces was tried and taken out: the first pair that uses a part pays for loading and preparing it, a
+stopped pair costs its worker all of that, and so on slower machines most of such pairs ran past the short limit, one
+after the other, though none needs the whole one. A pair that runs past the
+limit is asked without the kernel (`shared.without_kernel`): an overlap only where the meshes show one for
+certain, its volume `approximate`; a touch only where the 0.005 mm move frees the two; otherwise unknown, with the
+bound that is known. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the
+touch floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a
+temporary folder; a process that cannot read or write there makes its own.
 
 ## Which joint values are looked at (`jig.audit.reach`, `jig.audit.firsthit`)
 
@@ -214,7 +215,8 @@ Sweeps sample only those. A joint with limits is swept through them. A rotation 
 only as far as it turns freely (`firsthit.search`): pairs in the order in which they can first be near, on each
 side, up to the first clash. `checked.motion.joints[label]` then has `free_range`, `first_hits` and
 `beyond_free_range` (`clash` and `may_clash`: moving part, part it meets, angles), and one warning
-sums up the last. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
+sums up the last. A closest approach found on the way is an exact distance, true to within half a sweep's step and what the meshes stray (`to_within_mm`, 0.5 to 0.68 mm: the
+parts may come nearer by no more than that between two measured angles); "at least 5 mm" is strict. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
 done, the clash is reported without its depth; when something on the way was not measured, the warning says "as far as
 measured" and for how many pairs, and `free_range_measured` is false. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
 part are swept over the whole turn and reported on their own.
@@ -329,7 +331,9 @@ over their free range.
 - The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
   on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit).
   Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
-  path length of the fastest point); those not started when the budget is spent are one unknown
+  path length of the fastest point), then the free ranges of joints with no limits, and last the pairs that
+  such a joint drives and that touch already, gears and belts, over the whole turn: they take longest and end
+  no free range. Those not started when the budget is spent are one unknown
   per joint (`sweeps_not_run`, with the count), and combined searches likewise
   (`combined_search_not_finished`). On the owner's real robot (6,186 sweeps, two joints turned a
   full turn for want of limits) more than half the sweeps hold a sliding contact or a clash for

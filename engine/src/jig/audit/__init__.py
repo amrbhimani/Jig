@@ -106,7 +106,7 @@ def run(
     ctx = Ctx(snap, opt, focus)
     ctx.changed = set(changed) if changed is not None and focus else None
     ctx.whole = set(redo_joints)
-    scratch = tempfile.TemporaryDirectory(prefix="jig-audit-") if parallel.can_fork(ctx) else None
+    scratch = tempfile.TemporaryDirectory(prefix="jig-audit-", ignore_cleanup_errors=True) if parallel.can_fork(ctx) else None
     opt.scratch_dir = scratch.name if scratch is not None else None
     if rerun:
         ctx.protect = set()

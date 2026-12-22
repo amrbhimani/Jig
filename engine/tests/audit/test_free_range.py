@@ -22,8 +22,8 @@ ALU = "Aluminium 5052"
 SAVED = 30.0
 
 
-def _robot(out, posts: dict[str, tuple[float, float, float]], limits: bool, first: str = "arm", extra=()):
-    """An arm 100 mm long and 10 wide on the z axis, pointing along +x in the saved pose, at joint value
+def _robot(out, posts: dict[str, tuple[float, float, float]], limits: bool, first: str = "arm", extra=(), long: float = 100.0):
+    """An arm 100 mm long (or `long`) and 10 wide on the z axis, pointing along +x in the saved pose, at joint value
     SAVED; posts: name -> (angle in degrees from the arm, radius, half size) of a square post, its flat side
     towards the axis. extra: (name, box corners) of more fixed parts."""
     def part(pid, solid):
@@ -32,7 +32,7 @@ def _robot(out, posts: dict[str, tuple[float, float, float]], limits: bool, firs
     def occ(name, part, m=None, **kw):
         return OccurrenceDef(id=name, name=name, part=part, placement=tf.to_flat(np.eye(4) if m is None else m), **kw)
 
-    parts = [part("arm", box((5, -5, 0), (100, 5, 10))), part("base", box((-5, -5, -40), (5, 5, -30)))]
+    parts = [part("arm", box((5, -5, 0), (long, 5, 10))), part("base", box((-5, -5, -40), (5, 5, -30)))]
     occs = [occ("Arm:1", "arm"), occ("Base:1", "base", grounded=True)]
     for name, (angle, r, h) in posts.items():
         parts.append(part(name.lower(), box((r - h, -h, -5), (r + h, h, 15))))
@@ -193,6 +193,58 @@ def test_what_was_not_measured_is_said(tmp_path, monkeypatch, what, lost):
         assert r.checked["deadline"]["cut_off"] and r.checked["deadline"]["not_measured"] == {"motion sweeps": 1}
 
 
+@pytest.mark.parametrize("beyond", [4.0, 5.0, 5.01, 5.12, 5.13, 5.3, 5.6, 6.1, 6.2, 7.0])
+def test_the_search_for_the_closest_approach_ends(tmp_path, monkeypatch, beyond):
+    """A post stands about the clearance threshold (5 mm) past the end of the arm. Where its first sample was not under the
+    threshold, the search took that same sample for ever: an audit with one worker never ended."""
+    from jig.audit import contact, firsthit
+    from jig.audit.context import Ctx, Options
+
+    contact.clear_caches()
+    ctx = Ctx(load(_robot(tmp_path / "s", {"Post": (70, 100 + beyond + 6, 6)}, limits=False)), Options())
+    (d,) = ctx.dofs()
+    v = ctx.speed_bound(d, ["Arm:1"], *ctx.boxes_of("Arm:1"))
+    real, asked = firsthit._Side.dist, []
+
+    def dist(self, u):
+        asked.append(u)
+        assert len(asked) < 3000, "the search does not end"
+        return real(self, u)
+
+    monkeypatch.setattr(firsthit._Side, "dist", dist)
+    r = firsthit.side_task(ctx, (d.label, "Arm:1", "Post:1", 1, 0.0, 180.0, v, 5.0))
+    contact.clear_caches()
+    corner = 100 + beyond - math.hypot(100, 5)  # the arm's corner on the post's flat side: the closest they come
+    c = r["closest"]
+    assert r["hit"] is None and bool(c.get("at_least")) == (corner >= 5.5)  # nearer than that the distance is told, with its tolerance
+    assert c["distance_mm"] == pytest.approx(5.0 if corner >= 5.5 else corner, abs=1e-3) and c.get("to_within_mm") == (None if corner >= 5.5 else pytest.approx(0.68))
+
+
+def test_a_deadline_leaves_out_the_touching_pairs_and_not_the_free_range(tmp_path, monkeypatch):
+    """The arm lies flush on a shelf all the way round. That pair's sweep takes longest and says nothing of how far the arm
+    turns: it comes last, so that when time runs out the free range and what ends it are measured all the same."""
+    from jig.audit import firsthit, parallel
+
+    snap = _robot(tmp_path / "s", {"Left": (70, 80, 6), "Right": (-50, 80, 6)}, limits=False, extra=[("Shelf", (40, -4, -8), (60, 4, 0))])
+    whole, want = _run(snap)
+    real, order = firsthit.Spend.run, []
+
+    def run(self, fn, tasks, what):
+        order.extend([what] if tasks else [])
+        cut = "first parts hit" in order and what == "motion sweeps of touching parts"  # the deadline comes after the hits
+        return [parallel.NotRun(deadline=True) for _ in tasks] if cut else real(self, fn, tasks, what)
+
+    monkeypatch.setattr(firsthit.Spend, "run", run)
+    r, info = _run(snap)
+    assert order[-1] == "motion sweeps of touching parts" and order.count(order[-1]) == 1
+    hits = lambda rep: [(f["parts"], f["numbers"]) for f in rep.findings if f["check"] == "motion" and f["severity"] == "blocker"]
+    assert info["free_range"] == want["free_range"] and info["first_hits"] == want["first_hits"] and info["free_range_measured"]
+    assert hits(r) == hits(whole) and {p for ps, _ in hits(r) for p in ps} == {"Arm:1", "Left:1", "Right:1"}
+    assert [u["parts"] for u in r.unknowns if u["kind"] == "sweeps_not_run"] == [["Arm:1", "Shelf:1"]]
+    assert not [u for u in whole.unknowns if u["kind"] == "sweeps_not_run"]
+    assert r.checked["deadline"]["cut_off"] and not whole.checked["deadline"]["cut_off"]
+
+
 def test_a_focus_part_is_always_reported_on_its_own(tmp_path):
     """Back is met only past the free range: with it in focus it is a finding of its own, with the numbers of
     the full sweep, over the whole turn."""
@@ -244,3 +296,165 @@ def _report(snap, folder):
     out = folder / "audit-report.json"
     out.write_text(json.dumps({"findings": r.findings, "unknowns": r.unknowns, "checked": r.checked}, default=str), encoding="utf-8")
     return out
+
+
+def _side(apart, near, v: float, turned: float = 180.0, stray: float = 0.0):
+    """A pair apart(u) mm apart when the joint has turned u degrees, whose boxes say "maybe near" where near(u) is true;
+    v mm: how far its fastest point moves per degree. Counts how often a distance is asked."""
+    from types import SimpleNamespace as NS
+
+    from jig.audit import firsthit, reach
+
+    s = object.__new__(firsthit._Side)
+    s.ctx, s.d, s.side, s.v, s.thr, s.cap, s.stray = NS(opt=NS(sweep_step_mm=1.0)), NS(saved=0.0), 1, v, 5.0, 6.0, stray
+    s.known, s.asked, s.most = {}, 0, reach.BINS * max(1, math.ceil(v * turned / reach.BINS / 2 / 0.45)) + 400  # each step once, and the search downhill
+
+    def dist(u):
+        if u not in s.known:
+            s.asked += 1
+            assert s.asked <= s.most, "more asks than there are steps"
+            s.known[u] = min(apart(u) + stray, s.cap)  # the meshes told further apart than the parts are, by all they may stray
+        return s.known[u]
+
+    at = turned * (np.arange(reach.BINS) + 0.5) / reach.BINS
+    flags = np.array([bool(near(u)) for u in at])
+    s.dist, s._near = dist, lambda u0, u1, w: flags.copy()
+    s.ev = NS(dist=lambda x, exact: NS(distance_mm=apart(x), point_a=np.zeros(3), point_b=np.zeros(3)))
+    return s
+
+
+@pytest.mark.parametrize("v", [1.75, 17.5, 35.0])  # mm per degree: points 100, 1,003 and 2,005 mm from the axis
+@pytest.mark.parametrize("shape", ["valley", "at the edge of a step", "level", "waves", "two valleys"])
+@pytest.mark.parametrize("least", [4.0, 4.6, 4.9, 4.99, 5.01, 5.3, 5.6, 7.0])
+def test_the_closest_approach_is_true_to_the_tolerance_told(least, shape, v):
+    """Under, just past and far past the threshold of 5 mm, with the boxes near over 20 degrees or all round; also with a
+    second approach a little further off, which may be the one that is found. "At least 5 mm" is so, and nothing is nearer
+    than a told distance by more than it says."""
+    from jig.audit import reach
+
+    turned, slope = 180.0, v * 0.9  # no distance changes faster than the parts' fastest point moves
+    low = 50.0 if shape != "at the edge of a step" else round(50.0 / turned * reach.BINS) * turned / reach.BINS
+    apart = {"level": lambda u: least, "waves": lambda u: least + 0.4 * (1.0 + math.cos(slope * u / 0.4)),
+             "two valleys": lambda u: min(least + slope * abs(u - 50.013), least + 0.2 + slope * abs(u - 57.0))}.get(shape, lambda u: least + slope * abs(u - low))
+    lowest = min(apart(u) for u in np.linspace(40.0, 60.0, 20_001))
+    everywhere = v < 2.0 and shape == "valley"
+    for near in (lambda u: 40.0 <= u <= 60.0, lambda u: True)[: 2 if everywhere else 1]:
+        r = _side(apart, near, v, turned).closest(0.0, turned)
+        if r.get("at_least"):
+            assert r["distance_mm"] == 5.0 <= least and "to_within_mm" not in r
+        else:
+            assert r["to_within_mm"] == 0.5 and least - 1e-9 <= r["distance_mm"] <= lowest + 0.5
+        if shape in ("valley", "at the edge of a step") and least < 5.0:  # one approach alone is found, however little it is under the threshold
+            assert r["distance_mm"] == pytest.approx(least, abs=0.01)
+
+
+def test_at_least_is_never_told_of_a_pair_that_comes_nearer():
+    """Two approaches at random about the threshold: the one found may be over it and the other a little under. Then the
+    distance is told with its tolerance, not "at least 5 mm"."""
+    import random
+
+    draw = random.Random(1)
+    for _ in range(120):
+        v, a, b = draw.choice([0.5, 1.75, 8.0, 17.5]), draw.uniform(30, 70), draw.uniform(110, 150)
+        p, q = draw.uniform(5.0, 5.6), draw.uniform(4.55, 5.2)
+
+        def apart(u, v=v, a=a, b=b, p=p, q=q):
+            return min(p + 0.95 * v * abs(u - a), q + 0.95 * v * abs(u - b))
+
+        r = _side(apart, lambda u, a=a, b=b: abs(u - a) < 15 or abs(u - b) < 15, v).closest(0.0, 180.0)
+        assert min(p, q) >= 5.0 if r.get("at_least") else r["distance_mm"] <= min(p, q) + r["to_within_mm"]
+
+
+@pytest.mark.parametrize("gap", [4.0, 4.9, 5.01, 5.4])
+@pytest.mark.parametrize("long", [100.0, 1000.0])
+def test_an_arm_that_passes_a_post_at_about_the_threshold(tmp_path, gap, long):
+    """5.01 mm past the end of the arm never ended. Also for an arm of 1 m, whose end moves 17 mm per degree."""
+    r, info = _run(_robot(tmp_path / "s", {"Near": (90, long + gap + 6.0, 6.0)}, limits=False, long=long))
+    assert info["free_range"] == [SAVED - 180, SAVED + 180] and info["free_range_measured"]
+    real = math.hypot(long + gap, 0.0) - math.hypot(long, 5.0)  # the arm's corner passes nearest
+    c = [f["numbers"]["clearance_mm"] for f in r.findings if f["check"] == "clearance"]
+    assert c == ([pytest.approx(real, abs=0.01)] if real < 5.0 else [])
+
+
+@pytest.mark.parametrize("gap", [4.6, 5.2])
+def test_a_long_arm_that_passes_one_post_and_hits_another(tmp_path, gap):
+    """1 m from the axis, with a hit: the approach on the way is found all the same, and the free range ends at the hit."""
+    r, info = _run(_robot(tmp_path / "s", {"Near": (60, 1000.0 + gap + 6.0, 6.0), "Hit": (120, 900.0, 10.0)}, limits=False, long=1000.0))
+    lo, hi = info["free_range"]
+    assert info["free_range_measured"] and SAVED + 60.0 < hi < SAVED + 120.0 and hi - 360.0 < lo < SAVED - 180.0  # the same post, from both sides
+    real = 1000.0 + gap - math.hypot(1000.0, 5.0)
+    c = [f["numbers"]["clearance_mm"] for f in r.findings if f["check"] == "clearance" and "Near" in str(f["parts"])]
+    assert c == ([pytest.approx(real, abs=0.01)] if real < 5.0 else [])
+
+
+def test_at_least_counts_how_far_the_meshes_stray():
+    """The meshes say 5.55 mm at the approach that is found and 5.06 at another that no sample shows: the parts are 4.97 mm
+    apart there. Told as at least 5 mm that would be wrong; the first one's distance with its tolerance is true."""
+    stray = 0.09
+
+    def apart(u):
+        return 5.46 if u < 90.0 else 4.97
+
+    s = _side(apart, lambda u: u < 90.0, 1.75, stray=stray)  # the second lies outside what is looked at: as good as not seen
+    r = s.closest(0.0, 180.0)
+    assert "at_least" not in r and r["distance_mm"] == pytest.approx(5.46) and r["to_within_mm"] == pytest.approx(0.5 + 2 * stray)
+    assert r["distance_mm"] - r["to_within_mm"] <= 4.97
+    r = _side(lambda u: 5.51, lambda u: True, 1.75, stray=stray).closest(0.0, 180.0)  # 5.6 on the meshes: nothing under 5 can be left unseen
+    assert r["at_least"] and r["distance_mm"] == 5.0
+
+
+def test_a_pair_just_past_the_threshold_is_no_finding_and_its_distance_is_told(tmp_path):
+    """A post 5.2 mm past the arm's corner, through the whole audit: nothing to report, nothing unknown, and the distance is
+    in the joint's numbers and among the closest approaches, as for a joint with limits."""
+    r, info = _run(_robot(tmp_path / "s", {"Post": (70, 100.0 + 5.325 + 6.0, 6.0)}, limits=False))
+    real = 105.325 - math.hypot(100.0, 5.0)
+    c = info["closest_approach"]
+    assert not r.findings and not r.unknowns and info["free_range_measured"]
+    assert c["distance_mm"] == pytest.approx(real, abs=1e-3) and c["to_within_mm"] == pytest.approx(0.68) and "at_least" not in c
+    assert [x["clearance_mm"] for x in r.checked["closest"] if "Post:1" in x["parts"]] == [pytest.approx(real, abs=1e-3)]
+
+
+def test_an_error_in_the_search_is_an_unknown_with_its_reason(tmp_path, monkeypatch):
+    """In the audit's own process as in a worker: that pair is not measured, the rest of the audit goes on."""
+    from jig.audit import firsthit
+
+    def broken(self, u0, u1):
+        raise RuntimeError("the search did not settle an angle it had asked")
+
+    monkeypatch.delenv("JIG_DEBUG", raising=False)
+    monkeypatch.setattr(firsthit._Side, "closest", broken)
+    r, info = _run(_robot(tmp_path / "s", {"Post": (70, 110.0, 6.0)}, limits=False))
+    assert info["free_range_measured"] is False and info["pairs_not_measured_in_free_range"] == 1
+    (u,) = r.unknowns
+    assert u["parts"] == ["Arm:1", "Post:1"] and "internal error in Jig (RuntimeError" in u["summary"] and "A clash there is possible" in u["summary"]
+    assert "did not settle an angle" in r.checked["task_errors"]["errors"][0]["message"]
+
+
+def test_a_deadline_ends_the_search_in_the_process_itself(tmp_path, monkeypatch):
+    """Without workers nothing stops a search from outside. Each distance takes long here, and the deadline comes in the
+    middle: the audit ends soon after it, and what is missing is an unknown."""
+    import time
+
+    from jig.audit import firsthit
+
+    real, first = firsthit._Side._mesh_dist, []
+
+    def slow(self, u):
+        first.append(time.perf_counter())
+        time.sleep(0.2)
+        return real(self, u)
+
+    monkeypatch.setattr(firsthit._Side, "_mesh_dist", slow)
+    snap = _robot(tmp_path / "s", {f"P{k}": (30.0 + 45.0 * k, 111.0 + 0.1 * k, 6.0) for k in range(8)}, limits=False)
+    t = time.perf_counter()
+    r, info = _run(snap, deadline_s=8.0)
+    assert first and time.perf_counter() - t < 8.0 + 3.0
+    assert r.checked["deadline"]["cut_off"] and info["free_range_measured"] is False
+    assert [u for u in r.unknowns if u["kind"] == "sweeps_not_run"]
+
+
+def test_a_part_that_only_stands_just_out_of_reach_ends_the_search(tmp_path):
+    """Posts 5.02 to 6.7 mm past the arm's corners: their boxes are near, they never are. The whole turn is free."""
+    posts = {f"P{k}": (40.0 + 40.0 * k, 100.0 + gap + 6.0, 6.0) for k, gap in enumerate([5.15, 5.2, 5.5, 5.8, 6.2, 6.5, 6.8])}
+    r, info = _run(_robot(tmp_path / "s", posts, limits=False))
+    assert info["free_range"] == [SAVED - 180, SAVED + 180] and info["free_range_measured"] and not r.findings

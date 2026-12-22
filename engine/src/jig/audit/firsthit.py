@@ -56,8 +56,11 @@ def side_task(ctx, task) -> dict:
     ctx = ctx.for_pair(a, b)
     t = time.process_time()
     s = _Side(ctx, dof_by_label(ctx, label), a, b, side, v, thr)
-    hit = s.first_clash(u0, u1)
-    closest = s.closest(u0, u1 if hit is None else hit[0])
+    try:
+        hit = s.first_clash(u0, u1)
+        closest = s.closest(u0, u1 if hit is None else hit[0])
+    except Late:  # a worker is stopped from outside; here nothing else would end it before it is done
+        return parallel.NotRun(deadline=True)
     return {"hit": hit, "closest": closest, "samples": s.samples, "evaluations": s.samples + s.ev.evals, "exact_evaluations": s.ev.exact_evals,
             "booleans": s.ev.booleans, "failed_booleans": s.ev.failed_booleans, "cpu_s": time.process_time() - t}
 
@@ -84,15 +87,19 @@ class _Side:
             self.b_lo, self.b_hi = self.B.min(axis=1), self.B.max(axis=1)
         self.stray = shared.STRAY_MM * sum(not contact.mesh_only(ctx, c) for c in cids) if self.meshed else 0.0
         self.samples = 0
-        self.known: dict[float, float] = {}  # u -> distance (self.thr: that far at least)
+        self.cap = thr + ctx.opt.sweep_step_mm  # distances are told up to here: past the threshold, how far tells what else is clear
+        self.known: dict[float, float] = {}  # u -> distance (self.cap: that far at least)
 
     def x(self, u: float) -> float:
         return self.d.saved + self.side * u
 
     def dist(self, u: float) -> float:
-        """The meshes' distance at u, or the parts' own without meshes; at most the threshold."""
+        """The meshes' distance at u, or the parts' own without meshes; at most self.cap."""
         if u not in self.known:
-            self.known[u] = min(self._mesh_dist(u) if self.meshed else self.ev.dist(self.x(u)).distance_mm, self.thr)
+            stop_at = getattr(self.ctx, "stop_at", None)
+            if stop_at is not None and time.perf_counter() >= stop_at:
+                raise Late
+            self.known[u] = min(self._mesh_dist(u) if self.meshed else self.ev.dist(self.x(u)).distance_mm, self.cap)
         return self.known[u]
 
     def _mesh_dist(self, u: float) -> float:
@@ -100,7 +107,7 @@ class _Side:
 
         self.samples += 1
         A = contact._world(self.A, self.ev.place_a(self.x(u)))
-        w = self.thr
+        w = self.cap
         B = self.B[(self.b_hi >= A.min(axis=(0, 1)) - w).all(axis=1) & (self.b_lo <= A.max(axis=(0, 1)) + w).all(axis=1)]
         if not len(B):
             return w
@@ -137,7 +144,8 @@ class _Side:
         return hit
 
     def _walk(self, ranges: list, touching: list) -> tuple[float, float] | None:
-        """Conservative advancement through the ranges, up to the first overlap, as sweep._walk does it."""
+        """Conservative advancement through the ranges, up to the first overlap, as sweep._walk does it. Every round moves
+        on by at least MIN_TRAVEL_MM of the fastest point, so it ends."""
         opt, ev = self.ctx.opt, self.ev
         vt, fine = opt.volume_tol_mm3, opt.sweep_step_mm / self.v
         for start, end in ranges:
@@ -171,45 +179,68 @@ class _Side:
         return None
 
     def closest(self, u0: float, u1: float) -> dict:
-        """The closest approach over [u0, u1], where the parts do not overlap: an exact distance, or
-        `at_least` the threshold.
+        """The closest approach over [u0, u1], where the parts do not overlap: an exact distance, true to within
+        `to_within_mm` (they may come nearer by no more than that); or `at_least` the threshold, when nothing is nearer.
+        The tolerance is half the sweep's step, as between the samples of a sweep that are a step apart, and twice
+        `stray` where the search goes by the parts' meshes: the one found may be nearer on the meshes than it is, and
+        another further. Where the first clash starts does not rest on this: _walk goes no further at a time than
+        the parts are apart.
 
-        A stretch needs no look when the surfaces cannot come nearer there than the nearest found so far
-        (reach), or when a sample beside it says so: a distance changes by at most v per degree. The
-        second is taken to half the sweep's step, as a sweep with samples a step apart would leave it."""
+        The way is cut into steps. One is settled when the surfaces cannot come nearer in it than the nearest found
+        so far (reach), or when a sample says so to within half a sweep's step: a distance changes by at most v per
+        degree. The search begins a whole step past the threshold, so where nothing near it is found, nothing is
+        nearer than the threshold. The steps are so narrow that a sample in the middle of one always settles that one,
+        whatever it finds: every round settles a step, and there are at most as many samples as steps."""
         import numpy as np
 
         from jig.audit import reach
 
-        far = {"value": self.x(u0), "distance_mm": self.thr, "at_least": True, "point_a": None, "point_b": None}
         slack = self.ctx.opt.sweep_step_mm / 2
-        best, at = self.thr, None
+        far = {"value": self.x(u0), "distance_mm": self.thr, "at_least": True, "point_a": None, "point_b": None}
+        best, at = self.cap, None
         if u1 <= u0:
             best, at = self.dist(u0), u0
         else:
-            mid = u0 + (u1 - u0) * (np.arange(reach.BINS) + 0.5) / reach.BINS
-            half = (u1 - u0) / reach.BINS / 2
+            wide = (u1 - u0) / reach.BINS / 2
+            parts = max(1, int(np.ceil(self.v * wide / (0.9 * slack))))  # how many steps to one of reach's
+            n = reach.BINS * parts
+            half = (u1 - u0) / n / 2
+            mid = u0 + (u1 - u0) * (np.arange(n) + 0.5) / n
+
+            def near(window: float):
+                return np.repeat(self._near(u0, u1, window), parts)
+
+            def clear(u: float, q: float):
+                return q - self.v * (np.abs(mid - u) + half)
+
             for u, q in self.known.items():  # what the walk measured
                 if u0 <= u <= u1 and q < best:
                     best, at = q, u
-            on, asked = self._near(u0, u1, best), best
-            bound = np.full(reach.BINS, -np.inf)
+            on, asked = near(best), best
+            bound = np.full(n, -np.inf)
             for u, q in self.known.items():
-                bound = np.maximum(bound, q - self.v * (np.abs(mid - u) + half))
-            while True:
+                bound = np.maximum(bound, clear(u, q))
+            for _ in range(n + 1):
                 if asked - best > 0.02:
-                    on &= self._near(u0, u1, max(best - 0.01 - self.stray, 0.0))
+                    on &= near(max(best - 0.01 - self.stray, 0.0))
                     asked = best
-                left = np.nonzero(on & (bound < best - (slack if at is not None else 0.0)))[0]
+                left = np.nonzero(on & (bound < best - slack))[0]
                 if not len(left):
                     break
-                runs = np.split(left, np.nonzero(np.diff(left) > 1)[0] + 1)
-                u = float(mid[(r := max(runs, key=len))[len(r) // 2]])
+                gaps = np.nonzero(np.diff(left) > 1)[0]
+                first, last = np.append(0, gaps + 1), np.append(gaps, len(left) - 1)  # of each stretch still open
+                w = int(np.argmax(last - first))
+                k = left[(first[w] + last[w] + 1) // 2]  # the middle of the longest
+                u = float(mid[k])
                 q = self.dist(u)
                 if q < best:
                     best, at = q, u
-                bound = np.maximum(bound, q - self.v * (np.abs(mid - u) + half))
-        if at is None or best >= self.thr:
+                bound = np.maximum(bound, clear(u, q))
+                if bound[k] < best - slack:  # cannot happen (see above): never go on asking the same
+                    raise RuntimeError(f"the search for the closest approach did not settle an angle it had asked ({u:.4f} degrees turned)")
+            else:
+                raise RuntimeError("the search for the closest approach asked more angles than there are")
+        if best >= self.thr + slack + self.stray:  # and nothing is nearer than best - slack, less what the meshes stray
             return far
         if u1 > u0:
             step = self.ctx.opt.sweep_step_mm / self.v
@@ -220,9 +251,11 @@ class _Side:
                     break
                 step *= 2
         e = self.ev.dist(self.x(at), exact=True)
-        if e.distance_mm >= self.thr:
-            return {**far, "value": self.x(at)}
-        return {"value": self.x(at), "distance_mm": e.distance_mm, "point_a": e.point_a.tolist(), "point_b": e.point_b.tolist()}
+        return {"value": self.x(at), "distance_mm": e.distance_mm, "to_within_mm": slack + 2 * self.stray, "point_a": e.point_a.tolist(), "point_b": e.point_b.tolist()}
+
+
+class Late(Exception):
+    """The audit's deadline came during a search that runs in the audit's own process."""
 
 
 class Spend:
