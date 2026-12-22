@@ -285,7 +285,7 @@ def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: lis
         u = missing[0]
         more = f" ({len(missing) - 1} more like it in measured.not_measured)" if len(missing) > 1 else ""
         why = u.get("reason") or "not measured"
-        closest_txt = (f" The closest clearance that was measured is {closest['clearance_mm']:.2f} mm." if closest is not None else "")
+        closest_txt = (f" The closest clearance measured to a part that moves against it is {closest['clearance_mm']:.2f} mm." if closest is not None else "")
         msg = (f"{r.id}: not known, because the audit did not measure everything this clearance rests on ({why}): "
                f"{u.get('summary', '').rstrip('.')}.{more}{closest_txt}")
         return _res(r.id, r.kind, parts, "unknown", measured, limit, msg, unknowns=rep["unknowns"],
@@ -299,12 +299,13 @@ def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: lis
         measured["nearest"] = near
         measured["nearest_reach_mm"] = NEAREST_REACH_MM
         if near is not None:
-            note = (f"{r.id}: nothing comes within {rep['search_mm']:g} mm through the motions. The nearest part found is "
+            note = (f"{r.id}: no part that moves against it comes within {rep['search_mm']:g} mm through the motions. The nearest part that moves against it is "
                     f"{near['names'][1]}, {near['clearance_mm']:.2f} mm from {near['names'][0]} at "
                     f"{pose_text(ctx.ov, near['pose'], sorted(named_joints))} (exact distance at the {len(poses)} poses checked).")
         else:
-            note = (f"{r.id}: nothing comes within {rep['search_mm']:g} mm through the motions, and no robot part is within "
-                    f"{NEAREST_REACH_MM:g} mm of the new parts at the {len(poses)} poses checked.")
+            note = (f"{r.id}: no part that moves against it comes within {rep['search_mm']:g} mm through the motions, nor is one within "
+                    f"{NEAREST_REACH_MM:g} mm at the {len(poses)} poses checked.")
+        note += " Parts fixed to the same body, or standing still like it, were not looked at here."
         return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"], note=note)
     return _res(r.id, r.kind, parts, "pass", measured, limit, unknowns=rep["unknowns"])
 
@@ -313,13 +314,13 @@ NEAREST_REACH_MM = 50.0  # how far nearest_beyond looks for a neighbour when the
 
 
 def nearest_beyond(ctx: FitContext, focus: list[str], poses: list[dict], reach_mm: float) -> dict | None:
-    """The robot part nearest the new parts, and the pose, when the audit found nothing within its
+    """The robot part nearest the new parts among those that move against them, and the pose, when the audit found nothing within its
     search distance: exact distance at each given pose to every part that moves relative to a new
     part (another link) and whose box is within reach_mm. None when nothing is within reach_mm."""
     from jig.audit.geom import distance
 
     focus_set = set(focus)
-    g = ctx.ov.graph
+    moves: dict[tuple[str, str], bool] = {}  # does any joint move one against the other?
     best = None
     for pose in poses:
         ids, tree = ctx.ov.bvh(pose or None)
@@ -334,7 +335,9 @@ def nearest_beyond(ctx: FitContext, focus: list[str], poses: list[dict], reach_m
                 occ = ctx.ov.occurrences[o]
                 if o == f or (o in focus_set and o < f) or {"field", "removed", "reference"} & set(occ.tags):
                     continue
-                if g.link_index(o) == g.link_index(f):  # fixed to it (what it is bolted to): no clearance to keep
+                if (f, o) not in moves:
+                    moves[f, o] = bool(moving.between(ctx.ov, f, o))
+                if not moves[f, o]:  # fixed to the same body, or both stand still: no moving clearance to keep
                     continue
                 gap = float(np.linalg.norm(np.maximum(0.0, np.maximum(tree.lo[i] - tree.hi[k], tree.lo[k] - tree.hi[i]))))
                 cands.append((gap, o))

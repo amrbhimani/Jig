@@ -66,7 +66,7 @@ def _free_joints(ov) -> list:
     return [j for j in ov.motion.joints if j.type != "rigid" and not j.suppressed]
 
 
-def _between(ov, a: str, b: str) -> list[str]:
+def between(ov, a: str, b: str) -> list[str]:
     """The joints that move one of the two parts and not the other. When no single joint does, the
     closed-loop joints on either part's link."""
     out, loops = [], []
@@ -131,7 +131,7 @@ def moving_contacts(ctx, r, contacts: list[dict], focus: list[str], named_joints
         new, other = (a, b) if a in fs else (b, a)
         if new not in fs:
             continue
-        joints = _between(ov, new, other)
+        joints = between(ov, new, other)
         if not r.include_nearby_joints:  # only the named motions count
             joints = [j for j in joints if j in named_joints]
         if not joints:
