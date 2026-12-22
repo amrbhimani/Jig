@@ -148,7 +148,11 @@ the same shape. So:
    micrometres; if none agrees with the meshes' volume to 10 %, theirs is reported, `approximate`.
 3. One mesh drawn in by 0.06 mm that shares nothing with the other shows that no overlap is deeper than
    0.17 mm: the parts touch, and the contact says so (`overlap_below_mm`).
-4. Neither can be shown, or a part has no closed mesh: not known. In the audit an unknown
+4. Neither can be shown, or a part has no closed mesh: the boolean tried again counts by itself only when what
+   it finds is thicker than 0.02 mm on average (a nudge makes a sliver of every flat contact). Failing that, one
+   part is moved 0.1 mm along its own and the other's axes: when one such move brings the two wholly clear of each
+   other, they touch and no overlap is deeper than that (`overlap_below_mm` 0.1).
+5. Otherwise not known. In the audit an unknown
    (`overlap_not_measured`), in `jig check` an unknown check, in `jig measure` null with a reason.
 
 Volumes from meshes are exact for the meshes: `jig.audit.meshsolid` integrates over the pairs of
