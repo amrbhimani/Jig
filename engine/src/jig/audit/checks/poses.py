@@ -10,6 +10,8 @@ volume or distance the kernel cannot compute is an unknown."""
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from jig.audit.context import Ctx
@@ -60,7 +62,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             except RuntimeError:  # geom.distance: the kernel found no answer
                 failed.append((a, b))
                 continue
-            if vol != vol:
+            if math.isnan(vol):
                 failed.append((a, b))
             if not joined:
                 ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)

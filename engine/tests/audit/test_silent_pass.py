@@ -170,7 +170,7 @@ def _search(monkeypatch, dist, vol=lambda x, y: 1.0, floor=0.0):
 
     def common(a, b):
         v = F(None, None, None, "", "").vol(*a)
-        return v, (object() if v == v else None)
+        return v, (None if math.isnan(v) else object())
 
     monkeypatch.setattr(combined, "Pair2", F)
     monkeypatch.setattr(combined, "dof_by_label", lambda c, label: None)
@@ -190,7 +190,7 @@ P = (-90 + 36 * 3 + 9.0, -90 + 36 * 3 + 9.0)  # a corner shared by four leaves: 
 
 
 def test_a_clash_beyond_the_twenty_nearest_leaves_is_found(monkeypatch):
-    dip = lambda x, y: max(abs(x - P[0]) + abs(y - P[1]) - 0.4, 0.0)  # noqa: E731 - 0.4 mm of travel wide
+    dip = lambda x, y: max(abs(x - P[0]) + abs(y - P[1]) - 0.4, 0.0)
     r = _search(monkeypatch, lambda x, y: min(_wall(x, y), dip(x, y)))
     assert r["clash"] is not None and r["clash"]["worst"] == pytest.approx(P, abs=0.5)
     clear = _search(monkeypatch, lambda x, y: min(_wall(x, y), dip(x, y) + 1.2))
@@ -205,8 +205,8 @@ def test_leaves_left_when_the_evaluations_run_out_are_counted(monkeypatch):
 
 def test_a_clash_beside_the_centre_of_a_touching_leaf_is_found(monkeypatch):
     """The parts slide along each other everywhere (distance 0) and share volume only round P."""
-    near = lambda x, y: abs(x - P[0]) + abs(y - P[1])  # noqa: E731
-    flat = lambda x, y: max(near(x, y) - 6.0, 0.0)  # noqa: E731
+    near = lambda x, y: abs(x - P[0]) + abs(y - P[1])
+    flat = lambda x, y: max(near(x, y) - 6.0, 0.0)
     r = _search(monkeypatch, flat, vol=lambda x, y: 5.0 if near(x, y) < 0.5 else 0.0)
     assert r["clash"] is not None
     r = _search(monkeypatch, flat, vol=lambda x, y: 0.0)

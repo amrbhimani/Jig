@@ -23,6 +23,7 @@ Clashes and clearances a single joint already shows on its own are left to the m
 from __future__ import annotations
 
 import heapq
+import math
 import re
 
 import numpy as np
@@ -84,7 +85,7 @@ class Pair2:
         self.booleans += 1
         sa, sb = self.shapes(x1, x2)
         v, _ = geom.common(sa, sb)
-        self.failed_booleans += v != v
+        self.failed_booleans += math.isnan(v)
         return v
 
 
@@ -126,7 +127,7 @@ def search_task(ctx: Ctx, task) -> dict:
             if d > ctol:
                 near_leaves.append((d, c1, c2, h1, h2))
             else:
-                unsettled += d <= 1e-7 and vol != vol
+                unsettled += d <= 1e-7 and math.isnan(vol)
                 touching.append((c1, c2, h1, h2))
             continue
         # split the longer side (in point travel)
@@ -171,7 +172,7 @@ def search_task(ctx: Ctx, task) -> dict:
             if vol > vt:
                 clash_cells.append((vol, x, y, h1, h2))
             else:  # they only touch there (or it could not be measured): look round it
-                unsettled += vol != vol
+                unsettled += math.isnan(vol)
                 touching.append((c1, c2, h1, h2))
     # leaves where the parts touch: a clash may start beside the centre, so their corners are
     # measured too (neighbouring leaves share them)
@@ -190,7 +191,7 @@ def search_task(ctx: Ctx, task) -> dict:
             if vol > vt:
                 clash_cells.append((vol, x, y, h1, h2))
                 break
-            unsettled += vol != vol
+            unsettled += math.isnan(vol)
     out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "exact_evaluations": P.exact_evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
            "failed_booleans": P.failed_booleans, "unsettled": int(unsettled), "unrefined": unrefined, "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None,
                                           "exact": bool(closest[2])}}  # not exact: a lower bound, beyond the floor
@@ -206,7 +207,7 @@ def search_task(ctx: Ctx, task) -> dict:
 
     def seen(x1, x2) -> float:  # for the refinement: a pose that could not be measured is not the worst
         v = P.vol(x1, x2)
-        return v if v == v else -1.0
+        return -1.0 if math.isnan(v) else v
 
     def around(c, h, r, full):  # within the joint's range: past a limit there is no such pose
         return (c - h, c + h) if full else (max(c - h, r[0]), min(c + h, r[1]))
@@ -217,7 +218,8 @@ def search_task(ctx: Ctx, task) -> dict:
         y, vol = _golden_max(lambda t, x=x: seen(x, t), *around(y, h2, P.r2, P.full2), tol=1e-3 / max(v2, 1e-9))
     from jig.audit import geom
 
-    for x, y in ((x, y), found, *((c[1], c[2]) for c in sorted(clash_cells, reverse=True))):
+    tries = [(x, y), found, *((c[1], c[2]) for c in sorted(clash_cells, reverse=True))]
+    for x, y in tries:
         sa, sb = P.shapes(x, y)
         vol, shp = geom.common(sa, sb)
         if shp is not None and vol > vt:
@@ -252,7 +254,7 @@ def search_task(ctx: Ctx, task) -> dict:
 
     def vol_or_more(x1, x2) -> float:  # for the range: a pose that could not be measured counts as clashing
         v = P.vol(x1, x2)
-        return v if v == v else np.inf
+        return np.inf if math.isnan(v) else v
 
     s1 = res / v1
     s2 = res / v2
