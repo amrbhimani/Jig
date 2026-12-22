@@ -97,9 +97,14 @@ newer, so run it through uv.
    so read it through.
 
 5. **Change the pages that say the version is not out.** For 0.1.0: "not yet released" in `README.md`,
-   "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. Each line marked `PENDING` needs its
-   result, or a plain sentence saying it is not known; then remove the two lines that explain the mark.
-   This finds them all, and must print nothing when you are done:
+   "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. On a Mac:
+
+   ```bash
+   sed -i '' -e 's/version 0.1.0, not yet released/version 0.1.0/' -e 's/for version 0.1.0, which is not yet tagged\./for version 0.1.0./' -e 's/(version 0.1.0, not yet tagged)/(version 0.1.0)/' README.md docs/STATUS.md docs/spec-coverage.md
+   ```
+
+   If a line is marked `PENDING`, give its result, or say plainly that it is not known. This finds
+   what is left, and must print nothing when you are done:
 
    ```bash
    git grep -nE "not yet (tagged|released)|PENDING" -- README.md CHANGELOG.md docs ':!docs/guide/releasing.md'

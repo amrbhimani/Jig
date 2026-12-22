@@ -78,10 +78,10 @@ nothing has been measured on an 8 GB machine.
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **its full audit has never been completed.** Three attempts ended unfinished. Comparing the parts in
-    the saved pose alone took about 25 minutes, against a target of about 4 for the whole static
-    audit, and most motion sweeps would not be measured within an hour. The audit now stops itself
-    after 55 minutes and lists what it did not measure as unknowns.
+  - **its full audit does not finish.** It stops itself after 55 minutes, with a report, and lists what
+    it did not measure as unknowns. Comparing the parts in the saved pose took 29.5 minutes, against a
+    target of about 4 for the whole static audit, and only 139 of 6,171 motion sweeps finished. One
+    worker process reached 13 GB of memory, against a target of 4 GB for everything.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 

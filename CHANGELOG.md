@@ -17,21 +17,24 @@ part builder, briefs and checks, physics, print plates and export, scripts that 
 Fusion). The plugin's import and send commands have run end to end in Fusion, in a sandbox: a part
 exported, placed in a copy of the robot and checked by re-import. Of 24 parts scored in Fusion, 23
 match Jig's build and one is a STEP fallback by design. The import, prepare, verify and pictures
-have also run on one team's real robot. The full audit has not been completed on it: known limits
-below.
+have also run on one team's real robot. The full audit does not finish on it: known limits below.
 
 Not shown yet: no part designed with Jig has been printed and mounted, no outside team has used it,
-and nothing has been measured on an 8 GB laptop. On a real robot of about 2,000 occurrences, three
-audit attempts ended before they finished; comparing the parts in the saved pose took about
-25 minutes, and most motion sweeps would not be measured within an hour. The audit now ends on its own
-(`--deadline-s`, 55 minutes by default) and lists what it did not measure as unknowns. The spec's speed and memory targets are not all
+and nothing has been measured on an 8 GB laptop. On a real robot of about 2,000 occurrences, the
+audit ends at its 55 minute deadline (`--deadline-s`) with a report and lists what it did not measure
+as unknowns: nearly all of the motion. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
 ### Known limits, planned for 0.1.1
-- **The audit on a large robot.** It does not cover a real robot of about 2,000 occurrences within its
-  55 minute deadline; what it does not reach is listed as unknown. A dense synthetic robot of 1,027
+- **The audit on a large robot.** On a real robot of about 2,000 occurrences it stops at its
+  55 minute deadline. Comparing the parts in the saved pose took 29.5 minutes, only 139 of 6,171
+  motion sweeps finished, and no clash depth was measured. What it does not reach is listed as unknown.
+  No team has checked its findings. A dense synthetic robot of 1,027
   occurrences takes 158 s on a Mac and up to 266 s on CI's runner, against the spec's 120 s
   (`docs/spec-errata.md`).
+- **The audit's memory limit does not hold on a Mac with a large robot.** One worker reached 13 GB
+  against the 3.5 GB limit, because the limit does not count memory that macOS has compressed. On a
+  large robot, close other programs and audit a few parts at a time with `--focus`.
 - **On a cut-off audit, more clearances may be unknown than strictly necessary.** The audit lists at
   most 40 parts it did not measure, and no pairs, so when that list may be incomplete, every
   clearance that could depend on it is `unknown`. `jig check --audit-deadline-s` gives the audit more time.
@@ -132,8 +135,8 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
 - The whole audit has a wall-clock deadline (`--deadline-s`, 3300 s by default, 0 for none). Each stage
   has a share of it. What is not measured is counted by stage as an unknown, the reply says `cut_off`,
   and the report is still written in full. A cut-off audit cannot be the base of `--since`.
-- The audit's 3.5 GB memory limit now holds while tasks run: the largest worker is stopped and its task
-  runs again alone. A task that does not fit even alone is an unknown.
+- The audit's 3.5 GB memory limit is now checked while tasks run: the largest worker is stopped and its
+  task runs again alone. It does not hold on a Mac with a large robot (known limits above). A task that does not fit even alone is an unknown.
 - The search for floating parts runs under the audit's time limits. A gap that was cut off is given
   from the coarse meshes, with how far off it can be. Clash depths share a CPU budget too.
 - Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings

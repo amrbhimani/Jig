@@ -235,7 +235,9 @@ MCP server the reply comes back as a normal result, not a tool error.
 ## Memory
 
 A whole-robot audit took about 2.4 GB in all on the 100-part test robot with 4 worker processes, the
-largest under 0.6 GB of it. The audit keeps itself under 3.5 GB. Pictures of a 1,000-part robot
+largest under 0.6 GB of it. The audit has a 3.5 GB limit,
+but on a Mac it does not count memory that macOS has compressed: on a real robot of about 2,000
+occurrences one worker reached 13 GB. Pictures of a 1,000-part robot
 about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
 and audit one area with `--focus` if a whole-robot audit runs out of memory. The audit uses several
 worker processes; set the environment variable `JIG_WORKERS` to a small number, such as 2, to use
