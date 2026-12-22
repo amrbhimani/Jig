@@ -247,7 +247,8 @@ def test_a_deeper_overlap_than_the_saved_one_is_reported(snap):
     Pa, Pb = ctx.placement(p.a), ctx.placement(p.b)
     up = tf.translation(0, 0, 0.5) @ Pb
     for place, same in ((Pb, True), (up, False)):
-        assert poses._as_saved(ctx, p, shared.overlap(ctx, p.a, p.b, Pa, place), Pa, place) is same
+        for points in (p.overlap_points, None):  # sent along with the pair, or found again where it is measured
+            assert poses._as_saved(ctx, p.a, p.b, (p.overlap_mm3, points, None), shared.overlap(ctx, p.a, p.b, Pa, place), Pa, place) is same
 
 
 def test_a_kernel_that_fails_in_a_pose_is_an_unknown(snap, monkeypatch):
