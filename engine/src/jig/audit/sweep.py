@@ -9,6 +9,9 @@ at most `sweep_step_mm` (1 mm), and while they touch or overlap each sample meas
 volume at that step. Where a clash starts and ends is found by bisection to 0.001 mm of travel;
 the closest approach and the deepest overlap are refined by golden-section search.
 
+Only the joint values at which the two surfaces can come within the clearance threshold (plus one
+step) of each other are sampled: jig.audit.reach gives them all at once from the parts' meshes.
+
 Distances come from jig.audit.contact.distance: exact within the clearance threshold (plus one
 step), a lower bound from the parts' meshes beyond it. Conservative advancement needs no more than
 a lower bound, so a far part costs a box or mesh comparison per sample rather than an exact
@@ -134,11 +137,16 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     vt = ctx.opt.volume_tol_mm3
     ctol = ctx.opt.contact_tol_mm
     fine = ctx.opt.sweep_step_mm / v
+    ranges = near_ranges(ev, lo, hi)
+    if not ranges:  # the parts never come near: only how far apart they stay, at least
+        return {"dof": d.label, "a": a, "b": b, "range": [lo, hi], "speed_mm_per_unit": v, "step_touching": fine, "samples": 0, "clashes": [],
+                "closest": {"value": min(max(d.saved, lo), hi), "distance_mm": ev.window, "at_least": True, "point_a": None, "point_b": None},
+                "evaluations": 0, "exact_evaluations": 0, "booleans": 0, "failed_booleans": 0, "time_s": time.perf_counter() - t0}
     ev.thorough = ev.quick()
-    samples = _walk(ev, lo, hi, v, threshold_mm)
+    samples = _walk(ev, ranges, lo, v, threshold_mm)
     if not ev.thorough and _missed(ev, samples, vt):  # the boolean said "nothing shared" where the parts overlap: trust it nowhere
         ev.thorough, ev._overlap = True, None
-        samples = _walk(ev, lo, hi, v, threshold_mm)
+        samples = _walk(ev, ranges, lo, v, threshold_mm)
     samples.sort()
     out = {
         "dof": d.label,
@@ -243,43 +251,59 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     return out
 
 
-def _walk(ev: PairEval, lo: float, hi: float, v: float, threshold_mm: float) -> list[tuple[float, float, float]]:
-    """Samples (x, distance, overlap volume) of the sweep, by conservative advancement, with the edges
-    of every clash."""
+def near_ranges(ev: PairEval, lo: float, hi: float) -> list[tuple[float, float]]:
+    """The parts of [lo, hi] that need sampling: where the surfaces may come within the sweep's window
+    (jig.audit.reach). Between them the parts stay farther apart, unless one lies wholly inside the
+    other there: then all of [lo, hi] is sampled."""
+    if ev.base:  # the axis may have moved with the base pose
+        return [(lo, hi)]
+    from jig.audit import contact, reach
+
+    ranges = reach.near_ranges(ev.ctx, ev.d, ev.a, ev.b, lo, hi, ev.window)
+    ends = [lo] + [x for r in ranges for x in r] + [hi]
+    for g_lo, g_hi in zip(ends[::2], ends[1::2]):  # no surface meets another in a gap: one value tells for all of it
+        if g_hi > g_lo and contact._inside(ev.ctx, ev.a, ev.b, ev.place_a((g_lo + g_hi) / 2), ev.place_b) is not None:
+            return [(lo, hi)]
+    return ranges
+
+
+def _walk(ev: PairEval, ranges: list[tuple[float, float]], lo: float, v: float, threshold_mm: float) -> list[tuple[float, float, float]]:
+    """Samples (x, distance, overlap volume) of the sweep over the ranges, by conservative advancement,
+    with the edges of every clash. Before a range that starts after lo the parts are apart."""
     opt = ev.ctx.opt
     vt, ctol = opt.volume_tol_mm3, opt.contact_tol_mm
     fine = opt.sweep_step_mm / v
     floor_step = MIN_TRAVEL_MM / v
     samples: list[tuple[float, float, float]] = []  # (x, distance, overlap volume)
-    x = lo
-    state_prev = None
-    while True:
-        x = min(x, hi)
-        vol = ev.overlap(x)[0] if state_prev else 0.0  # inside a clash: a shared volume is distance 0
-        if vol > vt:
-            dist = 0.0
-        else:
-            dd = ev.dist(x)
-            dist = dd.distance_mm
-            if dist <= 1e-7:
-                vol, _ = ev.overlap(x)
-        samples.append((x, dist, vol))
-        state = vol > vt
-        if state_prev is not None and state != state_prev:
-            xa = samples[-2][0]
-            edge = _bisect(ev, xa, x, state_prev, vt, BISECT_MM / v)
-            samples.append((edge[0], math.nan, edge[1]))
-            samples.append((edge[2], math.nan, edge[3]))
-        state_prev = state
-        if x >= hi:
-            break
-        if dist <= ctol:
-            step = fine
-        elif dist >= threshold_mm + opt.sweep_step_mm:
-            step = (dist - threshold_mm) / v
-        else:
-            step = max(min(dist / v, fine), floor_step)
-        x = x + step
+    for start, end in ranges:
+        x = before = start
+        state_prev = None if start <= lo else False
+        while True:
+            x = min(x, end)
+            vol = ev.overlap(x)[0] if state_prev else 0.0  # inside a clash: a shared volume is distance 0
+            if vol > vt:
+                dist = 0.0
+            else:
+                dd = ev.dist(x)
+                dist = dd.distance_mm
+                if dist <= 1e-7:
+                    vol, _ = ev.overlap(x)
+            samples.append((x, dist, vol))
+            state = vol > vt
+            if state_prev is not None and state != state_prev and x > before:
+                edge = _bisect(ev, before, x, state_prev, vt, BISECT_MM / v)
+                samples.append((edge[0], math.nan, edge[1]))
+                samples.append((edge[2], math.nan, edge[3]))
+            state_prev, before = state, x
+            if x >= end:
+                break
+            if dist <= ctol:
+                step = fine
+            elif dist >= threshold_mm + opt.sweep_step_mm:
+                step = (dist - threshold_mm) / v
+            else:
+                step = max(min(dist / v, fine), floor_step)
+            x = x + step
     return samples
 
 
