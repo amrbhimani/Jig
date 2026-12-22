@@ -6,11 +6,12 @@ The report keeps every finding and every unknown. This is a second view of the s
   deep, are one line with a count and every place; so are those of the same two components at other places
   along one axis (rollers on a shaft), when equally deep;
 - clashes in the saved pose between the pieces of one bought part (an assembly named by its goBILDA or REV
-  number, no joint between the pieces) are one line for each depth: a warning, as they come from how the
-  part is drawn unless its pieces were moved;
+  number, no joint between the pieces) are one line for each arrangement of two pieces, equally deep: a warning,
+  as they come from how the part is drawn unless its pieces were moved;
 - findings (and unknowns) worded the same are one line with a count;
-- within a severity, lines whose parts are in view come first, and those with a measured depth under 0.1 mm
-  last; a clash whose depth is not known counts as deep.
+- within a severity, clashes measured under 0.1 mm deep come after all others (a depth that is not known counts
+  as deep), and in each of the two halves lines whose parts are in view come first; clashes in the saved pose
+  are ordered among themselves by shared volume, whether or not their depth is known.
 
 "Equally deep" is within 0.05 mm, or, when a depth is not known, the same shared volume. Which parts are alike,
 mirrored or bought is read from geometry, structure and part numbers. A clash with a part in `protect` (parts
@@ -157,12 +158,14 @@ def _is_clash(f: dict) -> bool:
     return f["check"] == "interference" and len(f["parts"]) == 2 and "overlap_volume_mm3" in (f.get("numbers") or {}) and not f.get("pose")
 
 
-def _equally_deep(f: dict, g: dict) -> bool:
-    d, e = _depth(f), _depth(g)
-    if d is not None and e is not None:
-        return abs(d - e) <= DEPTH_TOL_MM
+def _same_volume(f: dict, g: dict) -> bool:
     v, w = _volume(f), _volume(g)
     return abs(v - w) <= max(OVERLAP_TOL_MM3, OVERLAP_TOL * max(v, w))
+
+
+def _equally_deep(f: dict, g: dict) -> bool:
+    d, e = _depth(f), _depth(g)
+    return abs(d - e) <= DEPTH_TOL_MM if d is not None and e is not None else _same_volume(f, g)
 
 
 def alike(snap, findings: list[dict], shapes: Shapes | None = None) -> list[int]:
@@ -281,10 +284,12 @@ def finding_lines(snap, findings: list[dict], protect=()) -> list[dict]:
         groups.setdefault(g, []).append(f)
     lines += [_line(fs, how) for fs, how in _along_axes(shapes, list(groups.values()))]
     for (vendor, sku), rows in inside.items():
-        for same in _by_depth(rows):
-            lines.append(_inside(vendor, sku, same))
-    order = {f["id"]: i for i, f in enumerate(findings)}  # the report's own ranking, within each severity
-    lines.sort(key=lambda x: (SEVERITY_RANK[x["severity"]], x["hidden_involved"], x["shallow"], min(order[i] for i in x["findings"])))
+        same: dict[int, list] = {}
+        for row, g in zip(rows, alike(snap, [f for _, f in rows], shapes)):
+            same.setdefault(g, []).append(row)
+        lines += [_inside(vendor, sku, rs) for rs in same.values()]
+    order = _order(findings)
+    lines.sort(key=lambda x: (SEVERITY_RANK[x["severity"]], x["shallow"], x["hidden_involved"], min(order[i] for i in x["findings"])))
     return [{"line": i, **x} for i, x in enumerate(lines, 1)]
 
 
@@ -294,7 +299,7 @@ def _along_axes(shapes: Shapes, groups: list[list[dict]]) -> list[tuple[list[dic
     for fs in groups:
         for i, (gs, _) in enumerate(out):
             f, g = fs[0], gs[0]
-            if f["severity"] == g["severity"] and _equally_deep(f, g) and shapes.along(tuple(g["parts"]), tuple(f["parts"]), {}):
+            if f["severity"] == g["severity"] and _equally_deep(f, g) and _same_volume(f, g) and shapes.along(tuple(g["parts"]), tuple(f["parts"]), {}):
                 out[i] = (gs + fs, "same parts, along one axis or mirrored")
                 break
         else:
@@ -302,15 +307,15 @@ def _along_axes(shapes: Shapes, groups: list[list[dict]]) -> list[tuple[list[dic
     return out
 
 
-def _by_depth(rows: list[tuple[str, dict]]) -> list[list[tuple[str, dict]]]:
-    out: list[list] = []
-    for h, f in rows:
-        for same in out:
-            if _equally_deep(f, same[0][1]):
-                same.append((h, f))
-                break
-        else:
-            out.append([(h, f)])
+def _order(findings: list[dict]) -> dict[str, int]:
+    """Each finding's place: the report's own ranking, but with the places its saved-pose clashes take given to them
+    by shared volume. The report ranks a clash by its depth when that is known, else by its volume: two
+    different units."""
+    places = [i for i, f in enumerate(findings) if _is_clash(f)]
+    out = {f["id"]: i for i, f in enumerate(findings)}
+    for sev in SEVERITY_RANK:
+        mine = [i for i in places if findings[i]["severity"] == sev]
+        out.update({findings[k]["id"]: i for i, k in zip(mine, sorted(mine, key=lambda k: -round(_volume(findings[k]), 4)))})
     return out
 
 

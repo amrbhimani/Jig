@@ -17,6 +17,7 @@ from jig.audit.report import finding, unknown
 
 DEPTH_BUDGET_S = 120.0  # CPU per worker for the depths of all clashes
 SKIN_MM = 0.005  # an overlap no deeper than this, each piece of it no thicker (2 x volume / surface), is two surfaces drawn in one place
+CLEAR_MM = 1e-3  # and moving one part out by its depth and this much more clears it (geom.overlap_depth)
 SKIN_MAX_MM3 = 0.1  # and only a small one: a larger shared volume is always reported
 MODELLING_KINDS = {"misaligned_fit", "duplicate"}
 
@@ -67,7 +68,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     for i, (a, b, info) in enumerate(found):
         d = depths[i]
         if isinstance(d, dict) and is_skin(info.overlap_mm3, d):
-            info.skin = True  # to the checks after this one it is a pair that touches: swept and searched like any other
+            info.skin = True  # to the checks after this one it is a pair that touches, swept and searched as if drawn flush
+            ctx.opt.drawn_in[(a, b)] = (a, [float(x) * (d["depth_mm"] + CLEAR_MM) for x in d["direction"]])
             if not protected(ctx, a, b):
                 skins.append({"parts": [a, b], "overlap_volume_mm3": info.overlap_mm3, "depth_mm": d["depth_mm"],
                               "mean_thickness_mm": max(2 * v / area for v, area in d["solids"])})

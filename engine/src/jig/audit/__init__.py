@@ -123,8 +123,6 @@ def run(
                 begin(name)
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
-            if name in ("motion", "combined"):
-                _touches_in_motion(ctx, report, name)
             if name == "motion":
                 _clashing_pairs_not_swept(ctx, report)
             times[name] = time.perf_counter() - t
@@ -141,7 +139,7 @@ def run(
 
             t = begin("poses")
             extra.run(ctx, report, enabled, all_poses)
-            _touches_in_motion(ctx, report, "interference", before)
+            _touches_in_poses(ctx, report, before)
             times["poses"] = time.perf_counter() - t
         _mark_approximate(ctx, report.findings)
         rank(report.findings)
@@ -198,28 +196,20 @@ def run(
     return report
 
 
-def _touches_in_motion(ctx, report, check: str, start: int = 0) -> None:
-    """A pair under the touch floor in the saved pose is swept like any that touches. Where moving it finds
-    nothing deeper than the floor either (a carriage drawn 0.002 mm into its rail, all along), it stays a touch."""
+def _touches_in_poses(ctx, report, start: int) -> None:
+    """The named poses measure a pair under the touch floor as it is drawn. Where such a pose finds nothing deeper
+    than the floor either, it stays a touch."""
     from jig.audit.checks.interference import SKIN_MM, protected
-
-    pairs = ctx.pairs()
-
-    def skin(a, b) -> bool:
-        p = pairs.get((a, b) if a < b else (b, a))
-        return p is not None and p.skin and not protected(ctx, a, b)
 
     keep = report.findings[:start]
     for f in report.findings[start:]:
-        if f["check"] == check and f["numbers"].get("overlap_depth_mm", 1.0) < SKIN_MM:
-            ps = f["parts"]
-            hit = ([k[1:] for k, r in ctx.sweeps.items() if isinstance(k, tuple) and r.get("clashes") and k[1] in ps and k[2] in ps]
-                   if check == "motion" else [tuple(ps)] if len(ps) == 2 else [])
-            if hit and all(skin(a, b) for a, b in hit):
-                report.checked.setdefault("interference", {}).setdefault("overlaps_counted_as_touches", []).append(
-                    {"parts": ps, "check": check, "pose": f["pose"], "depth_mm": f["numbers"]["overlap_depth_mm"]})
-                continue
-        keep.append(f)
+        a, b = f["parts"] if len(f["parts"]) == 2 else (None, None)
+        p = ctx.pairs().get((a, b)) or ctx.pairs().get((b, a))
+        if p is not None and p.skin and f["numbers"].get("overlap_depth_mm", 1.0) < SKIN_MM and not protected(ctx, a, b):
+            report.checked.setdefault("interference", {}).setdefault("overlaps_counted_as_touches", []).append(
+                {"parts": f["parts"], "pose": f["pose"], "depth_mm": f["numbers"]["overlap_depth_mm"]})
+        else:
+            keep.append(f)
     report.findings[:] = keep
 
 
@@ -247,6 +237,7 @@ def _clashing_pairs_not_swept(ctx, report) -> None:
             "a deeper clash, or one elsewhere, is possible.",
             parts=parts, names=[ctx.name(o) for o in parts], joints=[info["joint"]], numbers={"pairs": len(left), "parts": len(parts)},
             reason="already overlapping in the saved pose"))
+        report.unknowns[-1]["pairs"] = [[a, b] if a < b else [b, a] for a, b in left]
 
 
 def _mark_approximate(ctx, findings: list[dict]) -> None:

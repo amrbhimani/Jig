@@ -3,6 +3,7 @@ saved-pose contact analysis every check builds on (computed once, lazily)."""
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 import time
@@ -32,6 +33,7 @@ class Options:
     rules: dict | None = None
     motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
+    drawn_in: dict = field(default_factory=dict)  # pair -> (part, move): pairs under the touch floor, see Ctx.for_pair
 
 
 @dataclass
@@ -110,6 +112,7 @@ class Ctx:
         self.snap = snap
         self.opt = options or Options()
         self.focus = set(focus) if focus else None
+        self._out: tuple[str, np.ndarray] | None = None  # (part, its placement's correction): only in a view from for_pair
         self.protect: set[str] = set(self.focus or ())  # parts asked about: their clashes are reported as found (empty in a --since rerun)
         self.t0 = time.perf_counter()
         self.timings: dict[str, float] = {}
@@ -241,7 +244,28 @@ class Ctx:
                 del self._local[next(iter(self._local))]
         return s
 
+    def for_pair(self, a: str, b: str) -> Ctx:
+        """This robot as the pair is swept and searched. Two parts under the touch floor are drawn a few
+        thousandths of a mm into each other: that overlap goes with them wherever they slide, and would hide a
+        real clash on the way. One of them is taken moved out by that much, so that they only touch, and are
+        checked like any two parts drawn flush. The same Ctx for any other pair."""
+        at = self.opt.drawn_in.get((a, b) if a < b else (b, a))
+        if at is None:
+            return self
+        part, move = at
+        P, T = self.snap.placement(part, None), np.eye(4)
+        T[:3, 3] = move
+        view = copy.copy(self)
+        view._out = (part, np.linalg.inv(P) @ T @ P)
+        return view
+
+    def _corrected(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        return m @ self._out[1] if self._out is not None and self._out[0] == occ_id else m
+
     def placement(self, occ_id: str, pose=None) -> np.ndarray:
+        return self._corrected(occ_id, self._placement(occ_id, pose))
+
+    def _placement(self, occ_id: str, pose=None) -> np.ndarray:
         if not pose:
             return self.snap.placement(occ_id, None)
         g = getattr(self.snap, "graph", None)
@@ -252,11 +276,11 @@ class Ctx:
 
     def placements_for(self, occ_ids, pose) -> dict[str, np.ndarray]:
         if not pose:
-            return {o: self.snap.placement(o, None) for o in occ_ids}
+            return {o: self.placement(o, None) for o in occ_ids}
         g = getattr(self.snap, "graph", None)
         if g is not None and all(o in g.index for o in occ_ids):
             T = g.link_transforms(pose)
-            return {o: T[g.link_of[g.index[o]]] @ self.snap.placement(o, None) for o in occ_ids}
+            return {o: self._corrected(o, T[g.link_of[g.index[o]]] @ self.snap.placement(o, None)) for o in occ_ids}
         return {o: self.placement(o, pose) for o in occ_ids}
 
     def shape(self, occ_id: str, pose=None, placement: np.ndarray | None = None):

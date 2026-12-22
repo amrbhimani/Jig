@@ -70,7 +70,10 @@ check's status is `accepted`: the stage still passes, it is not a failed loop, a
 `summary.accepted` and the stage file's `not_passed` list it with the message "accepted, still
 present (A1, by user on ...: reason)". A finding that is not accepted fails as usual. One that got
 worse fails with both numbers ("worse than the accepted risk A1: 7.00 mm deep against 6.00 mm
-accepted"); a clearance accepted that now overlaps is worse. Adding, changing or removing a record
+accepted"); a clearance accepted that now overlaps is worse. When a joint moves the two parts apart, the
+check stays `accepted` and carries a sentence to show the user (`accepted_not_swept`): the overlap was
+measured in the saved and the named poses, and whether it grows while that joint moves was not checked.
+It is `unknown` only when something else it rests on was not measured. Adding, changing or removing a record
 reruns that requirement's check.
 
 ```jsonc

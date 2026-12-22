@@ -45,7 +45,7 @@ def _slug(s: str) -> str:
 
 class Pair2:
     def __init__(self, ctx: Ctx, d1: DofRange, d2: DofRange, a: str, b: str) -> None:
-        self.ctx, self.d1, self.d2, self.a, self.b = ctx, d1, d2, a, b
+        self.ctx, self.d1, self.d2, self.a, self.b = ctx.for_pair(a, b), d1, d2, a, b
         self.r1, self.r2 = d1.sweep_range(), d2.sweep_range()
         self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
         self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"

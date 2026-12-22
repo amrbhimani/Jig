@@ -39,15 +39,18 @@ audit.load_rules()                          # the rules as data
 stage uses. In the lines:
 - clashes in the saved pose of the same two shapes, in the same or the mirrored arrangement and equally
   deep, are one line with a count and every place; so are those of the same two components at other
-  places along one shared axis (rollers on a shaft). Equally deep is within 0.05 mm, or, when a depth
-  is not known, the same shared volume within 5 %. Shapes and arrangements are compared by volume,
-  moments and reach, not by name, and a part turned end for end is another arrangement;
-- clashes in the saved pose between the pieces of one bought part are one `warning` for each depth, with
-  `severity_of_each` and `bought_part`. Bought: an assembly named by its goBILDA or REV number and at
-  most the vendor's own description of it, with no joint that moves the two pieces apart;
+  places along one shared axis (rollers on a shaft), equally deep and sharing the same volume. Equally
+  deep is within 0.05 mm, or, when a depth is not known, the same shared volume within 5 %. Shapes and
+  arrangements are compared by volume, moments and reach, not by name, and a part turned end for end is
+  another arrangement;
+- clashes in the saved pose between the pieces of one bought part are one `warning` for each arrangement of
+  two pieces, equally deep, with `severity_of_each` and `bought_part`. Bought: an assembly named by its
+  goBILDA or REV number and at most the vendor's own description of it, with no joint that moves the two
+  pieces apart;
 - findings, or unknowns, worded the same are one line with a count;
-- within a severity, lines shown by parts in view come before those with a hidden part, and clashes
-  measured under 0.1 mm deep come last; a depth that is not known counts as deep;
+- the order within a severity: deep in view, deep with a hidden part, shallow in view, shallow with a
+  hidden part. Shallow is measured under 0.1 mm deep; a depth that is not known counts as deep. Clashes in
+  the saved pose are ordered among themselves by shared volume, whether or not their depth is known;
 - a clash with a part asked about (`focus`) or a new part always has its own line, as found.
 The counts of the lines add up to the number of findings. `jig.audit.groups.read(snap, report)` reads a
 saved report the same way, without a new audit. The command's reply has the ten most serious lines and
@@ -274,8 +277,8 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - The touch floor: an overlap under 0.1 mm³ whose measured depth is under 0.005 mm, and each separate piece
   of it no thicker than that (twice its volume over its surface), is two surfaces drawn in one place. It is
   a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps
-  and combined searches treat the pair as any that touches, so a deeper clash on the way is
-  found. An overlap whose depth was not measured is a finding, and so is one of a part asked about
+  and combined searches check the pair as if it were drawn flush, with one part moved out by that depth
+  (`Ctx.for_pair`), so a clash on the way is found as for any two parts that touch. An overlap whose depth was not measured is a finding, and so is one of a part asked about
   (`focus`) or a new part.
 - A pair that already clashes in the saved pose is not swept or searched: `clashing_pairs_not_swept` is an
   unknown for each joint that moves such a pair, as moving it may go deeper or hit elsewhere.

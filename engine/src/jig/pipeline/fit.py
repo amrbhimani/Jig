@@ -235,12 +235,17 @@ def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: lis
         if res is not None:
             status, msg, rows = res
             measured["accepted"] = rows
+            known = {frozenset(it["parts"]) for it in items}
+            missing, growth = moving.accepted_not_swept(ctx, missing, known) if status != "fail" else (missing, [])
             if status != "fail" and missing:  # accepted as far as measured; the rest was not measured
                 status, msg = "unknown", (f"{msg} Not known beyond that, because the audit did not measure everything this "
                                           f"clearance rests on ({missing[0].get('reason') or 'not measured'}): "
                                           f"{missing[0].get('summary', '').rstrip('.')}.")
-            return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
-                        picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            out = _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
+                       picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            if growth:
+                out["accepted_not_swept"] = growth
+            return out
     if bad:
         f = _worst(bad)
         more = f" ({len(bad)} findings; the worst is given)" if len(bad) > 1 else ""

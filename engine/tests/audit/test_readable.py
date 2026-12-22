@@ -320,6 +320,26 @@ def test_only_a_part_named_by_its_number_is_bought(tmp_path):
         assert groups.named_by_its_number(c) is (name in ok), name
 
 
+def test_equal_depth_alone_folds_nothing(tmp_path):
+    """A gearbox whose screw was moved to another wall, also 1 mm in, is not with the two that were left as bought; and
+    a roller 1 mm into a flange is not with one 1 mm into a key further along the same shaft."""
+    parts = {"gb": None, "case": box((0, 0, 0), (40, 40, 20)), "screw": box((10, 10, 19), (16, 16, 30))}
+    occ = []
+    for k in (1, 2, 3):
+        m = _at(200.0 * k)
+        d = m.copy()
+        if k == 3:
+            d[:3, 3] = [200.0 * k + 29.0, 0.0, -15.0]
+        occ += [(f"GB:{k}", "gb", EYE, None, True), (f"GB:{k}+Case:1", "case", m, f"GB:{k}", False), (f"GB:{k}+Screw:1", "screw", d, f"GB:{k}", False)]
+    rep = _audit(_robot(tmp_path / "a" / "snapshot", parts, occ, names={"gb": "5203-2402-0014"}))
+    assert sorted((x["count"], round(x["numbers"]["overlap_depth_mm"], 2)) for x in rep.lines["findings"]) == [(1, 1.0), (2, 1.0)]
+    shaft = union(cyl_x(0, 300, 0, 0, 4.0), cyl_x(145, 150, 0, 0, 12.0), box((200, -0.5, 0), (210, 0.5, 5.5)))
+    roller = cut(cyl_x(0, 10, 0, 0, 12.0), cyl_x(-1, 11, 0, 0, 4.5))
+    rep = _audit(_robot(tmp_path / "b" / "snapshot", {"shaft": shaft, "roller": roller},
+                        [("Shaft:1", "shaft", EYE, None, True), ("Roller:1", "roller", _at(149.0), None, False), ("Roller:2", "roller", _at(191.0), None, False)]))
+    assert [round(f["numbers"]["overlap_depth_mm"], 2) for f in rep.findings] == [1.0, 1.0] and len(rep.lines["findings"]) == 2
+
+
 def test_a_part_turned_end_for_end_is_another_clash(tmp_path):
     """A spacer with a stub: its stub 5 mm into a wall, and its flat end 0.2 mm in: 20 mm3 both ways."""
     sp = union(box((-40, -5, -5), (0, 5, 5)), box((0, -1, -1), (5, 1, 1)))
@@ -396,65 +416,160 @@ def test_the_reply_is_never_over_its_limit():
     assert small["incremental"]["added"] == ids[:20]  # not cut when it fits
 
 
-def _random_robot(out, seed: int):
-    """A few boxes on a plate, each drawn into it by anything from nothing to 1 mm, some of them on slides or
-    hinges that take them past or into each other and into walls."""
+def _random_robot(out, seed: int, flush: bool = False):
+    """Boxes on a plate with walls and posts, on slides or hinges that take them into each other and into the walls,
+    and one on two stacked slides with a post it can reach only when both move. Some are drawn a little into the
+    plate: by less than the touch floor (flush: those by nothing instead, all else the same), or really in;
+    and some have one deep pin so small that its volume is under the floor's."""
     from jig.snapshot.models import Joint, RotateDof, SlideDof
 
     rng = np.random.default_rng(seed)
-    plate = union(box((0, 0, 0), (200, 200, 5)), box((90, 0, 0), (100, 200, 25)), box((0, 90, 0), (200, 100, 25)))
+    # the stacked slides: the car starts at (220, 20) and the post stands at most 18 mm away along both axes
+    px, py = 220.0 + rng.uniform(8.0, 15.0), 20.0 + rng.uniform(8.0, 15.0)
+    plate = union(box((0, 0, 0), (300, 200, 5)), box((90, 0, 0), (100, 200, 25)), box((0, 90, 0), (210, 100, 25)), box((190, 0, 0), (200, 100, 25)), box((px, py, 0), (px + 8.0, py + 8.0, 25)))
     parts, occ, joints = {"plate": plate}, [("Plate:1", "plate", EYE, None, True)], []
-    for n in range(4):
-        x, y = (20.0 + 100.0 * (n % 2), 20.0 + 100.0 * (n // 2))
-        deep = float(rng.choice([0.0, 0.0005, 0.002, 0.004, 0.006, 0.02, 1.0, -0.5]))
-        w, h = rng.uniform(4.0, 12.0, 2)
+
+    def depth() -> float:
+        d = float(rng.choice([0.0005, 0.002, 0.004, 0.0045, 0.02, 1.0, 0.0]))
+        return 0.0 if flush and d < 0.005 else d
+
+    for n in range(2):
+        x, y = 74.0 + 100.0 * n, 74.0  # the walls are 16 mm away
+        deep = depth()
+        w, h = rng.uniform(3.0, 4.4, 2)  # small faces: thin overlaps under 0.1 mm3
         solid = box((x, y, 5 - deep), (x + w, y + h, 5 - deep + 12))
-        if rng.random() < 0.3:  # one deep pin under a thin face
-            solid = union(solid, box((x, y, 4.0), (x + 0.4, y + 0.4, 8.0)))
+        if rng.random() < 0.3:
+            solid = union(solid, box((x + 1.0, y + 1.0, 4.7), (x + 1.15, y + 1.15, 8.0)))
         parts[f"b{n}"] = solid
         occ.append((f"B{n}:1", f"b{n}", EYE, None, False))
-        kind = rng.integers(0, 3)
+        kind, along_x, travel, turn = rng.integers(0, 3), rng.random() < 0.5, float(rng.uniform(8.0, 24.0)), float(rng.uniform(20.0, 90.0))
         if kind == 1:
             joints.append(Joint(name=f"S{n}", type="slider", occurrence_one=f"B{n}:1", occurrence_two="Plate:1",
-                                dofs=[SlideDof(axis=(1.0, 0.0, 0.0) if rng.random() < 0.5 else (0.0, 1.0, 0.0), value_mm=0.0, min_mm=0.0, max_mm=float(rng.uniform(30.0, 90.0)), limits="both")]))
+                                dofs=[SlideDof(axis=(1.0, 0.0, 0.0) if along_x else (0.0, 1.0, 0.0), value_mm=0.0, min_mm=0.0, max_mm=round(travel, 2), limits="both")]))
         elif kind == 2:
             joints.append(Joint(name=f"R{n}", type="revolute", occurrence_one=f"B{n}:1", occurrence_two="Plate:1",
-                                dofs=[RotateDof(axis=(0.0, 0.0, 1.0), origin_mm=(x - 6.0, y, 0.0), value_deg=0.0, min_deg=0.0, max_deg=float(rng.uniform(20.0, 90.0)), limits="both")]))
+                                dofs=[RotateDof(axis=(0.0, 0.0, 1.0), origin_mm=(x - 6.0, y, 0.0), value_deg=0.0, min_deg=0.0, max_deg=round(turn, 2), limits="both")]))
+    deep = depth()
+    parts["stage"], parts["car"] = box((-60, 0, 0), (-50, 10, 10)), box((220, 20, 5 - deep), (224, 24, 17 - deep))
+    occ += [("Stage:1", "stage", EYE, None, False), ("Car:1", "car", EYE, None, False)]
+    for name, one, two, axis in (("X", "Stage:1", "Plate:1", (0.0, 1.0, 0.0)), ("Y", "Car:1", "Stage:1", (1.0, 0.0, 0.0))):
+        joints.append(Joint(name=name, type="slider", occurrence_one=one, occurrence_two=two, dofs=[SlideDof(axis=axis, value_mm=0.0, min_mm=0.0, max_mm=18.0, limits="both")]))
     return _robot(out, parts, occ, joints=joints)
 
 
-def _hidden(on, off) -> list[str]:
-    """What the audit without the touch floor reports as a clash and the one with it neither reports, nor lists
-    among its touches with every depth under the floor."""
+def _clashes(rep) -> dict:
+    return {(f["check"], tuple(f["parts"])): f["numbers"].get("overlap_depth_mm", 0.0) for f in rep.findings}
+
+
+SEEDS = range(8)
+
+
+@pytest.fixture(scope="module")
+def pairs_of_robots(tmp_path_factory):
+    """Per seed the audits of the robot as drawn and drawn flush, run when first asked for."""
+    from jig import audit
+
+    done = {}
+
+    def get(seed: int):
+        if seed not in done:
+            out = tmp_path_factory.mktemp(f"random{seed}")
+            done[seed] = [audit.run(_random_robot(out / n / "snapshot", seed, flush=n == "flush"), checks=["interference", "motion", "combined"], workers=1)
+                          for n in ("drawn", "flush")]
+        return done[seed]
+
+    return get
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_thin_overlap_hides_nothing_a_flush_drawing_shows(pairs_of_robots, seed):
+    """The same robot with its thin overlaps drawn flush has the same clashes, in the saved pose, in motion and with
+    two joints moved, equally deep; and the thin overlaps themselves are all listed as touches, each really thin."""
     from jig.audit.checks.interference import SKIN_MM
 
-    touches = on.checked["interference"].get("overlaps_counted_as_touches", [])
-    assert all(t["depth_mm"] < SKIN_MM and t.get("mean_thickness_mm", 0.0) < SKIN_MM for t in touches)
-    have = {(f["check"], *f["parts"]) for f in on.findings}
-    # a pair the audit without the floor calls a saved-pose clash may be found by the sweep instead, as deeper
-    any_check = {tuple(f["parts"]) for f in on.findings}
-    thin = {tuple(t["parts"]) for t in touches if t.get("check") is None and "pose" not in t}
-    out = []
-    for f in off.findings:
-        if f["check"] not in ("interference", "motion", "combined") or (f["check"], *f["parts"]) in have:
-            continue
-        deep = f["numbers"].get("overlap_depth_mm")
-        if tuple(f["parts"]) in any_check or (tuple(f["parts"]) in thin and deep is not None and deep < SKIN_MM):
-            continue
-        out.append(f["summary"])
-    return out
+    drawn, flush = pairs_of_robots(seed)
+    a, b = _clashes(drawn), _clashes(flush)
+    assert set(a) == set(b), (set(a) ^ set(b), [f["summary"] for f in flush.findings])
+    assert all(a[k] == pytest.approx(b[k], abs=0.05) for k in a), {k: (a[k], b[k]) for k in a if abs(a[k] - b[k]) > 0.05}
+    touches = drawn.checked["interference"]["overlaps_counted_as_touches"]
+    assert all(t["depth_mm"] < SKIN_MM and t["mean_thickness_mm"] < SKIN_MM for t in touches)
+    assert not flush.checked["interference"]["overlaps_counted_as_touches"]
+    assert sorted(u["kind"] for u in drawn.unknowns) == sorted(u["kind"] for u in flush.unknowns)
+    for rep in (drawn, flush):
+        _adds_up(rep)
+        assert all(x["count"] == len(x["findings"]) == len(x["places"]) for x in rep.lines["findings"])
 
 
-@pytest.mark.parametrize("seed", range(12))
-def test_no_clash_is_hidden_by_the_touch_floor(tmp_path, monkeypatch, seed):
-    from jig import audit
-    from jig.audit.checks import interference
+def test_the_random_robots_try_every_way_to_hide_a_clash(pairs_of_robots):
+    """What the test above is worth: among its robots are thin overlaps that slide into a wall, that meet a post with two
+    joints moved, and tiny deep pins."""
+    seen = {"motion": 0, "combined": 0, "pin": 0}
+    for seed in SEEDS:
+        rep = pairs_of_robots(seed)[0]
+        thin = {tuple(t["parts"]) for t in rep.checked["interference"]["overlaps_counted_as_touches"]}
+        for f in rep.findings:
+            if f["check"] in seen:
+                seen[f["check"]] += tuple(f["parts"]) in thin
+            seen["pin"] += f["check"] == "interference" and f["numbers"]["overlap_volume_mm3"] < 0.1 and f["numbers"].get("overlap_depth_mm", 0.0) > 0.25
+    assert min(seen.values()) >= 1, seen
 
-    s = _random_robot(tmp_path / "snapshot", seed)
-    checks = ["interference", "motion", "combined"]
-    on = audit.run(s, checks=checks, workers=1)
-    _adds_up(on)
-    monkeypatch.setattr(interference, "SKIN_MAX_MM3", 0.0)  # no floor: every shared volume is a clash, as before there was one
-    off = audit.run(s, checks=checks, workers=1)
-    assert not _hidden(on, off)
-    assert not off.checked["interference"].get("overlaps_counted_as_touches")
+
+def test_a_mixed_robot_adds_up_and_since_equals_a_full_audit(tmp_path, capsys):
+    """Saved-pose clashes, a duplicate, clashes in motion and thin overlaps at once, through the command: the counts add
+    up in the report and in the reply, and an audit of what changed gives the findings and the lines of a full one."""
+    from jig.cli import main
+
+    solids = {"rail": RAIL, "car": box((25, 5, 4.998), (30, 10, 12)), "plate": box((0, 0, 0), (50, 50, 5)), "base": box((0, 0, 0), (51, 50, 5)),
+              "arm": box((10, 10, 4), (20, 20, 40)), "pad": box((30, 30, 4.0), (35, 35, 9))}
+
+    def robot(name, off):
+        from jig.snapshot.models import Joint, SlideDof
+
+        occ, joints = [], []
+        for k in range(2):
+            occ += [(f"Rail:{k}", "rail", _at(300.0 * k), None, True), (f"Car:{k}", "car", _at(300.0 * k), None, False)]
+            joints.append(Joint(name=f"S{k}", type="slider", occurrence_one=f"Car:{k}", occurrence_two=f"Rail:{k}",
+                                dofs=[SlideDof(axis=(1.0, 0.0, 0.0), value_mm=0.0, min_mm=0.0, max_mm=20.0, limits="both")]))
+            occ += [(f"Plate:{k}", "plate", _at(300.0 * k, 400.0), None, True), (f"Arm:{k}", "arm", _at(300.0 * k, 400.0), None, False)]
+        occ += [("Dup:1", "arm", _at(0.0, 800.0), None, False), ("Dup:2", "arm", _at(0.0, 800.0), None, False),
+                ("Pad:1", "pad", _at(off, 1000.0), None, False), ("Plate:9", "base", _at(0.0, 1000.0), None, True)]
+        return _robot(tmp_path / name / "snapshot", solids, occ, joints=joints)
+
+    def command(*argv):
+        assert main(["audit", *map(str, argv), "--checks", "interference,modelling,motion,combined,clearance,unknowns", "--workers", "1"]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    old, new = robot("old", 0.0), robot("new", 3.0)
+    command(old)
+    replies = {"since": command(new, "--since", old, "--out", tmp_path / "since.json"), "full": command(new, "--out", tmp_path / "full.json")}
+    reports = {n: json.loads((tmp_path / f"{n}.json").read_text(encoding="utf-8")) for n in replies}
+    for n, r in replies.items():
+        d = reports[n]
+        shown = d["lines"]["findings"]
+        assert sorted(i for x in shown for i in x["findings"]) == sorted(f["id"] for f in d["findings"])
+        assert sum(x["count"] for x in shown) == len(d["findings"]) == sum(r["counts"].values()) and r["lines"]["findings"] == len(shown)
+        assert len(r["top"]) + r["more_lines"] == len(shown) and r["touches"] == len(d["checked"]["interference"]["overlaps_counted_as_touches"])
+        assert {f["check"] for f in d["findings"]} >= {"interference", "modelling", "motion"}
+    assert not replies["since"]["incremental"]["full"]
+    key = lambda f: (f["check"], f["severity"], f["parts"], f["summary"])
+    assert sorted(map(key, reports["since"]["findings"])) == sorted(map(key, reports["full"]["findings"]))
+    assert [(x["count"], x["summary"]) for x in reports["since"]["lines"]["findings"]] == [(x["count"], x["summary"]) for x in reports["full"]["lines"]["findings"]]
+
+
+def test_the_order_of_the_lines(tmp_path):
+    """Within a severity: deep in view, deep with a hidden part, shallow in view, shallow with a hidden part; and
+    by shared volume among themselves, whether or not a depth is known."""
+    from jig.snapshot.loader import load
+
+    parts, occ = {}, []
+    for n in range(6):
+        parts[f"a{n}"], parts[f"b{n}"] = box((0, 0, 0), (10 + n, 10, 5)), box((0, 0, 4), (10 + n, 10, 12 + n))
+        occ += [(f"A:{n}", f"a{n}", _at(100.0 * n), None, True), (f"B:{n}", f"b{n}", _at(100.0 * n), None, False)]
+    snap = load(_robot(tmp_path / "snapshot", parts, occ))
+    #        volume, depth, hidden
+    rows = [(5.0, 9.0, False), (900.0, 0.02, True), (300.0, None, False), (800.0, 0.02, False), (700.0, 4.0, True), (400.0, 0.5, False)]
+    found = [{"id": f"interference-{n:04d}", "check": "interference", "severity": "blocker", "confidence": "measured", "parts": [f"A:{n}", f"B:{n}"], "names": ["A", "B"], "pose": {},
+              "numbers": {"overlap_volume_mm3": v, **({"overlap_depth_mm": d} if d is not None else {})}, "limit": {}, "hidden_involved": h, "picture": None, "summary": f"clash {n}"}
+             for n, (v, d, h) in enumerate(rows)]
+    lines = groups.finding_lines(snap, found)
+    assert [int(x["findings"][0][-1]) for x in lines] == [5, 2, 0, 4, 3, 1]
