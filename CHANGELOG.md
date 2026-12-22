@@ -57,6 +57,13 @@ Audit in full, without `--since`, so that no earlier result is reused.
   reached 13 GB before the two memory fixes below. The pair that caused it now peaks at 182 MB, but
   the whole robot has not been run again. Planned for 0.1.1: the audit's checks always run in at
   least one worker process, the fit check of new parts included.
+- **`jig check` says nothing about problems that were already there beside a new part.** Its fit stage looks
+  at the new parts and what they come near. It leaves out, about a neighbour such as the mount:
+  - a team note that contradicts the CAD, or that could not be checked;
+  - a bought part drawn at another size than the vendor publishes;
+  - a clash with another robot part, or a shaft drawn off its bearings.
+
+  `jig audit` on the whole robot reports these. Run it before you approve a brief.
 - **The snapshot's cache of exact shapes is limited by file size, not by memory.** A shape can take
   several times its file's size in memory, so the cache can go well past its limit; by how much has not
   been measured. The number of shapes is limited too, so it does not grow without end. It matters most
