@@ -34,6 +34,20 @@ audit.score(report, "ground-truth.json")   # found / missed / extra against a te
 audit.load_rules()                          # the rules as data
 ```
 
+`report.lines` (and `lines` in the report file, first) is the same list as a person reads it
+(`jig.audit.groups`); `findings` and `unknowns` keep every pair, unchanged, and are what the fit
+stage uses. In the lines:
+- clashes of the same two shapes in the same or the mirrored arrangement, sharing the same volume, are
+  one line with a count and every place (from volumes, second moments and placements, not names);
+- clashes between the pieces of one bought part (an assembly with a goBILDA or REV part number) are one
+  line for that part number, a `note` that keeps the severity of each;
+- findings, or unknowns, worded the same are one line with a count;
+- within a severity, lines shown by parts in view come before those with a hidden part;
+- a clash with a part in focus or a new part always has its own line, as found.
+The counts of the lines add up to the number of findings. `jig.audit.groups.read(snap, report)` reads a
+saved report the same way, without a new audit. The command's reply has the ten most serious lines and
+stays under 8 KB: every unknown when they fit, else one row per kind with a count and an example.
+
 `audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass, parts,
 unknowns. They run in the order `audit.RUN_ORDER`: rules, mass and parts first, then the pairs of the
 saved pose, drivetrain, modelling, motion, clearance, combined.
@@ -230,8 +244,18 @@ From the exact distance, the shared volume and the round faces of the two parts:
   cannot be stopped, so the audit may end up to about a minute past the deadline. In one process
   (`workers=1`, or an overlay) it ends at the next task. An audit that was cut off is no base for
   `--since`: that runs in full.
-- The depths of all clashes share 120 s of CPU per worker, the largest overlaps first; a clash
-  whose depth was not measured is reported with its volume.
+- The depths of all clashes share 120 s of CPU per worker and have a share of the deadline of their own
+  after the pairs. One clash of every arrangement comes first, largest first, then the repeats; a clash
+  whose depth was not measured is reported with its volume and the reason.
+- An overlap under 0.1 mm³ and thinner than 0.005 mm on average (twice its volume over its surface) is two
+  surfaces drawn in one place: a touch, listed in `checked.interference.overlaps_counted_as_touches`,
+  not a finding. Thin overlaps on a real robot were 0.0004 to 0.002 mm, the next ones 0.009 mm and up.
+  A part in focus or a new part has no such floor, and an overlap whose thickness was not measured in
+  time stays a finding.
+- A possible belt is a band whose name does not say so: it runs over a different part on each of two axes
+  or more, keeps one thickness round them, closes a loop, and is not a piece of a bought part with what
+  it wraps. Other parts that wrap round faces (cases, circuit boards) are in
+  `checked.drivetrain.wraps_that_are_no_belt` with why.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.

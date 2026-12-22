@@ -3,6 +3,7 @@ clash never folded or lowered; overlaps too thin to be real are touches; a reply
 
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -170,6 +171,26 @@ def test_the_depths_have_time_after_the_pairs_stop():
     ends = audit._stage_ends([*audit.RUN_ORDER, "poses"])
     assert ends["parts"] < ends["pairs"] < ends["interference"] < ends["drivetrain"] and ends["poses"] == pytest.approx(1.0)
     assert (ends["interference"] - ends["pairs"]) * audit.DEADLINE_S > 100
+
+
+def test_the_reply_is_short_and_the_counts_are_whole():
+    from jig.audit import cli
+    from jig.core import round_floats
+
+    def found(i):
+        return {"id": f"interference-{i:04d}", "check": "interference", "severity": "blocker", "confidence": "measured", "parts": [f"A:{i}", f"B:{i}"], "names": ["A", "B"],
+                "pose": {}, "numbers": {"overlap_volume_mm3": 900.0 - i, "overlap_depth_mm": 1.0}, "limit": {"overlap_volume_mm3": 0.0}, "hidden_involved": False,
+                "picture": None, "summary": f"Part number {i} with a long name " * 12, "count": 3, "findings": [f"interference-{i:04d}", "x", "y"], "line": i}
+
+    unknowns = [{"check": "c", "kind": f"kind_of_unknown_{i % 25}", "summary": f"Unknown {i}: " + "words " * 60, "reason": "", "count": 2, "unknowns": ["a", "b"], "places": []} for i in range(300)]
+    base = {"ok": True, "cut_off": "This audit was cut off. " * 12, "counts": {}, "unknowns_count": 600, "report": "/a/long/path/" * 10, "time_s": 1.0}
+    out = cli._short({"findings": [found(i) for i in range(400)], "unknowns": unknowns}, base)
+    assert len(json.dumps(round_floats(out), separators=(",", ":"))) <= cli.REPLY_BYTES
+    assert list(out)[:2] == ["ok", "cut_off"] and out["lines"]["findings"] == 400
+    assert out["more_lines"] + len(out["top"]) == 400 and out["more_findings"] == 3 * out["more_lines"]
+    assert len(out["unknowns_by_kind"]) == 25 and sum(u["count"] for u in out["unknowns_by_kind"]) == 600
+    few = cli._short({"findings": [], "unknowns": unknowns[:3]}, base)  # they fit: every one in full
+    assert [u["summary"] for u in few["unknowns"]] == [u["summary"] for u in unknowns[:3]]
 
 
 def test_a_case_round_one_part_is_no_belt(tmp_path):

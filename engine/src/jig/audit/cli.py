@@ -8,12 +8,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from jig.audit.next_step import NEXT, with_next_step
 from jig.core import JigError
 
 TOP = 10
+REPLY_BYTES = 8000  # the reply a person or an agent reads; everything else is in the report file
 
 
 def register(subparsers) -> None:
@@ -126,23 +128,54 @@ def _main(args: argparse.Namespace) -> dict:
     inc = report.checked.get("incremental")
     cut = report.checked["deadline"]
     errors = report.checked.get("task_errors") or {}
-    return {
+    return _short(report.lines, {
         "ok": True,
         **({"cut_off": cut["summary"]} if cut["cut_off"] else {}),
         **({"internal_error": errors["summary"]} if "summary" in errors else {}),
         **({"task_errors": errors["count"]} if errors else {}),
         "counts": report.counts(),
         "unknowns_count": len(report.unknowns),
-        "top": [
-            {k: f[k] for k in ("id", "severity", "confidence", "summary", "numbers", "limit", "pose", "picture") if f.get(k) not in (None, {}, [])}
-            for f in report.findings[:TOP]
-        ],
-        "more_findings": max(0, len(report.findings) - TOP),
-        "unknowns": [{"id": u["id"], "summary": u["summary"]} for u in report.unknowns],
         "report": path,
         **({"field": report.checked["field"]} if report.checked.get("field") else {}),
         "time_s": report.checked["run"]["time_s"],
         "time_by_check": _times(report.checked["run"].get("time_by_check_s") or {}),
         **({"incremental": {k: inc[k] for k in ("full", "reason", "added", "removed", "changed", "joints_changed",
                                                  "rerun_focus", "rerun_checks", "carried_over") if k in inc}} if inc else {}),
-    }
+    })
+
+
+def _short(lines: dict, base: dict) -> dict:
+    """The reply: the ten most serious lines, and every unknown when they fit in REPLY_BYTES, else one
+    row per kind of unknown with its count and an example."""
+    from jig.core import round_floats
+
+    found, unknown = lines["findings"], lines["unknowns"]
+
+    def reply(n: int, chars: int, by_kind: bool, example: int) -> dict:
+        top = [{"line": x["line"], "findings": x["findings"][0] if x["count"] == 1 else f"{x['findings'][0]} and {x['count'] - 1} more",
+                **{k: x[k] for k in ("severity", "confidence", "summary", "numbers", "limit", "pose", "picture") if x.get(k) not in (None, {}, [])}} for x in found[:n]]
+        for t in top:
+            t["summary"] = _cut(t["summary"], chars)
+        if by_kind:
+            kinds: dict[str, list] = {}
+            for u in unknown:
+                kinds.setdefault(u["kind"], []).append(u)
+            rows = [{"kind": k, "count": sum(u["count"] for u in us), "example" if len(us) > 1 or us[0]["count"] > 1 else "summary": _cut(us[0]["summary"], example)}
+                    for k, us in sorted(kinds.items(), key=lambda kv: -sum(u["count"] for u in kv[1]))]
+        else:
+            rows = [{"kind": u["kind"], **({"count": u["count"]} if u["count"] > 1 else {}), "summary": u["summary"]} for u in unknown]
+        by = {s: sum(x["severity"] == s for x in found) for s in ("blocker", "warning", "note")}
+        out = dict(base)
+        rest = {k: out.pop(k) for k in list(out) if k not in ("ok", "cut_off", "internal_error", "task_errors", "counts", "unknowns_count")}
+        return {**out, "lines": {"findings": len(found), **by}, "top": top, "more_lines": len(found) - len(top),
+                "more_findings": sum(x["count"] for x in found[len(top):]), "unknowns_by_kind" if by_kind else "unknowns": rows, **rest}
+
+    for args in ((TOP, 10**6, False, 0), (TOP, 400, True, 300), (TOP, 300, True, 160), (TOP, 220, True, 100), (5, 200, True, 60)):
+        out = reply(*args)
+        if len(json.dumps(round_floats(out), separators=(",", ":"))) <= REPLY_BYTES:
+            break
+    return out
+
+
+def _cut(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 4].rstrip() + " ..."
