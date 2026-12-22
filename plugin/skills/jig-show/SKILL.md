@@ -27,7 +27,7 @@ From `check --stage all --pictures`. Take the files from `run/presentation.json`
 
 1. **The parts alone, features labelled** (`kind: part`, `<part>_drawing.png`; holes numbered H1, H2... as in the checks, so "make H3 bigger" means one hole).
 2. **In place in the robot**, neighbours shown (`kind: in_place`).
-3. **The close-up** of the tightest clearance or the highest-stress spot, whichever matters more, when the set has one. When nothing comes within the clearance search (5 mm), the close-up shows the nearest clearance anyway, and its note names the nearest part, the distance and the pose: say "nothing within 5 mm; nearest is <part> at <distance> mm", not "at least 5 mm".
+3. **The close-up** of the tightest clearance or the highest-stress spot, whichever matters more, when the set has one. When nothing comes within the clearance search (5 mm), the close-up shows the nearest clearance anyway, and its note names the nearest part that moves against the new one, the distance and the pose (a part fixed to the same body may be nearer: the fit report gives it): say "nothing within 5 mm; nearest is <part> at <distance> mm", not "at least 5 mm".
 
 The set also has a `sheet` (`kind: sheet`): every new part's drawing, then the parts in place, then the close-up, on one image small enough for a phone. Send it first when the user follows remotely.
 

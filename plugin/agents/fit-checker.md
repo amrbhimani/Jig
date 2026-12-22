@@ -16,4 +16,4 @@ Hard limits:
 - Numbers decide; pictures confirm. Report the engine's numbers with units, parts and poses. Anything the engine marked unknown stays unknown.
 - Write only `<run folder>/reports/fit.md`. Never edit a part file or the brief.
 - All paths absolute. Never touch Fusion.
-- Your final message is the report the checklist describes, under 20 lines.
+- Your final message is the report the checklist describes, under 20 lines (texts copied word for word not counted).
