@@ -281,6 +281,35 @@ def test_a_part_moved_out_of_a_floor_into_a_flush_ceiling_is_still_searched(tmp_
     assert len(rep.checked["interference"]["overlaps_counted_as_touches"]) == (deep > 0)
 
 
+@pytest.mark.parametrize("wide, deep_part, sunk", [(5.0, 5.0, 0.0), (30.0, 20.0, 0.0), (30.0, 20.0, 0.05)])
+def test_a_face_the_kernel_is_not_sure_of_is_swept_and_said_plainly(tmp_path, monkeypatch, wide, deep_part, sunk):
+    """A car on a rail, drawn flush, with no closed mesh and a kernel that is not sure of the face they share: moved a
+    little to ask again, they share a sliver, small under a small foot and 1 mm³ under a wide one. Neither is a
+    finding in the saved pose, and the stop further along is hit. Pressed in where nothing can measure it, the
+    line says by how much at most."""
+    from dataclasses import replace
+
+    from jig import audit
+    from jig.audit import geom
+
+    real = geom.boolean_common
+
+    def unsure(a, b, **kw):
+        c = real(a, b, **kw)
+        return replace(c, proven=False, volume_mm3=0.0, shape=None, why="planted") if c.volume_mm3 <= wide * deep_part * sunk * 1.2 + 1e-3 else c
+
+    monkeypatch.setattr(geom, "boolean_common", unsure)
+    monkeypatch.setattr(geom, "solid_triangles", lambda *_: None)
+    rail = union(box((0, 0, 0), (200, 60, 5)), box((120, 0, 0), (130, 60, 40)))
+    s = _robot(tmp_path / "snapshot", {"rail": rail, "car": box((25, 5, 5 - sunk), (25 + wide, 5 + deep_part, 12))},
+               [("Rail:1", "rail", EYE, None, True), ("Car:1", "car", EYE, None, False)], joints=[_slide("Car:1", "Rail:1", 0.0, 100.0)])
+    rep = audit.run(s, checks=["interference", "motion"], workers=1)
+    assert [f["check"] for f in rep.findings] == ["motion"]
+    said = [u for u in rep.lines["unknowns"] if u["kind"] == "overlap_not_measured"]
+    assert len(said) == (sunk > 0) and all("if they do, it is by at most 0.05" in u["summary"] and u["count"] == 1 for u in said)
+    assert not any(u["kind"] in ("clashing_pairs_not_swept", "overlapping_pair_not_swept") for u in rep.unknowns)
+
+
 def test_a_clash_in_the_saved_pose_says_motion_was_not_checked(tmp_path):
     from jig import audit
 

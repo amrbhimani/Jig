@@ -455,6 +455,19 @@ def shrunk_mesh(ctx, cid: str) -> np.ndarray | None:
     return _SHRUNK[cid]
 
 
+def normals_at(ctx, o: str, P: np.ndarray, point) -> list[np.ndarray]:
+    """World normals of the faces of a placed part that a point lies on; none for a mesh-only part."""
+    from jig.audit import geom
+
+    cid = ctx.occ[o].component
+    if point is None or mesh_only(ctx, cid):
+        return []
+    p = np.linalg.inv(P)[:3] @ np.append(np.asarray(point, dtype=float), 1.0)
+    fs, lo, hi = faces(ctx, cid)
+    near = np.nonzero(np.all((p >= lo - 1e-3) & (p <= hi + 1e-3), axis=1))[0]
+    return [P[:3, :3] @ n for k in near if (n := geom.face_normal(fs[k], p, 1e-3)) is not None]
+
+
 def _world(T: np.ndarray, P: np.ndarray) -> np.ndarray:
     return T @ P[:3, :3].T + P[:3, 3]
 

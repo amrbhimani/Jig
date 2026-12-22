@@ -8,6 +8,8 @@ placed twice) go to the modelling check when it runs, and are reported here when
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from jig.audit import parallel
@@ -129,7 +131,12 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         more = f" (and {len(infos) - 1} more pairs like them)" if len(infos) > 1 else ""
         worst = max(infos, key=lambda i: i.detail.get("seconds", 0.0))
         secs, why = worst.detail.get("seconds", 0.0), worst.detail.get("why", "was stopped")
-        if what == "overlap" and any(i.detail.get("failed") for i in infos):
+        bounds = [i.detail.get("below_mm") for i in infos]
+        most = max(bounds) if what == "overlap" and None not in bounds else None
+        if most is not None:
+            summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose. Whether they also overlap could not be measured; "
+                       f"if they do, it is by at most {_up(most)} mm.")
+        elif what == "overlap" and any(i.detail.get("failed") for i in infos):
             summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
                        f"the geometry kernel could not compute their shared volume. A clash there is possible.")
         elif what == "overlap":
@@ -141,7 +148,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                        f"{check}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
-                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check {'stopped at its limit' if why.startswith(('ran past', 'needed more')) else why}"))
+                                       numbers={"time_limit_s": secs, "pairs": len(infos), **({"overlap_at_most_mm": most} if most is not None else {})}, reason=f"exact {what} check {'stopped at its limit' if why.startswith(('ran past', 'needed more')) else why}"))
     if not_run:
         parts = sorted({p for i in not_run for p in (i.a, i.b)})
         n = {w: sum(1 for i in not_run if i.unmeasured == w) for w in ("contact", "overlap")}
@@ -200,6 +207,11 @@ def is_skin(volume_mm3: float, d: dict) -> bool:
     pin is not)."""
     return bool(volume_mm3 < SKIN_MAX_MM3 and d["exact"] and d["depth_mm"] < SKIN_MM and d["solids"]
                 and all(area > 0 and 2 * v / area < SKIN_MM for v, area in d["solids"]))
+
+
+def _up(mm: float) -> str:
+    """A bound, rounded up to 0.001 mm."""
+    return f"{math.ceil(mm * 1000 - 1e-6) / 1000:g}"
 
 
 def depth_task(ctx: Ctx, task) -> dict | None:

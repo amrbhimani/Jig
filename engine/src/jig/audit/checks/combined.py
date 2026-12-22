@@ -81,7 +81,7 @@ class Pair2:
         self.booleans += 1
         pl = self.ctx.placements_for([self.a, self.b], self.pose(x1, x2))
         o = shared.overlap(self.ctx, self.a, self.b, pl[self.a], pl[self.b])
-        self.failed_booleans += o.status == "unknown"
+        self.failed_booleans += not o.measured
         return o
 
     def vol(self, x1, x2) -> float:

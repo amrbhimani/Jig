@@ -231,7 +231,7 @@ def overlap_of(a, b):
     from jig.audit import shared
 
     o = shared.between(a, b)
-    if o.status == "unknown":
+    if not o.measured:
         raise JigError("boolean_failed", f"the geometry kernel could not compute the shared volume ({o.why}), so it is not known",
                        fix="rebuild the part (a tiny sliver or a face that touches the box exactly can do this), or move the "
                            "box or the part by a little; then check again")
