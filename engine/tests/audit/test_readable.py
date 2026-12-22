@@ -125,6 +125,25 @@ def test_clashes_inside_a_bought_part_are_one_note(bought):
     assert [(x["severity"], x["count"]) for x in rep.lines["findings"]] == [("blocker", 1)]
 
 
+@pytest.fixture(scope="module")
+def thin(tmp_path_factory):
+    """A 5 x 5 mm face drawn 0.002 mm into a plate (0.05 mm3), and a corner 0.2 mm into it each way (0.008 mm3)."""
+    parts = {"plate": box((0, 0, 0), (100, 100, 5)), "pad": box((20, 20, 4.998), (25, 25, 10)), "corner": box((99.8, 99.8, 4.8), (120, 120, 20))}
+    occ = [(f"{k.title()}:1", k, np.eye(4), None, False) for k in parts]
+    return _write(tmp_path_factory.mktemp("thin") / "snapshot", parts, occ)
+
+
+def test_two_surfaces_drawn_in_one_place_are_a_touch(thin):
+    rep = _audit(thin)
+    (f,) = rep.findings
+    assert set(f["parts"]) == {"Plate:1", "Corner:1"} and f["severity"] == "blocker" and "0.008 mm³" in f["summary"]
+    (t,) = rep.checked["interference"]["overlaps_counted_as_touches"]
+    assert set(t["parts"]) == {"Plate:1", "Pad:1"} and t["mean_thickness_mm"] == pytest.approx(0.002, rel=0.01)
+    assert rep.checked["interference"]["clashes"] == 2
+    # a part in focus is reported as found, however thin
+    assert len(_audit(thin, focus=["Pad:1"]).findings) == 1
+
+
 @pytest.mark.parametrize(("result", "why"), [("deadline", "deadline"), ("budget", "the time budget for clash depths was spent"), ("cap", "ran past its 20 s limit")])
 def test_a_missing_depth_says_why(rack, monkeypatch, result, why):
     from jig.audit import parallel
