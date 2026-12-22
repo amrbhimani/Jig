@@ -42,13 +42,31 @@ def _wrap(a: np.ndarray) -> np.ndarray:
     return (a + np.pi) % (2 * np.pi) - np.pi
 
 
-def direction(ctx, d, o: str) -> int:
+def posed(ctx, d, o: str, base: dict):
+    """The dof d as it is in the pose `base` (other joints set): its axis and origin, read from how part o
+    moves with it there."""
+    from dataclasses import replace
+
+    from jig.audit.sweep import motion_matrix
+
+    step = 90.0 if d.kind == "rotate" else 100.0
+    M = ctx.placement(o, motion_matrix(ctx, d, d.saved + step, base)) @ np.linalg.inv(ctx.placement(o, motion_matrix(ctx, d, d.saved, base)))
+    R, t = M[:3, :3], M[:3, 3]
+    if d.kind != "rotate":
+        return replace(d, axis=t / max(float(np.linalg.norm(t)), 1e-12))
+    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    axis /= max(float(np.linalg.norm(axis)), 1e-12)
+    return replace(d, axis=axis, origin=np.linalg.lstsq(np.eye(3) - R, t, rcond=None)[0])
+
+
+def direction(ctx, d, o: str, base: dict | None = None) -> int:
     """+1 when raising the dof d turns (slides) part o about (along) its axis the right-handed way,
-    -1 when it does the opposite, 0 when it moves some other way."""
+    -1 when it does the opposite, 0 when it moves some other way. base: the other joints' values (d is
+    then as posed() gives it)."""
     from jig.audit.sweep import motion_matrix
     from jig.snapshot import transforms as tf
 
-    P = ctx.placement(o)
+    P = ctx.placement(o, motion_matrix(ctx, d, d.saved, base)) if base else ctx.placement(o)
     lo, hi = ctx.snap.local_box(ctx.occ[o].component)
     corners = np.array([[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     span = [x for x in (d.lo, d.hi) if x is not None and abs(x - d.saved) > 1e-6] or [d.saved + 90.0]
@@ -60,7 +78,7 @@ def direction(ctx, d, o: str) -> int:
                 want = tf.rotation(d.axis, sign * s, d.origin)
             else:
                 want = tf.translation(*(np.asarray(d.axis, dtype=float) / np.linalg.norm(d.axis) * sign * s))
-            got = ctx.placement(o, motion_matrix(ctx, d, d.saved + s))
+            got = ctx.placement(o, motion_matrix(ctx, d, d.saved + s, base))
             if np.abs((got - want @ P) @ corners.T).max() > SAME_MM:
                 return False
         return True
@@ -91,17 +109,27 @@ def _split(T: np.ndarray) -> np.ndarray:
     return T[np.argsort(contact._morton(((c - lo) / max(float((hi - lo).max()), 1e-9) * 1023).astype(np.int64)), kind="stable")]
 
 
-def _patches(ctx, o: str, d, fine: bool = False) -> np.ndarray:
+def _pieces(ctx, cid: str, fine: bool) -> np.ndarray:
+    """The part's triangles, long ones cut up, in its own frame."""
+    kept = _kept(ctx)
+    k = (cid, fine, "pieces")
+    if k not in kept:
+        if fine:
+            T = np.asarray(contact.closed_mesh(ctx, cid))
+        else:
+            c = contact.chunks(ctx, cid)
+            T = c["v"][c["t"]]
+        kept[k] = _split(T)
+    return kept[k]
+
+
+def _patches(ctx, o: str, d, fine: bool = False, base: dict | None = None) -> np.ndarray:
     """(n, 6) boxes of the part's patches (of its coarse mesh, or its closed fine one) in the saved pose: for a turn (height, radius, angle), for a
     slide (u, v across the axis, position along it), each as low, high."""
-    cid = ctx.occ[o].component
-    if fine:
-        T = np.asarray(contact.closed_mesh(ctx, cid))
-    else:
-        c = contact.chunks(ctx, cid)
-        T = c["v"][c["t"]]
-    F, P = _frame(d.axis), ctx.placement(o)
-    T = _split((contact._world(T, P) - (d.origin if d.kind == "rotate" else 0.0)) @ F.T)
+    from jig.audit.sweep import motion_matrix
+
+    P = ctx.placement(o, motion_matrix(ctx, d, d.saved, base)) if base else ctx.placement(o)
+    T = (contact._world(_pieces(ctx, ctx.occ[o].component, fine), P) - (d.origin if d.kind == "rotate" else 0.0)) @ _frame(d.axis).T
     first = np.arange(0, len(T), PATCH)
     low, high = lambda q: np.minimum.reduceat(q, first), lambda q: np.maximum.reduceat(q, first)
     if d.kind != "rotate":
@@ -150,29 +178,35 @@ def _kept(ctx) -> dict:
     return _KEPT[1]
 
 
-def near_ranges(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False) -> list[tuple[float, float]]:
+def near_ranges(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False,
+                base: dict | None = None) -> list[tuple[float, float]]:
     """The parts of [lo, hi] in which the surfaces of a, moved by the dof d, may come within window_mm
     of those of b (which stays): sorted, apart from each other, never too few. Everywhere else they
     are farther apart than that. With `fine` the parts' closed fine meshes are compared, where both have
     one: narrower ranges for more work."""
-    on = np.concatenate([[False], near_steps(ctx, d, a, b, lo, hi, window_mm, fine), [False]])
+    on = np.concatenate([[False], near_steps(ctx, d, a, b, lo, hi, window_mm, fine, base), [False]])
     edge = np.nonzero(on[1:] != on[:-1])[0]
     at = [hi if k == BINS else lo + (hi - lo) * k / BINS for k in edge.tolist()]
     return list(zip(at[::2], at[1::2]))
 
 
-def near_steps(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False) -> np.ndarray:
-    """near_ranges as a flag for each of BINS equal steps of [lo, hi]."""
+def near_steps(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False, base: dict | None = None) -> np.ndarray:
+    """near_ranges as a flag for each of BINS equal steps of [lo, hi]. base: the other joints' values, when
+    not those of the saved pose."""
     from jig.audit import shared
 
     everywhere, nowhere = np.ones(BINS, dtype=bool), np.zeros(BINS, dtype=bool)
-    way = direction_of(ctx, d, a)
+    if base:
+        d = posed(ctx, d, a, base)
+        way = direction(ctx, d, a, base)
+    else:
+        way = direction_of(ctx, d, a)
     if way == 0 or hi <= lo:
         return everywhere
     fine = fine and all(contact.closed_mesh(ctx, ctx.occ[o].component) is not None for o in (a, b))
     stray = (shared.STRAY_MM if fine else contact.MESH_SAFETY * ctx.mesh_pad) * sum(not contact.mesh_only(ctx, ctx.occ[o].component) for o in (a, b))
     w = window_mm + stray + ROUNDING_MM
-    A, B = patches(ctx, a, d, fine), patches(ctx, b, d, fine)
+    A, B = (_patches(ctx, o, d, fine, base) if base else patches(ctx, o, d, fine) for o in (a, b))
     if not len(A) or not len(B):
         return everywhere  # nothing to tell from
     for _ in range(2):  # only patches that can meet the other part's extent across the motion

@@ -174,6 +174,12 @@ side, up to the first clash. `checked.motion.joints[label]` then has `free_range
 sums up the last. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
 part are swept over the whole turn and reported on their own.
 
+Two joints together (`jig.audit.slices`): one joint is cut into slabs; in each it is held at the middle, and
+`reach` gives the values of the other at which the parts can come within the clearance floor plus the most
+a point moves in half the slab. An empty slab is clear for all its values; one that is not is halved, down to
+2 mm of travel. The branch-and-bound search covers only the values left. Joints with no limits take part
+over their free range.
+
 ## What the audit cannot be sure of, and how it says so
 
 - Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is

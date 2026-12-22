@@ -60,6 +60,10 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   (`checked.motion.joints`, `free_range` and `beyond_free_range`). See docs/decisions/015.
 - A new or changed part, or a part in `--focus`, is still a finding of its own over the whole turn.
 - Sweeps sample only the joint values at which two parts can come near each other, found all at once.
+- Two joints moved together: most pairs of parts are shown to stay clear in slabs of one joint's range, without
+  a search, and the rest are searched only where they can come near (`pairs_shown_clear_by_slices`). A
+  joint with no limits is searched over its free range. A finding no longer says that each joint alone is
+  clear when that sweep did not finish.
 - `jig audit --since` a report of an earlier version runs in full once.
 
 ### Fixed: parts that overlap could be reported as only touching (2026-12-21)

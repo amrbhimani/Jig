@@ -152,6 +152,7 @@ class Ctx:
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
         self.stop_at: float | None = None  # time.perf_counter() at which the running stage must stop (parallel.run_capped)
         self.cut: dict[str, int] = {}  # what the deadline left undone: {what: count}
+        self.search_ranges: dict[str, tuple[float, float]] = {}  # joint -> the values a combined search is held to
         self.changed: set[str] | None = None  # an audit --since: the new and changed parts among the focus
         self.whole: set[str] = set()  # joints with no limits whose free range is searched among all parts, focus or not
         self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
