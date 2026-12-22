@@ -60,7 +60,7 @@ def test_check_part_and_fit_stages(tmp_path, capsys, snapshot_dir):
     short = json.loads((tmp_path / "run" / "stage-fit.json").read_text(encoding="utf-8"))
     assert short["checks"]["R2"] == "pass" and short["detail"] == "stage-fit.detail.json"
     (t,) = [t for t in short["tightest"] if t["id"] == "R2"]
-    assert t["what"] == "closest clearance" and t["value"] > t["limit"] == 3.0
+    assert t["what"] == "closest clearance to a part that moves against it" and t["value"] > t["limit"] == 3.0
     full = json.loads((tmp_path / "run" / "stage-fit.detail.json").read_text(encoding="utf-8"))
     r2 = next(c for c in full["checks"] if c["id"] == "R2")
     assert r2["measured"]["closest"]["clearance_mm"] == t["value"]

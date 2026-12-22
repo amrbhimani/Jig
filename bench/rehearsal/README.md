@@ -21,7 +21,7 @@ before/after), and measures tokens and time per role. Results: [results.md](resu
 | `runs/run2/` | run with planted defects in the part file, turns 1 to 7 |
 | `runs/run2b` to `run2d` | blind checker tests on a copy of run 2's passed part with a defect no engine check sees |
 | `runs/run2e` | targeted planner retests 2e and 2f of the pipeline-skill fixes, on a copy of run 2 after the edit build |
-| `reader-walk-2026-12-22.md` | one fresh reader on the changed audit, brief and fit skills: what it did, where the text misled it |
+| `reader-walk-2026-12-22.md` | fresh readers on the changed audit, brief and fit skills: what it did, where the text misled it |
 | `clean-install.md` | the marketplace install in a clean Claude Code config, and the plugin's own token cost before and after the cuts |
 | `runs/run2d/transcripts/reviewer.md` | the reviewer agent's one run, on the 2d part (its report is in `runs/run2d/brief/run/reports/review.md`) |
 

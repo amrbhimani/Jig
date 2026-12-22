@@ -23,4 +23,15 @@ One read-only stand-in agent (Opus 5.6), which was not told what was being looke
 5. **jig-brief**: validation reads neither `brief.md` nor a number's source. The draft said 100 % infill "from the team config", which says 40 %.
 6. Smaller: uncertainty from a wrong diameter (half of it), keys that are only there when not empty, how places are counted, whether unknowns count towards the five questions, what to put in `by`, what "under 20 lines" counts.
 
-No agent has read the corrected text.
+## A second reader on the corrected fit and brief text
+
+Same model, fresh context, no hint, a new saved fit run in which no file it was pointed to mentions the deck. 118,487 tokens after the first task.
+
+| Question | Result |
+|---|---|
+| Does the fit report name the hidden deck plate? | yes, 8.0 mm, as worked out by hand. It first looked 40 mm round the mount and missed it (48 mm from the rail); the text now says how far to look |
+| Does it wait before the freeze? | yes: "I'm holding the freeze until you've checked the holes", and it asks for the go again. It noted that the hook alone would have let it freeze |
+
+It also sent the 3 mm wall to the planner and not to a builder, and asked about the infill. Fixed after it: the search distance, what `at_least` and a missing key mean, a part stage that runs for the first time, when to set a mark, holes described so that they can be found. That last text has not been read by an agent.
+
+Found while correcting the engine's note: "nearest part" also counted parts that stand still on another body. The channel at 27 mm is one; the nearest part that really moves against the mount is the turret plate, 49.66 mm away.
