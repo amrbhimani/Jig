@@ -118,6 +118,10 @@ def _main(args: argparse.Namespace) -> dict:
         )
         report.checked["signatures"] = incremental.signatures(snap)
         report.checked["settings"] = incremental.settings(checks or list(CHECKS), args.floor_mm, args.preferred_mm, args.rules, excl)
+    if report.lines is None:  # findings merged from two runs (--since)
+        from jig.audit import groups
+
+        report.lines = groups.read(snap, report)
     path = report.write(out)
     inc = report.checked.get("incremental")
     cut = report.checked["deadline"]

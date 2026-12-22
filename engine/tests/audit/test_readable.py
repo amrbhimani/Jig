@@ -1,0 +1,125 @@
+"""What a person reads of an audit: repeats folded into lines, nothing dropped, a new or focus part's
+clash never folded or lowered; overlaps too thin to be real are touches; a reply of bounded size."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from jig.audit import groups
+from jig.snapshot import transforms as tf
+from jig.snapshot.models import SourceDocument
+from jig.testrobot.definition import BodyDef, MaterialDef, OccurrenceDef, PartDef, RobotDef
+from jig.testrobot.recipes import box, union
+
+ALU = "Aluminium 5052"
+
+
+def _write(out, parts: dict, occ: list, names: dict | None = None):
+    """A snapshot of the parts (id -> solid, None for an assembly) and occurrences (id, part, matrix, parent, hidden)."""
+    from jig.testrobot.write import write_robot
+
+    names = names or {}
+    robot = RobotDef(
+        name="readable", documents=[SourceDocument(key="root", name="readable", version=1, saved_at="2026-12-21T09:00:00Z", is_root=True)],
+        default_material="Steel", materials=[MaterialDef(name=ALU, density_g_per_cm3=2.68), MaterialDef(name="Steel", density_g_per_cm3=7.85)],
+        parts=[PartDef(id=k, name=names.get(k, k), bodies=[] if s is None else [BodyDef(name="Body1", material=ALU, solid=s)]) for k, s in parts.items()],
+        occurrences=[OccurrenceDef(id=i, name=i.split("+")[-1], part=p, placement=tf.to_flat(m), parent=up, hidden=hid) for i, p, m, up, hid in occ],
+    )
+    write_robot(robot, out, imported_at="2026-12-21T00:00:00Z")
+    return out
+
+
+def _at(x, y=0.0, deg=0.0):
+    a = math.radians(deg)
+    m = np.eye(4)
+    m[:2, :2] = [[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]
+    m[:2, 3] = [x, y]
+    return m
+
+
+@pytest.fixture(scope="module")
+def rack(tmp_path_factory):
+    """An L-shaped bracket 1 mm into a plate, five times: turned, mirrored (a part of its own, as CAD
+    makes it) and hidden; and once 2 mm further along the plate, which is another clash."""
+    def bracket(s):
+        return union(box((10, min(s * 10, s * 40), 4), (20, max(s * 10, s * 40), 30)), box((20, min(s * 10, s * 20), 4), (45, max(s * 10, s * 20), 12)))
+
+    def plate(s):
+        return box((0, min(0, s * 60), 0), (100, max(0, s * 60), 5))
+
+    parts = {"plate": plate(1), "bracket": bracket(1), "plate-m": plate(-1), "bracket-m": bracket(-1)}
+    occ = []
+    for n, (deg, m, dx, hid) in enumerate(((0, "", 0, False), (30, "", 0, False), (75, "-m", 0, False), (0, "", 0, True), (10, "", 2.0, False)), 1):
+        P = _at(400.0 * n, 0.0, deg)
+        occ += [(f"Plate:{n}", f"plate{m}", P, None, False), (f"Bracket:{n}", f"bracket{m}", P @ _at(dx), None, hid)]
+    return _write(tmp_path_factory.mktemp("rack") / "snapshot", parts, occ)
+
+
+def _audit(snapshot, **kw):
+    from jig import audit
+
+    return audit.run(snapshot, checks=["interference"], workers=1, **kw)
+
+
+def _adds_up(rep):
+    ids = [i for x in rep.lines["findings"] for i in x["findings"]]
+    assert sorted(ids) == sorted(f["id"] for f in rep.findings) and sum(x["count"] for x in rep.lines["findings"]) == len(rep.findings)
+    assert sum(len(x["places"]) for x in rep.lines["findings"]) == len(rep.findings)
+    assert sorted(i for x in rep.lines["unknowns"] for i in x["unknowns"]) == sorted(u["id"] for u in rep.unknowns)
+
+
+def test_the_same_clash_turned_or_mirrored_is_one_line(rack):
+    rep = _audit(rack)
+    assert len(rep.findings) == 5  # the report keeps every pair
+    _adds_up(rep)
+    many, one = rep.lines["findings"]
+    assert many["count"] == 4 and {p for x in many["places"] for p in x["parts"]} == {f"{k}:{n}" for k in ("Plate", "Bracket") for n in (1, 2, 3, 4)}
+    assert many["severity"] == "blocker" and "at 3 more places (same parts, same or mirrored arrangement); 1 of the 4 have a hidden part" in many["summary"]
+    assert not many["hidden_involved"]  # shown as one that is in view
+    assert one["count"] == 1 and set(one["places"][0]["parts"]) == {"Plate:5", "Bracket:5"}
+
+
+def test_a_clash_of_a_focus_part_has_its_own_line(rack):
+    alone = _audit(rack, focus=["Bracket:2"])
+    assert [set(f["parts"]) for f in alone.findings] == [{"Plate:2", "Bracket:2"}] and alone.findings[0]["severity"] == "blocker"
+    from jig.snapshot.loader import load
+
+    snap, rep = load(rack), _audit(rack)
+    for how in ("focus", "new"):
+        if how == "new":
+            snap.is_new = lambda o: o == "Bracket:2"
+        lines = groups.read(snap, rep, protect=["Bracket:2"] if how == "focus" else ())["findings"]
+        mine = [x for x in lines if any("Bracket:2" in p["parts"] for p in x["places"])]
+        assert len(mine) == 1 and mine[0]["count"] == 1 and mine[0]["severity"] == "blocker" and mine[0]["summary"] == next(f for f in rep.findings if "Bracket:2" in f["parts"])["summary"]
+        assert sum(x["count"] for x in lines) == len(rep.findings)
+
+
+@pytest.fixture(scope="module")
+def bought(tmp_path_factory):
+    """A bought gearbox whose screw sits 1 mm into its case, twice; the same two shapes in the team's own
+    assembly; and a team part 1 mm into the first gearbox's case."""
+    parts = {"box": None, "ours": None, "case": box((0, 0, 0), (40, 40, 20)), "screw": box((10, 10, 19), (16, 16, 30)), "arm": box((39, 0, 0), (90, 10, 10))}
+    names = {"box": "5203-2402-0014 assembly", "ours": "PATCH", "case": "Case", "screw": "PAINT", "arm": "Arm"}
+    occ = []
+    for i, up, x in (("Gearbox:1", "box", 0.0), ("Gearbox:2", "box", 300.0), ("Ours:1", "ours", 600.0)):
+        occ += [(i, up, np.eye(4), None, False), (f"{i}+Case:1", "case", _at(x), i, False), (f"{i}+Screw:1", "screw", _at(x), i, False)]
+    occ.append(("Arm:1", "arm", np.eye(4), None, False))
+    return _write(tmp_path_factory.mktemp("bought") / "snapshot", parts, occ, names)
+
+
+def test_clashes_inside_a_bought_part_are_one_note(bought):
+    rep = _audit(bought)
+    assert len(rep.findings) == 4 and {f["severity"] for f in rep.findings} == {"blocker"}
+    _adds_up(rep)
+    by = {x["severity"]: [y for y in rep.lines["findings"] if y["severity"] == x["severity"]] for x in rep.lines["findings"]}
+    (note,) = by["note"]
+    assert note["count"] == 2 and note["bought_part"] == ["Gearbox:1", "Gearbox:2"] and note["severity_of_each"] == {"blocker": 2}
+    assert "goBILDA 5203-2402-0014 (2 of them)" in note["summary"] and "36.0 mm³" in note["summary"]
+    # what the team named PATCH and PAINT is the team's own clash, and so is its arm in the gearbox
+    assert {frozenset(x["places"][0]["parts"]) for x in by["blocker"]} == {frozenset({"Ours:1+Case:1", "Ours:1+Screw:1"}), frozenset({"Arm:1", "Gearbox:1+Case:1"})}
+    # a focus on a piece of the gearbox: its clash stays a blocker of its own
+    rep = _audit(bought, focus=["Gearbox:1+Screw:1"])
+    assert [(x["severity"], x["count"]) for x in rep.lines["findings"]] == [("blocker", 1)]

@@ -175,6 +175,9 @@ def run(
         "worker_processes": {k: ctx.worker_events.get(k, 0) for k in parallel.EVENTS},
         "memory": dict(parallel.MEMORY_COUNT),
     }
+    from jig.audit import groups
+
+    report.lines = groups.read(snap, report, protect=ctx.focus or ())
     return report
 
 
