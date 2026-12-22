@@ -184,7 +184,7 @@ def test_what_was_not_measured_is_said(tmp_path, monkeypatch, what):
         assert "How deep was not measured" in hits["Left:1"]["summary"] and hits["Left:1"]["numbers"] == {"clash_from_deg": pytest.approx(at, abs=0.01)}
         assert not [u for u in r.unknowns if u["kind"] == "sweeps_not_run"] and ". It turns freely" in rest["summary"]
     else:
-        assert "As far as measured, it turns freely" in rest["summary"] and info["free_range_measured"] is False
+        assert "As far as measured (1 pair of parts in that range could not be), it turns freely" in rest["summary"] and info["free_range_measured"] is False
         assert info["free_range"][1] == pytest.approx(SAVED + 70 - _hit_angle(80, 6), abs=0.01)  # its own sweep still gave the end
 
 

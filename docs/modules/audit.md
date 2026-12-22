@@ -196,9 +196,9 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
 In the pair stage every pair is asked by this one rule. Two parts with more than 300 faces between them, or 20 freeform
 ones, get a quarter of `exact_cap_s` for it at first: most need less. A pair that runs past that is asked without
 the kernel (`shared.without_kernel`: an overlap only where the meshes show one for certain, a touch only where the
-0.005 mm move frees the two); where this cannot settle it, or shows an overlap that is reported, the rule gets the whole
-limit after all. When that runs out too, the pair is unknown, with the bound that is known, or its volume stays
-`approximate`. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the touch
+0.005 mm move frees the two), and then the rule once more with the whole limit, so that the report does not depend on how
+fast the computer is. What the first two know stays only when that runs out too: a touch, an `approximate` volume, or an
+unknown with its bound. A touch that rests on the 0.005 mm move is swept and searched as drawn flush, like an overlap under the touch
 floor (`Ctx.for_pair`). The closed meshes are made once per audit and shared between its processes through a temporary
 folder.
 
@@ -212,7 +212,7 @@ side, up to the first clash. `checked.motion.joints[label]` then has `free_range
 `beyond_free_range` (`clash` and `may_clash`: moving part, part it meets, angles), and one warning
 sums up the last. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
 done, the clash is reported without its depth; when something on the way was not measured, the warning says "as far as
-measured" and `free_range_measured` is false. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
+measured" and for how many pairs, and `free_range_measured` is false. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
 part are swept over the whole turn and reported on their own.
 
 Two joints together (`jig.audit.slices`): one joint is cut into slabs; in each it is held at the middle, and
