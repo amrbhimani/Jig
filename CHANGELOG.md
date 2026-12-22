@@ -52,6 +52,13 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Fixed: a distance between two detailed parts could take over 10 GB (2026-12-21)
+- The audit listed every pair of nearby triangles of two parts before measuring any. In a search
+  over two joints nearly all of them are "nearby": 159 million for one pair of a real robot, 13 GB.
+  They are now looked at a bounded number at a time, nearest first, and the search narrows as it
+  goes. The distances are the same. This matters most for `jig check` and for one worker, where no
+  memory limit applies.
+
 ### Fixed: commands that said ok when nothing happened (2026-12-21)
 - `jig build --brep` into a folder that does not exist, or onto a folder, answered ok and wrote
   nothing (`--step` gave a traceback). Both now fail before building (`folder_not_found`,

@@ -15,6 +15,7 @@ from jig.audit import kinds as K
 CONTACT_TOL_MM = 0.05  # closer than this counts as touching
 VOLUME_TOL_MM3 = 1e-3  # overlap below this is the numerical noise of a contact
 PRESS_FIT_MAX_MM = 0.1  # radial interference accepted as a press fit (coaxial)
+LOCAL_SHAPES = 128  # exact shapes a Ctx keeps at hand
 CONCENTRIC_TOL_MM = 0.01  # axes closer than this are concentric
 
 
@@ -135,6 +136,7 @@ class Ctx:
         self._local: dict[str, object] = {}
         self.worker_events: dict[str, int] = {}  # what became of the worker processes (parallel.EVENTS)
         self.task_errors: list[tuple] = []  # (stage, its tasks, [(task, parallel.TaskError)])
+        self._last_overlap: tuple = (None, None)  # (pair, the solid it shares): see overlap_shape
         self._rounds_local: dict[str, list] = {}
         self._pairs: dict[tuple[str, str], PairInfo] | None = None
         self._dofs: list[DofRange] | None = None
@@ -235,6 +237,8 @@ class Ctx:
 
             s = geom.unwrap(self.snap.local_shape(comp_id))
             self._local[comp_id] = s
+            while len(self._local) > LOCAL_SHAPES:  # the oldest goes: the snapshot's own cache is bounded, and this must not undo it
+                del self._local[next(iter(self._local))]
         return s
 
     def placement(self, occ_id: str, pose=None) -> np.ndarray:
@@ -540,11 +544,14 @@ class Ctx:
         return self.pairs().get((a, b) if a < b else (b, a))
 
     def overlap_shape(self, info: PairInfo):
-        if info.overlap is None:
+        """The solid the pair shares. Only the last one is kept: a robot has hundreds."""
+        if info.overlap is not None:
+            return info.overlap
+        if self._last_overlap[0] is not info:
             from jig.audit import geom
 
-            _, info.overlap = geom.common_local(self.shape(info.a), self.shape(info.b))
-        return info.overlap
+            self._last_overlap = (info, geom.common_local(self.shape(info.a), self.shape(info.b))[1])
+        return self._last_overlap[1]
 
 
 def _log_progress(what: str):

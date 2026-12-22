@@ -583,6 +583,7 @@ def drop_caches(ctx) -> None:
     from jig.audit import contact
 
     ctx._local.clear()
+    ctx._last_overlap = (None, None)
     contact.clear_caches()
     cache = getattr(ctx.snap, "cache", None)
     if cache is not None and hasattr(cache, "clear"):
