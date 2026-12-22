@@ -75,6 +75,10 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
                     parts = sorted({s.part for s in r.screws if s.part} | {p.id for p in placed})
                 geom = [p.id for p in placed]
                 deps["placed"] = all_placed()
+            if r.kind == "clearance":  # what the brief joins on purpose: contacts that are not asked about
+                joined = [[q.id, q.part, q.occurrence] for q in brief.requirements if q.kind == "interface"] + [[i.id, *i.parts] for i in brief.interfaces]
+                if joined:
+                    deps["joined"] = joined
             acc = [_dump(a) for a in brief.accepted if a.requirement == r.id]
             if acc:
                 deps["accepted"] = acc
@@ -107,7 +111,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
     return plans
 
 
-CHECKS_VERSION = 4  # bump when a check's code changes what it reports, so cached results are redone
+CHECKS_VERSION = 5  # bump when a check's code changes what it reports, so cached results are redone
 
 
 def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snapshot_id: str | None = None) -> str:

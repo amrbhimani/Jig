@@ -81,7 +81,8 @@ nothing has been measured on an 8 GB machine.
   - **its full audit does not finish.** It stops itself after 55 minutes, with a report, and lists what
     it did not measure as unknowns. Comparing the parts in the saved pose took 29.5 minutes, against a
     target of about 4 for the whole static audit, and only 139 of 6,171 motion sweeps finished. One
-    worker process reached 13 GB of memory, against a target of 4 GB for everything.
+    worker process reached 13 GB of memory, against a target of 4 GB for everything; the cause is
+    fixed, but the robot has not been audited again.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 

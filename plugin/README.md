@@ -4,12 +4,14 @@ An engineering partner for robot design (FTC first). It audits your robot snapsh
 
 ## Install
 
+First install **uv**, **git** and the engine: steps 1 and 2 of [Getting started](https://github.com/amrbhimani/Jig/blob/main/docs/guide/getting-started.md). Do that before you start Claude Code with the plugin: the plugin's first start installs the engine if it is not there yet, and Claude Code waits only 30 seconds for it ([why](https://github.com/amrbhimani/Jig/blob/main/docs/guide/getting-started.md#6-use-it-from-claude-code)). Then, in Claude Code:
+
 ```
 /plugin marketplace add amrbhimani/Jig
 /plugin install jig@jig
 ```
 
-You need **uv** (https://docs.astral.sh/uv/). The plugin starts the engine as an MCP server with `uvx`, pinned to one engine commit (see `.mcp.json`): the first start downloads Python 3.12 and the geometry kernel (about 600 MB, prebuilt, no compiler) and can take a few minutes; after that it runs offline from uv's cache. For Fusion import and send-back you also need Autodesk Fusion with its MCP connector.
+The plugin starts the engine as an MCP server with `uvx`, pinned to one engine commit (see `.mcp.json`), and runs offline from uv's cache once everything is downloaded (Python 3.12 and the geometry kernel, about 600 MB, prebuilt, no compiler). For Fusion import and send-back you also need Autodesk Fusion with its MCP connector.
 
 To check the install, ask Claude to check the Jig install: it runs the engine's `doctor` and builds a small test plate that comes with the plugin. A server that only lists its tools has not proved the geometry kernel loads.
 

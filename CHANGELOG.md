@@ -38,17 +38,29 @@ claude plugin install jig@jig
 Then start Claude Code again. If you installed the engine itself before this release, run the install
 line in the README again.
 
+### If you ran an audit before this release
+Run it again. Earlier versions could miss real clashes: a calculation that failed or was skipped could be
+read as "no clash" (see Fixed below). Do the same with `jig check` for parts you have not printed yet.
+Audit in full, without `--since`, so that no earlier result is reused.
+
 ### Known limits, planned for 0.1.1
 - **The audit on a large robot.** On a real robot of about 2,000 occurrences it stops at its
   55 minute deadline. Comparing the parts in the saved pose took 29.5 minutes, only 139 of 6,171
   motion sweeps finished, and no clash depth was measured. What it does not reach is listed as unknown.
   No team has checked its findings. A dense synthetic robot of 1,027
-  occurrences takes 158 s on a Mac and up to 266 s on CI's runner, against the spec's 120 s
+  occurrences takes 158 s on a Mac and 221 to 266 s on CI's runner, against the spec's 120 s
   (`docs/spec-errata.md`).
-- **The audit's memory limit does not hold on a Mac with a large robot.** One worker reached 13 GB
-  against the 3.5 GB limit, because the limit does not count memory that macOS has compressed. The
-  search that grew so large is now bounded (see Fixed below), but that robot has not been run again. On a
-  large robot, close other programs and audit a few parts at a time with `--focus`.
+- **The audit's memory limit covers its worker processes only.** Checks that run in the main process
+  have no memory limit: an audit with one worker, the fit check of a new part, and some of the
+  named-pose checks. The limit is also checked ten times a second, not continuously, so a check that
+  grows very fast can pass it for a moment. On a real robot of about 2,000 occurrences one worker
+  reached 13 GB before the two memory fixes below. The pair that caused it now peaks at 182 MB, but
+  the whole robot has not been run again. Planned for 0.1.1: the audit's checks always run in at
+  least one worker process, the fit check of new parts included.
+- **The snapshot's cache of exact shapes is limited by file size, not by memory.** A shape can take
+  several times its file's size in memory, so the cache can go well past its limit; by how much has not
+  been measured. The number of shapes is limited too, so it does not grow without end. It matters most
+  in a long Claude Code session, where the engine's server keeps up to two snapshots open.
 - **On a cut-off audit, more clearances may be unknown than strictly necessary.** The audit lists at
   most 40 parts it did not measure, and no pairs, so when that list may be incomplete, every
   clearance that could depend on it is `unknown`. `jig check --audit-deadline-s` gives the audit more time.
@@ -102,6 +114,34 @@ line in the README again.
   before this version. Only one of format 1.0, which has no exact part boxes, has to be prepared again,
   and the audit says so. `prepare` now records the number of faces left out (`geometry.faces_not_meshed`),
   and the audit lists the parts (`checked.interference.pair_stage.open_meshes`).
+
+### Added: the fit check asks about a new part that rubs (2026-12-21)
+- Parts that touch in the saved pose count as joined, so no clearance is measured between them. When a
+  joint moves a robot part against a new part it touches, the check still passes but now asks "a
+  bearing, or a rub?" (`moving_contacts`). Record a contact that is meant in the brief's
+  `intended_contacts`.
+- A joint that the CAD locks at one position, but that could reach the new part in another, is named under
+  `positions_not_checked`.
+
+### Fixed: a failed or skipped calculation is never "no clash" (2026-12-21)
+- When the geometry kernel could not compute the volume two parts share, some checks went on as if they
+  shared none: the search over two joints, named poses, and one part inside another. The pair is now an
+  unknown, unless a clash is measured another way.
+- The search over two joints splits every range that could hold a clash until one is found or excluded.
+  What it does not settle is an unknown.
+- Two cases that were skipped without a word are now unknowns: a pair that already overlaps in the
+  saved pose without being a clash there (a press fit, a thread) and then moves, and a slide with an
+  open end.
+- An unknown that lists only the first parts gives the full number of parts.
+- Known gap: a clash between two joined parts that is smaller than 2 mm of travel can still be missed in the
+  search over two joints.
+
+### Fixed: the audit's memory limit counts what a process really holds (2026-12-21)
+- It counted resident memory, which leaves out what the system has compressed or swapped out. On a Mac
+  a worker held 13 GB and was never stopped. Compressed and swapped memory now count, and the limit is
+  checked every 0.1 s while tasks run.
+- A worker process that is killed or crashes costs only the task it had, and so does an error inside one
+  task. Each is an unknown that says what happened, and the audit goes on.
 
 ### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
 - The id of a subassembly, such as `Lift:1`, now stands for every part under it. Before, it was
@@ -190,7 +230,7 @@ line in the README again.
   has a share of it. What is not measured is counted by stage as an unknown, the reply says `cut_off`,
   and the report is still written in full. A cut-off audit cannot be the base of `--since`.
 - The audit's 3.5 GB memory limit is now checked while tasks run: the largest worker is stopped and its
-  task runs again alone. It does not hold on a Mac with a large robot (known limits above). A task that does not fit even alone is an unknown.
+  task runs again alone. It covers worker processes only (known limits above). A task that does not fit even alone is an unknown.
 - The search for floating parts runs under the audit's time limits. A gap that was cut off is given
   from the coarse meshes, with how far off it can be. Clash depths share a CPU budget too.
 - Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings
