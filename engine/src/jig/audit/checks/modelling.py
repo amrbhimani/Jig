@@ -267,14 +267,16 @@ def gap_task(ctx: Ctx, pair) -> dict:
 # ---------------------------------------------------------------- duplicates
 
 
-def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]]:
-    """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice)."""
+def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]] | None:
+    """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice).
+    None when its solids cannot be matched to its bodies (a body of two lumps, a mesh), so nothing was
+    compared."""
     from jig.audit import geom
 
     out = []
     sols = geom.solids(ctx.local_shape(cid))
     if len(sols) != len(ctx.snap.components[cid].bodies):
-        return out
+        return None
     boxes = [geom.bbox(s) for s in sols]
     vols = [geom.volume(s) for s in sols]
     for i in range(len(sols)):
@@ -301,7 +303,7 @@ def _duplicates(ctx: Ctx, report, checked: dict) -> None:
     occs = sorted(o for o in ctx.robot_ids if ctx.occ[o].component in set(unsure))
     if occs and ctx.in_focus(occs):
         names = sorted({ctx.snap.components[c].name for c in unsure})
-        whys = "; ".join(sorted({f"the check {w}" if (w := parallel.why_not(shared[c])) else "the geometry kernel could not compute it" for c in unsure}))
+        whys = "; ".join(sorted({f"the check {w}" if (w := parallel.why_not(shared[c])) else "its bodies do not match the solids imported" if shared[c] is None else "the geometry kernel could not compute it" for c in unsure}))
         report.unknowns.append(unknown(
             "modelling", "bodies_not_compared",
             f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured ({whys}): "

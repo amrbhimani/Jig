@@ -72,7 +72,15 @@ def _belt(ctx: Ctx, report, belt: str) -> dict:
                     parts=[belt, *pulleys], names=[ctx.name(belt)], reason="tooth counts and pitch come from part numbers or names")
         )
         return row
-    (c1, a1, _), (c2, _a2, _) = pulley_axis(ctx, pulleys[0]), pulley_axis(ctx, pulleys[1])
+    axes = [pulley_axis(ctx, p) for p in pulleys]
+    if None in axes:
+        row["length_check"] = "not done"
+        report.unknowns.append(
+            unknown("unknowns", "belt_length_not_checked", f"{ctx.label(belt)}: a pulley has no round face to read its axis from (a mesh, for example), so its length is unchecked.",
+                    parts=[belt, *pulleys], names=[ctx.name(belt)], reason="no round face on a pulley")
+        )
+        return row
+    (c1, a1, _), (c2, _a2, _) = axes
     rel = c2 - c1
     centre = float(np.linalg.norm(rel - (rel @ a1) * a1))
     r1, r2 = teeth[0] * pitch / (2 * math.pi), teeth[1] * pitch / (2 * math.pi)
@@ -280,6 +288,8 @@ def _gears(ctx: Ctx, report) -> list[dict]:
             za, zb = K.tooth_count(ctx.comp_of[a]), K.tooth_count(ctx.comp_of[b])
             pa, pb = pulley_axis(ctx, a), pulley_axis(ctx, b)
             if pa is None or pb is None:
+                rows.append({"gears": [a, b], "check": "not done"})
+                report.unknowns.append(unknown("unknowns", "gear_mesh_not_checked", f"{ctx.label(a)} and {ctx.label(b)} are close enough to mesh, but one has no round face to read its axis from (a mesh, for example).", parts=[a, b], names=[ctx.name(a), ctx.name(b)], reason="no round face on a gear"))
                 continue
             (ca, aa, ra), (cb, _ab, rb) = pa, pb
             if abs(abs(float(aa @ pb[1])) - 1) > 1e-4:

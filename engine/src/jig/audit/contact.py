@@ -25,7 +25,7 @@ answered in stages, each exact about what it rules out:
    of two B-spline faces, a thread's or a tyre's, can take seconds; most face pairs whose boxes
    meet are not that close.)
 3. Containment. Two surfaces that never meet are either apart or one part lies wholly inside the
-   other; a point-in-solid test settles which, whenever one part's box lies inside the other's.
+   other; a point-in-solid test settles which, for each solid whose own points all lie in the other's box.
 
 The overlap volume of parts at zero distance is a separate task (overlap_task): a boolean.
 """
@@ -52,6 +52,8 @@ _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
 _SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
+_PIECES: dict = {}  # component -> per solid: its points furthest along each axis
+_CLASSIFIER: dict = {}  # component -> OpenCascade's point-in-solid classifier
 
 
 def clear_caches() -> None:
@@ -61,6 +63,8 @@ def clear_caches() -> None:
     _ANALYTIC.clear()
     _FINE.clear()
     _SURF.clear()
+    _PIECES.clear()
+    _CLASSIFIER.clear()
 
 
 def _own(ctx) -> None:
@@ -764,27 +768,102 @@ def _measure_jobs(jobs: list, best: tuple, face, A: dict, B: dict, Pa, Pb, ca: s
     return best
 
 
-def _inside(ctx, a: str, b: str, Pa, Pb) -> tuple[str, list] | None:
-    """(inner occurrence, a point of it) when one part lies inside the other."""
-    from jig.audit import geom
+def _pieces(ctx, cid: str) -> list[np.ndarray]:
+    """For each solid of a component (each connected sheet of a mesh-only one): the points of it
+    furthest along each axis (up to 6), part frame."""
+    _own(ctx)
+    r = _PIECES.get(cid)
+    if r is None:
+        from OCP.BRep import BRep_Tool
+        from OCP.TopAbs import TopAbs_VERTEX
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
 
+        from jig.audit import geom
+
+        clouds = []
+        if not mesh_only(ctx, cid):
+            for s in geom.solids(ctx.local_shape(cid)):
+                pts = []
+                exp = TopExp_Explorer(s, TopAbs_VERTEX)
+                while exp.More():
+                    p = BRep_Tool.Pnt_s(TopoDS.Vertex(exp.Current()))
+                    pts.append((p.X(), p.Y(), p.Z()))
+                    exp.Next()
+                clouds.append(np.array(pts, dtype=np.float64).reshape(-1, 3))
+        if not clouds or not all(len(c) for c in clouds):  # a mesh, a shell, or a solid with no vertices
+            c = chunks(ctx, cid)
+            clouds = _sheets(c["v"], c["t"])
+        r = [c[np.unique(np.concatenate([c.argmin(axis=0), c.argmax(axis=0)]))] for c in clouds]
+        _PIECES[cid] = r
+    return r
+
+
+def _sheets(v: np.ndarray, t: np.ndarray) -> list[np.ndarray]:
+    """The vertices of each connected sheet of a triangle mesh (vertices at one place are one)."""
+    if not len(t):
+        return []
+    _, weld = np.unique(np.round(v, 6), axis=0, return_inverse=True)
+    w = weld.reshape(-1)[t]
+    label = np.arange(int(w.max()) + 1)
+    while True:  # each vertex takes the lowest label of its triangles, until nothing changes
+        low = label[w].min(axis=1)
+        new = label.copy()
+        for k in range(3):
+            np.minimum.at(new, w[:, k], low)
+        new = new[new]
+        if np.array_equal(new, label):
+            break
+        label = new
+    of = label[w[:, 0]]
+    return [v[np.unique(t[of == s])] for s in np.unique(of)]
+
+
+def _holds(ctx, cid: str, pts: np.ndarray) -> bool:
+    """Is a piece whose surface stays clear of the component's surface inside it? `pts` are points of
+    the piece (component frame). All of it is inside or none of it, so every point must lie in the
+    component's own box (cheap, and exact: nothing is rotated), and then one point decides."""
+    c = chunks(ctx, cid)
+    if not len(c["lo"]):
+        return False
+    pad = 0.0 if mesh_only(ctx, cid) else MESH_SAFETY * ctx.mesh_pad  # the box is the coarse mesh's
+    if np.any(pts < c["lo"].min(axis=0) - pad) or np.any(pts > c["hi"].max(axis=0) + pad):
+        return False
+    if not mesh_only(ctx, cid):
+        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+        from OCP.gp import gp_Pnt
+        from OCP.TopAbs import TopAbs_IN, TopAbs_OUT
+
+        cl = _CLASSIFIER.get(cid)
+        if cl is None:
+            cl = _CLASSIFIER[cid] = BRepClass3d_SolidClassifier(ctx.local_shape(cid))
+        for p in pts:
+            cl.Perform(gp_Pnt(*map(float, p)), 1e-7)
+            if cl.State() == TopAbs_IN:
+                return True
+            if cl.State() == TopAbs_OUT:
+                return False
+    from jig.audit import trimesh
+
+    # a mesh, or a solid the kernel could not classify any of the points against
+    T = c["v"][c["t"]]
+    votes = [trimesh.point_inside(p, T) for p in pts[:3]]
+    return 2 * sum(votes) > len(votes)
+
+
+def _inside(ctx, a: str, b: str, Pa, Pb) -> tuple[str | None, list] | None:
+    """(inner occurrence, a point of it) when one part, or one solid of it, lies inside the other;
+    None when none does. The occurrence is None when only some of its solids are inside: the volume
+    they share is then not the whole part's, and must be measured. Only for parts whose surfaces are
+    apart. (Boxes are never compared after a rotation, which grows them: a rod lying diagonally in a
+    block used to look as if it stuck out.)"""
     ca, cb = ctx.occ[a].component, ctx.occ[b].component
-    for inner, outer, ci, co, Pi, Po in ((a, b, ca, cb, Pa, Pb), (b, a, cb, ca, Pb, Pa)):
-        ci_ = chunks(ctx, ci)
-        co_ = chunks(ctx, co)
-        if not len(ci_["lo"]) or not len(co_["lo"]):
-            continue
-        li, hi_ = world_boxes(ci_["lo"].min(axis=0), ci_["hi"].max(axis=0), Pi)
-        lo_, ho = world_boxes(co_["lo"].min(axis=0), co_["hi"].max(axis=0), Po)
-        if np.all(li >= lo_) and np.all(hi_ <= ho):
-            p = ci_["v"][0] @ Pi[:3, :3].T + Pi[:3, 3]
-            if mesh_only(ctx, co):
-                from jig.audit import trimesh
-
-                if trimesh.point_inside(p, _world(co_["v"][co_["t"]], Po)):
-                    return inner, p.tolist()
-            elif geom.inside(geom.place(ctx.local_shape(co), Po), p):
-                return inner, p.tolist()
+    for inner, ci, co, Pi, Po in ((a, ca, cb, Pa, Pb), (b, cb, ca, Pb, Pa)):
+        M = np.linalg.inv(Po) @ Pi  # the inner part's frame to the outer's
+        pieces = _pieces(ctx, ci)
+        held = [p for p in pieces if _holds(ctx, co, p @ M[:3, :3].T + M[:3, 3])]
+        if held:
+            return (inner if len(held) == len(pieces) else None), (held[0][0] @ Pi[:3, :3].T + Pi[:3, 3]).tolist()
     return None
 
 

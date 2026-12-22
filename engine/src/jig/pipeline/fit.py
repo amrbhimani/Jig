@@ -145,12 +145,15 @@ def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include
     joints are compared by name, and a name that is not one of the robot's joints counts as shared).
     The reason is quoted, never parsed."""
     focus_set = set(focus)
+    reach = set(rep.get("focus_joints") or [])
     out = []
     for u in rep.get("unmeasured", []):
         parts = set(u.get("parts") or [])
-        if audit_adapter.parts_list_complete(u) and not parts & focus_set:
-            continue
         joints = set(u.get("joints") or [])
+        # a slide that was not swept lists what it moves; that it can reach the focus is in focus_joints
+        reaches = audit_adapter.not_swept(u) and bool(joints & reach)
+        if audit_adapter.parts_list_complete(u) and not parts & focus_set and not reaches:
+            continue
         if (not include_nearby and joints and not joints & named_joints
                 and (known_joints is None or joints <= known_joints)):
             continue
