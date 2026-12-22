@@ -178,7 +178,7 @@ From the exact distance, the shared volume and the round faces of the two parts:
   process pass 3.5 GB while tasks run, the largest worker is stopped and its task runs again at the
   end with nothing beside it; one that does not fit even so is cut off like one past its time. Memory is
   counted as what each process holds, in RAM, compressed or swapped out (macOS: physical footprint;
-  Linux: its own resident pages plus swapped ones, without the library files it maps; Windows: private bytes), and looked at every 0.1 s while tasks run.
+  Linux: its own resident pages plus swapped ones, without the library files it maps; Windows: private bytes, which also count memory committed and never touched), and looked at every 0.1 s while tasks run.
   The main process drops its own geometry before workers start when it holds over a quarter of the
   limit. Tasks that run in the main process (`workers=1`, an overlay) have no memory limit. `checked.run.worker_processes`
   counts the workers started, retired, stopped for memory, run again alone, stopped at their limit and
