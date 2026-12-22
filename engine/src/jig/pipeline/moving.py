@@ -397,15 +397,26 @@ def _loops(ov, near: _Near, r, focus: list[str]) -> list[dict]:
             occs.sort(key=lambda o, n=n: (near.gap(n, near.mesh(o).reshape(-1, 3)), o))
             gap = near.gap(n, near.mesh(occs[0]).reshape(-1, 3))
             seen = _poses_of(ov, joints)
+            two = next((x for x in (_grounds(ov, j) for j in joints) if x), None)
+            fixed = (f"The loop closes through {ov.occurrences[two[0]].name} and {ov.occurrences[two[1]].name}, both grounded in the CAD: if only one of them is "
+                     "really fixed, unground the other in Fusion and import again. ") if two else ""
             me, them = ov.occurrences[n].name, ov.occurrences[occs[0]].name
             text = (f"{', '.join(joints)} form a closed loop, which Jig cannot move, and it could bring {them}"
                     + (f" (and {len(occs) - 1} more parts)" if len(occs) > 1 else "") + f" within {r.min_mm:g} mm of {me}; as drawn {them} is nearest, about "
-                    f"{gap:.0f} mm away. " + (f"Only the named poses {', '.join(seen)} were checked. " if seen else "")
+                    f"{gap:.0f} mm away. " + fixed + (f"Only the named poses {', '.join(seen)} were checked. " if seen else "")
                     + "To settle it, check the linkage's worst positions as named poses (a value for every joint of the loop, exact enough to keep it closed), "
                     "or measure the closest approach on the robot and record it as an accepted risk")
             row = _row(ov, "closed_loop_not_swept", "a closed loop cannot be moved", n, occs, joints, text)
             out.append({**row, **({"poses_checked": seen} if seen else {})})
     return out
+
+
+def _grounds(ov, joint: str) -> list[str] | None:
+    try:
+        ov.moved_by(joint)
+    except JigError as e:
+        return e.data.get("grounded")
+    return None
 
 
 def _loop_groups(g, loop: set[str]) -> dict[str, int]:

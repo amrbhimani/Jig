@@ -7,6 +7,13 @@ How occurrences are grouped into links (sets that always move together):
    unless the child, or something rigidly joined to it, is one side of a non-rigid joint; then
    the joint, not the parent, decides where it is.
 3. Suppressed joints are ignored.
+4. A part grounded inside an assembly is fixed to that assembly, not to the world: it moves with it.
+
+What stays put: every part grounded at the top level. Together they are one fixed body, so a joint on a
+way between two of them closes a loop through the ground and cannot be moved on its own either (the
+error names both parts: in a CAD where only one is really fixed, the other should not be grounded).
+Where jointed parts reach nothing grounded at the top level, one link with a part grounded inside its
+assembly stays put, if there is one.
 
 Which side of a joint moves: the side that reaches a grounded link through the other joints
 stays put and the other side moves. If neither side reaches ground, occurrence_two stays put
@@ -133,6 +140,9 @@ class KinematicGraph:
                                    fix="re-import the snapshot: a rigid group names an occurrence that is not in it")
         n = len(occurrences)
         uf = _UnionFind(n)
+        for o in occurrences:
+            if o.grounded and o.parent is not None:
+                uf.union(self.index[o.id], self.index[o.parent])
         for j in self.joints.values():
             if j.type == "rigid":
                 uf.union(self.index[j.occurrence_one], self.index[j.occurrence_two])
@@ -158,7 +168,9 @@ class KinematicGraph:
         self.link_members: list[list[str]] = [[] for _ in roots]
         for i, o in enumerate(occurrences):
             self.link_members[self.link_of[i]].append(o.id)
-        self.link_grounded = [any(occurrences[self.index[m]].grounded for m in mem) for mem in self.link_members]
+        # grounded at the top level: one fixed body, however many links
+        self._fixed = {k for k, mem in enumerate(self.link_members)
+                       if any(occurrences[self.index[m]].grounded and occurrences[self.index[m]].parent is None for m in mem)}
         # joint edges between links
         self.edges: dict[int, list[tuple[str, int]]] = {}
         for j in self.joints.values():
@@ -170,6 +182,9 @@ class KinematicGraph:
                 continue  # both sides already rigid together: the joint cannot move
             self.edges.setdefault(a, []).append((j.name, b))
             self.edges.setdefault(b, []).append((j.name, a))
+        held = [k for k, mem in enumerate(self.link_members) if k not in self._fixed and any(occurrences[self.index[m]].grounded for m in mem)]
+        still = self._fixed | {k for k in held if k not in self.edges} | self._held_roots([k for k in held if k in self.edges])
+        self.link_grounded = [k in still for k in range(len(self.link_members))]
         self._roots = self._find_roots()
         self._tree = self._build_tree()
         self._moves_cache: dict[str, list[str]] = {}
@@ -187,12 +202,9 @@ class KinematicGraph:
 
     def _build_tree(self) -> list[TreeEdge]:
         out: list[TreeEdge] = []
-        done: set[int] = set()
+        done: set[int] = set(self._roots)  # none of them is carried by a joint from another
         used: set[str] = set()
         for r in self._roots:
-            if r in done:
-                continue
-            done.add(r)
             q = deque([r])
             while q:
                 k = q.popleft()
@@ -209,8 +221,28 @@ class KinematicGraph:
 
     # ------------------------------------------------------------ structure
 
+    def _held_roots(self, held: list[int]) -> set[int]:
+        """For each group of jointed links that reaches nothing fixed: the one link holding a part
+        grounded inside its assembly that stays put. Of several, the one most often on a joint's still
+        side (occurrence_two), then the first in the browser."""
+        out: set[int] = set()
+        side = dict.fromkeys(held, 0)
+        for j in self.joints.values():
+            if j.type != "rigid":
+                for o, d in ((j.occurrence_two, -1), (j.occurrence_one, 1)):
+                    k = self.link_of[self.index[o]]
+                    if k in side:
+                        side[k] += d
+        left = set(held)
+        while left:
+            group = self._reach([min(left)], skip=None)
+            if not group & self._fixed:
+                out.add(min(left & group, key=lambda k: (side[k], self.index[self.link_members[k][0]])))
+            left -= group
+        return out
+
     def _find_roots(self) -> list[int]:
-        """Grounded links first, then one root per joint-connected group with no ground."""
+        """Links that stay put first, then one root per joint-connected group with none."""
         roots = [k for k, g in enumerate(self.link_grounded) if g]
         reached = self._reach(roots, skip=None)
         for j in self.joints.values():
@@ -251,6 +283,11 @@ class KinematicGraph:
         if b in from_a:
             raise JigError("closed_loop", f"joint {j.name!r} is part of a closed loop and cannot move on its own", joint=j.name,
                            fix="move the loop's driving joint instead, or leave this joint at its saved value")
+        if self._fixed & from_a and self._fixed & from_b:
+            one, two = sorted((self._fixed_part(from_a), self._fixed_part(from_b)), key=self.index.__getitem__)
+            raise JigError("closed_loop", f"joint {j.name!r} is on a way between two grounded parts, {one!r} and {two!r}, so it cannot move on its own",
+                           joint=j.name, grounded=[one, two],
+                           fix="if only one of them is really fixed, unground the other in Fusion and import again; if both are, the joints between them form a loop")
         if roots & from_b and not roots & from_a:
             return from_a
         return from_b
@@ -270,6 +307,11 @@ class KinematicGraph:
                            fix="use a joint name from joints (suppressed joints cannot be posed)") from None
 
     # ------------------------------------------------------------ placements
+
+    def _fixed_part(self, links: set[int]) -> str:
+        """The first part grounded at the top level on these links."""
+        members = [self.index[m] for k in links & self._fixed for m in self.link_members[k]]
+        return next(self.occurrences[i].id for i in sorted(members) if self.occurrences[i].grounded and self.occurrences[i].parent is None)
 
     def link_transforms(self, pose: PoseValues | None) -> list[np.ndarray]:
         """Motion of every link from the saved pose (4x4 each)."""

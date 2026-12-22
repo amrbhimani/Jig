@@ -140,6 +140,7 @@ class Ctx:
         self._dofs: list[DofRange] | None = None
         self._moved: dict[str, list[str]] = {}
         self._moved_err: dict[str, str] = {}
+        self._between_grounds: dict[str, list[str]] = {}
         self._sym: dict[tuple[str, str], bool] = {}
         self.sweeps: dict = {}  # cache shared by motion and clearance
         self.closest: dict = {}  # (a, b) -> closest approach of parts that move relative to each other
@@ -326,9 +327,15 @@ class Ctx:
                 ids = self.snap.moved_by(joint)
             except JigError as e:
                 self._moved_err[joint] = e.code
+                self._between_grounds[joint] = list(e.data.get("grounded") or [])
                 ids = []
             self._moved[joint] = [o for o in ids if o in self.geom_set]
         return self._moved[joint]
+
+    def between_grounds(self, joint: str) -> list[str]:
+        """The two grounded parts this joint sits between, when that is why it cannot be moved."""
+        self.moved_by(joint)
+        return self._between_grounds.get(joint, [])
 
     def moved_error(self, joint: str) -> str | None:
         self.moved_by(joint)

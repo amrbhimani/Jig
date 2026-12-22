@@ -14,9 +14,11 @@ import shutil
 import numpy as np
 import pytest
 
+from jig import audit
 from jig.pipeline import moving
 from jig.pipeline.reach import Reach, can_reach
 from jig.snapshot import transforms as tf
+from jig.snapshot.loader import load
 from jig.snapshot.models import Joint, RotateDof, SlideDof, SourceDocument
 from jig.testrobot.definition import (
     BodyDef,
@@ -64,7 +66,6 @@ def _robot(two_grounds=False) -> RobotDef:
 
 
 def _write(tmp_path_factory, name, **kw):
-    from jig.snapshot.loader import load
     from jig.testrobot.write import write_robot
 
     out = tmp_path_factory.getbasetemp() / "robots" / name / "snapshot"
@@ -126,7 +127,6 @@ def test_a_clash_beside_a_loop_stays_a_fail(linkage, tmp_path):
 
 def test_a_named_pose_is_listed_and_does_not_settle_the_whole_range(linkage, tmp_path):
     from jig.snapshot import team
-    from jig.snapshot.loader import load
 
     out = _copy(linkage, tmp_path)
     team.set_pose(out, "Folded", {"A": 30.0, "B": 30.0, "C": -30.0, "D": -30.0}, kind="other")
@@ -151,9 +151,48 @@ def test_an_accepted_risk_names_every_part_it_covers(linkage, tmp_path):
     assert _check(linkage, accept("Crank A:1"), ABOVE)["status"] == "unknown"
 
 
-def test_a_loop_through_two_grounded_parts_is_one(tmp_path_factory):
+def test_a_loop_through_two_grounded_parts_is_one(tmp_path_factory, tmp_path):
     snap = _write(tmp_path_factory, "linkage-2", two_grounds=True)
     assert Reach(snap).in_loops() == set(LOOP)
+    # nothing is swept at places the linkage cannot be in, and the unknown says which two parts and what to do
+    rep = audit.run(snap, checks=["motion", "combined", "unknowns"], workers=1)
+    assert not [f for f in rep.findings if set(f["parts"]) & set(CRANKS)]
+    alone = {u["joints"][0]: u for u in rep.unknowns if u["kind"] == "joint_not_movable_alone"}
+    assert sorted(alone) == LOOP
+    for u in alone.values():
+        assert "Base:1 and Ground:1" in u["summary"] and "unground the other" in u["summary"] and {"Base:1", "Ground:1"} <= set(u["parts"])
+    raw, _ = _raw(tmp_path)
+    res = _check(snap, raw, ABOVE)
+    assert res["status"] == "unknown" and "unground the other in Fusion" in res["message"]
+
+
+def test_an_old_audit_with_other_moves_is_not_carried_over(linkage, tmp_path):
+    """The moves of a joint can change with no change to the joint: another part was grounded."""
+    import json
+
+    from jig.audit.incremental import audit_since
+
+    snap = load(_copy(linkage, tmp_path))
+    old = audit_since(snap, _report(tmp_path, snap), workers=1, checks=["motion"])
+    assert old.checked["incremental"]["full"] is False and old.checked["incremental"]["joints_changed"] == []
+    path = tmp_path / "old.json"
+    rep = json.loads(path.read_text(encoding="utf-8"))
+    rep["checked"]["signatures"]["joint_moves"]["Arm"] = ["Arm:1", "Mast:1"]
+    path.write_text(json.dumps(rep), encoding="utf-8")
+    assert audit_since(snap, path, workers=1, checks=["motion"]).checked["incremental"]["joints_changed"] == ["Arm"]
+
+
+def _report(tmp_path, snap):
+    import json
+
+    from jig.audit.incremental import settings, signatures
+
+    rep = audit.run(snap, checks=["motion"], workers=1)
+    rep.checked["signatures"] = signatures(snap)
+    rep.checked["settings"] = settings(["motion"], 3.0, 5.0, None, ("reference", "removed"))
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({"findings": rep.findings, "unknowns": rep.unknowns, "checked": rep.checked}, default=str), encoding="utf-8")
+    return path
 
 
 def test_the_bound_never_excludes_a_place_the_linkage_reaches(linkage):
@@ -218,7 +257,6 @@ def test_a_suppressed_joint_that_could_reach_is_said(linkage, tmp_path, solid, s
 
 @pytest.mark.parametrize(("solid", "said"), [(_at(-210, 40, 0), True), (_at(-210, 80, 0), False)], ids=["reached", "far"])
 def test_a_named_pose_that_cannot_be_set_is_said(linkage, tmp_path, solid, said):
-    from jig.snapshot.loader import load
     from jig.snapshot.models import NamedPose
     from jig.snapshot.store import TEAM, read_team, write_json
 
@@ -239,7 +277,6 @@ def test_a_named_pose_that_cannot_be_set_is_said(linkage, tmp_path, solid, said)
 
 def _unread(snap, tmp_path, part, source=True):
     from jig.snapshot import store
-    from jig.snapshot.loader import load
     from jig.snapshot.prepare import prepare
 
     out = _copy(snap, tmp_path)

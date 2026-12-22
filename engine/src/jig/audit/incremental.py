@@ -174,7 +174,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     removed = sorted(set(o_old) - set(o_new))
     changed = sorted(o for o in set(o_new) & set(o_old) if o_new[o] != o_old[o])
     j_old, j_new = old_sig["joints"], new_sig["joints"]
-    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n))
+    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n)
+                            or old_sig["joint_moves"].get(n) != new_sig["joint_moves"].get(n))  # also when another part's ground decides it
     seed = set(added) | set(removed) | set(changed)
     for n in joints_changed:
         seed |= set(old_sig["joint_moves"].get(n, [])) | set(new_sig["joint_moves"].get(n, []))

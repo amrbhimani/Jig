@@ -210,6 +210,10 @@ From the exact distance, the shared volume and the round faces of the two parts:
   `exact_cap_s` (200 s by default). One stopped there, or a combined search that used its
   4,000 distance evaluations without settling, is an unknown (`sweep_not_finished`,
   `combined_search_not_finished`, grouped by joint(s) and the two components), never a pass.
+- **A joint on a way between two grounded parts is not swept.** All parts grounded at the top level are
+  one fixed body, so such a joint closes a loop through the ground (`joint_not_movable_alone`, which
+  names both parts: a CAD that grounds two where one is really fixed should unground the other). A part
+  grounded inside an assembly is fixed to that assembly and moves with it.
 - **A calculation that fails is an unknown, not "no clash".** A shared volume the kernel cannot
   compute makes the pair unknown unless a clash is measured anyway: `overlap_not_measured`,
   `sweep_boolean_failed`, `pose_pairs_not_measured`, and `combined_search_not_finished` with the
