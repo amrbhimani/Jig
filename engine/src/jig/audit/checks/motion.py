@@ -159,16 +159,19 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
         for side, h in got["hits"].items():  # an end told by the meshes: the sweep of that pair knows it better
             at = [side * (c["from"] if side > 0 else c["to"]) + side * k for c in ctx.sweeps[(label, *h["parts"])]["clashes"] for k in (-360.0, 0.0, 360.0)
                   if c["from"] - 0.01 <= h["at"] - k <= c["to"] + 0.01] if not h["exact"] else []
-            if at and min(at) < side * h["at"]:
-                h["at"] = side * min(at)
-                got["free"] = (got["free"][0], h["at"]) if side > 0 else (h["at"], got["free"][1])
+            if at:
+                h["exact"] = True
+                if min(at) < side * h["at"]:
+                    h["at"] = side * min(at)
+                    got["free"] = (got["free"][0], h["at"]) if side > 0 else (h["at"], got["free"][1])
         info["free_range"] = list(got["free"])
         info["first_hits"] = [{f"at_{d.unit}": h["at"], "parts": h["parts"]} for _side, h in sorted(got["hits"].items())]
         for h in got["hits"].values():
             r = ctx.sweeps[(label, *h["parts"])]
             if not r["clashes"]:  # the clash is certain; its sweep was not run, not finished, or lost it
                 r["hit_at"] = h["at"]
-        unsure = {ab for ab in got["failed"]} | {ab for ab, rs in got["sweeps"].items() if any(x["failed_booleans"] for x in rs)}
+        whole = {ab for ab in swept if ctx.sweeps[(label, *ab)]["samples"] and not ctx.sweeps[(label, *ab)]["failed_booleans"]}  # over the whole turn
+        unsure = {ab for ab in got["failed"] if ab not in whole} | {ab for ab, rs in got["sweeps"].items() if any(x["failed_booleans"] for x in rs)}
         info["pairs_not_measured_in_free_range"] = len(unsure)
         info["free_range_measured"] = not unsure and all(h["exact"] for h in got["hits"].values())
         clash, may = {}, {}
@@ -399,11 +402,14 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
     skipped: dict[str, list] = {}
     late: set[str] = set()
     for key, r in ctx.sweeps.items():
-        if isinstance(key, tuple) and r.get("not_run") and r.get("hit_at") is None:  # a first hit is a finding instead
+        if isinstance(key, tuple) and r.get("not_run"):
+            if r.get("deadline"):  # the audit was cut off, also when the clash itself is known
+                ctx.note_cut("motion sweeps")
+            if r.get("hit_at") is not None:
+                continue  # a first hit is a finding instead
             skipped.setdefault(key[0], []).append(key[1:])
             if r.get("deadline"):
                 late.add(key[0])
-                ctx.note_cut("motion sweeps")
     for label, pairs in sorted(skipped.items()):
         parts = sorted({p for ab in pairs for p in ab if label in ctx.whole or ctx.in_focus(ab)})
         if not parts:
