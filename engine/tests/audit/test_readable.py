@@ -123,3 +123,31 @@ def test_clashes_inside_a_bought_part_are_one_note(bought):
     # a focus on a piece of the gearbox: its clash stays a blocker of its own
     rep = _audit(bought, focus=["Gearbox:1+Screw:1"])
     assert [(x["severity"], x["count"]) for x in rep.lines["findings"]] == [("blocker", 1)]
+
+
+@pytest.mark.parametrize(("result", "why"), [("deadline", "deadline"), ("budget", "the time budget for clash depths was spent"), ("cap", "ran past its 20 s limit")])
+def test_a_missing_depth_says_why(rack, monkeypatch, result, why):
+    from jig.audit import parallel
+
+    cut = {"deadline": parallel.NotRun(deadline=True), "budget": parallel.NotRun(), "cap": parallel.TimedOut(20.0)}[result]
+    real, asked = parallel.run_capped, []
+
+    def run_capped(ctx, fn_path, tasks, cap_s, **kw):
+        if not fn_path.endswith("depth_task"):
+            return real(ctx, fn_path, tasks, cap_s, **kw)
+        asked.extend(tasks)
+        return [cut for _ in tasks]
+
+    monkeypatch.setattr(parallel, "run_capped", run_capped)
+    rep = _audit(rack)
+    assert all(f"its depth was not measured: {why})" in f["summary"] for f in rep.findings)
+    # one of every arrangement first, then the repeats
+    assert len(asked) == 5 and any("5" in p for p in asked[0] + asked[1])
+
+
+def test_the_depths_have_time_after_the_pairs_stop():
+    from jig import audit
+
+    ends = audit._stage_ends([*audit.RUN_ORDER, "poses"])
+    assert ends["parts"] < ends["pairs"] < ends["interference"] < ends["drivetrain"] and ends["poses"] == pytest.approx(1.0)
+    assert (ends["interference"] - ends["pairs"]) * audit.DEADLINE_S > 100

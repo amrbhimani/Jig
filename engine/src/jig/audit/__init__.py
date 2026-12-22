@@ -106,11 +106,17 @@ def run(
         ctx.stop_at = None if limit is None else t0 + limit * ends[stage]
         return time.perf_counter()
 
+    paired = False
     try:
         for name in RUN_ORDER:
             if name not in enabled:
                 continue
             t = begin(name)
+            if name in PAIR_CHECKS and not paired:  # the pairs' own share ends first, so that this check keeps its own
+                paired = True
+                begin("pairs")
+                ctx.pairs()
+                begin(name)
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
             times[name] = time.perf_counter() - t
@@ -212,7 +218,8 @@ def _stage_ends(stages: list[str]) -> dict[str, float]:
     weight = {s: SHARES[s] for s in stages}
     first = next((s for s in stages if s in PAIR_CHECKS), None)
     if first is not None:
-        weight[first] += PAIRS_SHARE
+        stages = [x for s in stages for x in (["pairs", s] if s == first else [s])]
+        weight["pairs"] = PAIRS_SHARE
     total, used, ends = sum(weight.values()), 0.0, {}
     for s in stages:
         used += weight[s]

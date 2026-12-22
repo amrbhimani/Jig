@@ -12,6 +12,7 @@ import numpy as np
 
 from jig.audit import parallel
 from jig.audit.context import INTENDED_OVERLAP, Ctx, _log_progress
+from jig.audit.groups import alike
 from jig.audit.report import finding, unknown
 
 DEPTH_BUDGET_S = 120.0  # CPU per worker for the depths of all clashes
@@ -55,14 +56,18 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     # and all within a budget, largest overlaps first (a clash is reported with or without its depth)
     found.sort(key=lambda t: (-t[2].overlap_mm3, t[0], t[1]))
     budget = None if ctx.opt.exact_cap_s is None else DEPTH_BUDGET_S * max(1, ctx.opt.workers)
-    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b) for a, b, _ in found], ctx.opt.exact_cap_s,
-                                 budget_cpu_s=budget, progress=_log_progress("clash depths"))
+    order = _depth_order(ctx, found)
+    done = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [found[i][:2] for i in order], ctx.opt.exact_cap_s,
+                               budget_cpu_s=budget, progress=_log_progress("clash depths"))
+    depths = dict(zip(order, done))
     depth_timeouts = 0
-    for (a, b, info), d in zip(found, depths):
+    for i, (a, b, info) in enumerate(found):
+        d = depths[i]
         dep = centre = None
         cut = isinstance(d, (parallel.TimedOut, parallel.NotRun))
         if cut:
             depth_timeouts += 1
+            why = d.why if isinstance(d, parallel.TimedOut) else "deadline" if d.deadline else "the time budget for clash depths was spent"
             if getattr(d, "deadline", False):
                 ctx.note_cut("clash depths")
         elif d is not None:
@@ -78,7 +83,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (" (its depth was not measured: time or memory limit)" if cut else "")
+        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (f" (its depth was not measured: {why})" if cut else "")
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {info.overlap_mm3:.1f} mm³{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
@@ -151,6 +156,25 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def protected(ctx: Ctx, a: str, b: str) -> bool:
+    """A clash with a part in focus or a new part: always reported as found, never folded or lowered."""
+    new = getattr(ctx.snap, "is_new", None)
+    return any((ctx.focus is not None and o in ctx.focus) or (new is not None and new(o)) for o in (a, b))
+
+
+def _depth_order(ctx: Ctx, found: list) -> list[int]:
+    """Whose depth is measured first: parts in focus and new parts, then one clash of every arrangement,
+    largest first, then the repeats (the same parts alike or mirrored elsewhere), largest first."""
+    first = [i for i, (a, b, _) in enumerate(found) if protected(ctx, a, b)]
+    rest = [i for i in range(len(found)) if i not in set(first)]
+    rows = [{"parts": [found[i][0], found[i][1]], "pose": {}, "severity": "", "numbers": {"overlap_volume_mm3": found[i][2].overlap_mm3}} for i in rest]
+    seen, repeats = set(), []
+    for i, g in zip(rest, alike(ctx.snap, rows)):
+        (repeats if g in seen else first).append(i)
+        seen.add(g)
+    return first + repeats
 
 
 def depth_task(ctx: Ctx, task) -> dict | None:
