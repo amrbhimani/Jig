@@ -262,3 +262,64 @@ def test_no_check_asks_the_kernel_for_a_shared_volume_by_itself():
     asks = re.compile(r"geom\.(common|common_local|_common_of)\(|BRepAlgoAPI_Common|BOPAlgo_COMMON")
     found = {str(f.relative_to(root)) for f in root.rglob("*.py") if asks.search(f.read_text(encoding="utf-8"))}
     assert found <= {"audit/geom.py", "audit/shared.py", "snapshot/geometry.py"}
+
+
+# ---------------------------------------------------------------- what a second try may and may not show
+
+
+@pytest.fixture()
+def no_meshes(monkeypatch):
+    """No part has a closed mesh, as 26 parts of a real robot: only the kernel is left to ask."""
+    from jig.audit import geom
+
+    monkeypatch.setattr(geom, "solid_triangles", lambda *_: None)
+
+
+@pytest.mark.parametrize("size", [5, 40, 200])
+def test_a_nudge_does_not_turn_a_contact_into_an_overlap(no_meshes, size):
+    """Moved by 4 micrometres, a plate lying on another shares a sliver with it: some 90 mm3 for the largest here."""
+    from build123d import Box, Pos, Rot
+
+    from jig.audit import geom, shared
+
+    lower, upper = _box(size, size, 5), _box(size, size, 5, (0, 0, 5))
+    slivers = 0
+    for a, b in ((lower, upper), (upper, lower)):  # the nudge lifts one off, and sinks the other in
+        slivers += geom.boolean_common(a, geom.translated(b, shared.NUDGE_MM)).volume_mm3 > 1e-3
+        o = shared.between(a, b)
+        assert (o.status, o.volume_mm3, o.below_mm) == ("touch", 0.0, shared.CLEAR_MM)
+    assert slivers == 1
+    turn = Rot(20, 30, 40)
+    o = shared.between((turn * Box(size, size, 5)).wrapped, (turn * Pos(0, 0, 5) * Box(size, size, 5)).wrapped)
+    assert o.status in ("touch", "unknown")  # moved along the axes it may not come clear: still never an overlap
+
+
+def test_an_equal_bore_without_meshes_is_not_known(no_meshes):
+    from jig.audit import shared
+
+    o = shared.between(_cyl(4, 30, (10, 10, -10)), _cut(_box(20, 20, 10), _cyl(4, 12, (10, 10, -1))))
+    assert o.status == "unknown" and math.isnan(o.volume_mm3)  # no small move frees it
+
+
+@pytest.mark.parametrize("depth", [0.05, 0.5, 3.0])
+def test_a_retry_still_finds_a_real_overlap(no_meshes, monkeypatch, depth):
+    """The first boolean finds nothing, as the kernel does for faces that nearly coincide."""
+    from jig.audit import geom, shared
+
+    real, calls = geom.boolean_common, []
+
+    def first_zero(a, b, **kw):
+        calls.append(1)
+        return geom.Common(0.0, None, True, "") if len(calls) == 1 else real(a, b, **kw)
+
+    monkeypatch.setattr(geom, "boolean_common", first_zero)
+    o = shared.between(_box(20, 20, 5), _box(20, 20, 5, (0, 0, 5 - depth)))
+    assert o.status == "overlap" and o.volume_mm3 == pytest.approx(400 * depth, rel=0.1)
+
+
+def test_a_part_inside_another_is_not_clear_of_it(no_meshes, monkeypatch):
+    """A small block inside a big one, against its wall: moved 0.1 mm inward their surfaces are apart."""
+    from jig.audit import geom, shared
+
+    monkeypatch.setattr(geom, "boolean_common", lambda a, b, **kw: geom.Common(0.0, None, True, ""))
+    assert shared.between(_box(2, 2, 2, (0, 9, 9)), _box(20, 20, 20)).status == "unknown"
