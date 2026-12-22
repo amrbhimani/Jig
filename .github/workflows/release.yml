@@ -54,7 +54,7 @@ jobs:
     name: test the built wheel (${{ matrix.os }})
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60  # the default set took 24 on Windows on 2026-12-22
+    timeout-minutes: 60  # the default set took 32 on Windows on 2026-12-22
     strategy:
       fail-fast: false
       matrix:
