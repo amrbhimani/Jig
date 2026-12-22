@@ -285,6 +285,9 @@ the old robot.
   It reruns the checks on the parts that changed and everything near them, carries the other
   findings over (marked `carried_over`), and gives the same report a full audit would. It runs a
   full audit instead, and says why, when the settings, the team file or the rigid groups changed.
+
+  On a small robot this can be much quicker than a full audit. On a large one, where most parts are
+  connected, it takes nearly as long ([limits](limits.md)).
 - **The doctor tells you the snapshot's age** and warns after two weeks:
 
   ```

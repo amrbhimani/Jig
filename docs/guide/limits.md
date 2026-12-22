@@ -16,6 +16,10 @@ As of version 0.1.0 (December 2026):
   measure. On a real robot of about 2,000 occurrences, on 2026-12-21, it reached that limit with only 139
   of 6,171 motion sweeps finished. It has been made faster since; PENDING (director): the time with this
   version. No team has checked its findings. If `cut_off` is in the reply, audit a few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
+- **Auditing a large robot again after a small change is not quick.** `jig audit --since` reruns the changed
+  parts and everything connected to them. On a small robot that can take seconds. On the real robot above,
+  one changed part reaches about two thirds of the parts: expect 35 to 45 minutes, against about 50 for a
+  full audit. Both are estimates; `--since` has not been run there.
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **Nobody has been through a whole design conversation with it**, from the first question to a part in
   Fusion. The steps have been tried one by one, by stand-ins for the user.

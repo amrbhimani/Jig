@@ -108,6 +108,10 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
   `carried_over: true`, and ranking uses the sizes kept in `checked.finding_sizes`, so ids and
   order are those a full audit gives.
 
+On a large connected robot the rerun set is most of the robot. By this rule, without running it, one
+changed part of a real robot (1,608 parts with geometry) reached 1,052 to 1,190 parts (8 parts tried), so
+the rerun costs nearly a full audit: 35 to 45 minutes expected, against about 50.
+
 The audit runs in full, and says why in `checked.incremental.reason`, when the old report has no
 signatures, the settings differ, the team file or rigid groups changed, the old audit had a focus,
 or the old snapshot can no longer be loaded. `checked.incremental` lists what changed, the size of
