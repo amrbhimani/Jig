@@ -157,7 +157,7 @@ _KEPT: list = [None, {}]  # the snapshot, and (part, joint) -> its patches and d
 
 def patches(ctx, o: str, d, fine: bool = False) -> np.ndarray:
     kept = _kept(ctx)
-    k = (o, d.label, fine)
+    k = (o, d.label, fine, ctx.placement(o).tobytes())  # a Ctx may be a view with a part moved a little
     if k not in kept:
         if len(kept) > 400:
             kept.clear()
