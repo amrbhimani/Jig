@@ -525,9 +525,10 @@ class Ctx:
     def _overlaps(self, zero: list, found: dict) -> tuple[dict, dict]:
         """What the parts of each pair at distance 0 share: (pair -> overlap_task's result, or why there is none,
         counts). Every pair is asked by the same rule. Two parts with many faces get a quarter of the time
-        limit for it at first, and most need less. For those that run past it the meshes and a small move are asked; where these
-        cannot settle it, or show an overlap that is reported (not a thread or a press fit), the rule gets the
-        whole time limit after all, and what the meshes know stays when that runs out too."""
+        limit for it at first, and most need less. For those that run past it the meshes and a small move are asked, and then
+        the rule again with the whole time limit, so that the answer does not hang on how fast the computer is. What the
+        meshes and the move know stays only when that runs out too. (An overlap that the meshes show for certain and that is
+        only listed, a thread or a press fit, is not asked again.)"""
         from collections import defaultdict
 
         from jig.audit import parallel, shared
@@ -546,9 +547,7 @@ class Ctx:
         for p, r in meshes.items():
             if isinstance(r, dict):
                 over[p] = r
-                if not math.isnan(r["overlap_mm3"]):
-                    if not r["approximate"]:
-                        continue  # a touch
+                if r["overlap_mm3"] > 0:  # not for NaN
                     info = self._pair_info(*p, p, found[p], r, defaultdict(int))
                     classify(self, info)
                     if info.kind in INTENDED_OVERLAP:

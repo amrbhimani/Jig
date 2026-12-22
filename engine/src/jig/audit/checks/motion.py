@@ -168,8 +168,9 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
             r = ctx.sweeps[(label, *h["parts"])]
             if not r["clashes"]:  # the clash is certain; its sweep was not run, not finished, or lost it
                 r["hit_at"] = h["at"]
-        info["free_range_measured"] = not got["failed"] and all(h["exact"] for h in got["hits"].values()) and not any(
-            x["failed_booleans"] for rs in got["sweeps"].values() for x in rs) and not any(looks[label, a, b].get("not_looked") for a, b, _v in rest)
+        unsure = {ab for ab in got["failed"]} | {ab for ab, rs in got["sweeps"].items() if any(x["failed_booleans"] for x in rs)}
+        info["pairs_not_measured_in_free_range"] = len(unsure)
+        info["free_range_measured"] = not unsure and all(h["exact"] for h in got["hits"].values())
         clash, may = {}, {}
         for a, b, v in rest:
             if (a, b) in swept:
@@ -358,6 +359,13 @@ def _hits_without_depth(ctx: Ctx, report) -> None:
             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=0.0, draw={"focus": [a, b], "label": "first part hit", "overlap": True}))
 
 
+def _as_far(info: dict) -> str:
+    n = info["pairs_not_measured_in_free_range"]
+    if n:
+        return f"As far as measured ({n} pair{'s' if n > 1 else ''} of parts in that range could not be), it"
+    return "It" if info["free_range_measured"] else "As far as measured, it"
+
+
 def _beyond(ctx: Ctx, report, per_dof: dict) -> None:
     """One warning per joint with no limits for all it runs into past its free range."""
     for label, info in sorted(per_dof.items()):
@@ -376,7 +384,7 @@ def _beyond(ctx: Ctx, report, per_dof: dict) -> None:
         n, m = out["pairs_that_clash"], out["pairs_that_may_clash"]
         report.findings.append(finding(
             "motion", "warning", "inferred", parts, [ctx.name(p) for p in parts],
-            f"{label} has no limits in the CAD. {'It' if info['free_range_measured'] else 'As far as measured, it'} turns freely from {lo:.1f} to {hi:.1f} {u}; past that it runs moving parts into "
+            f"{label} has no limits in the CAD. {_as_far(info)} turns freely from {lo:.1f} to {hi:.1f} {u}; past that it runs moving parts into "
             f"others: {n} more pairs of parts clash and {m} more may (approximate, from their meshes). If it cannot turn that far, "
             f"give the joint its limits in Fusion; clearances past the free range were not measured.",
             pose=d.pose(info["first_hits"][0][f"at_{u}"]) if info["first_hits"] else {},

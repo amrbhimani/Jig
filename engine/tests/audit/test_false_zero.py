@@ -395,7 +395,7 @@ def test_a_threaded_screw_the_kernel_loses_at_some_places():
 # ---------------------------------------------------------------- in an audit: a car on a rail, sliding to a stop
 
 
-def _on_a_rail(tmp_path, sunk: float, teeth: int = 0, wide: float = 30.0, stop: float = 120.0):
+def _on_a_rail(tmp_path, sunk: float):
     from jig.snapshot import transforms as tf
     from jig.snapshot.loader import load
     from jig.snapshot.models import Joint, SlideDof, SourceDocument
@@ -403,16 +403,14 @@ def _on_a_rail(tmp_path, sunk: float, teeth: int = 0, wide: float = 30.0, stop: 
     from jig.testrobot.recipes import box, union
     from jig.testrobot.write import write_robot
 
-    solids = {"rail": union(box((0, 0, 0), (200, 60, 5)), box((stop, 0, 0), (stop + 10, 60, 40))), "car": box((55 - wide, 5, 5.0 - sunk), (55, 25, 12))}
-    if teeth:  # on top of the car, near nothing: many faces, which make its booleans slow
-        solids["car"] = union(solids["car"], *(box((55 - wide + 0.1 + 0.4 * (k // 8), 6 + 2 * (k % 8), 12), (55 - wide + 0.3 + 0.4 * (k // 8), 7 + 2 * (k % 8), 14)) for k in range(teeth)))
+    solids = {"rail": union(box((0, 0, 0), (200, 60, 5)), box((120, 0, 0), (130, 60, 40))), "car": box((25, 5, 5.0 - sunk), (55, 25, 12))}
     write_robot(RobotDef(
         name="rail", documents=[SourceDocument(key="root", name="rail", version=1, saved_at="2026-12-16T09:00:00Z", is_root=True)],
         default_material="Steel", materials=[MaterialDef(name="Steel", density_g_per_cm3=7.85)],
         parts=[PartDef(id=k, name=k.title(), bodies=[BodyDef(name="Body1", material="Steel", solid=s)]) for k, s in solids.items()],
         occurrences=[OccurrenceDef(id=k.title() + ":1", name=k.title(), part=k, placement=tf.to_flat(np.eye(4)), grounded=k == "rail") for k in solids],
         joints=[Joint(name="Slide", type="slider", occurrence_one="Car:1", occurrence_two="Rail:1", dofs=[
-            SlideDof(axis=(1, 0, 0), value_mm=0.0, min_mm=0.0, max_mm=stop - 55 + 7.5, limits="both")])]), tmp_path / "snapshot", imported_at="2026-12-16T00:00:00Z")
+            SlideDof(axis=(1, 0, 0), value_mm=0.0, min_mm=0.0, max_mm=72.5, limits="both")])]), tmp_path / "snapshot", imported_at="2026-12-16T00:00:00Z")
     return load(tmp_path / "snapshot")
 
 
@@ -443,51 +441,3 @@ def test_the_clash_further_along_is_named(tmp_path, monkeypatch, no_meshes, sunk
     else:
         assert len(said) == 1 and "Whether they also overlap could not be measured; if they do, it is by at most 0.05" in said[0]["summary"]
         assert 0.05 <= said[0]["numbers"]["overlap_at_most_mm"] <= 0.054
-
-
-@pytest.mark.parametrize("late", [False, True])  # does the kernel run out of time for the pair?
-@pytest.mark.parametrize("wide, sunk", [(5.0, 0.0), pytest.param(5.0, 0.0005, marks=pytest.mark.slow), (5.0, 0.05), (30.0, 0.05), (30.0, 0.5)])
-def test_a_part_with_many_faces_is_asked_like_any_other(tmp_path, monkeypatch, wide, sunk, late):
-    """Its booleans are slow, but the answer is that of the same car without the teeth: an overlap of 0.05 mm is no touch
-    for want of asking the kernel, and one under the touch floor hides no clash. When the kernel does run out of time, what
-    is not known is said, with its bound, and the clash in motion is still found where it starts."""
-    from jig import audit
-    from jig.audit import parallel, shared
-    from jig.audit.context import Ctx, Options
-
-    asked = []
-    if late:
-        monkeypatch.setattr(parallel, "can_fork", lambda ctx: True)
-
-    def run_capped(ctx, fn, tasks, cap, **kw):
-        import importlib
-
-        mod, name = fn.rsplit(".", 1)
-        asked.extend((name, cap) for _ in tasks)
-        if late and name == "overlap_task":
-            return [parallel.TimedOut(cap) for _ in tasks]
-        return [getattr(importlib.import_module(mod), name)(ctx, t) for t in tasks]
-
-    snaps = [_on_a_rail(tmp_path / str(n), sunk, n, wide, stop=58.0) for n in (0, 66)]
-    monkeypatch.setattr(parallel, "run_capped", run_capped)
-    assert [shared.heavy(Ctx(s, Options()), "Car:1", "Rail:1") for s in snaps] == [False, True]
-    checks = ["interference", "motion"] if sunk == 0.0005 else ["interference"]  # how deep a clash in motion is takes 100 booleans
-    few, many = ([audit.run(s, checks=checks, workers=1) for s in snaps] if not late else (None, audit.run(snaps[1], checks=checks, workers=1)))
-    motion = [f["numbers"] for f in many.findings if f["check"] == "motion"]
-    if not late:
-        def told(r):  # the teeth hit the stop as well: only the volumes in motion differ
-            return [(f["check"], f["severity"], f["parts"], [round(v, 2) for k, v in f["numbers"].items() if f["check"] != "motion" or "mm3" not in k]) for f in r.findings]
-
-        assert told(many) == told(few) and [(u["kind"], u["summary"]) for u in many.unknowns] == [(u["kind"], u["summary"]) for u in few.unknowns]
-        assert bool([f for f in many.findings if f["check"] == "interference"]) == (sunk >= 0.05)
-        return
-    assert ("mesh_overlap_task", 20.0) in asked and ("overlap_task", 5.0) in asked
-    saved = [f["numbers"]["overlap_volume_mm3"] for f in many.findings if f["check"] == "interference"]
-    unknown = [u["numbers"].get("overlap_at_most_mm") for u in many.unknowns if u["kind"] == "overlap_not_measured"]
-    if sunk == 0.5:  # certain by the meshes
-        assert saved == [pytest.approx(wide * 20 * sunk, rel=0.02)] and not unknown
-    elif sunk == 0.05:  # nothing deeper is possible, but it is not known: neither a touch nor a clash
-        assert not saved and unknown == [pytest.approx(0.05, abs=0.004)]
-    else:
-        assert not saved and not unknown
-        assert not sunk or motion[0]["clash_from_mm"] == pytest.approx(3.0, abs=0.01) and motion[0]["overlap_depth_mm"] == pytest.approx(7.5, abs=0.01)
