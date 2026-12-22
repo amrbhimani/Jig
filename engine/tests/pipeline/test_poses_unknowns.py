@@ -1,5 +1,6 @@
 """A pose the brief names is checked at exactly its values, and a joint with no limits is reported
-as unknown by the audit and by the pipeline in the same words."""
+as unknown by the audit and by the pipeline in the same words, but for how far each looked: the audit of
+a whole robot only as far as the joint turns freely, a check of new parts through a full turn (decision 015)."""
 
 from __future__ import annotations
 
@@ -47,12 +48,17 @@ def no_limits_robot(tmp_path_factory):
     return load(d / "snapshot")
 
 
+FREE, FULL = "it is checked only as far as it turns freely.", "the sweeps cover a full turn."
+
+
 def test_joint_without_limits_is_unknown_in_the_same_words(make_case, no_limits_robot):
     from jig import audit
 
     words = [u["summary"] for u in audit.run(no_limits_robot, checks=["unknowns"]).unknowns
              if u["kind"] == "joint_no_limits"]
     assert len(words) == 1 and "Turret" in words[0] and "no limits" in words[0]
+    assert words[0].endswith(f"its real range is unknown, so {FREE}")
+    words = [words[0].replace(FREE, FULL)]  # the new part is in focus, so its pairs are swept a full turn
 
     # a part on the turret, clear of everything: the pipeline's fit check carries the audit's unknown
     case = make_case("transfer-fin", BY_NAME["two_joint_clash"], name="no-limits")
