@@ -173,6 +173,40 @@ def test_a_face_that_will_not_mesh(contacts_dir, monkeypatch):
     contact.clear_caches()
 
 
+@pytest.mark.parametrize("remesh", ["works", "leaves the face out", "leaves face and patch out"])
+def test_a_contact_at_a_gap_in_the_coarse_mesh_is_found(contacts_dir, monkeypatch, remesh):
+    """The snapshot's mesh of the plate has no triangles on its top face, where the block lies 0.02 mm
+    above it: the pair is still a contact, whether or not the face meshes when it is tried again."""
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    contact.clear_caches()
+    real, faces = ctx.snap.local_mesh, geom.face_triangles
+
+    def top(T):
+        return bool((np.abs(T[:, :, 2] - 5.0) < 1e-6).all())
+
+    def holed(cid):
+        v, t = real(cid)
+        return (v, t[~(np.abs(v[t][:, :, 2] - 5.0) < 1e-6).all(axis=1)]) if cid == "plate" else (v, t)
+
+    def failing(shape, *args):
+        out = faces(shape, *args)
+        one = len(out) == 1  # a patch
+        return [None if T is not None and top(T) and (not one or "patch" in remesh) else T for T in out]
+
+    monkeypatch.setattr(ctx.snap, "local_mesh", holed)
+    if remesh != "works":
+        monkeypatch.setattr(geom, "face_triangles", failing)
+    assert len(holed("plate")[1]) < len(real("plate")[1])
+    r = contact.contact(ctx, "Plate:1", "Touch:1")
+    assert r["distance_mm"] == pytest.approx(TOUCH_GAP, abs=1e-6)
+    monkeypatch.setattr(contact, "covering_mesh", lambda c, cid: c.snap.local_mesh(cid))
+    contact.clear_caches()
+    assert contact.contact(ctx, "Plate:1", "Touch:1").get("apart")  # what the gap did before
+    contact.clear_caches()
+
+
 def test_identical_pairs_are_checked_once(contacts_dir):
     ctx = _ctx(contacts_dir, workers=1)
     pairs = ctx.pairs()

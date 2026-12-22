@@ -105,6 +105,63 @@ def _morton(q: np.ndarray) -> np.ndarray:
     return out
 
 
+def covering_mesh(ctx, cid: str) -> tuple[np.ndarray, np.ndarray]:
+    """The component's coarse mesh (vertices, triangles), with nothing of the part left out.
+
+    A few faces of real parts do not mesh, or mesh with a piece missing, and the snapshot's mesh then has
+    a gap (26 of a real robot's 365 parts): another part could touch the face there with no triangle
+    near. A part whose mesh is not closed is meshed again here, and each face that does not mesh, or lies
+    at a gap, is covered by the whole patch of surface it is trimmed from, which contains it; one that has
+    no such mesh either, by its box. So "no triangle within the window" always means that the part is not there."""
+    from jig.audit import trimesh
+
+    v, t = ctx.snap.local_mesh(cid)
+    v, t = np.asarray(v, dtype=np.float64), np.asarray(t, dtype=np.int64)
+    if mesh_only(ctx, cid):
+        return v, t
+    f = _scratch(ctx, cid, "cover")
+    if f is not None and f.is_file():
+        T = np.load(f)
+    else:
+        T = np.zeros((0, 3, 3)) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
+        if f is not None:
+            _write(f, T)
+    return (T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3)) if len(T) else (v, t)
+
+
+def _gap_cover(ctx, cid: str) -> np.ndarray:
+    """Triangles near every point of the part's surface, also where a face does not mesh (covering_mesh)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepTools import BRepTools
+
+    from jig.audit import geom, trimesh
+
+    shape = ctx.local_shape(cid)
+    fs = geom.faces(shape)
+    meshes = geom.face_triangles(shape, ctx.mesh_pad, 0.5)
+    whole = [m for m in meshes if m is not None]
+    own = np.repeat([k for k, m in enumerate(meshes) if m is not None], [len(m) for m in whole]) if whole else np.zeros(0, int)
+    gaps = set(own[trimesh.open_triangles(np.concatenate(whole))].tolist()) if whole else set()
+    out = [np.zeros((0, 3, 3)), *whole]
+    for k, f in enumerate(fs):
+        if meshes[k] is not None and k not in gaps:
+            continue
+        T = None
+        try:
+            patch = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(f), *BRepTools.UVBounds_s(f), 1e-6)
+            T = geom.face_triangles(patch.Face(), ctx.mesh_pad, 0.5)[0] if patch.IsDone() else None
+        except Exception:  # noqa: BLE001 - a surface the kernel cannot bound: its box does
+            T = None
+        if T is None:
+            lo, hi = geom.bbox(f, optimal=False)
+            c = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+            T = np.array([c[[a, b, d]] for a, b, d, e in q] + [c[[a, d, e]] for a, b, d, e in q])
+        out.append(T)
+    return np.concatenate(out)
+
+
 def chunks(ctx, cid: str) -> dict:
     """The component's coarse mesh in chunks of CHUNK_TRIANGLES nearby triangles (Z-order of their
     centres), with each chunk's box in the part frame. OpenCascade faces are made per chunk on
@@ -112,9 +169,7 @@ def chunks(ctx, cid: str) -> dict:
     _own(ctx)
     c = _CHUNKS.get(cid)
     if c is None:
-        v, t = ctx.snap.local_mesh(cid)
-        v = np.asarray(v, dtype=np.float64)
-        t = np.asarray(t, dtype=np.int64)
+        v, t = covering_mesh(ctx, cid)
         if len(t):
             cent = v[t].mean(axis=1)
             lo, hi = cent.min(axis=0), cent.max(axis=0)

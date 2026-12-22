@@ -63,6 +63,9 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
   (`overlap_below_mm`, 0.17 mm); and what cannot be told is unknown, never clear.
 - Two faces whose distance the kernel cannot measure no longer make their parts "apart".
+- A contact at a face that is missing from a part's coarse mesh is found. Some faces of real parts do
+  not mesh, and the audit's first stage took the gap for empty space (26 of a real robot's 365
+  parts have such a gap; no missed contact was seen).
 
 ### Fixed: a distance between two detailed parts could take over 10 GB (2026-12-21)
 - The audit listed every pair of nearby triangles of two parts before measuring any. In a search
