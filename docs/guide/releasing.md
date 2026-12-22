@@ -204,6 +204,17 @@ newer, so run it through uv.
     It starts the server exactly as the plugin does, from the tag, and exits with an error if a part
     cannot be built. Listing the tools is not enough.
 
+11. **If the changelog changes after the tag, update the release page.** The page keeps the text it was made with.
+    From an up-to-date `main`, put the version's section in a file, read it, then send it:
+
+    ```bash
+    awk '/^## \[/{p=index($0,"## [0.1.0]")==1; next} p' CHANGELOG.md > /tmp/jig-notes.md
+    ```
+
+    ```bash
+    gh release edit v0.1.0 --notes-file /tmp/jig-notes.md
+    ```
+
 ### When a job fails
 
 1. **Read why first.** A job that never got a machine ("The job was not acquired by Runner", most often
@@ -255,7 +266,7 @@ plugin must always work with the engine its own `.mcp.json` names (step 10 check
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).
 
-## What was not run
+## What has been run, and what not
 
 On 2026-12-21 the commands of steps 1 to 8 were run on a copy of the repository on a Mac, without the
 pushes and the `gh` commands. The version check passed, step 5's search printed nothing, and the wheel passed the whole
@@ -266,6 +277,12 @@ installed wheel with the whole default set on all three systems. Linux and macOS
 skipped. Windows: 1,431 passed, 12 skipped and 1 failed, a test that compared line ends; it is fixed since. The
 `GitHub release` and `PyPI` jobs were skipped, as they should be for a branch.
 
-The workflow has not run for a tag. The push of `main` and the tag together, the `github-release` and `pypi`
-jobs, and steps 9 and 10 have not been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-22; if
-that is still so, a tag publishes to GitHub only.
+Version 0.1.0 was released on 2026-12-22 with these steps:
+- **Step 8:** the push of `main` and the tag together worked at the first try.
+- **Step 9:** the workflow ran for the tag (51a2bd5). The installed wheel passed on Linux, Windows and macOS; macOS
+  needed one rerun, because GitHub had no machine the first time. The `GitHub release` job made the page with the wheel
+  and the sdist.
+- **Step 10:** all six calls worked from the tag. The server's first start took 4.8 s with uv's cache warm.
+- **Step 11:** the page's text was updated once, from the changelog on `main`.
+
+**Not run yet:** the `pypi` job. `PYPI_PUBLISH` was not set, so 0.1.0 is on GitHub only.

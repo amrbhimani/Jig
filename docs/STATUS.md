@@ -15,7 +15,7 @@ The finish line for 0.1.0 is that every part of Jig works end to end. The spec's
 | Run | Result | Where it runs |
 |---|---|---|
 | Default set | 1,433 passed, 10 skipped on Linux; 1,431 and 12 on Windows (CI at 05bddd8, 2026-12-22) | CI on every push, on macOS, Linux and Windows |
-| Installed wheel | 1,434 passed, 10 skipped, in 16 minutes, plus 11 smoke checks of the data files, all passed (05bddd8 with the release edits, 2026-12-22) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag. First run for the branch, 2026-12-22 (effac21): Linux and macOS 1,434 passed, 10 skipped; Windows 1,431 passed, 12 skipped, 1 failed on line ends, fixed since. CI runs the smoke checks on all three on every push |
+| Installed wheel | 1,434 passed, 10 skipped, in 16 minutes, plus 11 smoke checks of the data files, all passed (05bddd8 with the release edits, 2026-12-22) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag. For the tag v0.1.0 (2026-12-22): Linux and macOS 1,434 passed, 10 skipped; Windows 1,432 passed, 12 skipped. CI runs the smoke checks on all three on every push |
 | Slow set | 128 tests, all passed (CI at 05bddd8, 2026-12-22) | CI, Linux, in seven parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
