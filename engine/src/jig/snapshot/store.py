@@ -44,6 +44,17 @@ def _read(path: Path, cls: type[BaseModel]) -> BaseModel:
     try:
         return cls.model_validate_json(path.read_bytes())
     except ValidationError as err:
+        unknown = [".".join(str(x) for x in e["loc"]) for e in err.errors() if e["type"] == "extra_forbidden"]
+        if unknown and path.name != TEAM:  # team.json is written by hand: there it is more likely a slip
+            field = unknown[0].rsplit(".", 1)[-1]
+            raise JigError(
+                "snapshot_newer",
+                f"{path.name} has a field this version of Jig does not know ({field}): the snapshot was prepared by a newer Jig",
+                path=str(path),
+                where=unknown[0],
+                fields=sorted({u.rsplit(".", 1)[-1] for u in unknown}),
+                fix="update Jig, or import the robot again with this version (`jig snapshot prepare` with this version cannot read it either)",
+            ) from None
         first = err.errors()[0]
         raise JigError(
             "snapshot_invalid",

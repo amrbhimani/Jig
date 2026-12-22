@@ -95,6 +95,7 @@ class Overlap:
     below_mm: float | None = None
     approximate: bool = False
     why: str = ""
+    way: np.ndarray | None = None  # a touch shown by moving part a: the move, a few thousandths, that frees the two
     drawn: Overlap | None = None  # for a part moved out by a few thousandths (Ctx.for_pair): what they share as drawn
     _corners: tuple | None = None
 
@@ -156,7 +157,7 @@ class Overlap:
                                   lambda v: meshsolid.shared_volume(A + v, B) <= tol, *box, self.centre())
 
 
-HEAVY_FACES, HEAVY_FREEFORM = 300, 20  # two parts with more faces than this between them: their boolean takes seconds
+HEAVY_FACES, HEAVY_FREEFORM = 300, 20  # two parts with more faces than this between them: their boolean may take seconds
 
 
 def heavy(ctx, a: str, b: str) -> bool:
@@ -170,11 +171,8 @@ def heavy(ctx, a: str, b: str) -> bool:
     return na + nb > HEAVY_FACES or fa + fb > HEAVY_FREEFORM
 
 
-def between(a, b, *, volume_tol_mm3: float = 1e-3, meshes_first: bool = False, mover=None) -> Overlap:
+def between(a, b, *, volume_tol_mm3: float = 1e-3, mover=None) -> Overlap:
     """What two solids share, as the module says. a, b: shapes, or Parts that keep their meshes.
-    meshes_first, for solids whose boolean is slow: the meshes' answer is taken when they have one (a touch,
-    or an overlap with their volume, approximate), or a touch when a move of TOUCH_FLOOR_MM frees the two; the
-    kernel's boolean is asked only when neither can tell.
     mover: moves a and measures its distance to b (default: Mover, on the shapes themselves)."""
     from jig.audit import geom, meshsolid
 
@@ -190,21 +188,12 @@ def between(a, b, *, volume_tol_mm3: float = 1e-3, meshes_first: bool = False, m
             if said == "touch":
                 return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_BOUND_MM, approximate=True)
         return _or_bound(a, b, mover, "one part is known only as a mesh")
-    elif not meshes_first and geom.boxes_apart(a.shape, b.shape, 1.0):
+    elif geom.boxes_apart(a.shape, b.shape, 1.0):
         return Overlap(a, b, "apart", 0.0)
-    if meshes_first:
-        said = by_mesh(a, b)
-        if said == "touch":
-            return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_BOUND_MM)
-        if said == "overlap":
-            return Overlap(a, b, "overlap", meshsolid.shared_volume(a.mesh, b.mesh), approximate=True)
-        if _least_clearing_move(mover or Mover(a, b), TOUCH_FLOOR_MM) is not None:
-            return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_FLOOR_MM)
     first = geom.boolean_common(a.shape, b.shape)
     if first.proven and first.volume_mm3 > volume_tol_mm3:
         return Overlap(a, b, "overlap", first.volume_mm3, first.shape)
-    if not meshes_first:
-        said = by_mesh(a, b)
+    said = by_mesh(a, b)
     if said == "touch":
         if first.volume_mm3 > volume_tol_mm3:  # a thin overlap the kernel measured, but warned about
             return Overlap(a, b, "overlap", first.volume_mm3, first.shape, approximate=True, why=first.why)
@@ -228,38 +217,55 @@ def between(a, b, *, volume_tol_mm3: float = 1e-3, meshes_first: bool = False, m
 
 def _or_bound(a: Part, b: Part, mover, why: str) -> Overlap:
     """Neither the boolean nor the meshes could tell: the least move that brings the parts clear bounds it."""
-    x = _least_clearing_move(mover or Mover(a, b))
+    x, way = _least_clearing_move(mover or Mover(a, b))
     if x is not None and x <= TOUCH_FLOOR_MM:
-        return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_FLOOR_MM)
+        return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_FLOOR_MM, way=way)
     why = f"{why}, and " + ("a part has no closed mesh to check it with" if a.mesh is None or b.mesh is None else
                             "the parts' meshes can neither show an overlap nor rule one out")
     return Overlap(a, b, "unknown" if x is None else "bounded", float("nan"), below_mm=x, why=why)
 
 
-def _least_clearing_move(m, most_mm: float = CLEAR_MM) -> float | None:
-    """The shortest move found that brings the parts wholly clear, at most most_mm; None: none does. The
-    move tried is longer by SURE_MM, the distance that has to be left after it."""
+def without_kernel(ctx, a: str, b: str) -> Overlap:
+    """What two occurrences share in the saved pose when the kernel's boolean ran out of time: an overlap only where the
+    meshes show one for certain, a touch only where a move of TOUCH_FLOOR_MM frees the two. That the meshes
+    call them touching rules out nothing thinner than TOUCH_BOUND_MM, which is then all that is known."""
+    from jig.audit import meshsolid
+
+    A, B = part_of(ctx, a, ctx.placement(a)), part_of(ctx, b, ctx.placement(b))
+    said = by_mesh(A, B)
+    why = "the kernel's boolean did not finish"
+    if said == "overlap":
+        return Overlap(A, B, "overlap", meshsolid.shared_volume(A.mesh, B.mesh), approximate=True, why=why)
+    o = _or_bound(A, B, _Placed(ctx, a, b, ctx.placement(a), ctx.placement(b)), why)
+    if said == "touch" and not o.measured:
+        o.status, o.below_mm = "bounded", min(TOUCH_BOUND_MM, o.below_mm or TOUCH_BOUND_MM)
+    return o
+
+
+def _least_clearing_move(m) -> tuple[float | None, np.ndarray | None]:
+    """(length, the move itself) of the shortest move found that brings the parts wholly clear, at most
+    CLEAR_MM; (None, None): none does. The move tried is longer by SURE_MM, the distance that has to be left
+    after it."""
     ways: list[np.ndarray] = []
     for x in m.directions():
         n = np.asarray(x, dtype=float) / max(float(np.linalg.norm(x)), 1e-12)
         if np.linalg.norm(n) > 0.5 and not any(float(n @ w) > 1.0 - 1e-9 for w in ways):
             ways += [n, -n]
     clear = lambda n, x: m.distance(n * (x + SURE_MM)) > SURE_MM
-    if any(clear(n, TOUCH_FLOOR_MM) for n in ways):
-        return TOUCH_FLOOR_MM
-    if most_mm <= TOUCH_FLOOR_MM:
-        return None
-    best = None
     for n in ways:
-        hi = most_mm if best is None else best
+        if clear(n, TOUCH_FLOOR_MM):
+            return TOUCH_FLOOR_MM, n * (TOUCH_FLOOR_MM + SURE_MM)
+    best = way = None
+    for n in ways:
+        hi = CLEAR_MM if best is None else best
         if not clear(n, hi):
             continue  # not better than the best so far
         lo = TOUCH_FLOOR_MM
         for _ in range(HALVINGS):
             mid = (lo + hi) / 2
             lo, hi = (lo, mid) if clear(n, mid) else (mid, hi)
-        best = hi
-    return best
+        best, way = hi, n * (hi + SURE_MM)
+    return best, way
 
 
 class Mover:
@@ -375,11 +381,11 @@ def part_of(ctx, occ_id: str, P: np.ndarray) -> Part:
                 shrunk=lambda: moved(contact.shrunk_mesh(ctx, cid)), mesh_only=contact.mesh_only(ctx, cid), axes=P[:3, :3].T)
 
 
-def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None, meshes_first: bool = False) -> Overlap:
+def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None) -> Overlap:
     """What two occurrences share, in the saved pose or at the given placements. In the view of a pair under the
     touch floor (Ctx.for_pair), an overlap that is that thin as drawn is a touch."""
     Pa, Pb = ctx.placement(a) if Pa is None else Pa, ctx.placement(b) if Pb is None else Pb
-    o = _at(ctx, a, b, Pa, Pb, meshes_first)
+    o = _at(ctx, a, b, Pa, Pb)
     if ctx.moved_out and (o.overlapping or not o.measured):
         drawn = _as_drawn(ctx, a, b, Pa, Pb)
         if _is_thin(drawn):
@@ -388,8 +394,8 @@ def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
     return o
 
 
-def _at(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray, meshes_first: bool = False) -> Overlap:
-    return between(part_of(ctx, a, Pa), part_of(ctx, b, Pb), volume_tol_mm3=ctx.opt.volume_tol_mm3, meshes_first=meshes_first, mover=_Placed(ctx, a, b, Pa, Pb))
+def _at(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray) -> Overlap:
+    return between(part_of(ctx, a, Pa), part_of(ctx, b, Pb), volume_tol_mm3=ctx.opt.volume_tol_mm3, mover=_Placed(ctx, a, b, Pa, Pb))
 
 
 def _as_drawn(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray) -> Overlap:

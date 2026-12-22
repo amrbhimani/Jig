@@ -41,7 +41,7 @@ PREFERRED_MM = 5.0  # the audit looks for closest approaches out to max(floor, t
 # tests/pipeline/test_fit_unmeasured.py fails when the audit gains a kind of this sort not listed.
 UNMEASURED = frozenset({
     "contact_not_measured", "overlap_not_measured", "pairs_not_measured",  # saved pose: per-pair limit, memory, failed boolean, deadline
-    "part_box_not_known",  # an old snapshot: a mesh with a gap, so pairs near it may never have been looked at
+    "part_box_not_known",  # an old snapshot, a part whose mesh has a gap: what is near the gap was perhaps never looked at
     "pose_pairs_not_measured",  # named and given poses: deadline
     "sweeps_not_run", "sweep_not_finished", "sweep_boolean_failed", "overlapping_pair_not_swept",  # motion: budget or deadline, own limit, failed boolean
     "clearances_not_measured",  # parts turning on their own axis: deadline
@@ -62,7 +62,7 @@ def is_unmeasured(u: dict) -> bool:
 
 def not_swept(u: dict) -> bool:
     """A slide with an open end: the audit has no range to sweep it over, so it did not. (A turning
-    joint with no limits is swept a full turn against a part in focus, so against every new part.)"""
+    joint with no limits is swept a full turn against the parts in focus, which is how the fit stage asks.)"""
     return u.get("kind") == "joint_no_limits" and bool((u.get("numbers") or {}).get("not_swept"))
 
 

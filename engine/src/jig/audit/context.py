@@ -497,11 +497,10 @@ class Ctx:
             cap = self.opt.exact_cap_s
             found = dict(zip(reps, parallel.run_capped(self, "jig.audit.contact.contact_task", reps, cap, progress=_log_progress("contacts"))))
             zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and found[p].get("inside") is None]
-            over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
-            refined = self._refine(zero, found, over)
+            over, asked = self._overlaps(zero, found)
             stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
                      "open_meshes": {c: n for r in found.values() if isinstance(r, dict) for c, n in r.get("open_meshes", {}).items()},
-                     "overlap_booleans": len(zero), **refined, "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
+                     "overlap_booleans": len(zero), **asked, "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
                      "contact_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in found.values() if isinstance(r, dict)), 1),
                      "overlap_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in over.values() if isinstance(r, dict)), 1)}
             self._pairs = {}
@@ -523,30 +522,42 @@ class Ctx:
             self.timed("pairs_s", t0)
         return self._pairs
 
-    def _refine(self, zero: list, found: dict, over: dict) -> dict:
-        """Exact volumes, where the kernel can give them, for the overlaps of slow pairs that the meshes
-        showed and whose number is reported: a thread or a press fit is only listed, so its mesh volume
-        does. The overlap is certain already, so the kernel gets a quarter of the time limit; when it runs
-        past it or disagrees, the mesh volume stays, marked approximate."""
+    def _overlaps(self, zero: list, found: dict) -> tuple[dict, dict]:
+        """What the parts of each pair at distance 0 share: (pair -> overlap_task's result, or why there is none,
+        counts). Every pair is asked by the same rule. Two parts with many faces get a quarter of the time
+        limit for it at first, and most need less. For those that run past it the meshes and a small move are asked; where these
+        cannot settle it, or show an overlap that is reported (not a thread or a press fit), the rule gets the
+        whole time limit after all, and what the meshes know stays when that runs out too."""
         from collections import defaultdict
 
-        from jig.audit import parallel
+        from jig.audit import parallel, shared
 
-        todo = []
-        shown = [p for p in zero if isinstance(over[p], dict) and over[p].get("to_refine")]
-        for p in shown:
-            info = self._pair_info(*p, p, found[p], over[p], defaultdict(int))
-            classify(self, info)
-            if info.kind not in INTENDED_OVERLAP:
-                todo.append(p)
         cap = self.opt.exact_cap_s
-        exact = parallel.run_capped(self, "jig.audit.contact.exact_overlap_task", todo, None if cap is None else cap / 4, progress=_log_progress("exact overlaps"))
-        done = 0
-        for p, r in zip(todo, exact):
-            if isinstance(r, dict) and r["overlap_mm3"] > 0 and not r["approximate"]:  # false for NaN
+
+        def run(fn: str, pairs: list, limit, what: str) -> dict:
+            return dict(zip(pairs, parallel.run_capped(self, f"jig.audit.contact.{fn}", pairs, limit, progress=_log_progress(what))))
+
+        many = {p for p in zero if shared.heavy(self, *p)} if cap is not None and parallel.can_fork(self) else set()
+        over = run("overlap_task", [p for p in zero if p not in many], cap, "overlaps")
+        over |= run("overlap_task", [p for p in zero if p in many], None if cap is None else cap / 4, "overlaps of parts with many faces")
+        late = [p for p in zero if p in many and type(over[p]) in (parallel.TimedOut, parallel.OverMemory)]
+        meshes = run("mesh_overlap_task", late, cap, "overlaps by the meshes")
+        again = []
+        for p, r in meshes.items():
+            if isinstance(r, dict):
                 over[p] = r
-                done += 1
-        return {"overlaps_by_mesh": len(shown), "of_them_exact_after_all": done}
+                if not math.isnan(r["overlap_mm3"]):
+                    if not r["approximate"]:
+                        continue  # a touch
+                    info = self._pair_info(*p, p, found[p], r, defaultdict(int))
+                    classify(self, info)
+                    if info.kind in INTENDED_OVERLAP:
+                        continue
+            again.append(p)
+        for p, r in run("overlap_task", again, cap, "overlaps, with the whole time").items():
+            if isinstance(r, dict) and not math.isnan(r["overlap_mm3"]) or not isinstance(over[p], dict):
+                over[p] = r
+        return over, {"many_faces": len(many), "past_a_quarter_of_the_time": len(late), "asked_again": len(again)}
 
     def _pair_info(self, a: str, b: str, rep: tuple, r, ov, stats: dict) -> PairInfo | None:
         """PairInfo of (a, b) from the result for its group's first pair `rep` (moved into place)."""
@@ -600,6 +611,8 @@ class Ctx:
                 info.overlap_mm3 = ov["overlap_mm3"]
                 info.approximate = bool(ov.get("approximate")) and info.overlapping
                 info.overlap_below_mm = ov.get("below_mm")
+                if ov.get("way") is not None:  # they may still share a few thousandths: swept as drawn flush (for_pair)
+                    self.opt.drawn_in.setdefault((a, b), (a, (move[:3, :3] @ np.asarray(ov["way"], dtype=np.float64)).tolist()))
                 if ov.get("overlap_points") is not None:
                     info.overlap_points = np.asarray(ov["overlap_points"], dtype=np.float64) @ move[:3, :3].T + move[:3, 3]
         if not (info.touching or info.overlapping or info.unmeasured):
@@ -633,7 +646,7 @@ class Ctx:
         if self._last_overlap[0] is not info:
             from jig.audit import shared
 
-            self._last_overlap = (info, shared.overlap(self, info.a, info.b, meshes_first=info.approximate))
+            self._last_overlap = (info, shared.overlap(self, info.a, info.b))
         return self._last_overlap[1]
 
     def overlap_points(self, info: PairInfo) -> np.ndarray:

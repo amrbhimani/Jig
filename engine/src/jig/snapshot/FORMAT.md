@@ -59,7 +59,7 @@ STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says wha
 
 | Field | Meaning |
 |---|---|
-| `format`, `format_version` | `"jig-robot-snapshot"`, `"1.1"`. A different major version is refused; any 1.x loads. |
+| `format`, `format_version` | `"jig-robot-snapshot"`, `"1.1"`. A different major version is refused. Snapshots of an earlier 1.x load in later versions of Jig, not the other way round: a file with a field the version does not know is refused (`snapshot_newer`, which names the field). |
 | `robot_name`, `source_application`, `importer` | What was imported and by what. |
 | `documents[]` | Each source document: `key`, `name`, `version`, `saved_at`, `fusion_id`, `is_root`. Exactly one root. |
 | `imported_at` | When the import ran (ISO 8601, passed in). |
