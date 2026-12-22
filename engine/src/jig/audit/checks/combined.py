@@ -18,6 +18,10 @@ floor in it, and the closest approach found (refined by local descent from the n
 reported when it is under the floor. Pairs joined in the saved pose (a shaft in its bore) are
 searched for clashes only, and so is a pair that one joint alone already brings under the floor.
 
+Before any of that, jig.audit.slices cuts one joint into slabs and shows, for most pairs, that the parts
+stay farther apart than the floor at every value of both joints; a search covers only the values left.
+A joint with no limits is searched over its free range (jig.audit.firsthit).
+
 Clashes and clearances a single joint already shows on its own are left to the motion check."""
 
 from __future__ import annotations
@@ -46,7 +50,7 @@ def _slug(s: str) -> str:
 class Pair2:
     def __init__(self, ctx: Ctx, d1: DofRange, d2: DofRange, a: str, b: str) -> None:
         self.ctx, self.d1, self.d2, self.a, self.b = ctx, d1, d2, a, b
-        self.r1, self.r2 = d1.sweep_range(), d2.sweep_range()
+        self.r1, self.r2 = (ctx.search_ranges.get(d.label) or d.sweep_range() for d in (d1, d2))
         self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
         self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"
         self.evals = 0
@@ -86,6 +90,31 @@ class Pair2:
 
     def vol(self, x1, x2) -> float:
         return self.common(x1, x2).volume_mm3
+
+
+def pair_task(ctx: Ctx, task) -> dict:
+    """search_task over the values of the two joints that jig.audit.slices leaves; task: its task and the
+    two joints' ranges."""
+    from jig.audit import slices
+
+    l1, l2, a, b, v1, v2, floor, r1, r2 = task
+    d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
+    window = max(floor, ctx.opt.contact_tol_mm)
+    left = slices.left(ctx, d1, d2, a, b, v1, v2, r1, r2, window)
+    if not left:
+        return {"pair": [a, b], "dofs": [l1, l2], "evaluations": 0, "exact_evaluations": 0, "booleans": 0, "exhausted_budget": False, "clash": None,
+                "floor_mm": floor, "closest": {"distance_mm": window, "at": None, "exact": False}, "by_slices": True}
+    ctx.search_ranges = {l1: (min(p[0] for p, _q in left), max(p[1] for p, _q in left)),
+                         l2: (min(q[0] for _p, q in left), max(q[1] for _p, q in left))}
+    try:
+        return search_task(ctx, task[:7])
+    finally:
+        ctx.search_ranges = {}
+
+
+def _range(ctx: Ctx, d: DofRange) -> tuple[float, float]:
+    """The values of a joint that are searched: its limits, or how far it turns freely when it has none."""
+    return tuple(ctx.sweeps["plan"].get(d.label, {}).get("free_range") or d.sweep_range())
 
 
 def search_task(ctx: Ctx, task) -> dict:
@@ -340,10 +369,13 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
             single_clash.add(tuple(sorted((key[1], key[2]))))
         if isinstance(key, tuple) and r.get("closest") and r["closest"]["distance_mm"] < floor:
             single_under.add(tuple(sorted((key[1], key[2]))))
+    for info in ctx.sweeps["plan"].values():  # a joint with no limits: what it runs into past its free range is reported there
+        for x, others in info.get("beyond_free_range", {}).get("clash", {}).items():
+            single_clash |= {tuple(sorted((x, y))) for y in others}
     saved = ctx.pairs()
     boxes = {}
     for d in dofs:
-        lo, hi = d.sweep_range()
+        lo, hi = _range(ctx, d)
         boxes[d.label] = swept_boxes(ctx, d, ctx.moved_by(d.joint), lo, hi, n=25)
     tasks = []
     info = {"joint_pairs_considered": 0, "joint_pairs_that_can_interact": [], "part_pairs": 0, "skipped_single_joint_clash": 0, "skipped_saved_overlap": 0,
@@ -398,6 +430,16 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
             tasks.extend(cands)
     info["part_pairs"] = len(tasks)
     return tasks, info
+
+
+def _alone(ctx: Ctx, l1: str, l2: str, a: str, b: str) -> str:
+    """What is known of the two parts when only one of the joints moves."""
+    not_known = [x for x in (l1, l2) for r in (ctx.sweeps.get((x, a, b)) or ctx.sweeps.get((x, b, a)),)
+                 if r is not None and (r.get("not_run") or r.get("timed_out_s") is not None or r.get("failed_booleans"))]
+    if not_known:
+        return f"whether {' or '.join(not_known)} alone brings them together was not measured"
+    free = [x for x in (l1, l2) if dof_by_label(ctx, x).unlimited]
+    return "each joint alone is clear" + (f" (as far as {' and '.join(free)} turns freely: it has no limits in the CAD)" if free else "")
 
 
 def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
@@ -482,7 +524,8 @@ def _box(boxes, static_box, d1, d2, o, m1, m2):
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
     tasks, info = plan(ctx)
-    results = parallel.run_capped(ctx, "jig.audit.checks.combined.search_task", tasks, parallel.sweep_cap(ctx), min_tasks=2,
+    ranges = {d.label: _range(ctx, d) for d in ctx.dofs() if d.sweep_range() is not None}
+    results = parallel.run_capped(ctx, "jig.audit.checks.combined.pair_task", [(*t, ranges[t[0]], ranges[t[1]]) for t in tasks], parallel.sweep_cap(ctx), min_tasks=2,
                                   progress=_log_progress("combined searches"), budget_cpu_s=parallel.sweep_budget(ctx))
     for k, (t, r) in enumerate(zip(tasks, results)):
         if isinstance(r, parallel.NotRun):
@@ -501,6 +544,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if r["clash"] is not None:
             gk = (t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component)
             groups.setdefault(gk, []).append((t, r))
+    info["pairs_shown_clear_by_slices"] = sum(1 for r in results if r.get("by_slices"))
+    info["free_ranges_used"] = sorted({x for t in tasks for x in t[:2] if dof_by_label(ctx, x).unlimited})
     info["distance_calls"] = evals  # beyond the floor a mesh bound is enough
     info["exact_distance_calls"] = exact
     info["budget_exhausted"] = [r["pair"] for r in results if r["exhausted_budget"]]
@@ -538,7 +583,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         summary = (
             f"With {l1} at {c['worst'][0]:.1f} {d1.unit} and {l2} at {c['worst'][1]:.1f} {d2.unit}, {ctx.label(a)} runs "
             f"{c['depth_mm']:.2f} mm into {ctx.label(b)} ({l1} {c['range1'][0]:.1f} to {c['range1'][1]:.1f} {d1.unit}, "
-            f"{l2} {c['range2'][0]:.1f} to {c['range2'][1]:.1f} {d2.unit}); each joint alone is clear."
+            f"{l2} {c['range2'][0]:.1f} to {c['range2'][1]:.1f} {d2.unit}); {_alone(ctx, l1, l2, a, b)}."
         )
         report.findings.append(
             finding(

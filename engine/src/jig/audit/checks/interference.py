@@ -56,7 +56,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     # and all within a budget, largest overlaps first (a clash is reported with or without its depth)
     found.sort(key=lambda t: (-t[2].overlap_mm3, t[0], t[1]))
     budget = None if ctx.opt.exact_cap_s is None else DEPTH_BUDGET_S * max(1, ctx.opt.workers)
-    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b) for a, b, _ in found], ctx.opt.exact_cap_s,
+    depths = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(a, b, i.approximate) for a, b, i in found], ctx.opt.exact_cap_s,
                                  budget_cpu_s=budget, progress=_log_progress("clash depths"))
     depth_timeouts = 0
     for (a, b, info), d in zip(found, depths):
@@ -187,8 +187,8 @@ def depth_task(ctx: Ctx, task) -> dict | None:
     from jig.audit import geom, shared
     from jig.snapshot.geometry import area
 
-    a, b = task
-    o = shared.overlap(ctx, a, b)
+    a, b, by_mesh = task
+    o = shared.overlap(ctx, a, b, meshes_first=by_mesh)  # as its volume was measured
     if not o.overlapping:
         return None
     dep, centre = o.depth(), o.centre()
