@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--python", "3.12",
-        "--from", "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@d878e6aa9e734f32651392f3a71075ccc0a86b2f#subdirectory=engine}",
+        "--from", "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@v0.1.0#subdirectory=engine}",
         "jig", "mcp"
       ],
       "timeout": 10800000

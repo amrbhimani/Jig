@@ -57,7 +57,7 @@ version. If not: on a Mac run `xcode-select --install`, on Windows install
 ## 2. Install the Jig engine
 
 ```bash
-uv tool install --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig#subdirectory=engine"
+uv tool install --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig@v0.1.0#subdirectory=engine"
 ```
 
 What happened on the test Mac, with nothing cached:

@@ -9,7 +9,7 @@
 The plugin starts the engine as an MCP server named `jig` with:
 
 ```
-uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@d878e6aa9e734f32651392f3a71075ccc0a86b2f#subdirectory=engine}" jig mcp
+uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@v0.1.0#subdirectory=engine}" jig mcp
 ```
 
 The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. If Jig's tools are missing, the first start probably ran out of time: check `uv --version` and `git --version`, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.

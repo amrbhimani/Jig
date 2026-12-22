@@ -50,7 +50,7 @@ conversation is in section 5 of [the spec](docs/SPEC.md).
 
 ## Status, honestly
 
-**Works today** (December 2026, version 0.1.0, not yet released). Every part works end to end on
+**Works today** (December 2026, version 0.1.0). Every part works end to end on
 the test robot:
 - **The engine**, from the command line and as an MCP server: robot import from Fusion, the
   audit, the part builder, exact measurement, briefs and the check pipeline, 39 physics
@@ -105,7 +105,7 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which do
 you, and git. Then:
 
 ```bash
-uv tool install --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig#subdirectory=engine"
+uv tool install --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig@v0.1.0#subdirectory=engine"
 jig --version
 ```
 

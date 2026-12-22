@@ -2,7 +2,7 @@
 
 One row per requirement sentence of `docs/SPEC.md` sections 5 to 8, one per line of sections 9 to 12. Each row gives where the
 sentence is implemented and how it is tested, or says **missing** or **partial**. Checked against
-the code on 2026-12-22 (version 0.1.0, not yet tagged). Paths under `src/` and `tests/` are in
+the code on 2026-12-22 (version 0.1.0). Paths under `src/` and `tests/` are in
 `engine/`. Where the spec is out of date, `docs/spec-errata.md` says so and this table links it.
 
 **Status words:**

@@ -9,7 +9,7 @@ change how things work).
 
 Nothing yet after 0.1.0.
 
-## [0.1.0] - not yet tagged
+## [0.1.0] - 2026-12-22
 
 The first release. Jig is an engineering partner for robot design in Claude Code: it reads your robot from
 Fusion, checks it, and designs parts against a brief you approve, with measured numbers.

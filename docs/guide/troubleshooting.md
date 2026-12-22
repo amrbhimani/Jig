@@ -56,7 +56,7 @@ is version 0.15 or newer: that version replaced the kernel module Jig uses. Jig 
 below 0.15, so installing again fixes it:
 
 ```bash
-uv tool install --reinstall --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig#subdirectory=engine"
+uv tool install --reinstall --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig@v0.1.0#subdirectory=engine"
 ```
 
 In Claude Code, update the plugin instead. To check either one, build a part; a server that lists its
