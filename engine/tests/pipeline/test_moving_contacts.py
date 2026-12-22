@@ -6,7 +6,8 @@ whose parts could reach a new part. The audit is the real one, on a small robot 
     sled    box x 0..40, y 100..140, z 0..20, slides along X (joint Sled)
     arm     box x 200..210, y -5..5, z 0..60, locked at 0 deg about the X axis through z 0 (joint Arm)
     drawer  box x 300..340, y 100..140, z 0..20, locked at 0 mm along X (joint Drawer)
-    race    a bearing: ring r 8 to 5 round the shaft at x 150..155, fixed"""
+    race    a bearing: ring r 8 to 5 round the shaft at x 150..155, fixed
+    holder  a Bearing Holder: ring r 8 to 5.5 round the shaft at x 175..180, fixed"""
 
 from __future__ import annotations
 
@@ -59,8 +60,9 @@ def small(tmp_path_factory):
         "arm": box((200, -5, 0), (210, 5, 60)),
         "drawer": box((300, 100, 0), (340, 140, 20)),
         "race": cut(cyl_x(150, 155, 0, 50, 8.0), cyl_x(149, 156, 0, 50, 5.0)),
+        "holder": cut(cyl_x(175, 180, 0, 50, 8.0), cyl_x(174, 181, 0, 50, 5.5)),
     }
-    names = {"race": "Ball Bearing"}
+    names = {"race": "Ball Bearing", "holder": "Bearing Holder"}
     parts = [PartDef(id=k, name=names.get(k, k.title()), bodies=[BodyDef(name="Body1", material=ALU, solid=s)]) for k, s in solids.items()]
     robot = RobotDef(
         name="small", documents=[SourceDocument(key="root", name="small", version=1, saved_at="2026-12-10T09:00:00Z", is_root=True)],
@@ -79,10 +81,10 @@ RING = cut(cyl_x(20, 30, 0, 50, 9.0), cyl_x(19, 31, 0, 50, 5.0))  # on the shaft
 FAR = box((400, 400, 0), (410, 410, 10))
 
 
-def _raw(tmp_path, attach=None, **clearance):
+def _raw(tmp_path, attach=None, name="Ring", **clearance):
     raw = read_raw(defects.make_case("rail-sensor-mount", tmp_path / "case"))
     src = raw["sources"][0]["id"]
-    part = {**raw["parts"][0], "id": "ring", "name": "Ring", "file": "ring.yaml",
+    part = {**raw["parts"][0], "id": "ring", "name": name, "file": "ring.yaml",
             "placement": {"matrix": np.eye(4).ravel().tolist(), "source": src, **({"attach_to": attach} if attach else {})}}
     part.pop("replaces", None)
     raw.update(parts=[part], interfaces=[], remove=[], accepted=[], motions=[], style={},
@@ -158,7 +160,35 @@ def test_a_bearing_by_name_answers_the_question(small, tmp_path):
     collar = cut(cyl_x(140, 150, 0, 50, 8.0), cyl_x(139, 151, 0, 50, 5.0))  # turns with the shaft against the race's side
     res = _check(small, raw, collar)
     assert "moving_contacts" not in res
-    assert any("Ball Bearing:1 is a bearing" in c["meant"] for c in res["measured"]["contacts_meant"])
+    assert ["Ball Bearing:1 is a bearing"] == [c["meant"] for c in res["measured"]["contacts_meant"]]
+
+
+@pytest.mark.parametrize("name", ["Bearing Holder", "Bearing Block", "Ball Bearing"])
+def test_the_new_parts_own_name_never_answers(small, tmp_path, name):
+    raw, _ = _raw(tmp_path, name=name)
+    (c,) = _check(small, raw, RING)["moving_contacts"]
+    assert c["names"][0].startswith(name) and c["names"][1] == "Shaft:1"
+
+
+def test_a_robot_part_that_only_holds_a_bearing_is_asked_about(small, tmp_path):
+    raw, _ = _raw(tmp_path, attach="Shaft:1")
+    collar = cut(cyl_x(165, 175, 0, 50, 8.0), cyl_x(164, 176, 0, 50, 5.0))  # against the holder's side
+    (c,) = _check(small, raw, collar)["moving_contacts"]
+    assert c["names"] == ["Ring:1", "Bearing Holder:1"]
+
+
+@pytest.mark.parametrize(("name", "kind", "yes"), [
+    ("1611-0514-4008 Flanged Ball Bearing (8mm REX ID, 14mm OD)", None, True),
+    ("Bearing 608ZZ", None, True), ("Bronze Bushing 8 mm", None, True), ("1611-0514-4008", "bearing", True),
+    ("Bearing Holder", None, False), ("Bearing Block", None, False), ("Bearing Mount", None, False), ("Bearing Housing", None, False),
+    ("Bearing Plate", None, False), ("Bearing Cap", None, False), ("Bearing Spacer 8mm", None, False), ("Holder for Bearing", None, False),
+    ("Bearing Holder 1611-0514-4008", "bearing", False), ("Bearing v2", None, False), ("Turret Bearing Ring", None, False),
+    ("Lift Carriage", None, False), ("Through Bore Bearing Short", "bearing", True),
+])
+def test_only_a_part_that_is_itself_a_bearing_counts(name, kind, yes):
+    from types import SimpleNamespace as NS
+
+    assert moving.is_bearing(NS(name=name, part_number=None if kind is None else NS(kind=kind))) is yes
 
 
 def test_an_intended_contact_names_a_part_of_the_brief(tmp_path):

@@ -11,11 +11,35 @@ Neither changes the check's status."""
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 
 from jig.core import JigError
 
 LOCKED_EPS = 1e-9
+_BEARING = re.compile(r"\b(bearing|bushing)s?\b")
+# words a bearing's own name is made of; any other word ("holder", "block", "ring", "v2") is a doubt
+_BEARING_WORDS = frozenset({
+    "ball", "flanged", "flange", "roller", "needle", "thrust", "linear", "radial", "angular", "contact", "deep",
+    "groove", "sleeve", "plain", "bronze", "oilite", "oil", "embedded", "impregnated", "sealed", "shielded", "steel",
+    "stainless", "hex", "rex", "round", "through", "bore", "short", "long", "id", "od", "mm", "in", "inch",
+    "thickness", "series", "pack", "x", "the", "of",
+})
+
+
+def is_bearing(component) -> bool:
+    """Is this bought or modelled part itself a bearing, beyond doubt? Its name may hold only a bearing's
+    own words, sizes and numbers: a bearing block, holder or cap rubs like anything else. A vendor part
+    number for a bearing answers for a name that does not say bearing at all, never against one that
+    says something more."""
+    name = component.name.lower()
+    left = [w for w in re.findall(r"[a-z0-9]+", _BEARING.sub(" ", name))
+            if w not in _BEARING_WORDS and (w.isalpha() or re.fullmatch(r"v\d+|rev\w*", w))]
+    if _BEARING.search(name):
+        return not left
+    pn = component.part_number
+    return pn is not None and pn.kind == "bearing" and not left
 
 
 def _moved(ov, joint: str) -> set[str] | None:
@@ -60,9 +84,8 @@ def _under(ov, occ: str, named: str) -> bool:
 
 
 def _meant(ctx, r, new: str, other: str) -> str | None:
-    """Why the brief takes this contact as meant, or None."""
-    from jig.audit.kinds import kind_of
-
+    """Why this contact is taken as meant, or None: the brief says so, or the robot part it touches is
+    itself a bearing. The new part's own name never answers: it is the part in question."""
     brief, ov = ctx.brief, ctx.ov
     ids = {occ: pid for pid, occ in ov.new_occurrences.items()}
     pid, qid = ids[new], ids.get(other)
@@ -82,14 +105,13 @@ def _meant(ctx, r, new: str, other: str) -> str | None:
     for a in brief.accepted:
         if a.requirement == r.id and pid in a.parts and any(is_other(x) for x in a.parts if x != pid):
             return f"accepted risk {a.id}"
-    for occ in (other, new):
-        if kind_of(ov.components[ov.occurrences[occ].component])[0] == "bearing":
-            return f"{ov.occurrences[occ].name} is a bearing by its name"
+    if qid is None and is_bearing(ov.components[ov.occurrences[other].component]):
+        return f"{ov.occurrences[other].name} is a bearing"
     return None
 
 
 def moving_contacts(ctx, r, contacts: list[dict], focus: list[str], named_joints: set[str]) -> tuple[list[dict], list[dict]]:
-    """(contacts to ask about, contacts the brief says are meant) among the audit's touching pairs."""
+    """(contacts to ask about, contacts taken as meant, with why) among the audit's touching pairs."""
     ov, fs = ctx.ov, set(focus)
     ask, meant = [], []
     for c in sorted(contacts, key=lambda c: c["parts"]):

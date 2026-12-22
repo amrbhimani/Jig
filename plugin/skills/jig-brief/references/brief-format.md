@@ -85,8 +85,9 @@ measured between them. When a new part touches a part that a joint moves against
 passes but asks "a bearing, or a rub?" (`moving_contacts`). Once the user says the contact is meant,
 record it in the clearance requirement's `intended_contacts`: `part` is the new part's id, `occurrence`
 what it touches (a robot occurrence id, a subassembly standing for its parts, or another new part's
-id). An interface, a shared interface or an accepted risk between the two, or a part named a
-bearing or bushing, answers it too.
+id). An interface, a shared interface or an accepted risk between the two answers it too, and
+so does a robot part that is itself a bearing by its part number or name (a bearing holder or block is
+not; the new part's own name never counts).
 
 **Shared interface** (spec 6.4, parallel parts): named mounting points owned by neither part.
 `{id, name, parts: [a, b], points: [{name, position_mm, axis (head to tip), hole_diameter_mm:
