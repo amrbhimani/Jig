@@ -52,8 +52,8 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 | What | Measured | Spec target |
 |---|---|---|
 | Install size, with Python | 637 MB, or 692 MB with compiled bytecode, by hand on macOS. On CI, a clean install (7282c21): Linux 985.5 MB, macOS 907.5 MB, Windows 823.8 MB | under 1 GB: **met**, on Linux by only 14.5 MB |
-| Test robot (100 occurrences): full audit | 51 s with pictures, 39 s without; about 2.4 GB in all processes (4 workers, 2026-12-20). Revision 3 with 2 workers: 63 s with pictures | |
-| The same robot imported from Fusion: full audit | 100 to 170 s, against 55 s for the original in the same session. Its two hidden parts come across as meshes, measured on their triangles and marked approximate (was 1,048 s with pictures) | |
+| Test robot (100 occurrences): full audit | PENDING (director): time with this version, a few seconds more since every measurement with a limit runs in a worker. On 2026-12-20: 51 s with pictures, 39 s without; about 2.4 GB in all processes (4 workers, 2026-12-20). Revision 3 with 2 workers: 63 s with pictures | |
+| The same robot imported from Fusion: full audit | PENDING (director): time with this version. Before: 100 to 170 s, against 55 s for the original in the same session. Its two hidden parts come across as meshes, measured on their triangles and marked approximate (was 1,048 s with pictures) | |
 | Test robot: `jig check` through every stage | 15 to 17 s | |
 | Test robot: an edit that changes one load | one check of 22 rerun, in 2.7 s | |
 | One real robot (about 2,000 occurrences, imported with read-only scripts): snapshot load | 0.39 s, 67 MB | under 10 s: **met** |
@@ -106,7 +106,8 @@ All of it in the sandbox, except the read-only import of one real robot.
 - **Audit on a large robot:** at f39aaa4 a real robot of about 2,000 occurrences reached the deadline (`--deadline-s`, 55 minutes by default) with nearly all of the motion unmeasured. The audit counts what it did not measure as unknowns and says `cut_off`. The speed work since has not been run on the whole robot yet.
 - **Thin overlaps:** where only the parts' meshes agree, parts that touch can still overlap by up to 0.17 mm (`overlap_below_mm`). A part drawn a few thousandths of a millimetre into two faces at once is reported as a clash, and too deep.
 - **Free ranges:** past the free range of a joint with no limits, clearances are not measured, and a closest approach inside it is true to within 0.5 to 0.68 mm (`to_within_mm`; decision 015).
-- **Audit memory:** the 3.5 GB limit covers the audit's worker processes only. An audit with one worker, the fit check of a new part and some named-pose checks run in the main process, which has no limit. There an ordinary motion sweep also runs to its end past the deadline. The limit is checked ten times a second, so a check that grows very fast can pass it for a moment.
+- **Audit memory:** the 3.5 GB limit covers the audit's worker processes only. An audit with one worker and the fit check of a new part run in the main process, which has no limit. The limit is checked ten times a second, so a check that grows very fast can pass it for a moment.
+- **Audit deadline:** a few single measurements (belts, the saved gap of a motion finding, a misaligned shaft) run in the main process, where nothing stops a kernel call that hangs. So does everything in an audit with one worker and in the fit check of `jig check`.
 - **Install size on Linux:** 985.5 MB against the 1,000 MB at which CI and the release workflow fail. Nothing heavy can be left out, so the four largest packages are held to measured versions (decision 014). Growth in Python or a smaller package could still stop a release.
 - **Fusion's crash-recovery notice:** if Fusion shows it, every script times out until a person closes it (decision 007).
 - **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.
