@@ -1,7 +1,9 @@
 name: CI
 
+# Branches only: a tag's commit is already checked on its branch, and the Release workflow tests it.
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -124,15 +126,20 @@ jobs:
         working-directory: engine
         run: uv build
 
+      # Spec section 10: under 1 GB including the geometry kernel. Fails the job above 1,000 MB.
+      # Measured on an install of its own, before any test: tests write bytecode into theirs.
+      - name: Install size, clean install (under 1 GB)
+        shell: bash
+        run: |
+          uv venv --python 3.12 "${{ runner.temp }}/size"
+          uv pip install --python "${{ runner.temp }}/size" engine/dist/*.whl
+          uv run --no-project --python 3.12 python scripts/install_size.py --python "${{ runner.temp }}/size" --limit-mb 1000
+          rm -rf "${{ runner.temp }}/size"
+
       # The wheel in a fresh environment, run from a folder with no source: the data files
       # (physics data, rules, viewer page, Fusion runtimes) must come from the wheel itself.
       - name: Installed wheel runs
         run: uv run --no-project --python 3.12 python scripts/test_wheel.py --smoke-only --workdir "${{ runner.temp }}/wheel" engine/dist/jig_cad-*.whl
-        shell: bash
-
-      # Spec section 10: under 1 GB including the geometry kernel. Fails the job above 1,000 MB.
-      - name: Install size
-        run: uv run --no-project --python 3.12 python scripts/install_size.py --python "${{ runner.temp }}/wheel/venv" --limit-mb 1000
         shell: bash
 
   repo:

@@ -1,6 +1,7 @@
 """scripts/version.py: one version, and every engine pin moved and checked with it."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -99,3 +100,21 @@ def test_the_repository_agrees_with_itself():
     # the plugin's own two; an install line may name the last release while they name a newer commit
     refs = {ref for path in module.PIN_REQUIRED for ref in module.pins()[path]}
     assert len(refs) == 1, f"engine pins disagree: {refs}"
+
+
+def test_release_checks_the_tag_this_version_will_get(repo, capsys):
+    repo.set_version("0.2.0")
+    assert repo.main(["--release"]) == 0
+    assert "tag v0.2.0" in capsys.readouterr().out
+    repo.put("CHANGELOG.md", "## [0.2.0] - not yet tagged\n")
+    assert repo.main(["--release"]) == 1
+
+
+def test_the_release_workflow_publishes_only_from_a_tag():
+    """It also runs on release-* branches, as a rehearsal: every job that can write or upload needs a tag."""
+    text = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    jobs = re.split(r"(?m)^  (?=[\w-]+:$)", text.split("\njobs:\n")[1])
+    publishing = [j for j in jobs if re.search(r": write|gh release|uv publish", j)]
+    assert len(publishing) == 2
+    for job in publishing:
+        assert re.search(r"(?m)^    if: github\.ref_type == 'tag'( &&|$)", job), job.splitlines()[0]

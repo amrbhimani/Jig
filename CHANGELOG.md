@@ -17,23 +17,41 @@ part builder, briefs and checks, physics, print plates and export, scripts that 
 Fusion). The plugin's import and send commands have run end to end in Fusion, in a sandbox: a part
 exported, placed in a copy of the robot and checked by re-import. Of 24 parts scored in Fusion, 23
 match Jig's build and one is a STEP fallback by design. The import, prepare, verify and pictures
-have also run on one team's real robot. The full audit has not been completed on it: known limits
-below.
+have also run on one team's real robot. The full audit does not finish on it: known limits below.
 
 Not shown yet: no part designed with Jig has been printed and mounted, no outside team has used it,
-and nothing has been measured on an 8 GB laptop. On a real robot of about 2,000 occurrences, three
-audit attempts ended before they finished; comparing the parts in the saved pose took about
-25 minutes, and most motion sweeps would not be measured within an hour. The audit now ends on its own
-(`--deadline-s`, 55 minutes by default) and lists what it did not measure as unknowns. The spec's speed and memory targets are not all
+and nothing has been measured on an 8 GB laptop. On a real robot of about 2,000 occurrences, the
+audit ends at its 55 minute deadline (`--deadline-s`) with a report and lists what it did not measure
+as unknowns: nearly all of the motion. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### If you installed the plugin before this release
+Its version was already 0.1.0, and Claude Code does not replace a plugin whose version has not
+changed: `claude plugin update` says it is already at the latest version. Install it again:
+
+```bash
+claude plugin marketplace update jig
+claude plugin uninstall jig@jig
+claude plugin install jig@jig
+```
+
+Then start Claude Code again. If you installed the engine itself before this release, run the install
+line in the README again.
+
 ### Known limits, planned for 0.1.1
-- **The audit on a large robot.** It does not cover a real robot of about 2,000 occurrences within its
-  55 minute deadline; what it does not reach is listed as unknown. A dense synthetic robot of 1,027
+- **The audit on a large robot.** On a real robot of about 2,000 occurrences it stops at its
+  55 minute deadline. Comparing the parts in the saved pose took 29.5 minutes, only 139 of 6,171
+  motion sweeps finished, and no clash depth was measured. What it does not reach is listed as unknown.
+  No team has checked its findings. A dense synthetic robot of 1,027
   occurrences takes 158 s on a Mac and up to 266 s on CI's runner, against the spec's 120 s
   (`docs/spec-errata.md`).
-- **`jig audit --focus` with a subassembly** is accepted, but leaves out the parts inside it, so
-  findings about them are missing. Name the parts themselves (`docs/guide/troubleshooting.md`).
+- **The audit's memory limit does not hold on a Mac with a large robot.** One worker reached 13 GB
+  against the 3.5 GB limit, because the limit does not count memory that macOS has compressed. The
+  search that grew so large is now bounded (see Fixed below), but that robot has not been run again. On a
+  large robot, close other programs and audit a few parts at a time with `--focus`.
+- **On a cut-off audit, more clearances may be unknown than strictly necessary.** The audit lists at
+  most 40 parts it did not measure, and no pairs, so when that list may be incomplete, every
+  clearance that could depend on it is `unknown`. `jig check --audit-deadline-s` gives the audit more time.
 - **Some bad input is caught but not checked in its own words.** Every command now ends with a
   coded error and a `fix` instead of a traceback (see Fixed below), but a sweep of the commands
   found about twenty inputs still accepted or reported only generically: impossible numbers (NaN,
@@ -51,6 +69,11 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The unknown for a part imported as a mesh only does not name the part.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
+
+### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
+- The id of a subassembly, such as `Lift:1`, now stands for every part under it. Before, it was
+  accepted but covered none of them, so the audit reported nothing about them. An id that is not in
+  the snapshot points to `jig snapshot measure <dir> find <name>`.
 
 ### Fixed: a distance between two detailed parts could take over 10 GB (2026-12-21)
 - The audit listed every pair of nearby triangles of two parts before measuring any. In a search
@@ -82,7 +105,8 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   boolean the kernel could not compute): "nothing comes within 5 mm", while its own unknowns said
   pairs were not measured. Such a clearance is now `unknown`, with the parts, joints and reason in
   `measured.not_measured`; a measured clash still fails, and work about other parts or joints the
-  requirement does not count leaves it a pass. An audit cut off by its deadline is reported as
+  requirement does not count leaves it a pass. A clearance beside an accepted
+  risk is unknown too when work it depends on was not measured, keeping the accepted rows. An audit cut off by its deadline is reported as
   `audit_cut_off` in the reply and summary.json. New `jig check --audit-deadline-s`.
 - A keep-out or a screwdriver's path whose shared volume the kernel could not compute was taken as
   no overlap (a pass); the check is now unknown.
@@ -132,8 +156,8 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
 - The whole audit has a wall-clock deadline (`--deadline-s`, 3300 s by default, 0 for none). Each stage
   has a share of it. What is not measured is counted by stage as an unknown, the reply says `cut_off`,
   and the report is still written in full. A cut-off audit cannot be the base of `--since`.
-- The audit's 3.5 GB memory limit now holds while tasks run: the largest worker is stopped and its task
-  runs again alone. A task that does not fit even alone is an unknown.
+- The audit's 3.5 GB memory limit is now checked while tasks run: the largest worker is stopped and its
+  task runs again alone. It does not hold on a Mac with a large robot (known limits above). A task that does not fit even alone is an unknown.
 - The search for floating parts runs under the audit's time limits. A gap that was cut off is given
   from the coarse meshes, with how far off it can be. Clash depths share a CPU budget too.
 - Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings
