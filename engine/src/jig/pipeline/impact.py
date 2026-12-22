@@ -111,7 +111,7 @@ def plan_checks(brief: Brief) -> list[CheckPlan]:
     return plans
 
 
-CHECKS_VERSION = 12  # bump when a check's code changes what it reports, so cached results are redone
+CHECKS_VERSION = 13  # bump when a check's code changes what it reports, so cached results are redone
 
 
 def fingerprint(plan: CheckPlan, file_hashes: dict[str, str] | None = None, snapshot_id: str | None = None) -> str:
