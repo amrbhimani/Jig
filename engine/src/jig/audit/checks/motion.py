@@ -150,7 +150,7 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
         info = per_dof[label]
         known = {ab: _real(ctx.sweeps[(label, *ab)]) for ab in own}
         swept = set(own)
-        while True:
+        for _ in range(len(rest) + 1):  # each further round takes a pair out of the rest, so it ends
             got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
             hit = {tuple(h["parts"]) for h in got["hits"].values()} - swept
             tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
@@ -282,6 +282,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 info["closest_approach"] = {"parts": [a, b], "distance_mm": cl["distance_mm"], f"at_{d.unit}": cl["value"]}
                 if cl.get("at_least"):  # every pair of this joint stayed beyond the sweep window
                     info["closest_approach"]["at_least"] = True
+                if cl.get("to_within_mm"):  # it may be nearer by this much between the angles that were measured
+                    info["closest_approach"]["to_within_mm"] = cl["to_within_mm"]
         info["samples"] = info.get("samples", 0) + r["samples"]
         info["distance_calls"] = info.get("distance_calls", 0) + r["evaluations"]  # beyond the threshold a mesh bound is enough
         info["exact_distance_calls"] = info.get("exact_distance_calls", 0) + r["exact_evaluations"]

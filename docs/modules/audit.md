@@ -215,7 +215,8 @@ Sweeps sample only those. A joint with limits is swept through them. A rotation 
 only as far as it turns freely (`firsthit.search`): pairs in the order in which they can first be near, on each
 side, up to the first clash. `checked.motion.joints[label]` then has `free_range`, `first_hits` and
 `beyond_free_range` (`clash` and `may_clash`: moving part, part it meets, angles), and one warning
-sums up the last. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
+sums up the last. A closest approach found on the way is an exact distance, true to within half a sweep's step (`to_within_mm`, 0.5 mm: the
+parts may come nearer by no more than that between two measured angles); "at least 5 mm" is strict. A clash thinner than the touch floor is a finding but ends no free range. When the sweep of a first part hit is not
 done, the clash is reported without its depth; when something on the way was not measured, the warning says "as far as
 measured" and for how many pairs, and `free_range_measured` is false. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
 part are swept over the whole turn and reported on their own.
