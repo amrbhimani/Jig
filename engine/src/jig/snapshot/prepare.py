@@ -88,6 +88,7 @@ def prepare(
                 continue
             v, t = r["v"], r["t"]
             g.brep = r["brep"]
+            g.faces_not_meshed = r["faces_not_meshed"]
             g.box_min_mm = tuple(float(x) - BOX_MARGIN_MM for x in r["box_lo"])
             g.box_max_mm = tuple(float(x) + BOX_MARGIN_MM for x in r["box_hi"])
             g.mesh = MeshRef(
@@ -228,8 +229,9 @@ def _part(job: dict, shape, root: str, exact_suffix: str, tol: float, ang: float
     geo.write_brep(shape, root / rel)
     if from_stl:  # polyhedral solids: the mesh and the exact box come from the triangles
         v, t = geo.stl_mesh([root / f for f in job["stl"]])
+        left_out = None
     else:
-        v, t = geo.mesh(shape, tol, ang)
+        v, t, left_out = geo.mesh_counted(shape, tol, ang)
     if len(v):
         lo, hi = v.min(axis=0).astype(float), v.max(axis=0).astype(float)
     else:
@@ -239,7 +241,7 @@ def _part(job: dict, shape, root: str, exact_suffix: str, tol: float, ang: float
         box_lo, box_hi = lo, hi
     else:
         box_lo, box_hi = geo.bbox(shape)  # exact box, so the loader's boxes contain every point
-    out.update(skip=False, brep=rel, v=v, t=t, lo=lo, hi=hi, box_lo=box_lo, box_hi=box_hi)
+    out.update(skip=False, brep=rel, v=v, t=t, lo=lo, hi=hi, box_lo=box_lo, box_hi=box_hi, faces_not_meshed=left_out)
     return out
 
 

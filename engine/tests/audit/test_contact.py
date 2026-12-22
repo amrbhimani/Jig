@@ -139,6 +139,64 @@ def test_pairs_match_whole_part_distances(contacts_dir):
     assert geom.distance(ctx.shape("Post:1"), ctx.shape("Plate:1")).distance_mm == pytest.approx((math.sqrt(2) - 1) * POST_R, abs=1e-6)
 
 
+def _without_top(ctx, monkeypatch) -> None:
+    """The snapshot's coarse mesh of the plate has no triangles on its top face."""
+    real = ctx.snap.local_mesh
+
+    def holed(cid):
+        v, t = real(cid)
+        return (v, t[~(np.abs(v[t][:, :, 2] - 5.0) < 1e-6).all(axis=1)]) if cid == "plate" else (v, t)
+
+    monkeypatch.setattr(ctx.snap, "local_mesh", holed)
+    assert len(holed("plate")[1]) < len(real("plate")[1])
+
+
+@pytest.mark.parametrize("remesh", ["works", "leaves the face out", "leaves face and patch out"])
+def test_what_meets_a_part_at_a_gap_in_its_coarse_mesh_is_found(contacts_dir, monkeypatch, remesh):
+    """One block lies 0.02 mm above the plate's top face and another is sunk 2 mm into it, and that face is
+    missing from the plate's mesh: a contact and an overlap all the same, whether or not the face meshes
+    when it is tried again. Without the cover both pairs read as apart."""
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    contact.clear_caches()
+    faces = geom.face_triangles
+
+    def failing(shape, *args):
+        out = faces(shape, *args)
+        one = len(out) == 1  # a patch
+        top = [T is not None and bool((np.abs(T[:, :, 2] - 5.0) < 1e-6).all()) for T in out]
+        return [None if t and (not one or "patch" in remesh) else T for t, T in zip(top, out)]
+
+    _without_top(ctx, monkeypatch)
+    if remesh != "works":
+        monkeypatch.setattr(geom, "face_triangles", failing)
+    pairs = ctx.pairs()
+    assert pairs["Plate:1", "Touch:1"].distance_mm == pytest.approx(TOUCH_GAP, abs=1e-6)
+    assert pairs["Plate:1", "Sunk:1"].overlap_mm3 == pytest.approx(10 * 10 * SINK, rel=1e-3)
+    assert ctx.pair_stats["open_meshes"] == {"plate": 0 if remesh == "works" else 5}  # the face, and the four that share its edges
+    monkeypatch.setattr(contact, "covering_mesh", lambda c, cid: c.snap.local_mesh(cid))
+    contact.clear_caches()
+    assert contact.contact(ctx, "Plate:1", "Touch:1").get("apart") and contact.contact(ctx, "Plate:1", "Sunk:1").get("apart")
+    contact.clear_caches()
+
+
+def test_an_old_snapshot_with_a_gap_has_to_be_prepared_again(contacts_dir, monkeypatch):
+    """Format 1.0 has no exact boxes: the box of a mesh with a gap may leave out part of the part."""
+    from jig import audit
+
+    for gap in (False, True):
+        ctx = _ctx(contacts_dir, workers=1)
+        ctx.snap.components["plate"].geometry.box_min_mm = None
+        if gap:
+            _without_top(ctx, monkeypatch)
+        rep = audit.run(ctx.snap, checks=["interference"], workers=1)
+        said = [u for u in rep.unknowns if u["kind"] == "part_box_not_known"]
+        assert len(said) == gap
+        if gap:
+            assert said[0]["parts"] == ["Plate:1", "Plate:2"] and "jig snapshot prepare" in said[0]["summary"]
+
+
 def test_identical_pairs_are_checked_once(contacts_dir):
     ctx = _ctx(contacts_dir, workers=1)
     pairs = ctx.pairs()

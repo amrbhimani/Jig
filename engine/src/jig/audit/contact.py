@@ -51,6 +51,7 @@ _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
+_COVER: dict = {}  # component -> (triangles that cover it when its coarse mesh has a gap, else None; faces stood in for)
 _CLOSED: dict = {}  # component -> its whole closed mesh (closed_mesh)
 _SHRUNK: dict = {}  # component -> the same drawn in a little (shrunk_mesh)
 _SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
@@ -64,6 +65,7 @@ def clear_caches() -> None:
     _FACES.clear()
     _ANALYTIC.clear()
     _FINE.clear()
+    _COVER.clear()
     _CLOSED.clear()
     _SHRUNK.clear()
     _SURF.clear()
@@ -106,6 +108,67 @@ def _morton(q: np.ndarray) -> np.ndarray:
     return out
 
 
+def covering_mesh(ctx, cid: str) -> tuple[np.ndarray, np.ndarray]:
+    """The component's coarse mesh (vertices, triangles), with nothing of the part left out.
+
+    A few faces of real parts do not mesh, or mesh with a piece missing, and the snapshot's mesh then has
+    a gap (26 of a real robot's 365 parts): another part could touch the face there with no triangle
+    near. A part whose mesh is not closed is meshed again here, and each face that does not mesh, or lies
+    at a gap, is covered by the whole patch of surface it is trimmed from, which contains it; one that has
+    no such mesh either, by its box. So "no triangle within the window" always means that the part is not there."""
+    from jig.audit import trimesh
+
+    v, t = ctx.snap.local_mesh(cid)
+    v, t = np.asarray(v, dtype=np.float64), np.asarray(t, dtype=np.int64)
+    if mesh_only(ctx, cid):
+        return v, t
+    if cid not in _COVER:
+        _COVER[cid] = (None, 0) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
+    T = _COVER[cid][0]
+    return (v, t) if T is None else (T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3))
+
+
+def open_meshes(ctx, *occ_ids: str) -> dict[str, int]:
+    """Of these parts, those whose snapshot mesh has a gap: component -> faces that a patch or a box
+    stands in for (0: every face meshed when it was tried again)."""
+    cids = {ctx.occ[o].component for o in occ_ids}
+    return {c: _COVER[c][1] for c in sorted(cids) if _COVER.get(c, (None, 0))[0] is not None}
+
+
+def _gap_cover(ctx, cid: str) -> tuple[np.ndarray, int]:
+    """Triangles near every point of the part's surface, also where a face does not mesh (covering_mesh),
+    and the number of faces that a patch or a box stands in for."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepTools import BRepTools
+
+    from jig.audit import geom, trimesh
+
+    shape = ctx.local_shape(cid)
+    fs = geom.faces(shape)
+    meshes = geom.face_triangles(shape, ctx.mesh_pad, 0.5)
+    whole = [m for m in meshes if m is not None]
+    own = np.repeat([k for k, m in enumerate(meshes) if m is not None], [len(m) for m in whole]) if whole else np.zeros(0, int)
+    gaps = set(own[trimesh.open_triangles(np.concatenate(whole))].tolist()) if whole else set()
+    out = [np.zeros((0, 3, 3)), *whole]
+    for k, f in enumerate(fs):
+        if meshes[k] is not None and k not in gaps:
+            continue
+        T = None
+        try:
+            patch = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(f), *BRepTools.UVBounds_s(f), 1e-6)
+            T = geom.face_triangles(patch.Face(), ctx.mesh_pad, 0.5)[0] if patch.IsDone() else None
+        except Exception:  # noqa: BLE001 - a surface the kernel cannot bound: its box does
+            T = None
+        if T is None:
+            lo, hi = geom.bbox(f, optimal=False)
+            c = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+            T = np.array([c[[a, b, d]] for a, b, d, e in q] + [c[[a, d, e]] for a, b, d, e in q])
+        out.append(T)
+    return np.concatenate(out), len(out) - 1 - len(whole)
+
+
 def chunks(ctx, cid: str) -> dict:
     """The component's coarse mesh in chunks of CHUNK_TRIANGLES nearby triangles (Z-order of their
     centres), with each chunk's box in the part frame. OpenCascade faces are made per chunk on
@@ -113,9 +176,7 @@ def chunks(ctx, cid: str) -> dict:
     _own(ctx)
     c = _CHUNKS.get(cid)
     if c is None:
-        v, t = ctx.snap.local_mesh(cid)
-        v = np.asarray(v, dtype=np.float64)
-        t = np.asarray(t, dtype=np.int64)
+        v, t = covering_mesh(ctx, cid)
         if len(t):
             cent = v[t].mean(axis=1)
             lo, hi = cent.min(axis=0), cent.max(axis=0)
@@ -510,6 +571,8 @@ def contact(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
         best = _staged(ctx, a, b, Pa, Pb, tol, stats)
     except NotMeasured as e:
         return {"not_measured": str(e), **stats}
+    if gaps := open_meshes(ctx, a, b):
+        stats["open_meshes"] = gaps
     inner = _inside(ctx, a, b, Pa, Pb) if best[0] > TOUCH_MM else None  # surfaces apart: one may hold the other
     if inner is not None:
         p = inner[1]

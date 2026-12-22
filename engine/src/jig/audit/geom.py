@@ -248,22 +248,30 @@ def solid_triangles(shape, tolerance_mm: float) -> np.ndarray | None:
 
 
 def _solid_triangles(shape, tolerance_mm: float, angle: float) -> np.ndarray | None:
+    out = face_triangles(shape, tolerance_mm, angle)
+    return None if any(T is None for T in out) or not out else np.concatenate(out)
+
+
+def face_triangles(shape, tolerance_mm: float, angle: float) -> list[np.ndarray | None]:
+    """For each face of a shape, meshed as a whole: its triangles (n,3,3), facing outward; None for a
+    face that did not mesh. A copy is meshed, so the shape keeps the mesh it has."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     from OCP.TopAbs import TopAbs_REVERSED
 
     s = BRepBuilderAPI_Copy(unwrap(shape), False, False).Shape()
     BRepMesh_IncrementalMesh(s, tolerance_mm, False, angle, False)
-    out = [np.zeros((0, 3, 3))]
+    out: list[np.ndarray | None] = []
     for f in faces(s):
         loc = TopLoc_Location()
         tri = BRep_Tool.Triangulation_s(f, loc)
         if tri is None or tri.NbTriangles() == 0:
-            return None
+            out.append(None)
+            continue
         m = loc.Transformation()
         v = np.array([_pt(tri.Node(i).Transformed(m)) for i in range(1, tri.NbNodes() + 1)])
         t = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], dtype=np.int64) - 1
         out.append(v[t[:, ::-1]] if f.Orientation() == TopAbs_REVERSED else v[t])
-    return np.concatenate(out)
+    return out
 
 
 def mesh_points(shape, tolerance_mm: float = 0.05) -> np.ndarray:

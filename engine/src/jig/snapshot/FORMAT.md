@@ -79,7 +79,7 @@ STEP files from the earlier import; `jig fusion-import-changes OLD NEW` says wha
 | `part_number` | Parsed goBILDA or REV number (`vendor`, `sku`, `series`, `kind`, `attributes`), or null. |
 | `document`, `linked` | Which source document holds it, and whether it is linked in from there (not editable here). |
 | `bodies[]` | `name`, `material` (null: none recorded), `density_g_per_cm3`, `mass_g`, `volume_mm3`, `hidden`. |
-| `geometry` | `step`, `brep` (relative paths), `mesh` (offsets into the mesh arrays, and the mesh's part-frame box) and, from 1.1, `box_min_mm` / `box_max_mm`: the exact part's part-frame box grown by 1e-6 mm, so it always contains the part. Null for a pure sub-assembly. A mesh-only part has `stl` (one file per solid body) instead of `step`, `mesh_only: true` and `mesh_deviation_mm`: its BREP is a polyhedral solid sewn from the triangles, good to that deviation, with no exact faces or holes. |
+| `geometry` | `step`, `brep` (relative paths), `mesh` (offsets into the mesh arrays, and the mesh's part-frame box) and, from 1.1, `box_min_mm` / `box_max_mm`: the exact part's part-frame box grown by 1e-6 mm, so it always contains the part; `faces_not_meshed`: how many of its faces the kernel could not mesh, which are missing from the coarse mesh (null when not recorded; the audit covers them itself, see docs/modules/audit.md). Null for a pure sub-assembly. A mesh-only part has `stl` (one file per solid body) instead of `step`, `mesh_only: true` and `mesh_deviation_mm`: its BREP is a polyhedral solid sewn from the triangles, good to that deviation, with no exact faces or holes. |
 | `source` | The source CAD's own numbers for the part: `volume_mm3`, `bbox_min_mm`, `bbox_max_mm`, `face_count`, `com_mm`, `mass_g`, `area_mm2`. `verify` recomputes these. |
 | `source_id` | The source CAD's persistent component id (Fusion's `Component.id`); the same part across re-imports. |
 | `fingerprint` | Hash of the source's own numbers (body names, materials, volumes, areas, faces, box). It changes when the part's geometry does; a re-import fetches only parts whose fingerprint changed. |
@@ -149,7 +149,8 @@ What the team knows that the CAD does not show. Written by `jig snapshot poses`,
   `geometry.box_min_mm` / `box_max_mm`. A 1.0 snapshot still loads: with no team file there
   are no named poses and nothing marked as differing, and with no exact box the loader uses
   the mesh box grown by the mesh tolerance (`manifest.mesh_tolerance_mm`, 0.5 mm if absent),
-  which also contains the part. The loader also gives the kinematic roots
+  which also contains the part unless the mesh has a gap (the audit then says that the snapshot
+  has to be prepared again). `geometry.faces_not_meshed` was added later within 1.1. The loader also gives the kinematic roots
   (`kinematic_roots()`) and the joint tree (`joint_tree()`) as public API, and every loader,
   overlay and kinematics error carries a `fix`. A folder without `manifest.json` is refused
   as `not_a_snapshot`, naming what the folder holds.

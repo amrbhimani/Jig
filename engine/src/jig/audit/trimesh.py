@@ -116,16 +116,28 @@ def triangle_pairs(A: np.ndarray, B: np.ndarray) -> tuple[np.ndarray, np.ndarray
 def closed(T: np.ndarray, tol_mm: float = 1e-4) -> bool:
     """Is the triangle soup T (n,3,3) a closed surface that faces one way: every edge run as often in
     one direction as in the other? Corners within tol_mm (on its grid) are one point."""
+    return bool(len(T)) and not open_triangles(T, tol_mm).any()
+
+
+def open_triangles(T: np.ndarray, tol_mm: float = 1e-4) -> np.ndarray:
+    """Which triangles of the soup T (n,3,3) have an edge that is not run as often in one direction
+    as in the other (closed)?"""
     if not len(T):
-        return False
+        return np.zeros(0, dtype=bool)
     _, inv = np.unique(np.round(T.reshape(-1, 3) / tol_mm).astype(np.int64), axis=0, return_inverse=True)
     t = inv.reshape(-1, 3)
     n = int(t.max()) + 1
     e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
-    e = e[e[:, 0] != e[:, 1]]
+    own = np.tile(np.arange(len(t)), 3)
+    real = e[:, 0] != e[:, 1]
+    e, own = e[real], own[real]
     lo, hi = e.min(axis=1), e.max(axis=1)
     _, k = np.unique(lo * n + hi, return_inverse=True)
-    return not np.bincount(k.reshape(-1), weights=np.where(e[:, 0] < e[:, 1], 1.0, -1.0)).any()
+    k = k.reshape(-1)
+    bad = np.bincount(k, weights=np.where(e[:, 0] < e[:, 1], 1.0, -1.0)) != 0
+    out = np.zeros(len(t), dtype=bool)
+    out[own[bad[k]]] = True
+    return out
 
 
 LEAF = 8  # triangles per leaf of the box trees

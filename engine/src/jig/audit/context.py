@@ -448,6 +448,7 @@ class Ctx:
             zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and found[p].get("inside") is None]
             over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
             stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
+                     "open_meshes": {c: n for r in found.values() if isinstance(r, dict) for c, n in r.get("open_meshes", {}).items()},
                      "overlap_booleans": len(zero), "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
                      "contact_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in found.values() if isinstance(r, dict)), 1),
                      "overlap_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in over.values() if isinstance(r, dict)), 1)}

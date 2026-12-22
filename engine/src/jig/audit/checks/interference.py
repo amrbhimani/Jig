@@ -22,6 +22,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     from jig.audit import geom
 
     pairs = ctx.pairs()
+    _boxes_from_open_meshes(ctx, report)
     contacts: dict[str, int] = {}
     excluded = []
     deferred = []
@@ -155,6 +156,28 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def _boxes_from_open_meshes(ctx: Ctx, report) -> None:
+    """A snapshot of format 1.0 has no exact part boxes, only those of the coarse meshes. Where such a mesh
+    has a gap its box may leave out some of the part, so pairs near it may never have been looked at."""
+    from jig.audit import contact, trimesh
+
+    old = []
+    for cid in sorted({ctx.occ[o].component for o in ctx.geom_ids}):
+        g = ctx.snap.components[cid].geometry
+        if (g.box_min_mm is None or g.box_max_mm is None) and not contact.mesh_only(ctx, cid):
+            v, t = ctx.snap.local_mesh(cid)
+            if not trimesh.closed(np.asarray(v, dtype=np.float64)[np.asarray(t, dtype=np.int64)]):
+                old.append(cid)
+    parts = [o for o in ctx.geom_ids if ctx.occ[o].component in set(old) and ctx.in_focus([o])]
+    if parts:
+        report.unknowns.append(unknown(
+            "interference", "part_box_not_known",
+            f"The snapshot was prepared by an older version, and the coarse meshes of {len(old)} kinds of part ({len(parts)} parts) have gaps: "
+            f"what touches them there may have been missed. Run `jig snapshot prepare {ctx.snap.root}` and audit again.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"parts": len(parts), "components": len(old)},
+            reason="no exact box for a part whose mesh is not closed"))
 
 
 def depth_task(ctx: Ctx, task) -> dict | None:

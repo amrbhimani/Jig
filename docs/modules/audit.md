@@ -176,7 +176,9 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   1. Mesh: the snapshot's coarse meshes, in chunks of 128 nearby triangles, go through
      OpenCascade's triangle proximity search with the window contact tolerance + 1.5 x (both mesh
      tolerances). No chunk within the window: the parts do not touch. The window allows each
-     mesh 1.5 times its tolerance from its surface.
+     mesh 1.5 times its tolerance from its surface. A part whose coarse mesh is not closed (a face did
+     not mesh, or not whole) is meshed again, and what still fails is covered by the untrimmed patch of
+     surface or the face's box (`contact.covering_mesh`), so a gap never reads as "nothing there".
   2. Faces: when the faces whose boxes meet a near chunk are all planes, cylinders, cones,
      spheres or tori and their box-near pairs number at most 50, each pair is measured exactly
      (OpenCascade) in order of box distance. Otherwise those faces are meshed finely (0.03 mm, once per face)

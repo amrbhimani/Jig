@@ -81,6 +81,12 @@ line in the README again.
   marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
   (`overlap_below_mm`, 0.17 mm); and what cannot be told is unknown, never clear.
 - Two faces whose distance the kernel cannot measure no longer make their parts "apart".
+- A contact or a clash at a face that is missing from a part's coarse mesh is found. Some faces of real
+  parts do not mesh, and the audit's first stage took the gap for empty space. 26 of a real robot's 365
+  parts have such a gap; none of their 470 close pairs had been missed. It holds for snapshots prepared
+  before this version. Only one of format 1.0, which has no exact part boxes, has to be prepared again,
+  and the audit says so. `prepare` now records the number of faces left out (`geometry.faces_not_meshed`),
+  and the audit lists the parts (`checked.interference.pair_stage.open_meshes`).
 
 ### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
 - The id of a subassembly, such as `Lift:1`, now stands for every part under it. Before, it was
