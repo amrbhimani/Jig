@@ -2,8 +2,8 @@
 
 The distance between two triangles is the smallest of: each vertex of one to the other triangle,
 each edge of one to each edge of the other, and zero when an edge of one crosses the other. Over
-two meshes, only triangle pairs whose boxes are within the window are measured (sweep and prune
-along x)."""
+two meshes, only triangle pairs whose boxes are within the window are measured, a bounded number at a
+time (_Search)."""
 
 from __future__ import annotations
 
@@ -150,72 +150,90 @@ def _far(l1, h1, l2, h2, i, j) -> float:
     return float(np.sqrt((f * f).sum(1).min()))
 
 
-def _candidates(A: np.ndarray, B: np.ndarray, window: float, shrink: bool = False) -> tuple[np.ndarray, np.ndarray]:
-    """Index pairs whose triangle boxes are within `window`, by walking the two box trees together
-    (vectorized level by level). With shrink, the window also narrows at each level to the closest
-    pair's upper bound (_far): what is left holds the closest triangle pair (branch and bound)."""
-    if not len(A) or not len(B):
-        return np.zeros(0, int), np.zeros(0, int)
-    la, ha = A.min(axis=1), A.max(axis=1)
-    lb, hb = B.min(axis=1), B.max(axis=1)
-    oa, LA = _tree(la, ha)
-    ob, LB = _tree(lb, hb)
-    ka, kb = len(LA) - 1, len(LB) - 1
-    i = np.zeros(1, dtype=np.int64)
-    j = np.zeros(1, dtype=np.int64)
-    if not _near(*LA[ka], *LB[kb], i, j, window)[0]:
-        return np.zeros(0, int), np.zeros(0, int)
-    while ka > 0 or kb > 0:
-        if ka > 0 and (ka >= kb or kb == 0):
-            ka -= 1
-            n = len(LA[ka][0])
-            i = np.concatenate([2 * i, 2 * i + 1])
-            j = np.concatenate([j, j])
-            ok = i < n
-        else:
-            kb -= 1
-            n = len(LB[kb][0])
-            j = np.concatenate([2 * j, 2 * j + 1])
-            i = np.concatenate([i, i])
-            ok = j < n
-        i, j = i[ok], j[ok]
-        k = _near(*LA[ka], *LB[kb], i, j, window)
-        i, j = i[k], j[k]
-        if not len(i):
-            return np.zeros(0, int), np.zeros(0, int)
-        if shrink:
-            window = min(window, _far(*LA[ka], *LB[kb], i, j))
-            k = _near(*LA[ka], *LB[kb], i, j, window)
-            i, j = i[k], j[k]
-    # leaf pairs to triangle pairs (positions in the sorted orders)
-    off = np.arange(LEAF)
-    ti = (i[:, None, None] * LEAF + off[None, :, None]).repeat(LEAF, axis=2).reshape(-1)
-    tj = (j[:, None, None] * LEAF + off[None, None, :]).repeat(LEAF, axis=1).reshape(-1)
-    ok = (ti < len(oa)) & (tj < len(ob))
-    ti, tj = oa[ti[ok]], ob[tj[ok]]
-    k = _near(la, ha, lb, hb, ti, tj, window)
-    ti, tj = ti[k], tj[k]
-    if shrink and len(ti):
-        window = min(window, _far(la, ha, lb, hb, ti, tj))
-        k = _near(la, ha, lb, hb, ti, tj, window)
-        ti, tj = ti[k], tj[k]
-    return ti, tj
+NODE_PAIRS = 16_384  # pairs of tree nodes held in one block of the search
+LEAF_PAIRS = 1024  # leaf pairs opened at a time (LEAF x LEAF triangle pairs each)
+ROUNDING_MM = 1e-9  # a distance used as a window is widened by this, so that rounding never drops the pair it came from
 
 
-def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf, batch: int = 200_000):
+class _Search:
+    """The triangle pairs of A and B whose boxes are within `window`, a bounded number at a time.
+
+    The two box trees are walked together depth first, in blocks of at most NODE_PAIRS pairs of
+    nodes, the nearest first; the caller may narrow the window (`reach`) as it learns more, and what
+    is then too far is dropped unopened. What is held at once does not grow with the number of
+    pairs: a wide window between two fine meshes has hundreds of millions (13 GB on a real robot,
+    when they were listed). The order depends only on the two meshes, so results that tie are
+    settled the same way every time."""
+
+    def __init__(self, A: np.ndarray, B: np.ndarray, window: float, shrink: bool = False) -> None:
+        self.A, self.B, self.window, self.shrink = A, B, float(window), shrink
+
+    def reach(self, distance: float) -> None:
+        """Only pairs that may be as near as `distance` matter from now on."""
+        self.window = min(self.window, distance + ROUNDING_MM)
+
+    def __iter__(self):
+        A, B = self.A, self.B
+        if not len(A) or not len(B):
+            return
+        la, ha, lb, hb = A.min(axis=1), A.max(axis=1), B.min(axis=1), B.max(axis=1)
+        oa, LA = _tree(la, ha)
+        ob, LB = _tree(lb, hb)
+        off = np.arange(LEAF)
+        zero = np.zeros(1, dtype=np.int64)
+        stack = [(len(LA) - 1, len(LB) - 1, zero, zero)]
+        while stack:
+            ka, kb, i, j = stack.pop()
+            g = np.maximum(np.maximum(LA[ka][0][i] - LB[kb][1][j], LB[kb][0][j] - LA[ka][1][i]), 0.0)
+            g = (g * g).sum(1)
+            k = g <= self.window * self.window
+            i, j, g = i[k], j[k], g[k]
+            if not len(i):
+                continue
+            size = LEAF_PAIRS if ka == 0 and kb == 0 else NODE_PAIRS
+            if len(i) > size:  # the nearest half is looked at first
+                order = np.argsort(g, kind="stable")
+                half = len(i) // 2
+                stack.append((ka, kb, i[order[half:]], j[order[half:]]))
+                stack.append((ka, kb, i[order[:half]], j[order[:half]]))
+                continue
+            if ka == 0 and kb == 0:
+                ti = (i[:, None, None] * LEAF + off[None, :, None]).repeat(LEAF, axis=2).reshape(-1)
+                tj = (j[:, None, None] * LEAF + off[None, None, :]).repeat(LEAF, axis=1).reshape(-1)
+                ok = (ti < len(oa)) & (tj < len(ob))
+                ti, tj = oa[ti[ok]], ob[tj[ok]]
+                k = _near(la, ha, lb, hb, ti, tj, self.window)
+                if k.any():
+                    yield ti[k], tj[k]
+                continue
+            if ka > 0 and (ka >= kb or kb == 0):
+                ka -= 1
+                i, j = np.concatenate([2 * i, 2 * i + 1]), np.concatenate([j, j])
+                ok = i < len(LA[ka][0])
+            else:
+                kb -= 1
+                i, j = np.concatenate([i, i]), np.concatenate([2 * j, 2 * j + 1])
+                ok = j < len(LB[kb][0])
+            i, j = i[ok], j[ok]
+            if self.shrink:
+                self.reach(_far(*LA[ka], *LB[kb], i, j))
+            stack.append((ka, kb, i, j))
+
+
+def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf):
     """(distance, point on A, point on B) of two triangle soups (n,3,3) when they come within
-    `window` (by default, whatever their distance), else None."""
-    ia, jb = _candidates(A, B, window, shrink=True)
-    if not len(ia):
-        return None
+    `window` (by default, whatever their distance), else None. Memory does not grow with the number
+    of near triangle pairs (_Search)."""
     best = (np.inf, None, None)
-    for s in range(0, len(ia), batch):
-        d, pa, pb = triangle_pairs(A[ia[s : s + batch]], B[jb[s : s + batch]])
+    search = _Search(A, B, window, shrink=True)
+    for i, j in search:
+        d, pa, pb = triangle_pairs(A[i], B[j])
         k = int(np.argmin(d))
         if d[k] < best[0]:
             best = (float(d[k]), pa[k], pb[k])
-        if best[0] == 0.0:
-            break
+            if best[0] == 0.0:
+                break
+            search.reach(best[0])
     return best if best[0] <= window else None
 
 
@@ -228,13 +246,26 @@ def point_inside(p: np.ndarray, T: np.ndarray) -> bool:
     return bool(int(hit.sum()) % 2 == 1)
 
 
-def pair_distances(A: np.ndarray, B: np.ndarray, window: float, batch: int = 200_000):
-    """Every triangle pair (i into A, j into B) whose boxes are within `window`, with its distance
-    and closest points."""
-    ia, jb = _candidates(A, B, window)
-    d = np.empty(len(ia))
-    pa = np.empty((len(ia), 3))
-    pb = np.empty((len(ia), 3))
-    for s in range(0, len(ia), batch):
-        d[s : s + batch], pa[s : s + batch], pb[s : s + batch] = triangle_pairs(A[ia[s : s + batch]], B[jb[s : s + batch]])
-    return ia, jb, d, pa, pb
+def owner_distances(A: np.ndarray, B: np.ndarray, own_a: np.ndarray, own_b: np.ndarray, window: float, slack: float = np.inf):
+    """The closest triangles of every two owners (the faces that triangles own_a, own_b of A and B
+    belong to) that come within `window`: (owner in A, owner in B, distance), nearest first. With
+    `slack`, only owners within that much of the closest two are sought: some farther ones may be
+    listed as well. Only one distance per pair of owners is kept, however many triangles are near."""
+    keys, least = np.zeros(0, dtype=np.int64), np.zeros(0)
+    if not len(A) or not len(B):
+        return keys, keys, least
+    n = int(own_b.max()) + 1
+    search = _Search(A, B, window)
+    for i, j in search:
+        d, _, _ = triangle_pairs(A[i], B[j])
+        k = d <= window
+        keys, least = np.concatenate([keys, own_a[i[k]].astype(np.int64) * n + own_b[j[k]]]), np.concatenate([least, d[k]])
+        order = np.lexsort((least, keys))
+        keys, least = keys[order], least[order]
+        first = np.ones(len(keys), dtype=bool)
+        first[1:] = keys[1:] != keys[:-1]
+        keys, least = keys[first], least[first]
+        if len(least):
+            search.reach(float(least.min()) + slack)
+    order = np.lexsort((keys, least))
+    return keys[order] // n, keys[order] % n, least[order]

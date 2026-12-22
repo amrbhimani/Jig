@@ -286,18 +286,42 @@ def box_gap(lo1, hi1, lo2, hi2) -> np.ndarray:
     return np.sqrt((g * g).sum(axis=-1))
 
 
-def _pairs_within(lo1, hi1, lo2, hi2, tol: float, block: int = 2048) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Index pairs (i, j) whose boxes are within tol, with the box gap."""
-    ii, jj, dd = [], [], []
+BOX_PAIRS = 250_000  # box pairs compared at a time
+
+
+def _box_blocks(lo1, hi1, lo2, hi2, tol: float):
+    """(start, i, j, gap) of the index pairs whose boxes are within tol, for blocks of the first
+    boxes small enough that at most about BOX_PAIRS pairs are compared at once."""
+    block = max(1, BOX_PAIRS // max(1, len(lo2)))
     for s in range(0, len(lo1), block):
         D = box_gap(lo1[s : s + block, None], hi1[s : s + block, None], lo2[None], hi2[None])
         i, j = np.nonzero(D <= tol)
-        ii.append(i + s)
+        yield i + s, j, D[i, j]
+
+
+def _pairs_within(lo1, hi1, lo2, hi2, tol: float, most: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Index pairs (i, j) whose boxes are within tol, with the box gap; it may stop once it has
+    more than `most`."""
+    ii, jj, dd = [np.zeros(0, int)], [np.zeros(0, int)], [np.zeros(0)]
+    n = 0
+    for i, j, d in _box_blocks(lo1, hi1, lo2, hi2, tol):
+        ii.append(i)
         jj.append(j)
-        dd.append(D[i, j])
-    if not ii:
-        return np.zeros(0, int), np.zeros(0, int), np.zeros(0)
+        dd.append(d)
+        n += len(i)
+        if most is not None and n > most:
+            break
     return np.concatenate(ii), np.concatenate(jj), np.concatenate(dd)
+
+
+def _any_within(lo1, hi1, lo2, hi2, tol: float) -> tuple[np.ndarray, np.ndarray]:
+    """Indices of the first boxes within tol of any second box, and of the second within tol of any
+    first. (The pairs themselves, of which there can be millions, are not kept.)"""
+    m1, m2 = np.zeros(len(lo1), dtype=bool), np.zeros(len(lo2), dtype=bool)
+    for i, j, _ in _box_blocks(lo1, hi1, lo2, hi2, tol):
+        m1[i] = True
+        m2[j] = True
+    return np.nonzero(m1)[0], np.nonzero(m2)[0]
 
 
 # ---------------------------------------------------------------- stages
@@ -320,10 +344,10 @@ def near_chunks(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray, window: flo
     kb = np.nonzero(box_gap(lb, hb, la.min(axis=0), ha.max(axis=0)) <= window)[0]
     if not len(ka) or not len(kb):
         return None
-    i, j, _ = _pairs_within(la[ka], ha[ka], lb[kb], hb[kb], window)
+    i, j = _any_within(la[ka], ha[ka], lb[kb], hb[kb], window)
     if not len(i):
         return None
-    ka, kb = ka[np.unique(i)], kb[np.unique(j)]
+    ka, kb = ka[i], kb[j]
 
     def compound(c, ks, P):
         comp = TopoDS_Compound()
@@ -350,8 +374,7 @@ def near_chunks(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray, window: flo
 def _faces_near(ctx, o: str, P: np.ndarray, nlo: np.ndarray, nhi: np.ndarray, grow: float):
     _, lo, hi = faces(ctx, ctx.occ[o].component)
     wl, wh = world_boxes(lo, hi, P)
-    i, _, _ = _pairs_within(wl, wh, nlo, nhi, grow)
-    keep = np.unique(i)
+    keep, _ = _any_within(wl, wh, nlo, nhi, grow)
     return keep, wl[keep], wh[keep]
 
 
@@ -408,8 +431,8 @@ def _side(ctx, o: str, P, near_lo, near_hi, chunk_idx, other_lo, other_hi, tol: 
     if len(ks):
         # the other part's chunk boxes are of its coarse mesh, which may lie up to its mesh
         # tolerance inside its surface
-        i, _, _ = _pairs_within(lo, hi, other_lo, other_hi, tol + MESH_SAFETY * pad)
-        ks, lo, hi = ks[np.unique(i)], lo[np.unique(i)], hi[np.unique(i)]
+        i, _ = _any_within(lo, hi, other_lo, other_hi, tol + MESH_SAFETY * pad)
+        ks, lo, hi = ks[i], lo[i], hi[i]
     Ts, own, bad = [], [], []
     for k, l_, h_ in zip(ks.tolist(), lo, hi):
         T = _fine(ctx, cid, k)
@@ -501,8 +524,8 @@ def _mesh_distance(ctx, ca: str, cb: str, Pa, Pb, la, ha, lb, hb):
     vb = _world(B["v"][B["t"][rb * CHUNK_TRIANGLES].reshape(-1)], Pb)
     U = float(np.sqrt(((va[:, None] - vb[None]) ** 2).sum(-1).min())) + 1e-9
     ka, kb = np.nonzero(ga <= U)[0], np.nonzero(gb <= U)[0]
-    i, j, _ = _pairs_within(la[ka], ha[ka], lb[kb], hb[kb], U)
-    ka, kb = ka[np.unique(i)], kb[np.unique(j)]
+    i, j = _any_within(la[ka], ha[ka], lb[kb], hb[kb], U)
+    ka, kb = ka[i], kb[j]
 
     def tris(c, ks, P):
         rows = np.concatenate([np.arange(k * CHUNK_TRIANGLES, min((k + 1) * CHUNK_TRIANGLES, len(c["t"]))) for k in ks])
@@ -584,10 +607,15 @@ def _measured(ctx, a, b, ca, cb, Pa, Pb, la, ha, lb, hb, moa: bool, mob: bool, d
     elif not exact and dm - dev > window:
         r = Dist(dm - dev, exact=False)
     else:
-        w = dm + dev + 1e-9 if exact else window
-        if exact and (moa or mob):
+        w = dm + dev + 1e-9  # the surfaces are no farther apart than this
+        if moa or mob:
             w += MESH_SAFETY * FINE_MM  # the exact side is measured on its fine mesh
+        if not exact:
+            w = min(w, window)
         best = _staged(ctx, a, b, Pa, Pb, w, {"exact_face_pairs": 0})
+        if best[0] > w and not exact and w < window:  # a coarse mesh further off than allowed for: look in the whole window
+            w = window
+            best = _staged(ctx, a, b, Pa, Pb, w, {"exact_face_pairs": 0})
         if best[0] <= w:
             r = Dist(best[0], best[1], best[2])
         elif exact:  # cannot happen: the surfaces lie within w of the meshes
@@ -609,12 +637,18 @@ def _direct(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
     ca, cb = ctx.occ[a].component, ctx.occ[b].component
     ia, la, ha = _faces_near(ctx, a, Pa, near[0], near[1], MESH_SAFETY * pad)
     jb, lb, hb = _faces_near(ctx, b, Pb, near[2], near[3], MESH_SAFETY * pad)
-    i, j, g = _pairs_within(la, ha, lb, hb, tol)
     # face pairs whose surfaces alone keep them farther apart than tol (a shaft in a clearance
-    # hole: coaxial cylinders) need no measuring; with none left, the parts are apart
-    keep = surface_bounds(ctx, ca, ia[i], Pa, cb, jb[j], Pb) <= tol
-    stats["surface_pairs"] = stats.get("surface_pairs", 0) + int((~keep).sum())
-    i, j, g = i[keep], j[keep], g[keep]
+    # hole: coaxial cylinders) need no measuring; with none left, the parts are apart. More than
+    # DIRECT_PAIRS of the others is too many for this path, so no more than that are gathered
+    kept, n = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0))], 0
+    for i, j, g in _box_blocks(la, ha, lb, hb, tol):
+        keep = surface_bounds(ctx, ca, ia[i], Pa, cb, jb[j], Pb) <= tol
+        stats["surface_pairs"] = stats.get("surface_pairs", 0) + int((~keep).sum())
+        kept.append((i[keep], j[keep], g[keep]))
+        n += int(keep.sum())
+        if n > DIRECT_PAIRS:
+            return False, None
+    i, j, g = (np.concatenate(x) for x in zip(*kept))
     if len(i) > DIRECT_PAIRS or not analytic(ctx, ca)[ia[i]].all() or not analytic(ctx, cb)[jb[j]].all():
         return False, None
     stats["faces"] = [len(np.unique(i)), len(np.unique(j))]
@@ -651,20 +685,16 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
     exact side's fine-mesh deviation): the mesh is all there is of the one part, so an exact search
     against each of its triangles (thousands of tiny faces) would cost much and say no more.
     Findings that involve a mesh-only part are marked approximate (jig.audit.run)."""
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.Extrema import Extrema_ExtFlag_MIN
 
     from jig.audit import geom, trimesh
 
     best = (np.inf, None, None)
     dev = A["dev"] + B["dev"]
-    i = j = d = np.zeros(0)
-    if len(A["T"]) and len(B["T"]):
-        i, j, d, pa, pb = trimesh.pair_distances(A["T"], B["T"], tol + dev)
-        stats["triangle_pairs"] = len(i)
-        if len(d) and (dev == 0.0 or A["dev"] == 0.0 or B["dev"] == 0.0):
-            k = int(np.argmin(d))
-            best = (float(d[k]), pa[k], pb[k])
+    approximate = A["dev"] == 0.0 or B["dev"] == 0.0
+    if approximate and len(A["T"]) and len(B["T"]):
+        found = trimesh.mesh_distance(A["T"], B["T"], tol + dev)
+        if found is not None:
+            best = found
             if dev > 0.0:
                 stats["approximate"] = True
     ca, cb = ctx.occ[a].component, ctx.occ[b].component
@@ -674,17 +704,17 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
             return _tri_face(side["T"][tri])
         return geom.place(faces(ctx, cid)[0][own], P)
 
+    def near_faces(slack: float) -> list:
+        """The face pairs whose fine meshes come within tol + dev, and within slack of the closest two."""
+        fa_, fb_, d = trimesh.owner_distances(A["T"], B["T"], A["own"], B["own"], tol + dev, slack)
+        return [(float(x) - dev, float(x), ("a", int(p), -1), ("b", int(q), -1)) for p, q, x in zip(fa_, fb_, d)]
+
     jobs = []  # (lower bound, order key, face a, face b)
-    if dev > 0.0 and len(d) and A["dev"] > 0.0 and B["dev"] > 0.0:
-        oa, ob = A["own"][i], B["own"][j]
-        # one entry per face pair (a mesh-only triangle is its own face): its closest triangle pair
-        ka = np.where(oa < 0, -1 - i, oa)
-        kb = np.where(ob < 0, -1 - j, ob)
-        order = np.lexsort((d, kb, ka))
-        first = np.ones(len(order), dtype=bool)
-        first[1:] = (ka[order][1:] != ka[order][:-1]) | (kb[order][1:] != kb[order][:-1])
-        for n in order[first]:
-            jobs.append((float(d[n]) - dev, float(d[n]), ("a", int(oa[n]), int(i[n])), ("b", int(ob[n]), int(j[n]))))
+    if not approximate:
+        # the surfaces are within dev of the meshes: no farther apart than the closest triangles
+        # plus dev, so face pairs whose triangles are 2 dev beyond those cannot be the closest
+        jobs = near_faces(2 * dev + 1e-6)
+    closest = jobs[0][1] if jobs else np.inf
     for side, other, tag in ((A, B, "a"), (B, A, "b")):
         for k, l_, h_ in side["bad"]:
             lo_o, hi_o = other["T"].min(axis=1), other["T"].max(axis=1)
@@ -702,8 +732,22 @@ def _closest(ctx, a, b, Pa, Pb, A: dict, B: dict, tol: float, stats: dict):
             for k2, l2, h2 in other["bad"]:
                 if tag == "a" and float(box_gap(l_, h_, l2, h2)) <= tol:
                     jobs.append((float(box_gap(l_, h_, l2, h2)), 0.0, ("a", k, -1), ("b", k2, -1)))
+    best = _measure_jobs(jobs, best, face, A, B, Pa, Pb, ca, cb, tol, stats)
+    if best[0] > closest + dev:  # not where the meshes had it: leave nothing out
+        best = _measure_jobs(near_faces(np.inf), best, face, A, B, Pa, Pb, ca, cb, tol, stats)
+    return best
+
+
+def _measure_jobs(jobs: list, best: tuple, face, A: dict, B: dict, Pa, Pb, ca: str, cb: str, tol: float, stats: dict):
+    """The closest of `best` and the face pairs in jobs, (lower bound, order key, face a, face b),
+    measured exactly in order while their lower bounds allow."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.Extrema import Extrema_ExtFlag_MIN
+
+    from jig.audit import geom
+
     jobs.sort(key=lambda x: (x[1], x[0]))
-    stats["face_pairs"] = len(jobs)
+    stats["face_pairs"] = max(stats.get("face_pairs", 0), len(jobs))
     for lb, _, fa_, fb_ in jobs:
         if lb > min(best[0], tol) or best[0] <= TOUCH_MM:
             continue

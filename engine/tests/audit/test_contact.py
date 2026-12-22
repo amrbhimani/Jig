@@ -199,6 +199,26 @@ def test_distance_at_any_placement(contacts_dir):
     assert r.exact and r.distance_mm == 0.0
 
 
+def test_a_wide_window_needs_little_memory(contacts_dir):
+    """The combined search first asks for distances within the travel of a whole cell of the two
+    joints, tens of millimetres: nearly every triangle of both parts is that near. The answer is the
+    one a narrow window gives, and what is held stays small."""
+    import tracemalloc
+
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    for a, b in [("Dome:1", "Plate:1"), ("Dome:1", "Post:1"), ("Dome:1", "Roller:1")]:
+        Pa, Pb = ctx.placement(a), ctx.placement(b)
+        contact.clear_caches()
+        tracemalloc.start()
+        r = contact.distance(ctx, a, b, Pa, Pb, window=150.0)
+        mb = tracemalloc.get_traced_memory()[1] / 2**20
+        tracemalloc.stop()
+        assert r.exact and r.distance_mm == pytest.approx(geom.distance(ctx.shape(a), ctx.shape(b)).distance_mm, abs=1e-6)
+        assert mb < 100, (a, b)
+
+
 def test_a_failed_boolean_is_an_unknown_not_a_pass(contacts_dir, monkeypatch):
     """When the kernel cannot compute a shared volume (it fails on some platforms where it works on
     others), the pair is not measured: an unknown, never a contact with no overlap."""
