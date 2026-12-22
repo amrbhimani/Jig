@@ -258,8 +258,8 @@ From the exact distance, the shared volume and the round faces of the two parts:
   whose depth was not measured is reported with its volume and the reason.
 - The touch floor: an overlap under 0.1 mm³ whose measured depth is under 0.005 mm, and each separate piece
   of it no thicker than that (twice its volume over its surface), is two surfaces drawn in one place. It is
-  a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps,
-  combined searches and named poses treat the pair as any that touches, so a deeper clash on the way is
+  a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps
+  and combined searches treat the pair as any that touches, so a deeper clash on the way is
   found. An overlap whose depth was not measured is a finding, and so is one of a part asked about
   (`focus`) or a new part.
 - A pair that already clashes in the saved pose is not swept or searched: `clashing_pairs_not_swept` is an

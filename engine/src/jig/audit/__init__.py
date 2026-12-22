@@ -137,8 +137,11 @@ def run(
         if all_poses:
             from jig.audit.checks import poses as extra
 
+            before = len(report.findings)
+
             t = begin("poses")
             extra.run(ctx, report, enabled, all_poses)
+            _touches_in_motion(ctx, report, "interference", before)
             times["poses"] = time.perf_counter() - t
         _mark_approximate(ctx, report.findings)
         rank(report.findings)
@@ -195,7 +198,7 @@ def run(
     return report
 
 
-def _touches_in_motion(ctx, report, check: str) -> None:
+def _touches_in_motion(ctx, report, check: str, start: int = 0) -> None:
     """A pair under the touch floor in the saved pose is swept like any that touches. Where moving it finds
     nothing deeper than the floor either (a carriage drawn 0.002 mm into its rail, all along), it stays a touch."""
     from jig.audit.checks.interference import SKIN_MM, protected
@@ -206,8 +209,8 @@ def _touches_in_motion(ctx, report, check: str) -> None:
         p = pairs.get((a, b) if a < b else (b, a))
         return p is not None and p.skin and not protected(ctx, a, b)
 
-    keep = []
-    for f in report.findings:
+    keep = report.findings[:start]
+    for f in report.findings[start:]:
         if f["check"] == check and f["numbers"].get("overlap_depth_mm", 1.0) < SKIN_MM:
             ps = f["parts"]
             hit = ([k[1:] for k, r in ctx.sweeps.items() if isinstance(k, tuple) and r.get("clashes") and k[1] in ps and k[2] in ps]
@@ -231,7 +234,8 @@ def _clashing_pairs_not_swept(ctx, report) -> None:
         left = []
         for a, b in info.get("pairs_overlapping_in_saved_pose_left_to_static") or []:
             p = pairs.get((a, b) if a < b else (b, a))
-            if p is not None and p.kind not in INTENDED_OVERLAP and ctx.in_focus([a, b]):
+            listed = info.get("overlapping_pairs_not_swept") or []  # the motion check has said it of these itself
+            if p is not None and p.kind not in INTENDED_OVERLAP and ctx.in_focus([a, b]) and (a, b) not in listed:
                 left.append((a, b))
         if not left:
             continue
@@ -239,7 +243,7 @@ def _clashing_pairs_not_swept(ctx, report) -> None:
         report.unknowns.append(unknown(
             "motion", "clashing_pairs_not_swept",
             f"{len(left)} pair{'s' if len(left) > 1 else ''} of parts that already overlap{'' if len(left) > 1 else 's'} in the saved pose "
-            f"{'were' if len(left) > 1 else 'was'} not checked as {label} moves, alone, with another joint or in a named pose: "
+            f"{'were' if len(left) > 1 else 'was'} not checked as {label} moves, alone or with another joint: "
             "a deeper clash, or one elsewhere, is possible.",
             parts=parts, names=[ctx.name(o) for o in parts], joints=[info["joint"]], numbers={"pairs": len(left), "parts": len(parts)},
             reason="already overlapping in the saved pose"))

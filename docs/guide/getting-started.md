@@ -148,8 +148,8 @@ jig audit robot/snapshot --pictures robot/findings
  "more_lines":3,"more_findings":3,
  "unknowns":[
   {"kind":"clashing_pairs_not_swept","summary":"2 pairs of parts that already overlap in the saved pose
-  were not checked as Transfer B moves, alone, with another joint or in a named pose: a deeper clash,
-  or one elsewhere, is possible."},
+  were not checked as Transfer B moves, alone or with another joint: a deeper clash, or one elsewhere,
+  is possible."},
  {"kind":"joint_no_limits","summary":"The Turret joint has no limits: its real range is unknown,
   so the sweeps cover a full turn."},
  {"kind":"note_contradicts_cad","summary":"Note 'Team notes' (2026-10-02) says \"The transfer

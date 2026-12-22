@@ -271,16 +271,15 @@ def test_a_clash_in_the_saved_pose_says_motion_was_not_checked(tmp_path):
     assert u["parts"] == ["Car:1", "Rail:1"] and u["joints"] == ["Slide"] and "was not checked as Slide moves" in u["summary"]
 
 
-def test_a_named_pose_finds_a_clash_between_parts_that_touch(tmp_path):
+def test_a_thin_overlap_slid_along_in_a_named_pose_is_still_a_touch(tmp_path):
     from jig import audit
     from jig.snapshot.models import NamedPose
 
-    s = _robot(tmp_path / "snapshot", {"rail": RAIL, "car": box((25, 5, 5.0), (30, 10, 12))},
+    s = _robot(tmp_path / "snapshot", {"rail": RAIL, "car": box((25, 5, 4.998), (30, 10, 12))},
                [("Rail:1", "rail", EYE, None, True), ("Car:1", "car", EYE, None, False)],
-               joints=[_slide("Car:1", "Rail:1", 0.0, 20.0)], poses=[NamedPose(name="Out", values={"Slide": 12.0})])
-    rep = audit.run(s, checks=["interference"], workers=1)
-    (f,) = rep.findings
-    assert "In the 'Out' pose" in f["summary"] and f["numbers"]["overlap_depth_mm"] == pytest.approx(2.0, abs=0.01)
+               joints=[_slide("Car:1", "Rail:1", 0.0, 8.0)], poses=[NamedPose(name="Out", values={"Slide": 6.0})])
+    rep = audit.run(s, checks=["interference", "motion"], workers=1)
+    assert not rep.findings and rep.checked["interference"]["overlaps_counted_as_touches"]
 
 
 def test_a_thin_face_with_one_deep_pin_is_a_clash(tmp_path):

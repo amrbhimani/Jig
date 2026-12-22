@@ -143,6 +143,7 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
             continue
         nb = found[tuple(g)]
         cut_off = bool(nb) and "cut_off" in nb  # not even the meshes' distance was found in time
+        why = nb["why"] if cut_off else None
         nb = None if cut_off else nb
         about = bool(nb) and not nb["exact"]
         best = (geom.Dist(nb["distance_mm"], np.asarray(nb["point_a"]), np.asarray(nb["point_b"]), False), nb["part"], nb["nearest"]) if nb else None
@@ -157,9 +158,9 @@ def _floating(ctx: Ctx, report, checked: dict) -> None:
         else:
             summary = f"{what} {verb}."
         if about:
-            summary += f" The gap is from the meshes, within {nb['within_mm']:.1f} mm: its exact measurement was cut off by the time limit."
+            summary += f" The gap is from the meshes, within {nb['within_mm']:.1f} mm: its exact measurement {nb['why']}."
         elif cut_off:
-            summary += " How far the nearest part is was not measured: time limit."
+            summary += f" How far the nearest part is was not measured: the search {why}."
         parts = sorted(g + ([o] if o else []))
         report.findings.append(
             finding(
@@ -203,7 +204,7 @@ def _nearest(ctx: Ctx, groups: list[list[str]]) -> dict[tuple, dict | None]:
     for k in keys:
         rows = short[k]
         if not isinstance(rows, list) or not rows:
-            out[k] = None if isinstance(rows, list) else {"cut_off": True}
+            out[k] = None if isinstance(rows, list) else {"cut_off": True, "why": parallel.why_not(rows)}
             continue
         cands = []
         for low, dm, m, o, pa, pb, dev in rows:
@@ -211,12 +212,13 @@ def _nearest(ctx: Ctx, groups: list[list[str]]) -> dict[tuple, dict | None]:
             if isinstance(r, dict):
                 cands.append((r["distance_mm"], {**r, "part": m, "nearest": o, "exact": True}))
             else:
-                cands.append((dm, {"distance_mm": dm, "point_a": pa, "point_b": pb, "part": m, "nearest": o, "exact": False, "within_mm": dev}))
+                cands.append((dm, {"distance_mm": dm, "point_a": pa, "point_b": pb, "part": m, "nearest": o, "exact": False, "within_mm": dev, "why": parallel.why_not(r)}))
         best = min(cands, key=lambda c: c[0])
         # exact only if no unmeasured candidate could be nearer
-        nearer = [low for (low, *_), c in zip(rows, cands) if not c[1]["exact"] and low < best[0]]
+        unsure = [(low, c[1]["why"]) for (low, *_), c in zip(rows, cands) if not c[1]["exact"] and low < best[0]]
+        nearer = [low for low, _ in unsure]
         if best[1]["exact"] and nearer:
-            best = (best[0], {**best[1], "exact": False, "within_mm": best[0] - min(nearer)})
+            best = (best[0], {**best[1], "exact": False, "within_mm": best[0] - min(nearer), "why": f"of a part that may be nearer {min(unsure)[1]}"})
         out[k] = best[1]
     return out
 
@@ -299,10 +301,11 @@ def _duplicates(ctx: Ctx, report, checked: dict) -> None:
     occs = sorted(o for o in ctx.robot_ids if ctx.occ[o].component in set(unsure))
     if occs and ctx.in_focus(occs):
         names = sorted({ctx.snap.components[c].name for c in unsure})
+        whys = "; ".join(sorted({f"the check {w}" if (w := parallel.why_not(shared[c])) else "the geometry kernel could not compute it" for c in unsure}))
         report.unknowns.append(unknown(
             "modelling", "bodies_not_compared",
-            f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured (time limit, or the geometry "
-            f"kernel could not compute it): {', '.join(names[:6])}{' ...' if len(names) > 6 else ''}. Overlapping bodies count their volume and mass twice.",
+            f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured ({whys}): "
+            f"{', '.join(names[:6])}{' ...' if len(names) > 6 else ''}. Overlapping bodies count their volume and mass twice.",
             parts=occs[:40], names=[ctx.name(o) for o in occs[:40]], numbers={"parts": len(unsure)}, reason="body overlap not measured"))
     for o in ctx.robot_ids:
         cid = ctx.occ[o].component
