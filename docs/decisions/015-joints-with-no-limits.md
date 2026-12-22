@@ -16,7 +16,9 @@ in 10 minutes. What should be measured, and what should the report say?
    come near inside it is measured as in any sweep, and its closest approach is an exact distance. When
    only one side has a hit, the other goes on past half a turn, up to the same part from behind.
 2. The first part hit on each side is a finding at the severity it had before (a blocker), with the depth
-   and range of its clash measured over the whole turn.
+   and range of its clash measured over the whole turn. If there is no time left for that sweep, it is a finding
+   without a depth. A part met only by a few thousandths (under the touch floor, 0.005 mm) is a finding too, but
+   ends no free range: a drawing error must not turn the real clash behind it into a count.
 3. The rest is one warning per joint: how many more pairs certainly clash, how many may, and a request to
    give the joint its limits in Fusion. `checked.motion.joints` lists every such pair with the angles at
    which its surfaces can meet, told from the parts' meshes. "May" is never read as clear, and the

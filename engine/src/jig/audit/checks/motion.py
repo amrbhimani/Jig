@@ -121,22 +121,58 @@ def _drive(ctx: Ctx, a: str, b: str) -> bool:
     return k == {"gear"} or bool(k & {"belt", "chain"})
 
 
+def _real(r: dict) -> list[tuple[float, float]]:
+    """The clashes of a sweep that are more than two surfaces drawn in one place (deeper than the touch floor)."""
+    from jig.audit.checks.interference import SKIN_MM
+
+    return [(c["from"], c["to"]) for c in r["clashes"] if not (c["depth_exact"] and c["depth_mm"] < SKIN_MM)]
+
+
+def _only_grazes(r: dict, hits: dict, ab: tuple) -> bool:
+    """Is the clash that was hit first, now swept, thinner than the touch floor all the way?"""
+    at = [h["at"] for h in hits.values() if tuple(h["parts"]) == ab]
+    over = [c for c in r["clashes"] if any(c["from"] - 0.01 <= x + k <= c["to"] + 0.01 for x in at for k in (-360.0, 0.0, 360.0))]
+    real = _real(r)
+    return bool(over) and not any((c["from"], c["to"]) in real for c in over)
+
+
 def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None:
     """The free range of every joint with no limits, and what lies beyond it (jig.audit.firsthit)."""
     step = ctx.opt.sweep_step_mm
     looks = firsthit.look(ctx, spend, [(label, a, b, *per_dof[label]["range"], thr) for label, (_d, rest, _own) in free.items() for a, b, _v in rest])
     for label, (d, rest, own) in free.items():
         info = per_dof[label]
-        known = {ab: [(c["from"], c["to"]) for c in ctx.sweeps[(label, *ab)]["clashes"]] for ab in own}
-        got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
-        hit = {tuple(h["parts"]) for h in got["hits"].values()} - set(own)
-        tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
-        _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "first parts hit"))
+        known = {ab: _real(ctx.sweeps[(label, *ab)]) for ab in own}
+        swept = set(own)
+        while True:
+            got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
+            hit = {tuple(h["parts"]) for h in got["hits"].values()} - swept
+            tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
+            _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "first parts hit"))
+            swept |= hit
+            # two surfaces drawn a few thousandths into each other: a finding, but no end to a free range
+            grazed = {ab for ab in hit if _only_grazes(ctx.sweeps[(label, *ab)], got["hits"], ab)}
+            if not grazed:
+                break
+            known |= {ab: _real(ctx.sweeps[(label, *ab)]) for ab in grazed}
+            rest = [t for t in rest if t[:2] not in grazed]
+        for side, h in got["hits"].items():  # an end told by the meshes: the sweep of that pair knows it better
+            at = [side * (c["from"] if side > 0 else c["to"]) + side * k for c in ctx.sweeps[(label, *h["parts"])]["clashes"] for k in (-360.0, 0.0, 360.0)
+                  if c["from"] - 0.01 <= h["at"] - k <= c["to"] + 0.01] if not h["exact"] else []
+            if at and min(at) < side * h["at"]:
+                h["at"] = side * min(at)
+                got["free"] = (got["free"][0], h["at"]) if side > 0 else (h["at"], got["free"][1])
         info["free_range"] = list(got["free"])
         info["first_hits"] = [{f"at_{d.unit}": h["at"], "parts": h["parts"]} for _side, h in sorted(got["hits"].items())]
+        for h in got["hits"].values():
+            r = ctx.sweeps[(label, *h["parts"])]
+            if not r["clashes"]:  # the clash is certain; its sweep was not run, not finished, or lost it
+                r["hit_at"] = h["at"]
+        info["free_range_measured"] = not got["failed"] and all(h["exact"] for h in got["hits"].values()) and not any(
+            x["failed_booleans"] for rs in got["sweeps"].values() for x in rs) and not any(looks[label, a, b].get("not_looked") for a, b, _v in rest)
         clash, may = {}, {}
         for a, b, v in rest:
-            if (a, b) in hit:
+            if (a, b) in swept:
                 continue
             if (a, b) in got["failed"]:
                 _record(ctx, [(label, a, b, *got["free"], v, thr)], [got["failed"][a, b]])
@@ -293,6 +329,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "overlap": True},
             )
         )
+    _hits_without_depth(ctx, report)
     _beyond(ctx, report, per_dof)
     report.checked["motion"] = {
         "joints": per_dof,
@@ -304,6 +341,21 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def _hits_without_depth(ctx: Ctx, report) -> None:
+    """The first part a joint with no limits hits, when the sweep that says how deep did not get done: a clash all the same."""
+    for key, r in sorted((k, r) for k, r in ctx.sweeps.items() if isinstance(k, tuple) and r.get("hit_at") is not None):
+        label, a, b = key
+        d, u = dof_by_label(ctx, label), dof_by_label(ctx, label).unit
+        why = "its sweep was not run: time" if r.get("not_run") else f"its sweep {r['why']}" if r.get("timed_out_s") is not None else "its sweep could not measure it"
+        flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
+        report.findings.append(finding(
+            "motion", "warning" if flexible else "blocker", "sampled", sorted([a, b]), [ctx.name(p) for p in sorted([a, b])],
+            f"Moving {label} to {r['hit_at']:.1f} {u} drives {ctx.label(a)} into {ctx.label(b)}, the first part it hits on that side. How deep was not "
+            f"measured ({why})" + (" (a flexible part: check it is meant to deform)." if flexible else "."),
+            pose=d.pose(r["hit_at"]), numbers={f"clash_from_{u}": r["hit_at"]}, limit={"overlap_volume_mm3": 0.0},
+            hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=0.0, draw={"focus": [a, b], "label": "first part hit", "overlap": True}))
 
 
 def _beyond(ctx: Ctx, report, per_dof: dict) -> None:
@@ -324,7 +376,7 @@ def _beyond(ctx: Ctx, report, per_dof: dict) -> None:
         n, m = out["pairs_that_clash"], out["pairs_that_may_clash"]
         report.findings.append(finding(
             "motion", "warning", "inferred", parts, [ctx.name(p) for p in parts],
-            f"{label} has no limits in the CAD. It turns freely from {lo:.1f} to {hi:.1f} {u}; past that it runs moving parts into "
+            f"{label} has no limits in the CAD. {'It' if info['free_range_measured'] else 'As far as measured, it'} turns freely from {lo:.1f} to {hi:.1f} {u}; past that it runs moving parts into "
             f"others: {n} more pairs of parts clash and {m} more may (approximate, from their meshes). If it cannot turn that far, "
             f"give the joint its limits in Fusion; clearances past the free range were not measured.",
             pose=d.pose(info["first_hits"][0][f"at_{u}"]) if info["first_hits"] else {},
@@ -339,7 +391,7 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
     skipped: dict[str, list] = {}
     late: set[str] = set()
     for key, r in ctx.sweeps.items():
-        if isinstance(key, tuple) and r.get("not_run"):
+        if isinstance(key, tuple) and r.get("not_run") and r.get("hit_at") is None:  # a first hit is a finding instead
             skipped.setdefault(key[0], []).append(key[1:])
             if r.get("deadline"):
                 late.add(key[0])
@@ -391,7 +443,7 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
             numbers={"pairs": len(pairs)}, reason="shared-volume boolean failed during the sweep"))
     groups: dict[tuple, list] = {}
     for key, r in ctx.sweeps.items():
-        if isinstance(key, tuple) and r.get("timed_out_s") is not None:
+        if isinstance(key, tuple) and r.get("timed_out_s") is not None and r.get("hit_at") is None:
             label, a, b = key
             groups.setdefault((label, ctx.occ[a].component, ctx.occ[b].component), []).append((a, b, r["timed_out_s"], r["why"]))
     for (label, _ca, _cb), items in sorted(groups.items()):

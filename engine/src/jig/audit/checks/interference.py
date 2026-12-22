@@ -63,7 +63,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     found.sort(key=lambda t: (-t[2].overlap_mm3, t[0], t[1]))
     budget = None if ctx.opt.exact_cap_s is None else DEPTH_BUDGET_S * max(1, ctx.opt.workers)
     order = _depth_order(ctx, found)
-    done = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [(*found[i][:2], found[i][2].approximate) for i in order], ctx.opt.exact_cap_s,
+    done = parallel.run_capped(ctx, "jig.audit.checks.interference.depth_task", [found[i][:2] for i in order], ctx.opt.exact_cap_s,
                                budget_cpu_s=budget, progress=_log_progress("clash depths"))
     depths = dict(zip(order, done))
     depth_timeouts = 0
@@ -195,13 +195,15 @@ def _boxes_from_open_meshes(ctx: Ctx, report) -> None:
             v, t = ctx.snap.local_mesh(cid)
             if not trimesh.closed(np.asarray(v, dtype=np.float64)[np.asarray(t, dtype=np.int64)]):
                 old.append(cid)
-    parts = [o for o in ctx.geom_ids if ctx.occ[o].component in set(old) and ctx.in_focus([o])]
+    parts = [o for o in ctx.geom_ids if ctx.occ[o].component in set(old)]
     if parts:
+        # which parts are near such a gap is just what is not known: with a focus, it is about the parts in focus
+        about = [*sorted(ctx.focus & ctx.geom_set)[:20], *parts] if ctx.focus is not None else parts
         report.unknowns.append(unknown(
             "interference", "part_box_not_known",
             f"The snapshot was prepared by an older version, and the coarse meshes of {len(old)} kinds of part ({len(parts)} parts) have gaps: "
             f"what touches them there may have been missed. Run `jig snapshot prepare {ctx.snap.root}` and audit again.",
-            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"parts": len(parts), "components": len(old)},
+            parts=list(dict.fromkeys(about))[:40], names=[ctx.name(p) for p in list(dict.fromkeys(about))[:40]], numbers={"parts": len(parts), "components": len(old)},
             reason="no exact box for a part whose mesh is not closed"))
 
 
@@ -244,8 +246,8 @@ def depth_task(ctx: Ctx, task) -> dict | None:
     from jig.audit import geom, shared
     from jig.snapshot.geometry import area
 
-    a, b, by_mesh = task
-    o = shared.overlap(ctx, a, b, meshes_first=by_mesh)  # as its volume was measured
+    a, b = task
+    o = shared.overlap(ctx, a, b)
     if not o.overlapping:
         return None
     dep, centre = o.depth(), o.centre()

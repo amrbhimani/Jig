@@ -229,6 +229,9 @@ def test_an_old_snapshot_with_a_gap_has_to_be_prepared_again(contacts_dir, monke
         assert len(said) == gap
         if gap:
             assert said[0]["parts"] == ["Plate:1", "Plate:2"] and "jig snapshot prepare" in said[0]["summary"]
+            # asked about one part only: whether it is near the gap is what is not known, so it is told all the same
+            (u,) = [u for u in audit.run(ctx.snap, checks=["interference"], workers=1, focus=["Near:1"]).unknowns if u["kind"] == "part_box_not_known"]
+            assert u["parts"] == ["Near:1", "Plate:1", "Plate:2"]
 
 
 def test_identical_pairs_are_checked_once(contacts_dir):

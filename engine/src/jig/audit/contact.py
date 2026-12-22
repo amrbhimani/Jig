@@ -1141,22 +1141,23 @@ def overlap_task(ctx, task) -> dict:
 
     a, b = task
     t = time.process_time()
-    o = shared.overlap(ctx, a, b, meshes_first=shared.heavy(ctx, a, b))
-    return {**_overlap_result(o), "to_refine": o.approximate and not (o.a.mesh_only or o.b.mesh_only), "cpu_s": time.process_time() - t}
+    o = shared.overlap(ctx, a, b)
+    return {**_overlap_result(o), "cpu_s": time.process_time() - t}
 
 
-def exact_overlap_task(ctx, task) -> dict:
-    """The kernel's answer, where it has one, for two parts that the meshes have shown to overlap."""
+def mesh_overlap_task(ctx, task) -> dict:
+    """The same without the kernel's boolean, for a pair that ran past its time (shared.without_kernel)."""
     import time
 
     from jig.audit import shared
 
     t = time.process_time()
-    return {**_overlap_result(shared.overlap(ctx, *task)), "cpu_s": time.process_time() - t}
+    return {**_overlap_result(shared.without_kernel(ctx, *task)), "cpu_s": time.process_time() - t}
 
 
 def _overlap_result(o) -> dict:
-    out = {"overlap_mm3": o.volume_mm3, "below_mm": o.below_mm, "approximate": o.approximate, "why": o.why}
+    out = {"overlap_mm3": o.volume_mm3, "below_mm": o.below_mm, "approximate": o.approximate, "why": o.why,
+           **({"way": o.way.tolist()} if o.way is not None else {})}
     if o.overlapping:
         pts = o.points()
         if len(pts) <= 20000:  # larger overlaps are meshed again where they are needed
