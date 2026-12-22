@@ -203,6 +203,20 @@ def inside(solid, point) -> bool:
     return c.State() == TopAbs_IN
 
 
+def holds(outer, inner) -> bool:
+    """For two shapes whose surfaces are apart: does a solid of `inner` lie inside a solid of `outer`?"""
+    from OCP.TopAbs import TopAbs_VERTEX
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    points = []
+    for x in solids(inner):
+        e = TopExp_Explorer(x, TopAbs_VERTEX)
+        if e.More():
+            points.append(_pt(BRep_Tool.Pnt_s(TopoDS.Vertex(e.Current()))))
+    return any(inside(o, p) for o in solids(outer) for p in points)
+
+
 def bbox(shape, optimal: bool = True) -> tuple[np.ndarray, np.ndarray]:
     b = Bnd_Box()
     if optimal:
