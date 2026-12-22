@@ -166,26 +166,31 @@ def test_a_graze_is_a_finding_but_ends_no_free_range(tmp_path):
     assert F["Left:1"]["overlap_depth_mm"] == pytest.approx(11.0, abs=0.01) and F["Roof:1"]["overlap_depth_mm"] == pytest.approx(0.002, abs=1e-4)
 
 
-@pytest.mark.parametrize("what", ["first parts hit", "free range"])
-def test_what_was_not_measured_is_said(tmp_path, monkeypatch, what):
-    """The budget ends before the first parts hit are swept: their clashes are proven, so they are findings without a
-    depth. A part that could not be searched on the way: the free range is only as far as measured."""
+@pytest.mark.parametrize("what, lost", [("first parts hit", "Left:1"), ("first parts hit", "Right:1"), ("free range", "Left:1"), ("free range", "Near:1")])
+def test_what_was_not_measured_is_said(tmp_path, monkeypatch, what, lost):
+    """The deadline comes before the first part hit is swept: its clash is proven, so it is a finding without a depth.
+    Or a part cannot be searched on the way: when its own sweep gives the end all the same (Left), nothing is
+    missing; when it only stands near (Near, 4 mm past the arm's end), the free range is only as far as measured."""
     from jig.audit import firsthit, parallel
 
     real = firsthit.Spend.run
-    lost = lambda t, w: w.startswith(what) and (what == "first parts hit" or "Left:1" in t)
-    monkeypatch.setattr(firsthit.Spend, "run", lambda self, fn, tasks, w: [parallel.NotRun() if lost(t, w) else r for t, r in zip(tasks, real(self, fn, tasks, w))])
-    r, info = _run(_robot(tmp_path / "s", {"Left": (70, 80, 6), "Right": (-50, 80, 6), "Back": (170, 80, 6)}, limits=False))
+    monkeypatch.setattr(firsthit.Spend, "run", lambda self, fn, tasks, w: [
+        parallel.NotRun(deadline=True) if w.startswith(what) and lost in t else r for t, r in zip(tasks, real(self, fn, tasks, w))])
+    r, info = _run(_robot(tmp_path / "s", {"Left": (70, 80, 6), "Right": (-50, 80, 6), "Back": (170, 80, 6), "Near": (20, 110, 6)}, limits=False))
     hits = {f["parts"][1]: f for f in r.findings if f["check"] == "motion" and f["severity"] == "blocker"}
     assert set(hits) == {"Left:1", "Right:1"}
+    ends = {"Left:1": SAVED + 70 - _hit_angle(80, 6), "Right:1": SAVED - 50 + _hit_angle(80, 6)}
+    assert info["free_range"] == pytest.approx([ends["Right:1"], ends["Left:1"]], abs=0.01)
     (rest,) = [f for f in r.findings if f["check"] == "motion" and f["severity"] == "warning"]
+    unknown = [u for u in r.unknowns if u["kind"] == "sweeps_not_run"]
+    assert ("As far as measured (1 pair of parts in that range could not be), it turns freely" in rest["summary"]) == (lost == "Near:1")
+    assert info["free_range_measured"] is (lost != "Near:1") and (". It turns freely" in rest["summary"]) == (lost != "Near:1")
+    assert [u["parts"] for u in unknown] == ([["Arm:1", "Near:1"]] if lost == "Near:1" else [])
     if what == "first parts hit":
-        at = SAVED + 70 - _hit_angle(80, 6)
-        assert "How deep was not measured" in hits["Left:1"]["summary"] and hits["Left:1"]["numbers"] == {"clash_from_deg": pytest.approx(at, abs=0.01)}
-        assert not [u for u in r.unknowns if u["kind"] == "sweeps_not_run"] and ". It turns freely" in rest["summary"]
-    else:
-        assert "As far as measured (1 pair of parts in that range could not be), it turns freely" in rest["summary"] and info["free_range_measured"] is False
-        assert info["free_range"][1] == pytest.approx(SAVED + 70 - _hit_angle(80, 6), abs=0.01)  # its own sweep still gave the end
+        assert "How deep was not measured" in hits[lost]["summary"] and set(hits[lost]["numbers"]) == {"clash_from_deg"}
+        assert hits[lost]["numbers"]["clash_from_deg"] == pytest.approx(ends[lost], abs=0.01)
+    if (what, lost) != ("free range", "Left:1"):  # the audit was cut off, also when the clash itself is known
+        assert r.checked["deadline"]["cut_off"] and r.checked["deadline"]["not_measured"] == {"motion sweeps": 1}
 
 
 def test_a_focus_part_is_always_reported_on_its_own(tmp_path):
