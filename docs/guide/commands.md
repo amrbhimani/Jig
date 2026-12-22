@@ -150,9 +150,10 @@ options:
                         counted unknown, never a pass, and the reply says cut_off (default 3300,
                         55 minutes; 0: no limit)
   --include-reference   audit parts tagged 'reference' too
-  --since OLD           rerun only what changed since an earlier audit: the old snapshot folder
-                        (its audit-report.json beside it) or the old report; the rest is carried
-                        over, marked carried_over
+  --since OLD           rerun what changed since an earlier audit and everything connected to it
+                        (on a large robot nearly all of it): the old snapshot folder (its audit-
+                        report.json beside it) or the old report; the rest is carried over, marked
+                        carried_over
 ```
 
 ## `jig doctor`

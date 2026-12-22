@@ -241,8 +241,8 @@ plugin must always work with the engine its own `.mcp.json` names (step 10 check
 
 - **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-22 a clean
   install on Linux took 985.5 MB.
-- **Time.** The default set took 24 minutes on Windows on 2026-12-22. The workflow stops a test job after
-  60 minutes, and CI after 45.
+- **Time.** The default set took 32 minutes on Windows on 2026-12-22. The workflow stops a test job after
+  60 minutes, and so does CI.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).

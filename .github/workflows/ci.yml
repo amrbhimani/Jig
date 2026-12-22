@@ -17,7 +17,7 @@ jobs:
   engine:
     name: engine (${{ matrix.os }}, Python 3.12)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45  # Windows took 24 on 2026-12-22
+    timeout-minutes: 60  # Windows took 32 on 2026-12-22
     strategy:
       fail-fast: false
       matrix:
@@ -61,17 +61,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Split by folder so no one job runs the whole slow set: together it passed 45 minutes.
-        # The audit folder alone reached the 60 minute limit, so its whole-robot files run apart;
-        # the second audit job takes every other file in the folder, so a new file is never missed.
+        # Split so that each job ends well under an hour. Minutes on ubuntu-latest, 2026-12-22, in brackets.
+        # "audit, the other files" takes the whole folder but the files named above it, so a new file
+        # there is never missed. scripts/check_slow_groups.py fails if a slow test is in no job or in two.
         group:
-          - name: audit, whole robot
-            paths: tests/audit/test_testrobot.py tests/audit/test_incremental.py
-          - name: audit, contact and motion
-            paths: tests/audit --ignore=tests/audit/test_testrobot.py --ignore=tests/audit/test_incremental.py
-          - name: pipeline and test robot
+          - name: audit, test robot  # (31)
+            paths: tests/audit/test_testrobot.py
+          - name: audit, incremental  # (23)
+            paths: tests/audit/test_incremental.py
+          - name: audit, many faces  # (not measured here; 10 on a Mac)
+            paths: tests/audit/test_many_faces.py -k "not freeform"
+          - name: audit, freeform  # (not measured here; 4 on a Mac)
+            paths: tests/audit/test_many_faces.py -k freeform
+          - name: audit, the other files  # (4 before the slow tests of test_free_range.py)
+            paths: tests/audit --ignore=tests/audit/test_testrobot.py --ignore=tests/audit/test_incremental.py --ignore=tests/audit/test_many_faces.py
+          - name: pipeline and test robot  # (35)
             paths: tests/pipeline tests/testrobot
-          - name: others and spec conformance
+          - name: others and spec conformance  # (34)
             paths: tests/fusion tests/mcp tests/measure tests/part tests/parts tests/physics tests/render tests/snapshot tests/export tests/viewer tests/doctor tests/test_core.py
             conformance: true
     defaults:
@@ -94,13 +100,15 @@ jobs:
         run: uv sync --locked
 
       # Whole-robot audits and end-to-end pipeline runs: too long for every system on every push.
+      # -v logs each test as it ends, and a test still running after 20 minutes prints where it is: with
+      # -q, a job stopped at its limit on 2026-12-22 left an empty log.
       - name: Slow tests
-        run: uv run pytest -q -m "slow and not fusion" --durations=15 ${{ matrix.group.paths }}
+        run: uv run pytest -v -m "slow and not fusion" --durations=0 --durations-min=1 -o faulthandler_timeout=1200 ${{ matrix.group.paths }}
 
       # Run with -s so each measured target prints one "SPEC ..." line into the log.
       - name: Spec conformance (measured numbers in the log)
         if: ${{ matrix.group.conformance }}
-        run: uv run pytest -q -s -m "slow and not fusion" tests/test_spec_conformance.py
+        run: uv run pytest -v -s -m "slow and not fusion" -o faulthandler_timeout=1200 tests/test_spec_conformance.py
 
   package:
     name: "package (${{ matrix.os }}): installed wheel and install size"
@@ -170,6 +178,10 @@ jobs:
         run: |
           uv sync --locked
           uv run python ../scripts/gen_commands.py --check
+
+      - name: Every slow test is in exactly one job
+        working-directory: engine
+        run: uv run --with pyyaml python ../scripts/check_slow_groups.py
 
       # Home-folder paths and email addresses in any tracked file; private names from the
       # JIG_PRIVATE_WORDS secret when the owner sets one.
