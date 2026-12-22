@@ -15,6 +15,7 @@ NEXT: dict[str, str] = {
     # snapshot folder
     "snapshot_not_found": "check the path; a snapshot folder holds manifest.json (export one from the CAD, or make the test robot with `jig testrobot make`)",
     "not_a_snapshot": "point at the snapshot folder itself, the one holding manifest.json",
+    "snapshot_newer": "update Jig: the snapshot was prepared by a newer version; or import the robot again with this one",
     "snapshot_invalid": "re-export the snapshot from the CAD; the file named in path does not match the snapshot format",
     "snapshot_version_unsupported": "re-export the snapshot with this engine's version, or update the engine",
     "snapshot_file_missing": "re-export or re-prepare the snapshot (`jig snapshot prepare`); a file it lists is missing",

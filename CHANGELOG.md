@@ -82,6 +82,11 @@ Audit in full, without `--since`, so that no earlier result is reused.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Changed: a snapshot from a newer Jig says so (2026-12-22)
+- A snapshot file with a field this version does not know is refused with `snapshot_newer`: the error names the
+  field and says to update Jig or to import the robot again. Snapshots of earlier versions load as before.
+  In `team.json`, which is written by hand, an unknown field is still reported as a slip.
+
 ### Changed: a joint with no limits is checked over its free range (2026-12-21)
 - A rotation with no limits is no longer swept a whole turn through the robot. `jig audit` finds how far it
   turns freely from the saved pose, reports the first part it hits on each side as before, and measures
