@@ -335,7 +335,8 @@ For those who used Jig from `main`, newest first.
 - Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings
   that measure such a part are marked `approximate`.
 - Motion sweeps and combined searches bound distances with the coarse meshes and measure exactly
-  only near contact. They share a CPU budget per worker (`--motion-budget-s`, 600 s by default).
+  only near contact. They share a CPU budget only if you give one
+  (`--motion-budget-s`), or where only one process works (600 s by default).
   Whatever is not finished is an unknown, never a pass.
 - A result counts only if its task stayed within its CPU limit.
 - Fixed: measured contacts were kept by part id between audits in one process, so a second audit
