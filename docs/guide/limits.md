@@ -12,14 +12,17 @@ As of version 0.1.0 (December 2026):
 - **One team's real robot has been imported, by Jig's author, read-only.** The import from Fusion
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
-- **A large robot takes long to audit.** The audit stops at its 55 minute deadline and says what it did not
-  measure. On a real robot of about 2,000 occurrences it took 50 minutes with 6 workers on a 16 GB Mac, and
-  time ran out for 26 motion sweeps. No team has checked its findings.
-- **On a robot that large, the default time can leave out sweeps of parts that touch already, and clashes
-  with them.** On the robot above, five clashes in the CAD that an earlier version had found, up to 9.5 mm deep, are not
-  found within it. The report lists those pairs as not measured, never as clear. So if `cut_off` is in the
-  reply, give the audit more time (`--deadline-s 7200`; not tried on that robot yet) or audit a few parts at a
-  time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
+- **A large robot takes about an hour to audit, a little more than the default time.** The audit stops at its 55
+  minute deadline and says what it did not measure. On a real robot of about 2,000 occurrences, with 6 workers
+  on a 16 GB Mac, that left out 26 motion sweeps, nearly all of parts that touch already. Five clashes in the CAD,
+  up to 9.5 mm deep, were among what was not measured; they are never told as clear. With
+  `--deadline-s 7200` the audit finished by itself after 59 minutes, left nothing out for want of time, and found
+  all five. So give a large robot that time from the start, or when `cut_off` is in the reply. Or audit a few parts
+  at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)). No team has
+  checked the findings.
+- **More time does not help everywhere.** Each motion sweep also has a limit of its own, 200 s. On that robot 10
+  sweeps of touching parts ran into it, and in 5 more the geometry kernel failed in part of the sweep. All are
+  listed as unknown.
 - **Auditing a large robot again after a small change is not quick.** `jig audit --since` reruns the changed
   parts and everything connected to them. On a small robot that can take seconds. On the real robot above,
   one changed part reaches about two thirds of the parts, so expect nearly the time of a full audit. That

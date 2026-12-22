@@ -241,8 +241,16 @@ plugin must always work with the engine its own `.mcp.json` names (step 10 check
 
 - **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-22 a clean
   install on Linux took 985.5 MB.
-- **Time.** The default set took 32 minutes on Windows on 2026-12-22. The workflow stops a test job after
+- **Time.** On Windows the default set took 32 minutes on 2026-12-22, and 36 on the installed wheel. The workflow stops a test job after
   60 minutes, and so does CI.
+- **GitHub often has no Mac.** A macOS job can wait in the queue and be cancelled after 15 minutes. That says
+  nothing about the release: run it again, as often as needed.
+
+  ```bash
+  gh run rerun <id> --failed
+  ```
+
+  `gh run list --branch release-0.1.0` gives the id.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).
@@ -253,8 +261,11 @@ On 2026-12-21 the commands of steps 1 to 8 were run on a copy of the repository 
 pushes and the `gh` commands. The version check passed, step 5's search printed nothing, and the wheel passed the whole
 default set (947 passed, 10 skipped) and every smoke check.
 
-The release workflow itself has never run, neither for a branch nor for a tag. So the whole default set
-has not been run on the installed wheel on Linux or Windows: CI runs only the smoke checks there. The
-push of `main` and the tag together, the `github-release` and `pypi` jobs, and steps 9 and 10 have not
-been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-22; if that is still so, a
-tag publishes to GitHub only.
+The release workflow ran for the first time on 2026-12-22, for the release branch (effac21). It tested the
+installed wheel with the whole default set on all three systems. Linux and macOS: 1,434 passed, 10
+skipped. Windows: 1,431 passed, 12 skipped and 1 failed, a test that compared line ends; it is fixed since. The
+`GitHub release` and `PyPI` jobs were skipped, as they should be for a branch.
+
+The workflow has not run for a tag. The push of `main` and the tag together, the `github-release` and `pypi`
+jobs, and steps 9 and 10 have not been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-22; if
+that is still so, a tag publishes to GitHub only.

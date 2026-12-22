@@ -270,7 +270,7 @@ fewer.
 Each contact check and each motion sweep has a CPU limit, and what does not finish is an unknown, not
 a pass. If the reply has `cut_off`, the whole audit ran into its deadline (55 minutes). On a large robot,
 audit a few parts at a time with `--focus`, or give it more time: `--deadline-s 7200` is two hours,
-`--deadline-s 0` no limit.
+`--deadline-s 0` no limit. One real robot of about 2,000 occurrences needed 59 minutes.
 
 `--motion-budget-s` does not give the motion sweeps more time when the audit uses several workers, as it
 normally does: only the deadline ends them, and a number you give can only end them sooner. With one worker the sweeps

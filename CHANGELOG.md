@@ -40,13 +40,14 @@ clean one. Start with the [guide](https://github.com/amrbhimani/Jig/blob/main/do
 - **The CAD may differ from the robot.** Every finding is about the CAD. A clash can be a design problem, a
   modelling mistake, or already different on the real robot. Check it on the robot before you act, and mark
   parts that differ (`jig snapshot differs`).
-- **A large robot takes long.** The audit stops itself after 55 minutes and lists what it did not measure.
-  On a real robot of about 2,000 part occurrences it took 50 minutes on a 16 GB Mac, with a peak of 3.5 GB of
-  memory. Time ran out for 26 motion sweeps, all but one of them of parts that touch already. The team has
-  checked none of its findings.
-- **On a robot that large, clashes can be among what was not measured.** On this one, five clashes in the CAD that
-  an earlier version had found, up to 9.5 mm deep, are not found within the default time. The report lists those
-  pairs as not measured, not as clear. A longer `--deadline-s` gives them time; that has not been tried yet.
+- **A large robot takes about an hour, a little more than the default time.** The audit stops itself after 55
+  minutes and lists what it did not measure. On a real robot of about 2,000 part occurrences, with a 16 GB Mac, that
+  left out 26 motion sweeps, nearly all of parts that touch already. Five clashes in the CAD, up to
+  9.5 mm deep, were among what was not measured. With `--deadline-s 7200` the audit finished by itself after 59
+  minutes, left nothing out for want of time, and found all five. So give a large robot more time, above all
+  when the reply says `cut_off`. The team has checked none of the findings.
+- **More time does not help everywhere.** On that robot 10 sweeps of touching parts ran into their own limit of
+  200 s, and in 5 more the geometry kernel failed in part of the sweep. They are listed as unknown.
 - **Parts that touch may overlap a little.** Where the geometry kernel finds no overlap and only the parts'
   meshes agree, up to 0.17 mm can still be there. The report gives the bound for each pair.
 - **A thin overlap on two faces at once can be a false blocker, or too deep.** This happens when a part is

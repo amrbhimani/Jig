@@ -78,9 +78,9 @@ nothing has been measured on an 8 GB machine.
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **its full audit takes 50 minutes** at 3.5 GB (6 workers), and time runs out for 26 motion sweeps. Five clashes
-    that an earlier version had found are among what it lists as not measured
-    ([limits](docs/guide/limits.md)). The spec asks for about 4 minutes, and 10 for the motion.
+  - **its full audit takes 59 minutes** with 6 workers and `--deadline-s 7200`. The default time of 55 minutes
+    is a little too short for it, and what is left out then can hold clashes ([limits](docs/guide/limits.md)). It peaked at
+    3.5 GB in a run with the default time. The spec asks for about 4 minutes, and 10 for the motion.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 
