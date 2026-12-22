@@ -80,6 +80,7 @@ class Overlap:
     below_mm: float | None = None
     approximate: bool = False
     why: str = ""
+    drawn: Overlap | None = None  # for a part moved out by a few thousandths (Ctx.for_pair): what they share as drawn
     _corners: tuple | None = None
 
     @property
@@ -111,7 +112,14 @@ class Overlap:
         return (p.min(axis=0) + p.max(axis=0)) / 2
 
     def depth(self):
-        """How far part a must move to clear part b (geom.Depth)."""
+        """How far part a must move to clear part b (geom.Depth). For a part moved out by a few thousandths the
+        smaller of that and the depth as drawn: moved, it may also meet a face it is only flush with, and
+        clearing that too can take much further."""
+        d = self._depth()
+        e = self.drawn.depth() if self.drawn is not None else None
+        return e if e is not None and e.exact and e.depth_mm < d.depth_mm else d
+
+    def _depth(self):
         from jig.audit import geom, meshsolid
 
         def meshes_clear(v) -> bool:
@@ -203,6 +211,45 @@ def part_of(ctx, occ_id: str, P: np.ndarray) -> Part:
 
 
 def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None) -> Overlap:
-    """What two occurrences share, in the saved pose or at the given placements."""
-    return between(part_of(ctx, a, ctx.placement(a) if Pa is None else Pa), part_of(ctx, b, ctx.placement(b) if Pb is None else Pb),
-                   volume_tol_mm3=ctx.opt.volume_tol_mm3)
+    """What two occurrences share, in the saved pose or at the given placements. In the view of a pair under the
+    touch floor (Ctx.for_pair), an overlap that is that thin as drawn is a touch."""
+    Pa, Pb = ctx.placement(a) if Pa is None else Pa, ctx.placement(b) if Pb is None else Pb
+    o = between(part_of(ctx, a, Pa), part_of(ctx, b, Pb), volume_tol_mm3=ctx.opt.volume_tol_mm3)
+    if ctx.moved_out and o.overlapping:
+        drawn = _as_drawn(ctx, a, b, Pa, Pb)
+        if _is_thin(drawn):
+            return Overlap(o.a, o.b, "touch", 0.0, below_mm=TOUCH_BOUND_MM)
+        o.drawn = drawn if drawn.overlapping else None
+    return o
+
+
+def _as_drawn(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray) -> Overlap:
+    return between(part_of(ctx, a, ctx.as_drawn(a, Pa)), part_of(ctx, b, ctx.as_drawn(b, Pb)), volume_tol_mm3=ctx.opt.volume_tol_mm3)
+
+
+def thin_as_drawn(ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray) -> bool:
+    """For a pair swept with one part moved out by a few thousandths (Ctx.for_pair), at placements where they then
+    overlap: is that overlap only what the move and the drawing make of two faces in one place? The part
+    moved out of a floor is moved into a ceiling drawn flush. Judged on the parts as they are drawn: they share
+    nothing, or only pieces that are slabs thinner than the touch floor. What cannot be measured is not thin."""
+    return ctx.moved_out and _is_thin(_as_drawn(ctx, a, b, Pa, Pb))
+
+
+def _is_thin(o: Overlap) -> bool:
+    from jig.audit import geom
+    from jig.audit.checks.interference import SKIN_MM
+
+    if not o.overlapping:
+        return o.status != "unknown"
+    pieces = geom.solids(o.shape) if o.shape is not None and not o.approximate else []
+    return bool(pieces) and all(_slab_mm(p) < SKIN_MM for p in pieces)
+
+
+def _slab_mm(solid) -> float:
+    """The smallest extent of a solid, along the axes and its flat faces' normals."""
+    from jig.audit import geom
+
+    pts = geom.mesh_points(solid, 0.02)
+    if not len(pts):
+        return float("inf")
+    return min(float(np.ptp(pts @ (n / np.linalg.norm(n)))) for n in [*np.eye(3), *geom.planar_normals(solid)])

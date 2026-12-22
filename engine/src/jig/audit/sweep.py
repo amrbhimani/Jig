@@ -120,6 +120,11 @@ class PairEval:
         if math.isnan(v):  # nothing can tell: counted, and the sweep reported as not fully checked
             self.failed_booleans += 1
             v = 0.0
+        if v > self.ctx.opt.volume_tol_mm3 and self.ctx.moved_out and o is None:  # shared() has judged its own
+            from jig.audit import shared
+
+            if shared.thin_as_drawn(self.ctx, self.a, self.b, self.place_a(x), self.place_b):
+                v = 0.0
         self._overlap = (x, v, o)
         return v, o
 

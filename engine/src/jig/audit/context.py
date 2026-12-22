@@ -264,6 +264,15 @@ class Ctx:
     def _corrected(self, occ_id: str, m: np.ndarray) -> np.ndarray:
         return m @ self._out[1] if self._out is not None and self._out[0] == occ_id else m
 
+    @property
+    def moved_out(self) -> bool:
+        """Is this the view of a pair under the touch floor (for_pair)?"""
+        return self._out is not None
+
+    def as_drawn(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        """A placement taken from this view, without the view's correction."""
+        return m @ np.linalg.inv(self._out[1]) if self._out is not None and self._out[0] == occ_id else m
+
     def placement(self, occ_id: str, pose=None) -> np.ndarray:
         return self._corrected(occ_id, self._placement(occ_id, pose))
 

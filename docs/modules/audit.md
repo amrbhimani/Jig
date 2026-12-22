@@ -304,7 +304,12 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   of it no thicker than that (twice its volume over its surface), is two surfaces drawn in one place. It is
   a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps
   and combined searches check the pair as if it were drawn flush, with one part moved out by that depth
-  (`Ctx.for_pair`), so a clash on the way is found as for any two parts that touch. An overlap whose depth was not measured is a finding, and so is one of a part asked about
+  (`Ctx.for_pair`), so a clash on the way is found as for any two parts that touch. Moved out of
+  one face the part may meet another it is drawn flush with: on the way, pieces that are slabs thinner than
+  the floor as drawn are touches too, and end neither a sweep nor a search. Known limits: a thin overlap on two
+  faces at once in the saved pose (a tongue in a slot, a square peg, a right angle) has no single direction
+  that clears it, so it is a finding with too large a depth; and a part that sits between two faces while it
+  hits a third is reported too deep. An overlap whose depth was not measured is a finding, and so is one of a part asked about
   (`focus`) or a new part.
 - A pair that already clashes in the saved pose is not swept or searched: `clashing_pairs_not_swept` is an
   unknown for each joint that moves such a pair, as moving it may go deeper or hit elsewhere.
