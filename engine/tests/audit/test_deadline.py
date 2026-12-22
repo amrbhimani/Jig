@@ -118,6 +118,27 @@ def test_running_workers_are_stopped_at_the_deadline(faulty):
         assert all(isinstance(r, parallel.NotRun) and r.deadline for r in out[1:])
 
 
+@pytest.mark.parametrize("stopped_by", ["its limit", "the deadline"])
+def test_one_task_that_never_ends_is_stopped_too(faulty, stopped_by):
+    """However few tasks there are, they get a worker where one can be had: one sweep of a real robot hung in a single
+    boolean for good, in the audit's own process, where nothing can stop it. As the motion check calls it."""
+    from jig.audit import firsthit, parallel
+    from jig.audit.context import Ctx, Options
+    from jig.snapshot.loader import load
+
+    ctx = Ctx(load(faulty / "snapshot"), Options(workers=2, exact_cap_s=0.2 if stopped_by == "its limit" else 20.0))  # a sweep has ten times that
+    t = time.perf_counter()
+    if stopped_by == "the deadline":
+        ctx.stop_at = t + 4.0
+    spend = firsthit.Spend(ctx, lambda what: None)
+    (r,) = spend.run("jig.audit.parallel.spin_task", [1e6], "first parts hit")
+    assert time.perf_counter() - t < 12.0
+    if stopped_by == "the deadline":
+        assert isinstance(r, parallel.NotRun) and r.deadline
+    else:
+        assert isinstance(r, parallel.TimedOut) and 2.0 <= r.seconds < 5.0 and ctx.worker_events["stopped_at_limit"] == 1
+
+
 def test_in_this_process_the_run_ends_at_the_next_task(faulty):
     from jig.audit import parallel
     from jig.audit.context import Ctx, Options

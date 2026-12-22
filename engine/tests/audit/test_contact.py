@@ -541,14 +541,14 @@ def test_unmeasured_pairs_are_unknowns_not_passes(contacts_dir):
 @pytest.mark.slow
 def test_a_result_past_its_cap_is_cut_off_however_quickly_it_ended(contacts_dir):
     """A task that used more CPU than its cap is TimedOut even when it ended before the parent
-    looked (between two polls), and so is one of too few tasks to start workers for, run here: the
-    outcome depends on the work, not on how fast the machine is or when the check ran."""
+    looked (between two polls), one task alone too: the outcome depends on the work, not on how fast the
+    machine is or when the check ran."""
     from jig.audit import parallel
 
     ctx = _ctx(contacts_dir, workers=2)
     out = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.2, 0.2, 0.2], cap_s=0.05)
     assert all(isinstance(r, parallel.TimedOut) and r.seconds >= 0.05 for r in out)
-    (one,) = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.2], cap_s=0.05)  # in this process
+    (one,) = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.2], cap_s=0.05)
     assert isinstance(one, parallel.TimedOut) and one.seconds >= 0.05
     out = parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [0.01, 0.01, 0.01], cap_s=30.0)
     assert out == [0.01, 0.01, 0.01]
