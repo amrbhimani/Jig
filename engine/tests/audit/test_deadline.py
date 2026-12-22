@@ -101,6 +101,81 @@ def test_each_stage_has_its_share():
     assert alone["motion"] > 0.95
 
 
+def test_the_shares_of_motion_and_combined():
+    """Motion ran out of its share on a real robot while 500 s of the deadline were left over. The combined searches still
+    have several times what they need there (30 s), and all that motion leaves."""
+    ends = audit._stage_ends([*audit.RUN_ORDER, "poses"])
+    assert (ends["combined"] - ends["clearance"]) * audit.DEADLINE_S > 150
+    assert ends["motion"] * audit.DEADLINE_S > 2900
+
+
+@pytest.mark.parametrize("given, workers, deadline_s, left", [
+    ({}, 2, 3300.0, None), ({}, 2, None, None),  # not given: no budget where workers can be used, with a deadline or without
+    ({}, 1, 3300.0, 600.0), ({}, 1, None, 600.0),  # in one process nothing else ends the sweeps
+    ({"motion_budget_s": 600.0}, 2, 3300.0, 1200.0), ({"motion_budget_s": 600.0}, 2, None, 1200.0),  # a number holds always, this one too
+    ({"motion_budget_s": 0}, 1, 3300.0, None), ({"motion_budget_s": None}, 1, None, None)])  # no limit, when that is asked for
+def test_the_budget_of_the_motion_check(faulty, monkeypatch, tmp_path, given, workers, deadline_s, left):
+    """What a check finds in ctx; also from the command line, where a number the user gives must not be taken for the
+    default."""
+    from jig.audit import parallel
+    from jig.audit.checks import mass
+    from jig.cli import main
+
+    seen = []
+    monkeypatch.setattr(mass, "run", lambda ctx, *_: seen.append(parallel.sweep_budget(ctx)))
+    audit.run(faulty / "snapshot", checks=["mass"], workers=workers, deadline_s=deadline_s, **given)
+    assert seen == [left]
+    if given.get("motion_budget_s", 1) is None:  # 0 on the command line
+        return
+    words = [w for k, v in given.items() for w in ("--" + k.replace("_", "-"), f"{v:g}")]
+    assert main(["audit", str(faulty / "snapshot"), "--checks", "mass", "--workers", str(workers), "--deadline-s", f"{deadline_s or 0:g}",
+                 "--out", str(tmp_path / "r.json"), *words]) == 0
+    assert seen == [left, left]
+
+
+def test_a_budget_that_is_spent_and_a_deadline_are_told_apart(faulty):
+    from jig.audit import firsthit, parallel
+    from jig.audit.context import Ctx, Options
+    from jig.snapshot.loader import load
+
+    def run(left, seconds, **opt):
+        ctx = Ctx(load(faulty / "snapshot"), Options(workers=2, **opt))
+        ctx.stop_at = time.perf_counter() + 4.0
+        s = firsthit.Spend(ctx, lambda what: None)
+        s.left = left
+        (r,) = s.run("jig.audit.parallel.spin_task", [seconds], "sweeps")
+        assert isinstance(r, parallel.NotRun)
+        return r.deadline
+
+    assert run(-0.1, 0.0, motion_budget_s=0.05) is False and run(None, 1e6) is True
+
+
+def test_the_combined_searches_are_done_when_time_is_short(faulty):
+    """The faulty robot with a few minutes (it needs under one here, more on a slow machine): nothing is cut off."""
+    rep = audit.run(faulty / "snapshot", checks=["interference", "motion", "combined"], workers=2, deadline_s=300.0)
+    assert not rep.checked["deadline"]["cut_off"], rep.checked["deadline"]
+    assert [f for f in rep.findings if f["check"] == "combined"] and not [u for u in rep.unknowns if u["kind"] == "combined_searches_not_run"]
+
+
+def test_the_joint_with_the_fewest_pairs_has_its_free_range_first(monkeypatch):
+    """Two joints of a real robot had none, because the one with 4,237 pairs came first."""
+    from jig.audit import firsthit
+    from jig.audit.checks import motion
+
+    class Seen(Exception):
+        pass
+
+    def search(ctx, spend, d, pairs, *_):
+        raise Seen(d)
+
+    monkeypatch.setattr(firsthit, "look", lambda *_: {})
+    monkeypatch.setattr(firsthit, "search", search)
+    free = {"A": ("A", [("a", str(k), 1.0) for k in range(9)], []), "B": ("B", [("b", "c", 1.0)], []), "C": ("C", [("d", str(k), 1.0) for k in range(3)], [])}
+    ctx = type("C", (), {"opt": type("O", (), {"sweep_step_mm": 1.0}), "sweeps": {}})
+    with pytest.raises(Seen, match="B"):
+        motion._free_ranges(ctx, None, {k: {"range": (0.0, 360.0)} for k in free}, free, 5.0)
+
+
 def test_running_workers_are_stopped_at_the_deadline(faulty):
     """A task that would run for a minute is stopped at the deadline, not at its own limit; with no
     limit of its own too."""
@@ -120,8 +195,8 @@ def test_running_workers_are_stopped_at_the_deadline(faulty):
 
 @pytest.mark.parametrize("stopped_by", ["its limit", "the deadline"])
 def test_one_task_that_never_ends_is_stopped_too(faulty, stopped_by):
-    """However few tasks there are, they get a worker where one can be had: one sweep of a real robot hung in a single
-    boolean for good, in the audit's own process, where nothing can stop it. As the motion check calls it."""
+    """However few tasks there are, they get a worker where one can be had: one sweep of a real robot took 14 minutes in
+    the audit's own process, where neither its limit nor the deadline can stop it. As the motion check calls it."""
     from jig.audit import firsthit, parallel
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load

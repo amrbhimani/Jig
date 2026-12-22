@@ -146,7 +146,8 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
     """The free range of every joint with no limits, and what lies beyond it (jig.audit.firsthit)."""
     step = ctx.opt.sweep_step_mm
     looks = firsthit.look(ctx, spend, [(label, a, b, *per_dof[label]["range"], thr) for label, (_d, rest, _own) in free.items() for a, b, _v in rest])
-    for label, (d, rest, own) in free.items():
+    # the joint with the fewest pairs first: when time runs out, as few joints as can be have no free range
+    for label, (d, rest, own) in sorted(free.items(), key=lambda t: (len(t[1][1]), t[0])):
         info = per_dof[label]
         known = {ab: _real(ctx.sweeps[(label, *ab)]) for ab in own}
         swept = set(own)
@@ -154,6 +155,8 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
             got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
             hit = {tuple(h["parts"]) for h in got["hits"].values()} - swept
             tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
+            if tasks:
+                parallel.log.info("%s: over the whole turn: %s", label, "; ".join(f"{ctx.name(a)} and {ctx.name(b)}" for _l, a, b, *_ in tasks))
             _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "first parts hit"))
             swept |= hit
             # two surfaces drawn a few thousandths into each other: a finding, but no end to a free range

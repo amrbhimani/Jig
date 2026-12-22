@@ -140,7 +140,7 @@ def _key(d: dict) -> str:
 
 
 def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rules=None, workers=None,
-                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0, motion_budget_s=600.0,
+                exclude_tags=("reference", "removed"), pictures_dir=None, exact_cap_s=20.0, motion_budget_s="auto",
                 deadline_s=DEADLINE_S):
     """Audit `snap` (loaded) incrementally from an earlier audit. Returns the merged Report."""
     from jig.audit import CHECKS, run

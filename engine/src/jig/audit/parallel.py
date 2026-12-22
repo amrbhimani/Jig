@@ -169,7 +169,7 @@ def sweep_cap(ctx) -> float | None:
 
 
 def sweep_budget(ctx) -> float | None:
-    """CPU all motion sweeps (or all combined searches) may use between them."""
+    """CPU all motion sweeps (or all combined searches) may use between them (None: no limit)."""
     b = ctx.opt.motion_budget_s
     return None if b is None else b * max(1, ctx.opt.workers)
 
@@ -342,6 +342,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         own_mb = footprint_mb(me)
     n = max(1, min(ctx.opt.workers, len(tasks), int((MEMORY_BUDGET_MB - own_mb) // WORKER_FLOOR_MB)))
     limit_mb = max(WORKER_FLOOR_MB, (MEMORY_BUDGET_MB - own_mb) / n)
+    if len(tasks) >= 20:
+        log.info("%s: %d tasks for %d workers (this process holds %.0f MB)", fn_path.rsplit(".", 1)[1], len(tasks), n, own_mb)
     mpc = mp.get_context("spawn")
     results: list = [_PENDING] * len(tasks)
     todo = deque(range(len(tasks)))

@@ -756,7 +756,7 @@ def _mesh_distance(ctx, ca: str, cb: str, Pa, Pb, la, ha, lb, hb):
         rows = np.concatenate([np.arange(k * CHUNK_TRIANGLES, min((k + 1) * CHUNK_TRIANGLES, len(c["t"]))) for k in ks])
         return _world(c["v"][c["t"][rows]], P)
 
-    r = trimesh.mesh_distance(tris(A, ka, Pa), tris(B, kb, Pb), U, bound=True)
+    r = trimesh.mesh_distance(tris(A, ka, Pa), tris(B, kb, Pb), U)
     if r is None:  # cannot happen: two vertices are U apart
         raise RuntimeError("mesh distance search found nothing within its own upper bound")
     return r
