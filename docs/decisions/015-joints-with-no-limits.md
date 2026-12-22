@@ -47,6 +47,15 @@ first; where they fit no turn about the axis, the whole range is searched.
 "Certainly clash" is the opposite test: a point deeper inside one part than its mesh can stray, followed
 round the axis, is as deep inside the other.
 
+## How sure the numbers in the free range are
+
+- Where the free range ends: exact. The way to the first clash is walked by conservative advancement (each step no longer
+  than the parts are apart), and its edge is halved down to 0.001 mm of travel. The tolerance below plays no part in it.
+- A closest approach: an exact distance between the parts at the angle told, and nothing on the way is nearer by more than
+  0.5 mm, half a sweep's step (`to_within_mm`), as between two samples of a sweep. This holds at any distance
+  from the axis: the way is cut into steps in which no point moves by more than that.
+- "At least 5 mm": strict. The search begins 1 mm past the threshold, so the 0.5 mm lie beyond it.
+
 ## Measured
 
 - 5,838 random joint values outside the ranges, on 514 pairs of the real robot, half of them within 3

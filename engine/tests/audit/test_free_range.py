@@ -296,7 +296,7 @@ def _side(apart, near, v: float, turned: float = 180.0):
     return s
 
 
-@pytest.mark.parametrize("v, turned", [(1.75, 180.0), (12.3, 360.0)])  # points 100 and 705 mm from the axis
+@pytest.mark.parametrize("v, turned", [(1.75, 180.0), (12.3, 360.0), (17.5, 360.0)])  # points 100, 705 and 1,003 mm from the axis
 @pytest.mark.parametrize("shape", ["valley", "at the edge of a step", "level", "waves"])
 @pytest.mark.parametrize("least", [4.0, 4.99, 5.01, 5.3, 5.6, 7.0])
 def test_the_closest_approach_is_found_or_ruled_out_and_the_search_ends(least, shape, v, turned):
