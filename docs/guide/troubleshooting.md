@@ -268,9 +268,13 @@ fewer.
 ### The audit lists many unknowns about time
 
 Each contact check and each motion sweep has a CPU limit, and what does not finish is an unknown, not
-a pass. On a large robot, audit a few parts at a time with `--focus`, or give the motion sweeps more time
-with `--motion-budget-s 1800`. If the reply has `cut_off`, the whole audit ran into its deadline (55
-minutes): `--deadline-s 7200` gives it two hours, `--deadline-s 0` no limit.
+a pass. If the reply has `cut_off`, the whole audit ran into its deadline (55 minutes). On a large robot,
+audit a few parts at a time with `--focus`, or give it more time: `--deadline-s 7200` is two hours,
+`--deadline-s 0` no limit.
+
+`--motion-budget-s` does not give the motion sweeps more time when the audit uses several workers, as it
+normally does: only the deadline ends them, and a number you give can only end them sooner. With one worker the sweeps
+do have a limit of their own; there a larger number, or 0 for no limit, gives them more.
 
 `--focus` takes an id as `jig snapshot tree` prints it, and can be repeated. The id of a
 subassembly stands for every part under it:
