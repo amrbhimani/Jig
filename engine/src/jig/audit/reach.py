@@ -42,6 +42,14 @@ def _wrap(a: np.ndarray) -> np.ndarray:
     return (a + np.pi) % (2 * np.pi) - np.pi
 
 
+def _step(d) -> float:
+    """A change of the dof's value that shows how it moves its part, and stays within its limits: towards the further
+    one, at most 90 (a quarter turn, whose axis is plain to read)."""
+    up = np.inf if d.hi is None else d.hi - d.saved
+    down = np.inf if d.lo is None else d.saved - d.lo
+    return float(min(up, 90.0) if up >= down else -min(down, 90.0))
+
+
 def posed(ctx, d, o: str, base: dict):
     """The dof d as it is in the pose `base` (other joints set): its axis and origin, read from how part o
     moves with it there."""
@@ -49,13 +57,13 @@ def posed(ctx, d, o: str, base: dict):
 
     from jig.audit.sweep import motion_matrix
 
-    step = 90.0 if d.kind == "rotate" else 100.0
+    step = _step(d)
     M = ctx.placement(o, motion_matrix(ctx, d, d.saved + step, base)) @ np.linalg.inv(ctx.placement(o, motion_matrix(ctx, d, d.saved, base)))
     R, t = M[:3, :3], M[:3, 3]
     if d.kind != "rotate":
-        return replace(d, axis=t / max(float(np.linalg.norm(t)), 1e-12))
+        return replace(d, axis=t / np.copysign(max(float(np.linalg.norm(t)), 1e-12), step))
     axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
-    axis /= max(float(np.linalg.norm(axis)), 1e-12)
+    axis /= np.copysign(max(float(np.linalg.norm(axis)), 1e-12), step)
     return replace(d, axis=axis, origin=np.linalg.lstsq(np.eye(3) - R, t, rcond=None)[0])
 
 
@@ -69,7 +77,7 @@ def direction(ctx, d, o: str, base: dict | None = None) -> int:
     P = ctx.placement(o, motion_matrix(ctx, d, d.saved, base)) if base else ctx.placement(o)
     lo, hi = ctx.snap.local_box(ctx.occ[o].component)
     corners = np.array([[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-    span = [x for x in (d.lo, d.hi) if x is not None and abs(x - d.saved) > 1e-6] or [d.saved + 90.0]
+    span = [x for x in (d.lo, d.hi) if x is not None and abs(x - d.saved) > 1e-6] or [d.saved + _step(d)]
     steps = [x - d.saved for x in span] + [(span[0] - d.saved) * 0.37]
 
     def fits(sign: int) -> bool:

@@ -49,7 +49,7 @@ def _slug(s: str) -> str:
 
 class Pair2:
     def __init__(self, ctx: Ctx, d1: DofRange, d2: DofRange, a: str, b: str) -> None:
-        self.ctx, self.d1, self.d2, self.a, self.b = ctx, d1, d2, a, b
+        self.ctx, self.d1, self.d2, self.a, self.b = ctx.for_pair(a, b), d1, d2, a, b
         self.r1, self.r2 = (ctx.search_ranges.get(d.label) or d.sweep_range() for d in (d1, d2))
         self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
         self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"
@@ -98,6 +98,7 @@ def pair_task(ctx: Ctx, task) -> dict:
     from jig.audit import slices
 
     l1, l2, a, b, v1, v2, floor, r1, r2 = task
+    ctx = ctx.for_pair(a, b)
     d1, d2 = dof_by_label(ctx, l1), dof_by_label(ctx, l2)
     window = max(floor, ctx.opt.contact_tol_mm)
     left = slices.left(ctx, d1, d2, a, b, v1, v2, r1, r2, window)
@@ -369,9 +370,6 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
             single_clash.add(tuple(sorted((key[1], key[2]))))
         if isinstance(key, tuple) and r.get("closest") and r["closest"]["distance_mm"] < floor:
             single_under.add(tuple(sorted((key[1], key[2]))))
-    for info in ctx.sweeps["plan"].values():  # a joint with no limits: what it runs into past its free range is reported there
-        for x, others in info.get("beyond_free_range", {}).get("clash", {}).items():
-            single_clash |= {tuple(sorted((x, y))) for y in others}
     saved = ctx.pairs()
     boxes = {}
     for d in dofs:

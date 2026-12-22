@@ -267,6 +267,15 @@ def footprint_mb(proc) -> float:
 EVENTS = ("started", "retired_for_memory", "stopped_for_memory", "run_again_alone", "over_memory", "stopped_at_limit", "lost")
 
 
+def why_not(r) -> str | None:
+    """Why a task has no result, to put after "it" ("was stopped by ..."), or None when it has one."""
+    if isinstance(r, TimedOut):
+        return r.why
+    if isinstance(r, NotRun):
+        return "was not started before the deadline" if r.deadline else "was not started: the time budget was spent"
+    return None
+
+
 def _count(ctx, what: str, n: int = 1) -> None:
     ctx.worker_events[what] = ctx.worker_events.get(what, 0) + n
 

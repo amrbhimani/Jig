@@ -232,7 +232,9 @@ t = time.perf_counter()
 r = audit.run(sys.argv[1], deadline_s=float(sys.argv[2]))
 print(json.dumps({"took_s": time.perf_counter() - t, "deadline": r.checked["deadline"],
                   "tested": r.checked["interference"]["pairs_tested"], "not_measured": r.checked["interference"]["not_measured"],
-                  "unknown_pairs": sum(u["numbers"].get("pairs", 0) for u in r.unknowns if u["check"] == "interference"),
+                  # pairs in the saved pose only: named poses have their own unknown and their own count
+                  "unknown_pairs": sum(u["numbers"].get("pairs", 0) for u in r.unknowns
+                                       if u["check"] == "interference" and u["kind"] != "pose_pairs_not_measured"),
                   "mass": "mass" in r.checked, "rules": "rules" in r.checked}))
 """
 DEADLINE_MARGIN_S = 60.0  # docs/modules/audit.md: work in the main process that no worker can be stopped in

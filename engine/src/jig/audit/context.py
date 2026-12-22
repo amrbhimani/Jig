@@ -3,6 +3,7 @@ saved-pose contact analysis every check builds on (computed once, lazily)."""
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 import time
@@ -33,6 +34,7 @@ class Options:
     motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
     scratch_dir: str | None = None  # where this audit's processes share the meshes they make (contact.closed_mesh)
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
+    drawn_in: dict = field(default_factory=dict)  # pair -> (part, move): pairs under the touch floor, see Ctx.for_pair
 
 
 @dataclass
@@ -95,6 +97,7 @@ class PairInfo:
     detail: dict = field(default_factory=dict)
     unmeasured: str | None = None  # "contact" or "overlap": the exact check ran past its time cap
     overlap_points: object = None  # points of the shared solid, from the worker that measured it
+    skin: bool = False  # the overlap is under the touch floor (checks/interference.py): a touch everywhere else too
 
     @property
     def touching(self) -> bool:
@@ -102,7 +105,7 @@ class PairInfo:
 
     @property
     def overlapping(self) -> bool:
-        return self.overlap_mm3 > VOLUME_TOL_MM3
+        return self.overlap_mm3 > VOLUME_TOL_MM3 and not self.skin
 
 
 INTENDED_OVERLAP = {"press_fit", "thread"}
@@ -117,6 +120,8 @@ class Ctx:
         self.snap = snap
         self.opt = options or Options()
         self.focus = set(focus) if focus else None
+        self._out: tuple[str, np.ndarray] | None = None  # (part, its placement's correction): only in a view from for_pair
+        self.protect: set[str] = set(self.focus or ())  # parts asked about: their clashes are reported as found (empty in a --since rerun)
         self.t0 = time.perf_counter()
         self.timings: dict[str, float] = {}
         occs = snap.structure.occurrences
@@ -148,6 +153,7 @@ class Ctx:
         self._dofs: list[DofRange] | None = None
         self._moved: dict[str, list[str]] = {}
         self._moved_err: dict[str, str] = {}
+        self._between_grounds: dict[str, list[str]] = {}
         self._sym: dict[tuple[str, str], bool] = {}
         self.sweeps: dict = {}  # cache shared by motion and clearance
         self.closest: dict = {}  # (a, b) -> closest approach of parts that move relative to each other
@@ -250,7 +256,37 @@ class Ctx:
                 del self._local[next(iter(self._local))]
         return s
 
+    def for_pair(self, a: str, b: str) -> Ctx:
+        """This robot as the pair is swept and searched. Two parts under the touch floor are drawn a few
+        thousandths of a mm into each other: that overlap goes with them wherever they slide, and would hide a
+        real clash on the way. One of them is taken moved out by that much, so that they only touch, and are
+        checked like any two parts drawn flush. The same Ctx for any other pair."""
+        at = self.opt.drawn_in.get((a, b) if a < b else (b, a))
+        if at is None:
+            return self
+        part, move = at
+        P, T = self.snap.placement(part, None), np.eye(4)
+        T[:3, 3] = move
+        view = copy.copy(self)
+        view._out = (part, np.linalg.inv(P) @ T @ P)
+        return view
+
+    def _corrected(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        return m @ self._out[1] if self._out is not None and self._out[0] == occ_id else m
+
+    @property
+    def moved_out(self) -> bool:
+        """Is this the view of a pair under the touch floor (for_pair)?"""
+        return self._out is not None
+
+    def as_drawn(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        """A placement taken from this view, without the view's correction."""
+        return m @ np.linalg.inv(self._out[1]) if self._out is not None and self._out[0] == occ_id else m
+
     def placement(self, occ_id: str, pose=None) -> np.ndarray:
+        return self._corrected(occ_id, self._placement(occ_id, pose))
+
+    def _placement(self, occ_id: str, pose=None) -> np.ndarray:
         if not pose:
             return self.snap.placement(occ_id, None)
         g = getattr(self.snap, "graph", None)
@@ -261,11 +297,11 @@ class Ctx:
 
     def placements_for(self, occ_ids, pose) -> dict[str, np.ndarray]:
         if not pose:
-            return {o: self.snap.placement(o, None) for o in occ_ids}
+            return {o: self.placement(o, None) for o in occ_ids}
         g = getattr(self.snap, "graph", None)
         if g is not None and all(o in g.index for o in occ_ids):
             T = g.link_transforms(pose)
-            return {o: T[g.link_of[g.index[o]]] @ self.snap.placement(o, None) for o in occ_ids}
+            return {o: self._corrected(o, T[g.link_of[g.index[o]]] @ self.snap.placement(o, None)) for o in occ_ids}
         return {o: self.placement(o, pose) for o in occ_ids}
 
     def shape(self, occ_id: str, pose=None, placement: np.ndarray | None = None):
@@ -337,9 +373,15 @@ class Ctx:
                 ids = self.snap.moved_by(joint)
             except JigError as e:
                 self._moved_err[joint] = e.code
+                self._between_grounds[joint] = list(e.data.get("grounded") or [])
                 ids = []
             self._moved[joint] = [o for o in ids if o in self.geom_set]
         return self._moved[joint]
+
+    def between_grounds(self, joint: str) -> list[str]:
+        """The two grounded parts this joint sits between, when that is why it cannot be moved."""
+        self.moved_by(joint)
+        return self._between_grounds.get(joint, [])
 
     def moved_error(self, joint: str) -> str | None:
         self.moved_by(joint)

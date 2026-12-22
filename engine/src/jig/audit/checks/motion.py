@@ -191,7 +191,7 @@ def _open_slide_reaches_focus(ctx: Ctx, d, thr: float) -> bool:
 def sweep_task(ctx: Ctx, task) -> dict:
     label, a, b, lo, hi, v, thr = task
     d = dof_by_label(ctx, label)
-    return sweep_pair(ctx, d, a, b, lo, hi, v, thr)
+    return sweep_pair(ctx.for_pair(a, b), d, a, b, lo, hi, v, thr)
 
 
 def _merge_wrap(clashes: list[dict], lo: float, hi: float, full_turn: bool) -> list[dict]:

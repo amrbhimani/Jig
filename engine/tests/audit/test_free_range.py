@@ -141,6 +141,21 @@ def test_nothing_a_full_sweep_finds_is_left_out(tmp_path, seed):
             assert C[tuple(f["parts"])]["clearance_mm"] == pytest.approx(f["numbers"]["clearance_mm"], abs=1e-3)
 
 
+def test_a_thin_overlap_does_not_end_the_free_range(tmp_path):
+    """The arm lies on a shelf and runs under a roof drawn exactly flush with it. Drawn 0.002 mm into the shelf (0.08 mm3, under the
+    touch floor) it turns as far, and hits the same parts, as when it is drawn flush."""
+    posts = {"Left": (70, 80, 6), "Right": (-50, 80, 6), "Back": (170, 80, 6)}
+    got = []
+    for deep in (0.0, 0.002):
+        extra = [("Shelf", (40, -2, -8), (50, 2, deep)), ("Roof", (30, 20, 10), (60, 50, 14))]
+        r, info = _run(_robot(tmp_path / str(deep), posts, limits=False, extra=extra))
+        assert not [f for f in r.findings if f["check"] == "interference"]
+        got.append((info["free_range"], sorted((f["severity"], f["parts"]) for f in r.findings if f["check"] == "motion")))
+    a = _hit_angle(80, 6)
+    assert got[0][0] == pytest.approx([SAVED - 50 + a, SAVED + 70 - a], abs=0.01) and got[1][0] == pytest.approx(got[0][0], abs=1e-6)
+    assert got[0][1] == got[1][1] and {p for s, ps in got[0][1] if s == "blocker" for p in ps} == {"Arm:1", "Left:1", "Right:1"}
+
+
 def test_a_focus_part_is_always_reported_on_its_own(tmp_path):
     """Back is met only past the free range: with it in focus it is a finding of its own, with the numbers of
     the full sweep, over the whole turn."""

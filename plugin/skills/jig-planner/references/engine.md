@@ -26,7 +26,7 @@ Read a tool's schema before its first call: argument names differ between tools 
 
 | Tool | `jig` command | Use |
 |---|---|---|
-| `snapshot_info` | `jig snapshot info DIR` | robot name, document versions and save dates, counts, joints, unknowns |
+| `snapshot_info` | `jig snapshot info DIR` | robot name, document versions and save dates, counts, joints, unknowns, parts marked as different (`differs`) |
 | `snapshot_pose` | `jig snapshot pose DIR --joint NAME=VALUE` | placements that change when joints move |
 | `snapshot_verify`, `snapshot_prepare` | | check / prepare an imported snapshot |
 | `snapshot_field` | `jig snapshot field DIR [--add NAME] [--remove NAME] [--propose]` | which occurrences are the field (tiles, field elements), left out of the robot's size, mass and rules; prepare proposes them, the user decides (`/jig:import-robot` step 4) |

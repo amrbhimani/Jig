@@ -44,6 +44,16 @@ def robot(tmp_path_factory):
     return load(out)
 
 
+@pytest.mark.parametrize("lo, hi, saved", [(-90, 200, 10), (0, 90, 90), (None, 5, 5), (3, None, 3), (None, None, 40), (0, 0.5, 0.2), (-720, 700, 0)])
+def test_the_step_that_shows_the_axis_stays_within_the_limits(lo, hi, saved):
+    from types import SimpleNamespace
+
+    from jig.audit import reach
+
+    x = saved + reach._step(SimpleNamespace(lo=lo, hi=hi, saved=saved))
+    assert abs(x - saved) >= 0.3 and abs(x - saved) <= 90 and (lo is None or x >= lo) and (hi is None or x <= hi)
+
+
 @pytest.mark.parametrize("j1, j2, a, b", [("Swing", "Bend", "Wrist", "Post"), ("Swing", "Bend", "Wrist", "Away"), ("Swing", "Slide", "Arm", "Car"), ("Bend", "Slide", "Wrist", "Car")])
 def test_the_parts_are_far_apart_outside_what_is_left(robot, j1, j2, a, b):
     ctx = Ctx(robot, Options(workers=1))

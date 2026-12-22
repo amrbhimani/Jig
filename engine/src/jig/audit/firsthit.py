@@ -39,6 +39,7 @@ def look_task(ctx, task) -> dict:
     from jig.audit import reach
 
     label, a, b, lo, hi, thr = task
+    ctx = ctx.for_pair(a, b)
     t = time.process_time()
     d = dof_by_label(ctx, label)
     ev = PairEval(ctx, d, a, b, window_mm=thr + ctx.opt.sweep_step_mm)
@@ -52,6 +53,7 @@ def side_task(ctx, task) -> dict:
     """One side of a joint, [u0, u1] turned from the saved pose, for one pair: where its first clash
     starts, and how close it comes before that."""
     label, a, b, side, u0, u1, v, thr = task
+    ctx = ctx.for_pair(a, b)
     t = time.process_time()
     s = _Side(ctx, dof_by_label(ctx, label), a, b, side, v, thr)
     hit = s.first_clash(u0, u1)

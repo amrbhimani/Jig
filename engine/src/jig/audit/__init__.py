@@ -48,6 +48,7 @@ def run(
     deadline_s: float | None = DEADLINE_S,
     changed=None,
     redo_joints=(),
+    rerun: bool = False,
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -58,6 +59,7 @@ def run(
     is reported as an unknown (needs workers > 1; None: no limit).
     motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
     again); sweeps not started when it is spent are unknowns (None: no limit).
+    rerun: the focus is what --since runs again, not parts asked about: the touch floor holds for them too.
     deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
     what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a
     pass, and checked["deadline"] says the audit was cut off. The report is always complete in form.
@@ -106,6 +108,8 @@ def run(
     ctx.whole = set(redo_joints)
     scratch = tempfile.TemporaryDirectory(prefix="jig-audit-") if parallel.can_fork(ctx) else None
     opt.scratch_dir = scratch.name if scratch is not None else None
+    if rerun:
+        ctx.protect = set()
     report = Report()
     enabled = set(wanted)
     times = {}
@@ -116,13 +120,21 @@ def run(
         ctx.stop_at = None if limit is None else t0 + limit * ends[stage]
         return time.perf_counter()
 
+    paired = False
     try:
         for name in RUN_ORDER:
             if name not in enabled:
                 continue
             t = begin(name)
+            if name in PAIR_CHECKS and not paired:  # the pairs' own share ends first, so that this check keeps its own
+                paired = True
+                begin("pairs")
+                ctx.pairs()
+                begin(name)
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
+            if name == "motion":
+                _clashing_pairs_not_swept(ctx, report)
             times[name] = time.perf_counter() - t
         # the caller's poses, then the snapshot's named poses (starting, deployed) the CAD can reach
         all_poses = [dict(p) for p in (poses or [])]
@@ -133,8 +145,11 @@ def run(
         if all_poses:
             from jig.audit.checks import poses as extra
 
+            before = len(report.findings)
+
             t = begin("poses")
             extra.run(ctx, report, enabled, all_poses)
+            _touches_in_poses(ctx, report, before)
             times["poses"] = time.perf_counter() - t
         _mark_approximate(ctx, report.findings)
         rank(report.findings)
@@ -188,7 +203,54 @@ def run(
         "worker_processes": {k: ctx.worker_events.get(k, 0) for k in parallel.EVENTS},
         "memory": dict(parallel.MEMORY_COUNT),
     }
+    from jig.audit import groups
+
+    report.lines = groups.read(snap, report, protect=ctx.protect)
     return report
+
+
+def _touches_in_poses(ctx, report, start: int) -> None:
+    """The named poses measure a pair under the touch floor as it is drawn. Where such a pose finds nothing deeper
+    than the floor either, it stays a touch."""
+    from jig.audit.checks.interference import SKIN_MM, protected
+
+    keep = report.findings[:start]
+    for f in report.findings[start:]:
+        a, b = f["parts"] if len(f["parts"]) == 2 else (None, None)
+        p = ctx.pairs().get((a, b)) or ctx.pairs().get((b, a))
+        if p is not None and p.skin and f["numbers"].get("overlap_depth_mm", 1.0) < SKIN_MM and not protected(ctx, a, b):
+            report.checked.setdefault("interference", {}).setdefault("overlaps_counted_as_touches", []).append(
+                {"parts": f["parts"], "pose": f["pose"], "depth_mm": f["numbers"]["overlap_depth_mm"]})
+        else:
+            keep.append(f)
+    report.findings[:] = keep
+
+
+def _clashing_pairs_not_swept(ctx, report) -> None:
+    """Pairs that already overlap in the saved pose are left out of the sweeps and searches: that they were not
+    checked in motion is an unknown for each joint, not something the report leaves unsaid."""
+    from jig.audit.context import INTENDED_OVERLAP
+    from jig.audit.report import unknown
+
+    pairs = ctx.pairs()
+    for label, info in sorted((ctx.sweeps.get("plan") or {}).items()):
+        left = []
+        for a, b in info.get("pairs_overlapping_in_saved_pose_left_to_static") or []:
+            p = pairs.get((a, b) if a < b else (b, a))
+            listed = info.get("overlapping_pairs_not_swept") or []  # the motion check has said it of these itself
+            if p is not None and p.kind not in INTENDED_OVERLAP and ctx.in_focus([a, b]) and (a, b) not in listed:
+                left.append((a, b))
+        if not left:
+            continue
+        parts = sorted({o for ab in left for o in ab})
+        report.unknowns.append(unknown(
+            "motion", "clashing_pairs_not_swept",
+            f"{len(left)} pair{'s' if len(left) > 1 else ''} of parts that already overlap{'' if len(left) > 1 else 's'} in the saved pose "
+            f"{'were' if len(left) > 1 else 'was'} not checked as {label} moves, alone or with another joint: "
+            "a deeper clash, or one elsewhere, is possible.",
+            parts=parts, names=[ctx.name(o) for o in parts], joints=[info["joint"]], numbers={"pairs": len(left), "parts": len(parts)},
+            reason="already overlapping in the saved pose"))
+        report.unknowns[-1]["pairs"] = [[a, b] if a < b else [b, a] for a, b in left]
 
 
 def _mark_approximate(ctx, findings: list[dict]) -> None:
@@ -222,7 +284,8 @@ def _stage_ends(stages: list[str]) -> dict[str, float]:
     weight = {s: SHARES[s] for s in stages}
     first = next((s for s in stages if s in PAIR_CHECKS), None)
     if first is not None:
-        weight[first] += PAIRS_SHARE
+        stages = [x for s in stages for x in (["pairs", s] if s == first else [s])]
+        weight["pairs"] = PAIRS_SHARE
     total, used, ends = sum(weight.values()), 0.0, {}
     for s in stages:
         used += weight[s]
