@@ -163,6 +163,17 @@ measured by the kernel within a quarter of `exact_cap_s`; where it cannot, the m
 `approximate`. The closed meshes are made once per audit and shared between its processes through a
 temporary folder.
 
+## Which joint values are looked at (`jig.audit.reach`, `jig.audit.firsthit`)
+
+`reach.near_ranges` gives every joint value at which two parts can come within a distance, at once, from
+their mesh patches in cylindrical coordinates about the joint's axis (decision 015 says why it cannot miss).
+Sweeps sample only those. A joint with limits is swept through them. A rotation with no limits is searched
+only as far as it turns freely (`firsthit.search`): pairs in the order in which they can first be near, on each
+side, up to the first clash. `checked.motion.joints[label]` then has `free_range`, `first_hits` and
+`beyond_free_range` (`clash` and `may_clash`: moving part, part it meets, angles), and one warning
+sums up the last. Pairs that touch in the saved pose, meshing gears, belts, and pairs with a focus or changed
+part are swept over the whole turn and reported on their own.
+
 ## What the audit cannot be sure of, and how it says so
 
 - Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
@@ -306,7 +317,7 @@ belt; a chain guard or tensioner is not a chain; a pulley cover or mount is not 
 
 ## Files
 
-`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `context.py` (Ctx: shapes, placements, boxes, pairs and
+`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `reach.py` and `firsthit.py` (which joint values are looked at), `context.py` (Ctx: shapes, placements, boxes, pairs and
 their classification), `geom.py` (OpenCascade helpers: distance, common, overlap depth, round
 faces), `sweep.py` (one moving part against one obstacle through a range), `parallel.py`,
 `report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `next_step.py`, `cli.py`, `checks/*.py`,

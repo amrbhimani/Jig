@@ -56,6 +56,11 @@ class DofRange:
     def label(self) -> str:
         return f"{self.joint}.{self.dof}" if self.multi else self.joint
 
+    @property
+    def unlimited(self) -> bool:
+        """A turn with no limit on either side: its real range is not in the CAD."""
+        return self.kind == "rotate" and self.lo is None and self.hi is None
+
     def sweep_range(self) -> tuple[float, float] | None:
         """The range to sweep: the limits; a full turn from the saved value for a rotation with no
         limits (or one); None for a slide missing a limit or a locked joint."""
@@ -147,6 +152,8 @@ class Ctx:
         self.deferred: dict[str, list] = {}  # what one check left for another, by pair
         self.stop_at: float | None = None  # time.perf_counter() at which the running stage must stop (parallel.run_capped)
         self.cut: dict[str, int] = {}  # what the deadline left undone: {what: count}
+        self.changed: set[str] | None = None  # an audit --since: the new and changed parts among the focus
+        self.whole: set[str] = set()  # joints with no limits whose free range is searched among all parts, focus or not
         self.focus_joints: set[str] = set()  # joints that move a focus part or bring parts near one
 
     # ------------------------------------------------------------ named poses (team.json)

@@ -52,6 +52,16 @@ met. `docs/STATUS.md` has the measured numbers and what is not verified.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Changed: a joint with no limits is checked over its free range (2026-12-21)
+- A rotation with no limits is no longer swept a whole turn through the robot. `jig audit` finds how far it
+  turns freely from the saved pose, reports the first part it hits on each side as before, and measures
+  every clearance in between. What it would hit past that is one warning per joint that asks for the
+  joint's limits in Fusion; the report lists every pair with its approximate angles
+  (`checked.motion.joints`, `free_range` and `beyond_free_range`). See docs/decisions/015.
+- A new or changed part, or a part in `--focus`, is still a finding of its own over the whole turn.
+- Sweeps sample only the joint values at which two parts can come near each other, found all at once.
+- `jig audit --since` a report of an earlier version runs in full once.
+
 ### Fixed: parts that overlap could be reported as only touching (2026-12-21)
 - The geometry kernel sometimes says that two solids share nothing when they do, without an error:
   where faces nearly coincide, and for a part whose own bodies overlap. It also altered the shapes it

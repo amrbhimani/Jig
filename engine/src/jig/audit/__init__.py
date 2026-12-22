@@ -46,6 +46,8 @@ def run(
     exact_cap_s: float | None = 20.0,
     motion_budget_s: float | None = 600.0,
     deadline_s: float | None = DEADLINE_S,
+    changed=None,
+    redo_joints=(),
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -58,7 +60,10 @@ def run(
     again); sweeps not started when it is spent are unknowns (None: no limit).
     deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
     what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a
-    pass, and checked["deadline"] says the audit was cut off. The report is always complete in form."""
+    pass, and checked["deadline"] says the audit was cut off. The report is always complete in form.
+    changed, redo_joints: for an audit since an earlier one, with a focus on all it must do again: the
+    new and changed parts among them (always swept exactly over a joint's whole turn), and joints with
+    no limits whose free range is to be searched again whatever the focus is."""
     import importlib
 
     from jig.audit import parallel
@@ -97,6 +102,8 @@ def run(
 
     contact.clear_caches()  # they are keyed by component id: an overlay may have changed a part since
     ctx = Ctx(snap, opt, focus)
+    ctx.changed = set(changed) if changed is not None and focus else None
+    ctx.whole = set(redo_joints)
     scratch = tempfile.TemporaryDirectory(prefix="jig-audit-") if parallel.can_fork(ctx) else None
     opt.scratch_dir = scratch.name if scratch is not None else None
     report = Report()

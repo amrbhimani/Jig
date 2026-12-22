@@ -250,6 +250,9 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
             single_clash.add(tuple(sorted((key[1], key[2]))))
         if isinstance(key, tuple) and r.get("closest") and r["closest"]["distance_mm"] < floor:
             single_under.add(tuple(sorted((key[1], key[2]))))
+    for info in ctx.sweeps["plan"].values():  # a joint with no limits: what it runs into past its free range is reported there
+        for x, others in info.get("beyond_free_range", {}).get("clash", {}).items():
+            single_clash |= {tuple(sorted((x, y))) for y in others}
     saved = ctx.pairs()
     boxes = {}
     for d in dofs:

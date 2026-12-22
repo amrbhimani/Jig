@@ -2,13 +2,16 @@
 it (hidden parts and the field included). Reports what a moving part hits, from which joint value
 the clash starts, where it is worst, and the closest approach of each joint in `checked`.
 
+A joint with no limits is swept only as far as it turns freely, to the first part hit on each side;
+what it would run into beyond that is one warning that asks for the limits (jig.audit.firsthit).
+
 The sweeps themselves are shared with the clearance check (ctx.sweeps)."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from jig.audit import parallel
+from jig.audit import firsthit, parallel
 from jig.audit.context import Ctx, _log_progress
 from jig.audit.report import finding, unknown
 from jig.audit.sweep import dof_by_label, sweep_pair, swept_boxes
@@ -25,6 +28,7 @@ def plan(ctx: Ctx) -> dict:
     idx = {o: i for i, o in enumerate(ids)}
     per_dof = {}
     tasks = []
+    free: dict[str, tuple] = {}  # joints with no limits: the dof and the pairs its free range is searched for
     pairs_saved = ctx.pairs()
     for d in ctx.dofs():
         rng = d.sweep_range()
@@ -54,34 +58,95 @@ def plan(ctx: Ctx) -> dict:
         ob_idx = [idx[o] for o in obstacles]
         tree = BVH(lo[ob_idx], hi[ob_idx])
         pairs = []
+        rest = []
         static_owned = []
+        open_turn = d.unlimited and (ctx.focus is None or ctx.changed is not None)
+        focused = d.label in ctx.whole
         for a in active:
             for k in tree.query_box(sb[a][0], sb[a][1], thr):
                 b = obstacles[k]
-                if ctx.focus is not None and not ctx.in_focus([a, b]):
+                concerns = ctx.in_focus([a, b])
+                focused = focused or concerns
+                if not concerns and not open_turn:
                     continue  # with a focus, only pairs that involve it are swept
                 p = pairs_saved.get((a, b) if a < b else (b, a))
                 if p is not None and p.overlapping:
                     static_owned.append([a, b])
                     continue
                 v = ctx.speed_bound(d, [a], sb[a][0], sb[a][1])
-                pairs.append((d.label, a, b, rng[0], rng[1], v, thr))
-        info["pairs"] = len(pairs)
+                if open_turn and not _joined_already(p) and not _drive(ctx, a, b) and not (ctx.changed and {a, b} & ctx.changed):
+                    rest.append((a, b, v))
+                else:
+                    pairs.append((d.label, a, b, rng[0], rng[1], v, thr))
+        if open_turn and focused:  # its free range depends on all its pairs
+            ctx.whole.add(d.label)
+            free[d.label] = (d, rest, [t[1:3] for t in pairs if not _joined_already(pairs_saved.get(tuple(sorted(t[1:3])))) and not _drive(ctx, *t[1:3])])
+        elif open_turn:  # nothing that changed can come near it
+            pairs, static_owned = [], []
+        info["pairs"] = len(pairs) + len(rest) if open_turn and focused else len(pairs)
         if ctx.focus is not None and pairs:
             ctx.focus_joints.add(d.joint)
         info["pairs_overlapping_in_saved_pose_left_to_static"] = static_owned
         tasks.extend(pairs)
     tasks.sort(key=lambda t: _cost(ctx, t))  # cheap first: a spent budget leaves the fewest sweeps undone
-    results = parallel.run_capped(ctx, "jig.audit.checks.motion.sweep_task", tasks, parallel.sweep_cap(ctx), min_tasks=8,
-                                  progress=_log_progress("motion sweeps"), budget_cpu_s=parallel.sweep_budget(ctx))
+    spend = firsthit.Spend(ctx, _log_progress)
+    _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "motion sweeps"))
+    _free_ranges(ctx, spend, per_dof, free, thr)
+    ctx.sweeps["plan"] = per_dof
+    return per_dof
+
+
+def _record(ctx: Ctx, tasks: list, results: list) -> None:
     for t, r in zip(tasks, results):
         if isinstance(r, (parallel.TimedOut, parallel.NotRun)):  # an unknown, never a pass: no clash and no closest approach known
             r = {"dof": t[0], "a": t[1], "b": t[2], "range": [t[3], t[4]], "speed_mm_per_unit": t[5], "step_touching": 0.0, "samples": 0,
                  "clashes": [], "closest": None, "evaluations": 0, "exact_evaluations": 0, "booleans": 0,
                  **({"timed_out_s": r.seconds, "why": r.why} if isinstance(r, parallel.TimedOut) else {"not_run": True, "deadline": r.deadline})}
         ctx.sweeps[(t[0], t[1], t[2])] = r
-    ctx.sweeps["plan"] = per_dof
-    return per_dof
+
+
+def _joined_already(p) -> bool:
+    """Do the parts touch in the saved pose (or may they: their contact was not measured)? Then the pair is
+    swept over the whole turn and reported on its own, and a joint's free range does not end at it."""
+    return p is not None and (p.touching or p.unmeasured is not None)
+
+
+def _drive(ctx: Ctx, a: str, b: str) -> bool:
+    """Two gears, or a belt or chain and any part: meant to run in each other, so no end to a free range."""
+    k = {ctx.kind.get(a), ctx.kind.get(b)}
+    return k == {"gear"} or bool(k & {"belt", "chain"})
+
+
+def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None:
+    """The free range of every joint with no limits, and what lies beyond it (jig.audit.firsthit)."""
+    step = ctx.opt.sweep_step_mm
+    looks = firsthit.look(ctx, spend, [(label, a, b, *per_dof[label]["range"], thr) for label, (_d, rest, _own) in free.items() for a, b, _v in rest])
+    for label, (d, rest, own) in free.items():
+        info = per_dof[label]
+        known = {ab: [(c["from"], c["to"]) for c in ctx.sweeps[(label, *ab)]["clashes"]] for ab in own}
+        got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
+        hit = {tuple(h["parts"]) for h in got["hits"].values()} - set(own)
+        tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
+        _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "first parts hit"))
+        info["free_range"] = list(got["free"])
+        info["first_hits"] = [{f"at_{d.unit}": h["at"], "parts": h["parts"]} for _side, h in sorted(got["hits"].items())]
+        clash, may = {}, {}
+        for a, b, v in rest:
+            if (a, b) in hit:
+                continue
+            if (a, b) in got["failed"]:
+                _record(ctx, [(label, a, b, *got["free"], v, thr)], [got["failed"][a, b]])
+            else:
+                ctx.sweeps[label, a, b] = firsthit.merged(d, a, b, got["free"], got["sweeps"].get((a, b), []), v, step, thr + step)
+            look = looks[label, a, b]
+            out = firsthit.beyond(d, got["free"], look["touch"])
+            if out:
+                (clash if look["certain"] else may).setdefault(a, {})[b] = out
+        if clash or may:
+            info["beyond_free_range"] = {
+                "pairs_that_clash": sum(map(len, clash.values())), "pairs_that_may_clash": sum(map(len, may.values())),
+                "clash": clash, "may_clash": may,
+                "ranges": "moving part: part it meets: [from, to] in deg where their surfaces can meet, told from the parts' meshes"}
 
 
 def _cost(ctx: Ctx, t) -> tuple:
@@ -177,7 +242,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         d = dof_by_label(ctx, label)
         u = d.unit
         parts = sorted({p for a, b, _c, _r in items for p in (a, b)})
-        if not ctx.in_focus(parts):
+        if label not in ctx.whole and not ctx.in_focus(parts):
             continue
         a, b, c, r = max(items, key=lambda t: (t[2]["depth_mm"], t[2]["max_volume_mm3"]))
         # the worst moving part may run from one obstacle of the group straight into the next
@@ -224,6 +289,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 draw={"centre": c["centre"], "segment": c["segment"], "label": f"overlap {c['depth_mm']:.2f} mm", "focus": [a, b], "overlap": True},
             )
         )
+    _beyond(ctx, report, per_dof)
     report.checked["motion"] = {
         "joints": per_dof,
         "sampling": (
@@ -234,6 +300,33 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         "hidden_parts_included": True,
         "field_included": True,
     }
+
+
+def _beyond(ctx: Ctx, report, per_dof: dict) -> None:
+    """One warning per joint with no limits for all it runs into past its free range."""
+    for label, info in sorted(per_dof.items()):
+        out = info.get("beyond_free_range")
+        if not out:
+            continue
+        u, (lo, hi) = info["unit"], info["free_range"]
+        d = dof_by_label(ctx, label)
+        turned = {}  # part pairs by how far the joint turns from the saved pose before they can meet
+        for pairs in (out["clash"], out["may_clash"]):
+            for a, others in pairs.items():
+                for b, ranges in others.items():
+                    turned[a, b] = min(min((x0 - hi) % 360.0, (lo - x1) % 360.0) for x0, x1 in ranges)
+        near = sorted(turned, key=lambda ab: (turned[ab], ab))
+        parts = list(dict.fromkeys(p for ab in near for p in ab))[:40]
+        n, m = out["pairs_that_clash"], out["pairs_that_may_clash"]
+        report.findings.append(finding(
+            "motion", "warning", "inferred", parts, [ctx.name(p) for p in parts],
+            f"{label} has no limits in the CAD. It turns freely from {lo:.1f} to {hi:.1f} {u}; past that it runs moving parts into "
+            f"others: {n} more pairs of parts clash and {m} more may (approximate, from their meshes). If it cannot turn that far, "
+            f"give the joint its limits in Fusion; clearances past the free range were not measured.",
+            pose=d.pose(info["first_hits"][0][f"at_{u}"]) if info["first_hits"] else {},
+            numbers={f"free_from_{u}": lo, f"free_to_{u}": hi, "pairs_that_clash": n, "pairs_that_may_clash": m},
+            hidden_involved=any(ctx.hidden(p) for p in parts), size=0.0,
+            draw={"focus": list(near[0]), "label": "first parts met past the free range"}))
 
 
 def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
@@ -248,7 +341,7 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
                 late.add(key[0])
                 ctx.note_cut("motion sweeps")
     for label, pairs in sorted(skipped.items()):
-        parts = sorted({p for ab in pairs for p in ab if ctx.in_focus(ab)})
+        parts = sorted({p for ab in pairs for p in ab if label in ctx.whole or ctx.in_focus(ab)})
         if not parts:
             continue
         per_dof[label]["sweeps_not_run"] = len(pairs)
@@ -267,7 +360,7 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
             numbers={"pairs": len(pairs), "budget_s": ctx.opt.motion_budget_s}, reason="motion check time budget spent"))
     failed: dict[str, list] = {}
     for key, r in ctx.sweeps.items():
-        if isinstance(key, tuple) and r.get("failed_booleans") and ctx.in_focus(key[1:]):
+        if isinstance(key, tuple) and r.get("failed_booleans") and (key[0] in ctx.whole or ctx.in_focus(key[1:])):
             failed.setdefault(key[0], []).append(key[1:])
     for label, pairs in sorted(failed.items()):
         parts = sorted({p for ab in pairs for p in ab})
@@ -286,7 +379,7 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
             groups.setdefault((label, ctx.occ[a].component, ctx.occ[b].component), []).append((a, b, r["timed_out_s"], r["why"]))
     for (label, _ca, _cb), items in sorted(groups.items()):
         parts = sorted({p for a, b, _s, _w in items for p in (a, b)})
-        if not ctx.in_focus(parts):
+        if label not in ctx.whole and not ctx.in_focus(parts):
             continue
         a, b, *_ = items[0]
         more = f" (and {len(items) - 1} more pairs like them)" if len(items) > 1 else ""

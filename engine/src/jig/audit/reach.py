@@ -91,12 +91,17 @@ def _split(T: np.ndarray) -> np.ndarray:
     return T[np.argsort(contact._morton(((c - lo) / max(float((hi - lo).max()), 1e-9) * 1023).astype(np.int64)), kind="stable")]
 
 
-def _patches(ctx, o: str, d) -> np.ndarray:
-    """(n, 6) boxes of the part's patches in the saved pose: for a turn (height, radius, angle), for a
+def _patches(ctx, o: str, d, fine: bool = False) -> np.ndarray:
+    """(n, 6) boxes of the part's patches (of its coarse mesh, or its closed fine one) in the saved pose: for a turn (height, radius, angle), for a
     slide (u, v across the axis, position along it), each as low, high."""
-    c = contact.chunks(ctx, ctx.occ[o].component)
+    cid = ctx.occ[o].component
+    if fine:
+        T = np.asarray(contact.closed_mesh(ctx, cid))
+    else:
+        c = contact.chunks(ctx, cid)
+        T = c["v"][c["t"]]
     F, P = _frame(d.axis), ctx.placement(o)
-    T = _split((contact._world(c["v"][c["t"]], P) - (d.origin if d.kind == "rotate" else 0.0)) @ F.T)
+    T = _split((contact._world(T, P) - (d.origin if d.kind == "rotate" else 0.0)) @ F.T)
     first = np.arange(0, len(T), PATCH)
     low, high = lambda q: np.minimum.reduceat(q, first), lambda q: np.maximum.reduceat(q, first)
     if d.kind != "rotate":
@@ -122,14 +127,21 @@ def _patches(ctx, o: str, d) -> np.ndarray:
 _KEPT: list = [None, {}]  # the snapshot, and (part, joint) -> its patches and direction; one part meets many others in turn
 
 
-def patches(ctx, o: str, d) -> np.ndarray:
+def patches(ctx, o: str, d, fine: bool = False) -> np.ndarray:
     kept = _kept(ctx)
-    k = (o, d.label)
+    k = (o, d.label, fine)
     if k not in kept:
         if len(kept) > 400:
             kept.clear()
-        kept[k] = _patches(ctx, o, d)
+        kept[k] = _patches(ctx, o, d, fine)
     return kept[k]
+
+
+def direction_of(ctx, d, o: str) -> int:
+    way = _kept(ctx).get((o, d.label, "way"))
+    if way is None:
+        way = _kept(ctx)[o, d.label, "way"] = direction(ctx, d, o)
+    return way
 
 
 def _kept(ctx) -> dict:
@@ -138,28 +150,38 @@ def _kept(ctx) -> dict:
     return _KEPT[1]
 
 
-def near_ranges(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float) -> list[tuple[float, float]]:
+def near_ranges(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False) -> list[tuple[float, float]]:
     """The parts of [lo, hi] in which the surfaces of a, moved by the dof d, may come within window_mm
     of those of b (which stays): sorted, apart from each other, never too few. Everywhere else they
-    are farther apart than that."""
-    everywhere = [(lo, hi)]
-    way = _kept(ctx).get((a, d.label, "way"))
-    if way is None:
-        way = _kept(ctx)[a, d.label, "way"] = direction(ctx, d, a)
+    are farther apart than that. With `fine` the parts' closed fine meshes are compared, where both have
+    one: narrower ranges for more work."""
+    on = np.concatenate([[False], near_steps(ctx, d, a, b, lo, hi, window_mm, fine), [False]])
+    edge = np.nonzero(on[1:] != on[:-1])[0]
+    at = [hi if k == BINS else lo + (hi - lo) * k / BINS for k in edge.tolist()]
+    return list(zip(at[::2], at[1::2]))
+
+
+def near_steps(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float, fine: bool = False) -> np.ndarray:
+    """near_ranges as a flag for each of BINS equal steps of [lo, hi]."""
+    from jig.audit import shared
+
+    everywhere, nowhere = np.ones(BINS, dtype=bool), np.zeros(BINS, dtype=bool)
+    way = direction_of(ctx, d, a)
     if way == 0 or hi <= lo:
         return everywhere
-    stray = contact.MESH_SAFETY * ctx.mesh_pad * sum(not contact.mesh_only(ctx, ctx.occ[o].component) for o in (a, b))
+    fine = fine and all(contact.closed_mesh(ctx, ctx.occ[o].component) is not None for o in (a, b))
+    stray = (shared.STRAY_MM if fine else contact.MESH_SAFETY * ctx.mesh_pad) * sum(not contact.mesh_only(ctx, ctx.occ[o].component) for o in (a, b))
     w = window_mm + stray + ROUNDING_MM
-    A, B = patches(ctx, a, d), patches(ctx, b, d)
+    A, B = patches(ctx, a, d, fine), patches(ctx, b, d, fine)
     if not len(A) or not len(B):
         return everywhere  # nothing to tell from
     for _ in range(2):  # only patches that can meet the other part's extent across the motion
         A = A[_gap2(A, B[:, [0, 2]].min(0), B[:, [1, 3]].max(0)) <= w * w]
         if not len(A):
-            return []
+            return nowhere
         B = B[_gap2(B, A[:, [0, 2]].min(0), A[:, [1, 3]].max(0)) <= w * w]
         if not len(B):
-            return []
+            return nowhere
     turn = d.kind == "rotate"
     unit = np.pi / 180.0 if turn else 1.0
     # the motion u about (along) the axis, right-handed, from the saved pose; over [lo, hi] it covers
@@ -190,15 +212,121 @@ def near_ranges(ctx, d, a: str, b: str, lo: float, hi: float, window_mm: float) 
         on = (k1 > 0) & (k0 < BINS)
         mark += np.bincount(np.clip(k0[on], 0, BINS).astype(np.int64), minlength=BINS + 1)
         mark -= np.bincount(np.clip(k1[on], 0, BINS).astype(np.int64), minlength=BINS + 1)
-    on = np.concatenate([[False], np.cumsum(mark)[:BINS] > 0, [False]])
-    edge = np.nonzero(on[1:] != on[:-1])[0]
-    if way < 0:
-        edge = BINS - edge[::-1]
-    at = [hi if k == BINS else lo + (hi - lo) * k / BINS for k in edge.tolist()]
-    return list(zip(at[::2], at[1::2]))
+    on = np.cumsum(mark)[:BINS] > 0
+    return on[::-1] if way < 0 else on
 
 
 def _gap2(Q: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
     g0 = np.maximum(0.0, np.maximum(Q[:, 0] - hi[0], lo[0] - Q[:, 1]))
     g1 = np.maximum(0.0, np.maximum(Q[:, 2] - hi[1], lo[1] - Q[:, 3]))
     return g0 * g0 + g1 * g1
+
+
+POINTS = 160  # points of the moving part followed through the fixed one
+DEEP_MM = 0.15  # how far inside the moving part they are taken
+ARC_MM = 1.0  # a followed point is checked this often along its path (as finely as a clash is sampled)
+
+
+def clash_ranges(ctx, d, a: str, b: str, lo: float, hi: float) -> list[tuple[float, float]]:
+    """Parts of [lo, hi] in which a, moved by the dof d from the saved pose, certainly overlaps b:
+    some point deeper inside a than its closed mesh can stray is as deep inside b's. Found by
+    following points of a: each runs on a circle about the axis (or a line along it), and it is
+    inside b between the triangles of b its path crosses. Not every clash is in them (none is when a
+    part has no closed mesh), and a clash may start a little before its range and end after it."""
+    from jig.audit import meshsolid, shared
+    from jig.audit.trimesh import near_points
+
+    way = direction_of(ctx, d, a)
+    if way == 0:
+        return []
+    A, B = contact.closed_mesh(ctx, ctx.occ[a].component), contact.closed_mesh(ctx, ctx.occ[b].component)
+    if A is None or B is None:
+        return []
+    dev = shared.STRAY_MM
+    F, org = _frame(d.axis), d.origin if d.kind == "rotate" else np.zeros(3)
+    A, B = (contact._world(np.asarray(A), ctx.placement(a)) - org) @ F.T, (contact._world(np.asarray(B), ctx.placement(b)) - org) @ F.T
+    n = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    pick = np.nonzero(ln > 1e-9)[0]
+    # points spread over the surface by area, drawn inward
+    at = np.searchsorted(np.cumsum(ln[pick]), (np.arange(4 * POINTS) + 0.5) / (4 * POINTS) * ln[pick].sum())
+    pick = pick[np.minimum(at, len(pick) - 1)]
+    k = np.arange(len(pick))
+    u, w = np.sqrt((k + 0.5) * 0.7548776662466927 % 1.0), (k + 0.5) * 0.5698402909980532 % 1.0  # evenly spread, the same every time
+    at = np.stack([1.0 - u, u * (1.0 - w), u * w], axis=1)
+    p = (A[pick] * at[:, :, None]).sum(axis=1) - n[pick] / ln[pick, None] * DEEP_MM
+    zr = lambda q: np.stack([q[..., 2], np.linalg.norm(q[..., :2], axis=-1)], axis=-1) if d.kind == "rotate" else q[..., :2]
+    lo2, hi2 = zr(B).min(axis=(0, 1)), zr(B).max(axis=(0, 1))
+    p = p[np.all((zr(p) >= [lo2[0], 0.0 if d.kind == "rotate" else lo2[1]]) & (zr(p) <= hi2), axis=1)]
+    p = p[meshsolid.points_inside(p, A)]
+    p = p[~near_points(p, A, dev)][:: max(1, len(p) // POINTS)]
+    if not len(p):
+        return []
+    turn = d.kind == "rotate"
+    unit = np.pi / 180.0 if turn else 1.0
+    s0, s1 = sorted((way * (lo - d.saved) * unit, way * (hi - d.saved) * unit))
+    nb = np.cross(B[:, 1] - B[:, 0], B[:, 2] - B[:, 0])
+    cb = (nb * B[:, 0]).sum(1)
+    box = np.stack([zr(B).min(1), zr(B).max(1)])
+    rows, where = [], []  # crossings: the point, the joint value (radians or mm from the saved pose)
+    for k, q in enumerate(p):
+        if turn:
+            r, z, own = np.hypot(q[0], q[1]), q[2], np.arctan2(q[1], q[0])
+            m = np.nonzero((box[0, :, 0] <= z) & (box[1, :, 0] >= z) & (box[1, :, 1] >= r))[0]
+            flat = np.hypot(nb[m, 0], nb[m, 1])
+            c = (cb[m] - nb[m, 2] * z) / np.maximum(r * flat, 1e-30)
+            ok = (np.abs(c) <= 1.0) & (flat > 1e-12)
+            m, c = m[ok], c[ok]
+            mid, half = np.arctan2(nb[m, 1], nb[m, 0]), np.arccos(c)
+            ang, m = np.concatenate([mid - half, mid + half]), np.concatenate([m, m])
+            x = np.stack([r * np.cos(ang), r * np.sin(ang), np.full(len(ang), z)], axis=1)
+            turns = np.arange(int((s1 - s0) / (2 * np.pi)) + 1)
+            val = (s0 + (ang - own - s0) % (2 * np.pi) + 2 * np.pi * turns[:, None]).ravel()
+            x, m = np.tile(x, (len(turns), 1)), np.tile(m, len(turns))
+        else:
+            m = np.nonzero(np.all((box[0] <= q[:2]) & (box[1] >= q[:2]), axis=1) & (np.abs(nb[:, 2]) > 1e-12))[0]
+            h = (cb[m] - nb[m, 0] * q[0] - nb[m, 1] * q[1]) / nb[m, 2]
+            x, val = np.stack([np.full(len(m), q[0]), np.full(len(m), q[1]), h], axis=1), h - q[2]
+        if not len(m):
+            continue
+        inside = np.ones(len(m), dtype=bool)
+        for e in range(3):
+            u, w = B[m, e], B[m, (e + 1) % 3]
+            inside &= (np.cross(w - u, x - u) * nb[m]).sum(1) >= -1e-9 * (nb[m] ** 2).sum(1)
+        val = np.sort(val[inside & (val > s0) & (val < s1)])
+        rows.append(np.full(len(val) + 1, k))
+        where.append(np.stack([np.append(s0, val), np.append(val, s1)], axis=1))
+    if not rows:
+        return []
+    k, span = np.concatenate(rows), np.concatenate(where)
+
+    def moved(k, s):
+        q = p[k]
+        if not turn:
+            return q + np.stack([np.zeros(len(s)), np.zeros(len(s)), s], axis=1)
+        c, t = np.cos(s), np.sin(s)
+        return np.stack([c * q[:, 0] - t * q[:, 1], t * q[:, 0] + c * q[:, 1], q[:, 2]], axis=1)
+
+    ok = meshsolid.points_inside(moved(k, span.mean(axis=1)), B)
+    k, span = k[ok], span[ok]
+    if not len(k):
+        return []
+    # along each stretch inside b, the runs of checks that are deep enough
+    speed = np.hypot(p[k, 0], p[k, 1]) if turn else np.ones(len(k))
+    count = np.minimum(np.ceil((span[:, 1] - span[:, 0]) * speed / ARC_MM).astype(np.int64) + 1, 720) + 1
+    row = np.repeat(np.arange(len(k)), count)
+    frac = (np.arange(len(row)) - np.repeat(np.cumsum(count) - count, count)) / np.repeat(count - 1, count)
+    s = span[row, 0] + frac * (span[row, 1] - span[row, 0])
+    deep = ~near_points(moved(k[row], s), B, dev)
+    pair = deep[1:] & deep[:-1] & (row[1:] == row[:-1])
+    first, last = s[:-1][pair], s[1:][pair]
+    if not len(first):
+        return []
+    order = np.argsort(first, kind="stable")
+    out: list[list[float]] = []
+    for x0, x1 in zip(first[order].tolist(), last[order].tolist()):
+        if out and x0 <= out[-1][1] + 1e-12:
+            out[-1][1] = max(out[-1][1], x1)
+        else:
+            out.append([x0, x1])
+    return sorted(tuple(sorted((d.saved + way * x0 / unit, d.saved + way * x1 / unit))) for x0, x1 in out)

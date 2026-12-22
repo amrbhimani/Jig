@@ -60,7 +60,7 @@ class PairEval:
     def __init__(self, ctx: Ctx, d: DofRange, a: str, b: str, base_pose: dict | None = None, window_mm: float = 0.0) -> None:
         self.ctx, self.d, self.a, self.b = ctx, d, a, b
         self.base = base_pose or {}
-        self.shape_b = ctx.shape(b, self.base or None)
+        self._shape_b = None
         self.place_b = ctx.placement(b, self.base or None)
         self.window = window_mm
         self._overlap = None  # (x, volume, jig.audit.shared.Overlap or None) of the last boolean
@@ -70,6 +70,12 @@ class PairEval:
         self.exact_evals = 0
         self.booleans = 0
         self.failed_booleans = 0
+
+    @property
+    def shape_b(self):
+        if self._shape_b is None:
+            self._shape_b = self.ctx.shape(self.b, self.base or None)
+        return self._shape_b
 
     def shape_a(self, x: float):
         return self.ctx.shape(self.a, motion_matrix(self.ctx, self.d, x, self.base))
@@ -132,7 +138,7 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     clash intervals with their worst value, and the sampling actually used."""
     from jig.audit import geom
 
-    t0 = time.perf_counter()
+    t0, c0 = time.perf_counter(), time.process_time()
     ev = PairEval(ctx, d, a, b, base_pose, window_mm=threshold_mm + ctx.opt.sweep_step_mm)
     vt = ctx.opt.volume_tol_mm3
     ctol = ctx.opt.contact_tol_mm
@@ -141,7 +147,7 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     if not ranges:  # the parts never come near: only how far apart they stay, at least
         return {"dof": d.label, "a": a, "b": b, "range": [lo, hi], "speed_mm_per_unit": v, "step_touching": fine, "samples": 0, "clashes": [],
                 "closest": {"value": min(max(d.saved, lo), hi), "distance_mm": ev.window, "at_least": True, "point_a": None, "point_b": None},
-                "evaluations": 0, "exact_evaluations": 0, "booleans": 0, "failed_booleans": 0, "time_s": time.perf_counter() - t0}
+                "evaluations": 0, "exact_evaluations": 0, "booleans": 0, "failed_booleans": 0, "time_s": time.perf_counter() - t0, "cpu_s": time.process_time() - c0}
     ev.thorough = ev.quick()
     samples = _walk(ev, ranges, lo, v, threshold_mm)
     if not ev.thorough and _missed(ev, samples, vt):  # the boolean said "nothing shared" where the parts overlap: trust it nowhere
@@ -248,6 +254,7 @@ def sweep_pair(ctx: Ctx, d: DofRange, a: str, b: str, lo: float, hi: float, v: f
     out["booleans"] = ev.booleans
     out["failed_booleans"] = ev.failed_booleans
     out["time_s"] = time.perf_counter() - t0
+    out["cpu_s"] = time.process_time() - c0
     return out
 
 
