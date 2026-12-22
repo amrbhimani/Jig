@@ -20,6 +20,8 @@ What the fit stage reads from the report:
 - ``checked["run"]["focus_joints"]``: the joints the audit found moving the new parts or bringing
   parts near them (the "nearby joints").
 - ``checked["deadline"]``: whether the audit was cut off (``cut_off``), and what it did not measure.
+- ``checked["interference"]``: ``contacts`` (parts that touch in the saved pose) and
+  ``intended_overlaps`` (press fits, threads) that involve a focus part.
 - ``unmeasured``: the unknowns that are work the audit set out to do and did not finish (the kinds in
   UNMEASURED: its deadline, the exact check's per-pair limit or the memory limit, the motion
   budget, a sweep's own limit, a boolean the kernel could not compute). A clearance resting on
@@ -85,6 +87,7 @@ def run_audit(overlay, *, focus: list[str], poses: list[dict], floor_mm: float, 
     checked = dict(rep.checked)
     closest = [c for c in checked.get("closest", []) if focus_set & set(c.get("parts", []))]
     run = checked.get("run", {})
+    inter = checked.get("interference") or {}
     unknowns = list(rep.unknowns)
     deadline = dict(checked.get("deadline") or {})
     return {
@@ -98,6 +101,7 @@ def run_audit(overlay, *, focus: list[str], poses: list[dict], floor_mm: float, 
         "closest": min(closest, key=lambda c: c["clearance_mm"]) if closest else None,
         "closest_all": sorted(closest, key=lambda c: c["clearance_mm"]),
         "focus_joints": list(run.get("focus_joints", [])),
+        "contacts": [c for c in [*inter.get("contacts", []), *inter.get("intended_overlaps", [])] if focus_set & set(c["parts"])],
         "given_poses": len(checked.get("given_poses", [])),
         "time_s": run.get("time_s"),
         "time_by_check_s": run.get("time_by_check_s", {}),

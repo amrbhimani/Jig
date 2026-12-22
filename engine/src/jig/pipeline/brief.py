@@ -394,12 +394,23 @@ class KeepOut(_Req):
         return v
 
 
+class IntendedContact(_M):
+    """A new part meant to touch a part that moves against it (a bearing, a slide, a brush seal): the
+    fit stage then does not ask whether it is a rub."""
+
+    part: str  # the new part's id
+    occurrence: str  # what it touches: a robot occurrence id (a subassembly stands for its parts) or another new part's id
+    reason: str
+    source: str
+
+
 class Clearance(_Req):
     kind: Literal["clearance"]
     parts: list[str] = []  # empty: every placed new part
     min_mm: float
     motions: list[str]
     include_nearby_joints: bool = True  # also sweep joints whose parts reach the area
+    intended_contacts: list[IntendedContact] = []
 
 
 class InterfaceHole(_M):
@@ -812,6 +823,13 @@ def _semantic_problems(b: Brief) -> list[dict]:
     for a in b.style.accepted:
         if a.part is not None:
             part("style.accepted", a.part)
+    for i, r in enumerate(b.requirements):
+        for k, c in enumerate(getattr(r, "intended_contacts", [])):
+            w = f"requirements[{i}] ({r.id}).intended_contacts[{k}]"
+            src(f"{w}.source", c.source)
+            part(f"{w}.part", c.part)
+            if ":" not in c.occurrence:
+                part(f"{w}.occurrence", c.occurrence)
     reqs = {r.id: r for r in b.requirements}
     dupes([a.id for a in b.accepted], "accepted risk id")
     for i, a in enumerate(b.accepted):
