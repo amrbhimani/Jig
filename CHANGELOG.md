@@ -41,8 +41,12 @@ clean one. Start with the [guide](https://github.com/amrbhimani/Jig/blob/main/do
   modelling mistake, or already different on the real robot. Check it on the robot before you act, and mark
   parts that differ (`jig snapshot differs`).
 - **A large robot takes long.** The audit stops itself after 55 minutes and lists what it did not measure.
-  On a real robot of about 2,000 part occurrences, an earlier version reached that limit with most of the motion
-  unmeasured. PENDING (director): the time with this version. The team has checked none of its findings.
+  On a real robot of about 2,000 part occurrences it took 50 minutes on a 16 GB Mac, with a peak of 3.5 GB of
+  memory. Time ran out for 26 motion sweeps, all but one of them of parts that touch already. The team has
+  checked none of its findings.
+- **On a robot that large, clashes can be among what was not measured.** On this one, five clashes in the CAD that
+  an earlier version had found, up to 9.5 mm deep, are not found within the default time. The report lists those
+  pairs as not measured, not as clear. A longer `--deadline-s` gives them time; that has not been tried yet.
 - **Parts that touch may overlap a little.** Where the geometry kernel finds no overlap and only the parts'
   meshes agree, up to 0.17 mm can still be there. The report gives the bound for each pair.
 - **A thin overlap on two faces at once can be a false blocker, or too deep.** This happens when a part is
@@ -83,15 +87,18 @@ First, an audit that always ends on time:
 - Keep the worker processes from one step of the audit to the next. Starting one takes about half a second, which
   small robots feel most.
 
-Then speed on a large robot. PENDING (director): how much each saves, and how long a full audit takes with 0.1.0.
+Then speed on a large robot. The two times are estimates from one full audit of 50 minutes; what the other items
+save is not known.
+- Search for the first parts hit by all joints together (about 5 minutes less), and measure clash depths with all
+  workers (about 2 minutes less).
 - Keep the results of pairs and sweeps between audits, so that after one changed part you wait only for
   what changed, not nearly as long as for a full audit.
 - Check the inside of bought assemblies last, or only when you ask. What is left out is counted as not
   checked, never as passed.
 - Follow touching parts through a joint's travel on their meshes, and use the exact shapes only where the meshes
   cannot tell.
-- Look at every joint once before any joint gets a second, longer look, and search for the first parts hit by all
-  joints together, so that a short audit says something about each joint.
+- Look at every joint once before any joint gets a second, longer look, so that a short audit says something
+  about each joint.
 - Go back at the very end to the motion checks that were left out, with the time that is left.
 - Check your own parts and the parts that joints move first, so that a 10 minute audit answers what you
   asked. The whole audit takes as long as before.
@@ -328,7 +335,8 @@ For those who used Jig from `main`, newest first.
 - Parts that came from Fusion as meshes only are measured on their triangles in every sweep. Findings
   that measure such a part are marked `approximate`.
 - Motion sweeps and combined searches bound distances with the coarse meshes and measure exactly
-  only near contact. They share a CPU budget per worker (`--motion-budget-s`, 600 s by default).
+  only near contact. They share a CPU budget only if you give one
+  (`--motion-budget-s`), or where only one process works (600 s by default).
   Whatever is not finished is an unknown, never a pass.
 - A result counts only if its task stayed within its CPU limit.
 - Fixed: measured contacts were kept by part id between audits in one process, so a second audit

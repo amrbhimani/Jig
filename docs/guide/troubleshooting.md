@@ -290,4 +290,4 @@ audit replaces `audit-report.json` unless you give it another path with `--out`.
 
 [Open an install issue](https://github.com/amrbhimani/Jig/issues/new?template=install-problem.yml)
 with the doctor's output (`scripts/jig_doctor.py --json` gives it as one JSON document). Do not paste anything from your team's robot files or your
-Fusion hub names: the repository is public.
+Fusion hub names: the repository is public. Read a log before you paste it: an audit's log names your robot's parts.
