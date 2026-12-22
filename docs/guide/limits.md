@@ -73,7 +73,8 @@ And some things it cannot know at all:
   warning, not a blocker: the CAD cannot show whether the bend is intended.
 - **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
   sweeps share a budget. The whole audit stops after 55 minutes (`--deadline-s`). It also has
-  a 3.5 GB memory limit, which does not hold on a Mac with a large robot (one worker reached 13 GB).
+  a 3.5 GB memory limit, which covers its worker processes only: the fit check of a new part, and an audit
+  with one worker, have none.
   Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
