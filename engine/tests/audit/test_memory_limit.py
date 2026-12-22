@@ -63,6 +63,8 @@ def test_memory_that_is_not_resident_counts_too(ctx, monkeypatch):
     """macOS compresses what a worker has not touched for a while: its resident size falls to a few MB
     and the memory is still held. Every process reads 20 MB resident here, as then; the task that
     fills 900 MB is stopped all the same, and soon after it passes the limit."""
+    import os
+
     import psutil
 
     from jig.audit import parallel
@@ -76,7 +78,8 @@ def test_memory_that_is_not_resident_counts_too(ctx, monkeypatch):
 
     def watched(proc):
         mb = held(proc)
-        seen.append(mb)
+        if proc.pid != os.getpid():  # the workers' (this process has what the tests before it left)
+            seen.append(mb)
         return mb
 
     monkeypatch.setattr(parallel, "footprint_mb", watched)
