@@ -113,6 +113,21 @@ def triangle_pairs(A: np.ndarray, B: np.ndarray) -> tuple[np.ndarray, np.ndarray
     return best, pa, pb
 
 
+def closed(T: np.ndarray, tol_mm: float = 1e-4) -> bool:
+    """Is the triangle soup T (n,3,3) a closed surface that faces one way: every edge run as often in
+    one direction as in the other? Corners within tol_mm (on its grid) are one point."""
+    if not len(T):
+        return False
+    _, inv = np.unique(np.round(T.reshape(-1, 3) / tol_mm).astype(np.int64), axis=0, return_inverse=True)
+    t = inv.reshape(-1, 3)
+    n = int(t.max()) + 1
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e = e[e[:, 0] != e[:, 1]]
+    lo, hi = e.min(axis=1), e.max(axis=1)
+    _, k = np.unique(lo * n + hi, return_inverse=True)
+    return not np.bincount(k.reshape(-1), weights=np.where(e[:, 0] < e[:, 1], 1.0, -1.0)).any()
+
+
 LEAF = 8  # triangles per leaf of the box trees
 
 
@@ -269,3 +284,14 @@ def owner_distances(A: np.ndarray, B: np.ndarray, own_a: np.ndarray, own_b: np.n
             search.reach(float(least.min()) + slack)
     order = np.lexsort((keys, least))
     return keys[order] // n, keys[order] % n, least[order]
+
+
+def near_points(p: np.ndarray, T: np.ndarray, mm: float) -> np.ndarray:
+    """Which of the points p (n,3) are within mm of a triangle of T (m,3,3)?"""
+    out = np.zeros(len(p), dtype=bool)
+    for i, j in _Search(np.repeat(p[:, None], 3, axis=1), T, mm):
+        i, j = i[~out[i]], j[~out[i]]
+        if len(i):
+            _, d = point_triangle(p[i], T[j])
+            out[i[d <= mm]] = True
+    return out

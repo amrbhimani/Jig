@@ -6,11 +6,9 @@ the audit's own sampling, so a pose the caller names is never only approached by
 A pair that touches or overlaps in the saved pose is checked too, for clashes only (it is joined, so
 a small gap says nothing): once one part has moved, the other may be deep inside it. It is reported
 unless the overlap is the saved pose's own: in the same place, no larger and reaching no further. A pair whose shared
-volume or distance the kernel cannot compute is an unknown."""
+volume (jig.audit.shared) or distance cannot be told is an unknown."""
 
 from __future__ import annotations
-
-import math
 
 import numpy as np
 
@@ -20,7 +18,7 @@ from jig.snapshot.bvh import BVH
 
 
 def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
-    from jig.audit import contact, geom
+    from jig.audit import contact, geom, shared
     from jig.audit.checks.clearance import bridge, pass_through
 
     rows = []
@@ -58,7 +56,8 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                     d = contact.distance(ctx, a, b, place[a], place[b], ctx.opt.contact_tol_mm)
                 else:
                     d = geom.distance(sa, sb)
-                vol, shp = _shared(sa, sb) if d.distance_mm <= 1e-7 else (0.0, None)
+                o = shared.overlap(ctx, a, b, place[a], place[b]) if d.distance_mm <= 1e-7 else None
+                vol = 0.0 if o is None else None if o.status == "unknown" else o.volume_mm3  # None: not proven
             except RuntimeError:  # geom.distance: the kernel found no answer
                 failed.append((a, b))
                 continue
@@ -67,10 +66,10 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             if not joined:
                 ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
             if vol is not None and vol > ctx.opt.volume_tol_mm3:
-                if joined and _as_saved(ctx, p, vol, shp, place[a], place[b]):
+                if joined and _as_saved(ctx, p, o, place[a], place[b]):
                     same += 1
                     continue
-                dep = geom.overlap_depth(sa, sb, shp)
+                dep = o.depth()
                 flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
                 report.findings.append(
                     finding("interference", "warning" if flexible else "blocker", "measured", [a, b], [ctx.name(a), ctx.name(b)],
@@ -119,33 +118,24 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
     report.checked["given_poses"] = rows
 
 
-def _shared(sa, sb):
-    """(shared volume, shared solid); the volume is None when the kernel did not prove it. The one place
-    this check asks for a volume."""
-    from jig.audit import geom
-
-    v, shp = geom.common(sa, sb)
-    return (None if math.isnan(v) else v), shp
-
-
 SAME_MM = 0.05  # an overlap that reaches this much further than in the saved pose is another one
 
 
-def _as_saved(ctx: Ctx, p, vol: float, shp, Pa, Pb) -> bool:
+def _as_saved(ctx: Ctx, p, o, Pa, Pb) -> bool:
     """Is this overlap the one the pair has in the saved pose? No larger, and reaching no further in
     any direction, seen from the robot, from one part or from the other (a press fit's ring stays
     with its bore while the shaft slides through). Not judged by how far the parts must move to come
     clear: for a ring that depends on how much shaft is left beyond it."""
-    from jig.audit import geom
-
-    if not p.overlapping or vol > p.overlap_mm3 * 1.02 + ctx.opt.volume_tol_mm3:
+    if not p.overlapping or o.volume_mm3 > p.overlap_mm3 * 1.02 + ctx.opt.volume_tol_mm3:
         return False
-    was = ctx.overlap_shape(p)
-    if was is None:
+    was, now = ctx.overlap_points(p), o.points()
+    if not len(was) or not len(now):
         return False
-    lo, hi = geom.bbox(was)
+    lo, hi = was.min(axis=0), was.max(axis=0)
     for m in (np.eye(4), Pa @ np.linalg.inv(ctx.placement(p.a)), Pb @ np.linalg.inv(ctx.placement(p.b))):
-        lo1, hi1 = geom.bbox(geom.place(shp, np.linalg.inv(m)))
+        back = np.linalg.inv(m)
+        moved = now @ back[:3, :3].T + back[:3, 3]
+        lo1, hi1 = moved.min(axis=0), moved.max(axis=0)
         if np.all(lo1 >= lo - SAME_MM) and np.all(hi1 <= hi + SAME_MM):
             return True
     return False

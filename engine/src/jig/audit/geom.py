@@ -11,9 +11,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from OCP.Bnd import Bnd_Box
-from OCP.BRep import BRep_Tool
+from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp, BRepGProp_Face
@@ -26,7 +25,7 @@ from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS, TopoDS_Shape
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 
 VOLUME_TOL_MM3 = 1e-3  # an overlap smaller than this is numerical noise of a contact
 
@@ -84,43 +83,115 @@ def volume_centroid(shape) -> tuple[float, np.ndarray]:
     return float(p.Mass()), _pt(p.CentreOfMass())
 
 
-FUZZY_MM = 1e-5  # a boolean that fails is tried once more with this fuzzy tolerance
+@dataclass
+class Common:
+    """What a boolean says two shapes share. proven is False when the kernel reported an error or a
+    warning, or gave no number: then the volume may be anything, and a zero means nothing."""
+
+    volume_mm3: float
+    shape: TopoDS_Shape | None
+    proven: bool
+    why: str = ""
+
+
+def boolean_common(a, b, *, fuzzy_mm: float = 0.0) -> Common:
+    """The shared solid of two shapes, by OpenCascade's boolean.
+
+    Non-destructive: by default the kernel raises tolerances inside the shapes it is given, and we use
+    one shape again and again (a plate reused for 81 booleans went from 1e-7 to 3 mm, and a third of
+    the later volumes were wrong or zero). BOPAlgo_BOP rather than BRepAlgoAPI_Common, because only the
+    first passes on the kernel's warnings. Parts of several bodies are taken body by body: with
+    bodies that overlap one another, the kernel gives nothing for the whole part. Oriented boxes
+    prefilter the sub-shapes that can interfere (2 to 3 times faster on real parts, same result)."""
+    sa, sb = solids(a), solids(b)
+    if len(sa) <= 1 and len(sb) <= 1:
+        return _common_of(a, b, fuzzy_mm)
+    ba, bb = [_box(s) for s in sa], [_box(s) for s in sb]
+    parts: list[tuple[int, int, Common]] = []
+    for i, x in enumerate(sa):
+        for j, y in enumerate(sb):
+            if ba[i].IsVoid() or bb[j].IsVoid() or not ba[i].IsOut(bb[j]):
+                parts.append((i, j, _common_of(x, y, fuzzy_mm)))
+    found = [q for q in parts if q[2].volume_mm3 > 0 or not q[2].proven]
+    if not found:
+        return Common(0.0, None, True)
+    # what two bodies of one part share is shared with the other part twice: taken off once
+    twice, proven = 0.0, all(c.proven for _, _, c in parts)
+    for n, (i, j, c) in enumerate(found):
+        for k, m, _ in found[:n]:
+            if c.shape is None or not ((k != i) ^ (m != j)):
+                continue
+            again = _common_of(c.shape, sa[k] if k != i else sb[m], fuzzy_mm)
+            twice += again.volume_mm3 if again.volume_mm3 > 0 else 0.0
+            proven = proven and again.proven
+    total = sum(c.volume_mm3 for _, _, c in found) - twice
+    comp = TopoDS_Compound()
+    build = BRep_Builder()
+    build.MakeCompound(comp)
+    for _, _, c in found:
+        if c.shape is not None:
+            build.Add(comp, c.shape)
+    why = "; ".join(sorted({c.why for _, _, c in found if c.why}))
+    if not total > 0:  # NaN, or taken off too often (three bodies in one place)
+        return Common(float("nan"), comp, False, why or "its bodies overlap one another")
+    return Common(total, comp, proven, why)
+
+
+def _common_of(a, b, fuzzy_mm: float) -> Common:
+    from OCP.BOPAlgo import BOPAlgo_BOP, BOPAlgo_Operation
+
+    try:
+        op = BOPAlgo_BOP()
+        op.AddArgument(unwrap(a))
+        op.AddTool(unwrap(b))
+        op.SetOperation(BOPAlgo_Operation.BOPAlgo_COMMON)
+        op.SetNonDestructive(True)
+        op.SetUseOBB(True)
+        if fuzzy_mm:
+            op.SetFuzzyValue(fuzzy_mm)
+        op.Perform()
+        if op.HasErrors():
+            return Common(float("nan"), None, False, "the kernel's boolean failed")
+        s = op.Shape()
+        v = abs(volume(s))
+    except Exception as e:  # noqa: BLE001 - an OpenCascade failure: not known, never zero
+        return Common(float("nan"), None, False, f"the kernel's boolean failed ({type(e).__name__})")
+    if op.HasWarnings():
+        return Common(v, s, False, "the kernel warned about its result")
+    return Common(v, s, True)
 
 
 def common(a, b) -> tuple[float, TopoDS_Shape | None]:
-    """Volume shared by two solids, and the shared solid. Oriented boxes prefilter the sub-shapes
-    that can interfere (2 to 3 times faster on real parts, same result). If the kernel fails, it
-    is tried again with a small fuzzy tolerance; if that fails too the volume is NaN (callers
-    report it as not measured, never as no overlap)."""
-    from OCP.collections import List_TopoDS_Shape
+    """(volume shared by two solids, the shared solid) by the kernel's boolean alone; (NaN, None) when
+    it is not sure (boolean_common). Its zero can still be wrong: ask jig.audit.shared whether two
+    parts overlap."""
+    c = boolean_common(a, b)
+    return (c.volume_mm3, c.shape) if c.proven else (float("nan"), None)
 
-    for fuzzy in (0.0, FUZZY_MM):
-        args, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
-        args.Append(unwrap(a))
-        tools.Append(unwrap(b))
-        op = BRepAlgoAPI_Common()
-        op.SetArguments(args)
-        op.SetTools(tools)
-        op.SetUseOBB(True)
-        if fuzzy:
-            op.SetFuzzyValue(fuzzy)
-        op.Build()
-        if op.IsDone():
-            s = op.Shape()
-            return abs(volume(s)), s
-    return float("nan"), None
+
+def _box(shape) -> Bnd_Box:
+    b = Bnd_Box()
+    BRepBndLib.Add_s(unwrap(shape), b)
+    return b
 
 
 def common_local(a, b, margin_mm: float = 1.0) -> tuple[float, TopoDS_Shape | None]:
     """common(a, b), or (0, None) when the boxes do not meet. (Cutting each shape to the box both
     share first was slower than common's oriented-box prefilter on every pair measured on a real
     robot, so it is no longer done.)"""
-    la, ha = bbox(a, optimal=False)
-    lb, hb = bbox(b, optimal=False)
-    lo, hi = np.maximum(la, lb) - margin_mm, np.minimum(ha, hb) + margin_mm
-    if np.any(hi <= lo):
+    if boxes_apart(a, b, margin_mm):
         return 0.0, None
     return common(a, b)
+
+
+def boxes_apart(a, b, margin_mm: float = 0.0) -> bool:
+    """Are the two shapes' boxes more than about margin_mm apart along an axis? A shape with no box (nothing in
+    it the kernel can bound) is not known to be anywhere: False."""
+    x, y = _box(a), _box(b)
+    if x.IsVoid() or y.IsVoid():
+        return False
+    x.Enlarge(margin_mm)
+    return bool(x.IsOut(y))
 
 
 def inside(solid, point) -> bool:
@@ -160,6 +231,39 @@ def faces(shape) -> list:
         out.append(TopoDS.Face(exp.Current()))
         exp.Next()
     return out
+
+
+def solid_triangles(shape, tolerance_mm: float) -> np.ndarray | None:
+    """The shape meshed as a whole, as triangles (n,3,3) that all face outward; None when no closed
+    mesh of it can be made (a few faces of real parts will not mesh, or mesh with a gap at an
+    edge: a volume or an inside test on such a mesh would be wrong). A copy is meshed, so the shape
+    keeps the mesh it has."""
+    from jig.audit import trimesh
+
+    for tolerance, angle in ((tolerance_mm, 0.25), (tolerance_mm * 2 / 3, 0.5)):  # the second closes some the first leaves open
+        T = _solid_triangles(shape, tolerance, angle)
+        if T is not None and trimesh.closed(T):
+            return T
+    return None
+
+
+def _solid_triangles(shape, tolerance_mm: float, angle: float) -> np.ndarray | None:
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    s = BRepBuilderAPI_Copy(unwrap(shape), False, False).Shape()
+    BRepMesh_IncrementalMesh(s, tolerance_mm, False, angle, False)
+    out = [np.zeros((0, 3, 3))]
+    for f in faces(s):
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(f, loc)
+        if tri is None or tri.NbTriangles() == 0:
+            return None
+        m = loc.Transformation()
+        v = np.array([_pt(tri.Node(i).Transformed(m)) for i in range(1, tri.NbNodes() + 1)])
+        t = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], dtype=np.int64) - 1
+        out.append(v[t[:, ::-1]] if f.Orientation() == TopAbs_REVERSED else v[t])
+    return np.concatenate(out)
 
 
 def mesh_points(shape, tolerance_mm: float = 0.05) -> np.ndarray:
@@ -287,34 +391,50 @@ class Depth:
     exact: bool  # False: no tried direction cleared the overlap; depth is the smallest extent
 
 
-def overlap_depth(a, b, overlap, *, tries: int = 6) -> Depth:
+def overlap_depth(a, b, overlap, *, tries: int = 6, also_clear=None) -> Depth:
     """How far part A must move to clear part B (the smallest clearing translation found).
 
     Candidate directions are the robot axes and the normals of the overlap's flat and round faces.
     For each, the overlap's extent along the direction is the shortest move that could clear it;
     the move is accepted only if the exact overlap after it is empty. Directions are tried from the
-    shortest extent up. If none clears, the smallest extent is returned with exact=False."""
+    shortest extent up. If none clears, the smallest extent is returned with exact=False.
+    also_clear(vector) is asked as well when the boolean finds nothing after a move (its zero can be
+    wrong, and the depth would come out too small)."""
     pts = mesh_points(overlap, 0.02)
-    if len(pts) == 0:
-        z = np.zeros(3)
-        return Depth(0.0, np.array([0.0, 0.0, 1.0]), z, z, True)
+    meshed = len(pts) > 0
+    if not meshed:  # a solid that will not mesh still has a size: its box
+        lo, hi = bbox(overlap)
+        pts = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     cands = [np.eye(3)[i] for i in range(3)] + planar_normals(overlap)
     for r in rounds(overlap):
         c = pts.mean(axis=0) - r.origin
         radial = c - (c @ r.axis) * r.axis
         cands.append(radial)
+    tol = max(VOLUME_TOL_MM3, 1e-6 * volume(overlap))
+
+    def clear(v) -> bool:
+        return boolean_common(translated(a, v), b).volume_mm3 <= tol and (also_clear is None or also_clear(v))
+
+    d = clearing_move(pts, cands, clear, bbox(a), bbox(b), volume_centroid(overlap)[1], tries=tries, on_overlap=lambda p: _point_on(overlap, p))
+    d.exact = d.exact and meshed
+    return d
+
+
+def clearing_move(pts, cands, clear_at, box_a, box_b, centroid, *, tries: int = 6, on_overlap=None) -> Depth:
+    """The search of overlap_depth: pts are points of the overlap, cands the directions to try,
+    clear_at(vector) whether part A moved by it is clear of part B, box_a and box_b the parts' boxes."""
+    if len(pts) == 0:
+        z = np.zeros(3)
+        return Depth(0.0, np.array([0.0, 0.0, 1.0]), z, z, True)
     dirs = _unit_dirs(cands)
     scored = []
     for d in dirs:
         proj = pts @ d
         scored.append((float(proj.max() - proj.min()), d, proj))
     scored.sort(key=lambda s: s[0])
-    vol0 = volume(overlap)
-    tol = max(VOLUME_TOL_MM3, 1e-6 * vol0)
 
     def clears(d, step) -> bool:
-        v, _ = common(translated(a, d * step), b)
-        return v <= tol
+        return clear_at(d * step)
 
     best = None  # (move, direction)
     rejected = []
@@ -330,7 +450,7 @@ def overlap_depth(a, b, overlap, *, tries: int = 6) -> Depth:
     # shorter than the best found: bisect between the extent and the shorter of the best move and
     # full separation along it (from the bounding boxes, which always clears)
     if rejected:
-        (alo, ahi), (blo, bhi) = bbox(a), bbox(b)
+        (alo, ahi), (blo, bhi) = box_a, box_b
         corners_a = np.array([[x, y, z] for x in (alo[0], ahi[0]) for y in (alo[1], ahi[1]) for z in (alo[2], ahi[2])])
         corners_b = np.array([[x, y, z] for x in (blo[0], bhi[0]) for y in (blo[1], bhi[1]) for z in (blo[2], bhi[2])])
         for ext, d in sorted(rejected, key=lambda r: r[0]):
@@ -351,9 +471,9 @@ def overlap_depth(a, b, overlap, *, tries: int = 6) -> Depth:
         # start the dimension on the overlap's back face (along the move), at its middle
         proj = pts @ d
         back = pts[proj <= proj.min() + max(1e-3, 1e-3 * move)]
-        mid = volume_centroid(overlap)[1]
+        mid = centroid
         mid = mid - ((mid - back[0]) @ d) * d
-        p0 = mid if _point_on(overlap, mid) else back[int(np.argmin(np.linalg.norm(back - mid, axis=1)))]
+        p0 = mid if on_overlap is not None and on_overlap(mid) else back[int(np.argmin(np.linalg.norm(back - mid, axis=1)))]
         return Depth(move, d, p0, p0 + d * move, True)
     ext, d, proj = scored[0]
     p0 = pts[int(np.argmin(proj))]
@@ -365,7 +485,10 @@ def _point_on(shape, p, tol: float = 1e-3) -> bool:
     from OCP.gp import gp_Pnt
 
     v = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, p))).Vertex()
-    return distance(v, shape).distance_mm <= tol
+    try:
+        return distance(v, shape).distance_mm <= tol
+    except RuntimeError:  # not known: the caller takes a point it is sure of
+        return False
 
 
 def half_space_box(point, normal, size_mm: float = 1e4) -> TopoDS_Shape:

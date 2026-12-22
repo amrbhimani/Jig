@@ -279,26 +279,17 @@ def test_a_failed_boolean_is_not_zero_overlap(monkeypatch):
     volume: a boolean the kernel could not compute is an error (the check is unknown), not 0."""
     from types import SimpleNamespace
 
-    import OCP.BRepAlgoAPI
     from build123d import Box
 
+    from jig.audit import geom
     from jig.core import JigError
     from jig.pipeline import partcheck
 
     a, b = Box(10, 10, 10), Box(10, 10, 10)
     assert partcheck.overlap_volume(a, b) == pytest.approx(1000.0)
-
-    class Failing:
-        def __init__(self, *_a):
-            pass
-
-        def Build(self):
-            pass
-
-        def IsDone(self):
-            return False
-
-    monkeypatch.setattr(OCP.BRepAlgoAPI, "BRepAlgoAPI_Common", Failing)
+    monkeypatch.setattr(geom, "_common_of", lambda *_: geom.Common(float("nan"), None, False, "patched"))
+    assert partcheck.overlap_volume(a, b) == pytest.approx(1000.0)  # the parts' meshes know (jig.audit.shared)
+    monkeypatch.setattr(geom, "solid_triangles", lambda *_: None)
     with pytest.raises(JigError) as e:
         partcheck.overlap_volume(a, b)
     assert e.value.code == "boolean_failed" and e.value.data["fix"]

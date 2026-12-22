@@ -94,11 +94,12 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {depth_text(dep.depth_mm)} deep" if dep is not None else (f" (its depth was not measured: {why})" if cut else "")
+        depth_txt = f" {depth_text(dep.depth_mm)} deep" if dep is not None else f" (its depth was not measured: {why if cut else 'the geometry kernel could not compute it'})"
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {volume_text(info.overlap_mm3)}{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
             + "."
+            + (" (Approximate: measured on fine meshes of the two parts; the kernel could not compute it exactly.)" if info.approximate else "")
         )
         report.findings.append(
             finding(
@@ -121,6 +122,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 },
             )
         )
+        if info.approximate:
+            report.findings[-1]["approximate"] = True
     for (what, _ca, _cb), infos in sorted(unmeasured.items()):
         a, b = infos[0].a, infos[0].b
         more = f" (and {len(infos) - 1} more pairs like them)" if len(infos) > 1 else ""
@@ -133,8 +136,9 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             summary = (f"{ctx.label(a)} touches {ctx.label(b)}{more} in the saved pose, but whether they overlap was not measured: "
                        f"the shared-volume check {why}. A clash there is possible.")
         else:
+            check = why if any(i.detail.get("failed") for i in infos) else f"the exact check {why}"
             summary = (f"Whether {ctx.label(a)} and {ctx.label(b)}{more} touch or overlap in the saved pose was not checked: "
-                       f"the exact check {why}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
+                       f"{check}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
                                        numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check {'stopped at its limit' if why.startswith(('ran past', 'needed more')) else why}"))
@@ -198,30 +202,22 @@ def is_skin(volume_mm3: float, d: dict) -> bool:
                 and all(area > 0 and 2 * v / area < SKIN_MM for v, area in d["solids"]))
 
 
-def _area(shape) -> float:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-
-    from jig.audit import geom
-
-    g = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(geom.unwrap(shape), g)
-    return float(g.Mass())
-
-
 def depth_task(ctx: Ctx, task) -> dict | None:
-    """The overlap's depth and centre for a clash (in a worker: many booleans)."""
-    from jig.audit import geom
+    """The overlap's depth and centre for a clash (in a worker: many booleans), and the (volume, surface
+    area) of each separate piece of it (none when only the parts' meshes could measure it). None when it is
+    not proven here: the clash keeps its volume and has no depth."""
+    from jig.audit import geom, shared
+    from jig.snapshot.geometry import area
 
     a, b = task
-    _, shp = geom.common_local(ctx.shape(a), ctx.shape(b))
-    if shp is None:
+    o = shared.overlap(ctx, a, b)
+    if not o.overlapping:
         return None
-    dep = geom.overlap_depth(ctx.shape(a), ctx.shape(b), shp)
-    _, centre = geom.volume_centroid(shp)
+    dep, centre = o.depth(), o.centre()
     return {"depth_mm": dep.depth_mm, "direction": dep.direction.tolist(), "point_from": dep.point_from.tolist(),
-            "point_to": dep.point_to.tolist(), "exact": dep.exact,
-            "solids": [(geom.volume(x), _area(x)) for x in geom.solids(shp)], "centre": np.asarray(centre).tolist()}
+            "point_to": dep.point_to.tolist(), "exact": dep.exact and not o.approximate,
+            "solids": [(geom.volume(x), area(x)) for x in geom.solids(o.shape)] if o.shape is not None else [],
+            "centre": np.asarray(centre).tolist()}
 
 
 def _fit_numbers(info) -> dict:
@@ -236,7 +232,8 @@ def _fit_numbers(info) -> dict:
 def contact_list(ctx: Ctx) -> list[dict]:
     """Every touching pair with its kind and gap (listed in the report so each exclusion can be read)."""
     return [
-        {"parts": [a, b], "kind": i.kind, "gap_mm": round(float(i.distance_mm), 4)}
+        {"parts": [a, b], "kind": i.kind, "gap_mm": round(float(i.distance_mm), 4),
+         **({"overlap_below_mm": i.overlap_below_mm} if i.overlap_below_mm is not None else {})}
         for (a, b), i in sorted(ctx.pairs().items())
         if not i.overlapping and not i.unmeasured
     ]

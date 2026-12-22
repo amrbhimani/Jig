@@ -159,6 +159,31 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - `clash`: anything else that shares volume. A blocker, or a warning when one part is a flexible
   material (rubber, TPU, foam, ...), which may be meant to deform.
 
+## Do two parts overlap? (`jig.audit.shared`)
+
+One function decides it for every check: the pair stage, sweeps, combined searches, clash depths, a
+part's own bodies, `jig measure`, and the part and fit stages of `jig check` (keep-outs, a
+screwdriver's path). The kernel's boolean alone cannot be trusted to say "no": where faces nearly
+coincide it can return nothing, with or without a warning (four pairs of a real robot, up to 217 mm3),
+and by default it raises tolerances inside the shapes it is given, which spoils later booleans on
+the same shape. So:
+
+1. `geom.boolean_common`: OpenCascade's boolean, non-destructive, body by body, and "not proven" when
+   it reports an error or a warning. A volume it is sure of is the answer.
+2. When it finds nothing, or is not sure, the parts' closed triangle meshes (0.03 mm; only a watertight
+   mesh is used) are asked. A point deeper in both than a mesh can stray (0.045 mm) is inside both
+   parts: they overlap. The boolean is tried again with a small tolerance and a nudge of a few
+   micrometres; if none agrees with the meshes' volume to 10 %, theirs is reported, `approximate`.
+3. One mesh drawn in by 0.06 mm that shares nothing with the other shows that no overlap is deeper than
+   0.17 mm: the parts touch, and the contact says so (`overlap_below_mm`).
+4. Neither can be shown, or a part has no closed mesh: not known. In the audit an unknown
+   (`overlap_not_measured`), in `jig check` an unknown check, in `jig measure` null with a reason.
+
+Volumes from meshes are exact for the meshes: `jig.audit.meshsolid` integrates over the pairs of
+triangles whose shadows overlap. A sweep of two parts with small meshes asks them at every sample where
+the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
+middle, and if one is an overlap the sweep is walked again asking everywhere.
+
 ## What the audit cannot be sure of, and how it says so
 
 - Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
@@ -192,9 +217,8 @@ From the exact distance, the shared volume and the round faces of the two parts:
      the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
      other (point-in-solid test for each solid whose own extreme points all lie in the other's box; when only
-     some of a part's solids are inside, the boolean measures what they share).
-  4. Overlap: the shared solid of parts at zero distance (every boolean in the audit uses
-     OpenCascade's oriented-box prefilter: 2 to 3 times faster on a real robot's parts).
+     some of a part's solids are inside, the shared volume is measured).
+  4. Overlap of parts at zero distance: `jig.audit.shared` (next section).
   Pairs of the same two components in the same relative placement are checked once. Each pair's
   distance check and its overlap boolean run in worker processes under a CPU-time limit
   (`exact_cap_s`, default 20 s, with 10 times that in wall time as a backstop); a pair past it is
@@ -344,7 +368,7 @@ belt; a chain guard or tensioner is not a chain; a pulley cover or mount is not 
 
 ## Files
 
-`__init__.py` (run, score, load_rules), `context.py` (Ctx: shapes, placements, boxes, pairs and
+`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `context.py` (Ctx: shapes, placements, boxes, pairs and
 their classification), `geom.py` (OpenCascade helpers: distance, common, overlap depth, round
 faces), `sweep.py` (one moving part against one obstacle through a range), `parallel.py`,
 `report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `next_step.py`, `cli.py`, `checks/*.py`,

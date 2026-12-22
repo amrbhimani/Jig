@@ -51,6 +51,8 @@ _CHUNKS: dict = {}  # component -> chunked coarse mesh
 _FACES: dict = {}  # component -> (faces, lo, hi) in the part frame
 _ANALYTIC: dict = {}  # component -> per face: plane, cylinder, cone, sphere or torus
 _FINE: dict = {}  # (component, face index) -> the face has a fine triangulation
+_CLOSED: dict = {}  # component -> its whole closed mesh (closed_mesh)
+_SHRUNK: dict = {}  # component -> the same drawn in a little (shrunk_mesh)
 _SURF: dict = {}  # component -> per face: plane or cylinder (origin, direction, radius), face tolerance
 _PIECES: dict = {}  # component -> per solid: its points furthest along each axis
 _CLASSIFIER: dict = {}  # component -> OpenCascade's point-in-solid classifier
@@ -62,6 +64,8 @@ def clear_caches() -> None:
     _FACES.clear()
     _ANALYTIC.clear()
     _FINE.clear()
+    _CLOSED.clear()
+    _SHRUNK.clear()
     _SURF.clear()
     _PIECES.clear()
     _CLASSIFIER.clear()
@@ -164,9 +168,13 @@ def faces(ctx, cid: str) -> tuple[list, np.ndarray, np.ndarray]:
             f = exp.Current()
             b = Bnd_Box()
             BRepBndLib.Add_s(f, b, False)
-            if not b.IsVoid():
+            fs.append(f)
+            if b.IsVoid():  # the kernel cannot bound it: it may be anywhere in the part
+                p, q = ctx.snap.local_box(cid)
+                lo.append(tuple(map(float, p)))
+                hi.append(tuple(map(float, q)))
+            else:
                 p, q = b.CornerMin(), b.CornerMax()
-                fs.append(f)
                 lo.append((p.X(), p.Y(), p.Z()))
                 hi.append((q.X(), q.Y(), q.Z()))
             exp.Next()
@@ -418,6 +426,35 @@ def _fine(ctx, cid: str, k: int) -> np.ndarray | None:
     return _FINE[key]
 
 
+def closed_mesh(ctx, cid: str) -> np.ndarray | None:
+    """The whole component as one closed, outward-oriented triangle mesh (n,3,3) in the part frame: a
+    mesh-only part's own triangles, or an exact part meshed in one go (its faces then share the
+    points of their common edges, which faces meshed one by one need not). None when no closed mesh
+    of it can be made. Made once."""
+    _own(ctx)
+    if cid not in _CLOSED:
+        from jig.audit import geom, shared, trimesh
+
+        if mesh_only(ctx, cid):
+            v, t = ctx.snap.local_mesh(cid)
+            T = np.asarray(v, dtype=np.float64)[np.asarray(t, dtype=np.int64)]
+            T = T if trimesh.closed(T) else None
+        else:
+            T = geom.solid_triangles(ctx.local_shape(cid), shared.MESH_MM)
+        _CLOSED[cid] = T
+    return _CLOSED[cid]
+
+
+def shrunk_mesh(ctx, cid: str) -> np.ndarray | None:
+    """closed_mesh drawn in by meshsolid.SHRINK_MM (once)."""
+    if cid not in _SHRUNK:
+        from jig.audit import meshsolid
+
+        T = closed_mesh(ctx, cid)
+        _SHRUNK[cid] = None if T is None else meshsolid.shrunk(T)
+    return _SHRUNK[cid]
+
+
 def _world(T: np.ndarray, P: np.ndarray) -> np.ndarray:
     return T @ P[:3, :3].T + P[:3, 3]
 
@@ -469,7 +506,10 @@ def contact(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
     Pb = ctx.placement(b) if Pb is None else Pb
     tol = ctx.opt.contact_tol_mm
     stats = {"exact_face_pairs": 0}
-    best = _staged(ctx, a, b, Pa, Pb, tol, stats)
+    try:
+        best = _staged(ctx, a, b, Pa, Pb, tol, stats)
+    except NotMeasured as e:
+        return {"not_measured": str(e), **stats}
     inner = _inside(ctx, a, b, Pa, Pb) if best[0] > TOUCH_MM else None  # surfaces apart: one may hold the other
     if inner is not None:
         p = inner[1]
@@ -479,9 +519,29 @@ def contact(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | 
     return {"apart": True, "lower_bound_mm": tol, **stats}
 
 
+class NotMeasured(RuntimeError):
+    """The kernel could not measure a distance that decides whether two parts touch."""
+
+
 def _staged(ctx, a, b, Pa, Pb, tol: float, stats: dict):
     """(distance, point on a, point on b) of the two surfaces when they come within tol (stages 1
-    and 2); otherwise a distance above tol (or inf)."""
+    and 2); otherwise a distance above tol (or inf). When the kernel cannot measure some of the faces
+    that decide it, the two whole parts are measured; if that fails too: NotMeasured, never "apart"."""
+    from jig.audit import geom
+
+    stats.pop("failed_face_pairs", None)
+    best = _stages(ctx, a, b, Pa, Pb, tol, stats)
+    if stats.get("failed_face_pairs") and best[0] > TOUCH_MM:
+        try:
+            d = geom.distance(ctx.shape(a, placement=Pa), ctx.shape(b, placement=Pb))
+        except Exception as e:
+            raise NotMeasured(f"the kernel could not measure {stats['failed_face_pairs']} of the face pairs near each other") from e
+        if d.distance_mm < best[0]:
+            best = (d.distance_mm, d.point_a, d.point_b)
+    return best
+
+
+def _stages(ctx, a, b, Pa, Pb, tol: float, stats: dict):
     pad = ctx.mesh_pad
     near = near_chunks(ctx, a, b, Pa, Pb, tol + MESH_SAFETY * 2 * pad)
     if near is None:
@@ -669,7 +729,9 @@ def _direct(ctx, a, b, Pa, Pb, near, tol: float, pad: float, stats: dict):
         m.SetFlag(Extrema_ExtFlag_MIN)
         m.Perform()
         stats["exact_face_pairs"] += 1
-        if m.IsDone() and m.NbSolution() and m.Value() < best[0]:
+        if not (m.IsDone() and m.NbSolution()):
+            stats["failed_face_pairs"] = stats.get("failed_face_pairs", 0) + 1
+        elif m.Value() < best[0]:
             best = (float(m.Value()), geom._pt(m.PointOnShape1(1)), geom._pt(m.PointOnShape2(1)))
     return True, best
 
@@ -763,7 +825,9 @@ def _measure_jobs(jobs: list, best: tuple, face, A: dict, B: dict, Pa, Pb, ca: s
         m.SetFlag(Extrema_ExtFlag_MIN)
         m.Perform()
         stats["exact_face_pairs"] += 1
-        if m.IsDone() and m.NbSolution() and m.Value() < best[0]:
+        if not (m.IsDone() and m.NbSolution()):
+            stats["failed_face_pairs"] = stats.get("failed_face_pairs", 0) + 1
+        elif m.Value() < best[0]:
             best = (float(m.Value()), geom._pt(m.PointOnShape1(1)), geom._pt(m.PointOnShape2(1)))
     return best
 
@@ -878,18 +942,19 @@ def contact_task(ctx, task) -> dict:
 
 
 def overlap_task(ctx, task) -> dict:
-    """Shared volume of two parts at zero distance, and points of the shared solid (for telling a
-    fit's ring from a clash)."""
+    """Whether two parts at zero distance overlap (jig.audit.shared): their shared volume (NaN when it
+    is not known, with why), how deep an overlap may be that was not found, and points of the shared
+    solid (for telling a fit's ring from a clash)."""
     import time
 
-    from jig.audit import geom
+    from jig.audit import shared
 
     a, b = task
     t = time.process_time()
-    vol, shp = geom.common_local(ctx.shape(a), ctx.shape(b))
-    out = {"overlap_mm3": vol}
-    if shp is not None and vol > ctx.opt.volume_tol_mm3:
-        pts = geom.mesh_points(shp, 0.05)
+    o = shared.overlap(ctx, a, b)
+    out = {"overlap_mm3": o.volume_mm3, "below_mm": o.below_mm, "approximate": o.approximate, "why": o.why}
+    if o.overlapping:
+        pts = o.points()
         if len(pts) <= 20000:  # larger overlaps are meshed again where they are needed
             out["overlap_points"] = np.asarray(pts).tolist()
     out["cpu_s"] = time.process_time() - t

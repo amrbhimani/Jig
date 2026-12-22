@@ -196,7 +196,7 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
                     n = -n
                 runs = []
                 for sgn in (1.0, -1.0):
-                    _, part = geom.common(shape, geom.half_space_box(c1, sgn * n))
+                    part = geom.boolean_common(shape, geom.half_space_box(c1, sgn * n)).shape
                     runs.append((_run_name(sgn * n), part))
                 if any(part is None for _, part in runs):  # the kernel could not cut it: the belt whole, never a run left out
                     runs = [("whole belt", shape)]

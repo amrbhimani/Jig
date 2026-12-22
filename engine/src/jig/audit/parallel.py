@@ -639,14 +639,11 @@ def default_workers() -> int:
 
 
 def pair_task(ctx, task) -> dict:
-    from jig.audit import geom
+    from jig.audit import geom, shared
 
     a, b = task
-    sa, sb = ctx.shape(a), ctx.shape(b)
-    d = geom.distance(sa, sb)
-    vol = 0.0
-    if d.distance_mm <= 1e-7:
-        vol, _ = geom.common(sa, sb)
+    d = geom.distance(ctx.shape(a), ctx.shape(b))
+    vol = shared.overlap(ctx, a, b).volume_mm3 if d.distance_mm <= 1e-7 else 0.0
     return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "overlap_mm3": vol}
 
 
