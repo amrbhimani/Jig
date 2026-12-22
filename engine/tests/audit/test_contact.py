@@ -128,7 +128,7 @@ def test_pairs_match_whole_part_distances(contacts_dir):
     dome = pairs[("Dome:1", "Plate:1")]
     assert dome.distance_mm == pytest.approx(geom.distance(ctx.shape("Dome:1"), ctx.shape("Plate:1")).distance_mm, abs=1e-6)
     assert dome.distance_mm == pytest.approx(TOUCH_GAP, abs=1e-4)
-    assert contact.contact(ctx, "Dome:1", "Plate:1").get("path") != "analytic"  # the fine-mesh path
+    assert contact.contact(ctx, "Dome:1", "Plate:1")["face_pairs"] > 0  # by the fine meshes
     r = pairs[("Plate:1", "Roller:1")]
     assert r.distance_mm < 1e-6 and r.overlap_mm3 == 0.0 and r.kind == "contact" and r.point_b[2] == pytest.approx(5.0, abs=1e-6)
     # every box-near pair the stages called apart is apart by the whole-part distance as well
@@ -137,6 +137,40 @@ def test_pairs_match_whole_part_distances(contacts_dir):
         assert d > ctx.opt.contact_tol_mm
     assert geom.distance(ctx.shape("Near:1"), ctx.shape("Plate:1")).distance_mm == pytest.approx(NEAR_GAP, abs=1e-6)
     assert geom.distance(ctx.shape("Post:1"), ctx.shape("Plate:1")).distance_mm == pytest.approx((math.sqrt(2) - 1) * POST_R, abs=1e-6)
+
+
+def test_a_face_that_will_not_mesh(contacts_dir, monkeypatch):
+    """A face that will not mesh is stood in for by the patch it lies on, and with no mesh at all it
+    is measured against every face near it: the same distances either way."""
+    from OCP import BRepMesh
+
+    from jig.audit import contact
+
+    ctx = _ctx(contacts_dir, workers=1)
+    pairs = [("Plate:1", "Touch:1"), ("Dome:1", "Plate:1"), ("Plate:1", "Roller:1"), ("Near:1", "Plate:1"), ("Plate:1", "Post:1")]
+    want = [contact.contact(ctx, a, b) for a, b in pairs]
+    real, calls = BRepMesh.BRepMesh_IncrementalMesh, [0]
+
+    def check(skip):
+        def mesh(f, *args):
+            calls[0] += 1
+            return None if skip(calls[0]) else real(f, *args)
+
+        contact.clear_caches()
+        ctx._local.clear()
+        ctx.snap.cache.clear()
+        monkeypatch.setattr(BRepMesh, "BRepMesh_IncrementalMesh", mesh)
+        for (a, b), w in zip(pairs, want):
+            r = contact.contact(ctx, a, b)
+            assert r.get("apart") == w.get("apart"), (a, b)
+            if not w.get("apart"):
+                assert r["distance_mm"] == pytest.approx(w["distance_mm"], abs=1e-6), (a, b)
+
+    check(lambda n: n % 2 == 1)  # each face fails, its patch meshes
+    assert contact._MESHED and all(f is not None and not f.IsSame(contact.faces(ctx, c)[0][k]) for (c, k), f in contact._MESHED.items())
+    check(lambda n: True)  # nothing meshes
+    assert contact._MESHED and all(f is None for f in contact._MESHED.values())
+    contact.clear_caches()
 
 
 def test_identical_pairs_are_checked_once(contacts_dir):

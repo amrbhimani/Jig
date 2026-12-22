@@ -31,6 +31,7 @@ class Options:
     workers: int = 1
     rules: dict | None = None
     motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
+    scratch_dir: str | None = None  # where this audit's processes share the meshes they make (contact.closed_mesh)
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
 
 
@@ -444,8 +445,9 @@ class Ctx:
             found = dict(zip(reps, parallel.run_capped(self, "jig.audit.contact.contact_task", reps, cap, progress=_log_progress("contacts"))))
             zero = [p for p in reps if isinstance(found[p], dict) and found[p].get("distance_mm", 1.0) <= contact.TOUCH_MM and "inside" not in found[p]]
             over = dict(zip(zero, parallel.run_capped(self, "jig.audit.contact.overlap_task", zero, cap, progress=_log_progress("overlaps"))))
+            refined = self._refine(zero, found, over)
             stats = {"candidates": len(cands), "distinct": len(reps), "apart": 0, "touching": 0, "exact_face_pairs": 0,
-                     "overlap_booleans": len(zero), "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
+                     "overlap_booleans": len(zero), **refined, "timed_out_contact": 0, "timed_out_overlap": 0, "cap_s": cap,
                      "contact_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in found.values() if isinstance(r, dict)), 1),
                      "overlap_cpu_s": round(sum(r.get("cpu_s", 0.0) for r in over.values() if isinstance(r, dict)), 1)}
             self._pairs = {}
@@ -466,6 +468,31 @@ class Ctx:
             self.pair_stats = stats
             self.timed("pairs_s", t0)
         return self._pairs
+
+    def _refine(self, zero: list, found: dict, over: dict) -> dict:
+        """Exact volumes, where the kernel can give them, for the overlaps of slow pairs that the meshes
+        showed and whose number is reported: a thread or a press fit is only listed, so its mesh volume
+        does. The overlap is certain already, so the kernel gets a quarter of the time limit; when it runs
+        past it or disagrees, the mesh volume stays, marked approximate."""
+        from collections import defaultdict
+
+        from jig.audit import parallel
+
+        todo = []
+        shown = [p for p in zero if isinstance(over[p], dict) and over[p].get("to_refine")]
+        for p in shown:
+            info = self._pair_info(*p, p, found[p], over[p], defaultdict(int))
+            classify(self, info)
+            if info.kind not in INTENDED_OVERLAP:
+                todo.append(p)
+        cap = self.opt.exact_cap_s
+        exact = parallel.run_capped(self, "jig.audit.contact.exact_overlap_task", todo, None if cap is None else cap / 4, progress=_log_progress("exact overlaps"))
+        done = 0
+        for p, r in zip(todo, exact):
+            if isinstance(r, dict) and r["overlap_mm3"] > 0 and not r["approximate"]:  # false for NaN
+                over[p] = r
+                done += 1
+        return {"overlaps_by_mesh": len(shown), "of_them_exact_after_all": done}
 
     def _pair_info(self, a: str, b: str, rep: tuple, r, ov, stats: dict) -> PairInfo | None:
         """PairInfo of (a, b) from the result for its group's first pair `rep` (moved into place)."""
@@ -551,7 +578,7 @@ class Ctx:
         if self._last_overlap[0] is not info:
             from jig.audit import shared
 
-            self._last_overlap = (info, shared.overlap(self, info.a, info.b))
+            self._last_overlap = (info, shared.overlap(self, info.a, info.b, meshes_first=info.approximate))
         return self._last_overlap[1]
 
     def overlap_points(self, info: PairInfo) -> np.ndarray:

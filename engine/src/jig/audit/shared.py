@@ -128,8 +128,24 @@ class Overlap:
                                   lambda v: meshsolid.shared_volume(A + v, B) <= tol, *box, self.centre())
 
 
-def between(a, b, *, volume_tol_mm3: float = 1e-3) -> Overlap:
-    """What two solids share, as the module says. a, b: shapes, or Parts that keep their meshes."""
+HEAVY_FACES, HEAVY_FREEFORM = 300, 20  # two parts with more faces than this between them: their boolean takes seconds
+
+
+def heavy(ctx, a: str, b: str) -> bool:
+    """Is the kernel's boolean of these two parts of a snapshot likely to be slow?"""
+    from jig.audit import contact
+
+    ca, cb = ctx.occ[a].component, ctx.occ[b].component
+    if contact.mesh_only(ctx, ca) or contact.mesh_only(ctx, cb):
+        return False  # not asked anyway
+    (na, fa), (nb, fb) = contact.face_counts(ctx, ca), contact.face_counts(ctx, cb)
+    return na + nb > HEAVY_FACES or fa + fb > HEAVY_FREEFORM
+
+
+def between(a, b, *, volume_tol_mm3: float = 1e-3, meshes_first: bool = False) -> Overlap:
+    """What two solids share, as the module says. a, b: shapes, or Parts that keep their meshes.
+    meshes_first, for solids whose boolean is slow: the meshes' answer is taken when they have one
+    (a touch, or an overlap with their volume, approximate), and the kernel is asked only when not."""
     from jig.audit import geom, meshsolid
 
     a, b = (x if isinstance(x, Part) else Part(geom.unwrap(x)) for x in (a, b))
@@ -138,12 +154,19 @@ def between(a, b, *, volume_tol_mm3: float = 1e-3) -> Overlap:
             v = meshsolid.shared_volume(a.mesh, b.mesh)
             stray = 0.0 if a.mesh_only and b.mesh_only else TOUCH_BOUND_MM
             return Overlap(a, b, "overlap", v, approximate=True) if v > volume_tol_mm3 else Overlap(a, b, "touch", 0.0, below_mm=stray, approximate=True)
-    elif geom.boxes_apart(a.shape, b.shape, 1.0):
+    elif not meshes_first and geom.boxes_apart(a.shape, b.shape, 1.0):
         return Overlap(a, b, "apart", 0.0)
+    if meshes_first:
+        said = by_mesh(a, b)
+        if said == "touch":
+            return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_BOUND_MM)
+        if said == "overlap":
+            return Overlap(a, b, "overlap", meshsolid.shared_volume(a.mesh, b.mesh), approximate=True)
     first = geom.boolean_common(a.shape, b.shape)
     if first.proven and first.volume_mm3 > volume_tol_mm3:
         return Overlap(a, b, "overlap", first.volume_mm3, first.shape)
-    said = by_mesh(a, b)
+    if not meshes_first:
+        said = by_mesh(a, b)
     if said == "touch":
         if first.volume_mm3 > volume_tol_mm3:  # a thin overlap the kernel measured, but warned about
             return Overlap(a, b, "overlap", first.volume_mm3, first.shape, approximate=True, why=first.why)
@@ -202,7 +225,7 @@ def part_of(ctx, occ_id: str, P: np.ndarray) -> Part:
                 shrunk=lambda: moved(contact.shrunk_mesh(ctx, cid)), mesh_only=contact.mesh_only(ctx, cid))
 
 
-def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None) -> Overlap:
+def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None, meshes_first: bool = False) -> Overlap:
     """What two occurrences share, in the saved pose or at the given placements."""
     return between(part_of(ctx, a, ctx.placement(a) if Pa is None else Pa), part_of(ctx, b, ctx.placement(b) if Pb is None else Pb),
-                   volume_tol_mm3=ctx.opt.volume_tol_mm3)
+                   volume_tol_mm3=ctx.opt.volume_tol_mm3, meshes_first=meshes_first)

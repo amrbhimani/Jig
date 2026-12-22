@@ -156,6 +156,13 @@ triangles whose shadows overlap. A sweep of two parts with small meshes asks the
 the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
 middle, and if one is an overlap the sweep is walked again asking everywhere.
 
+In the pair stage, two parts with more than 300 faces between them, or 20 freeform ones, are asked in the
+other order, since their boolean takes seconds: the meshes first, and the kernel only when they
+cannot tell. An overlap found that way that is reported (not a thread or a press fit) is then
+measured by the kernel within a quarter of `exact_cap_s`; where it cannot, the mesh volume stays,
+`approximate`. The closed meshes are made once per audit and shared between its processes through a
+temporary folder.
+
 ## What the audit cannot be sure of, and how it says so
 
 - Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
@@ -177,16 +184,18 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
      OpenCascade's triangle proximity search with the window contact tolerance + 1.5 x (both mesh
      tolerances). No chunk within the window: the parts do not touch. The window allows each
      mesh 1.5 times its tolerance from its surface.
-  2. Faces: when the faces whose boxes meet a near chunk are all planes, cylinders, cones,
-     spheres or tori and their box-near pairs number at most 50, each pair is measured exactly
-     (OpenCascade) in order of box distance. Otherwise those faces are meshed finely (0.03 mm, once per face)
-     and their triangles measured in numpy (`trimesh.py`: box trees walked together, then exact
-     triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation
-     is a lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle
-     distance until that bound passes the best distance found or the contact tolerance, and the
-     search stops at the first zero. A face that will not mesh is measured against every face
-     near it. A part imported as a mesh (mesh-only) is its own triangles: between two such parts
-     the triangle distance is the answer.
+  2. Faces: the faces whose boxes meet a near chunk, less those whose surfaces alone keep them apart
+     (coaxial cylinders, parallel planes), are meshed finely (0.03 mm, once per face; a face that will not
+     mesh is stood in for by the patch of surface it is trimmed from). OpenCascade's triangle search
+     names those that may be within the tolerance plus both meshes' deviation: it misses none, but
+     names some that are not. The triangles of the named faces are measured in numpy (`trimesh.py`: box
+     trees walked together in blocks of bounded size, a separating-axis test, then exact
+     triangle-to-triangle distance). A face pair's triangle distance less both meshes' deviation is a
+     lower bound for it; face pairs are measured exactly (OpenCascade) in order of triangle distance
+     until that bound passes the best distance found or the contact tolerance, and the search stops at
+     the first zero. When the kernel cannot measure one of them, the whole parts are measured; if that
+     fails too the pair is unmeasured. A part imported as a mesh (mesh-only) is its own triangles:
+     between two such parts the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
      other (point-in-solid test when one part's box lies inside the other's).
   4. Overlap of parts at zero distance: `jig.audit.shared` (next section).

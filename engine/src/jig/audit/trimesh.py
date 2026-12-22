@@ -128,6 +128,38 @@ def closed(T: np.ndarray, tol_mm: float = 1e-4) -> bool:
     return not np.bincount(k.reshape(-1), weights=np.where(e[:, 0] < e[:, 1], 1.0, -1.0)).any()
 
 
+def separated(A: np.ndarray, B: np.ndarray, window: float) -> np.ndarray:
+    """Mask of the triangle pairs A[k], B[k] (n,3,3) shown to be more than `window` apart by their
+    extents along the two normals and the six in-plane edge normals: the gap between two extents along
+    a unit direction is never more than the distance. Much cheaper than triangle_pairs, and most
+    pairs whose boxes are near are ruled out by it."""
+    out = np.zeros(len(A), dtype=bool)
+    left = np.arange(len(A))
+    a, b = A, B
+    na = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
+    nb = np.cross(b[:, 1] - b[:, 0], b[:, 2] - b[:, 0])
+    for step in range(8):
+        if step == 0:
+            ax = na
+        elif step == 1:
+            ax = nb
+        else:
+            t, n, k = (a, na, step - 2) if step < 5 else (b, nb, step - 5)
+            ax = np.cross(t[:, (k + 1) % 3] - t[:, k], n)
+        ln = np.sqrt((ax * ax).sum(1))
+        pa = np.einsum("nij,nj->ni", a, ax)
+        pb = np.einsum("nij,nj->ni", b, ax)
+        gap = np.maximum(pa.min(1) - pb.max(1), pb.min(1) - pa.max(1))
+        far = (gap > (window + 1e-9) * ln) & (ln > _EPS)  # the margin covers rounding; a degenerate triangle decides nothing
+        if far.any():
+            out[left[far]] = True
+            keep = ~far
+            left, a, b, na, nb = left[keep], a[keep], b[keep], na[keep], nb[keep]
+        if not len(left):
+            break
+    return out
+
+
 LEAF = 8  # triangles per leaf of the box trees
 
 
@@ -242,7 +274,10 @@ def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf):
     best = (np.inf, None, None)
     search = _Search(A, B, window, shrink=True)
     for i, j in search:
-        d, pa, pb = triangle_pairs(A[i], B[j])
+        k = ~separated(A[i], B[j], search.window)
+        if not k.any():
+            continue
+        d, pa, pb = triangle_pairs(A[i[k]], B[j[k]])
         k = int(np.argmin(d))
         if d[k] < best[0]:
             best = (float(d[k]), pa[k], pb[k])
@@ -272,6 +307,10 @@ def owner_distances(A: np.ndarray, B: np.ndarray, own_a: np.ndarray, own_b: np.n
     n = int(own_b.max()) + 1
     search = _Search(A, B, window)
     for i, j in search:
+        k = ~separated(A[i], B[j], search.window)
+        i, j = i[k], j[k]
+        if not len(i):
+            continue
         d, _, _ = triangle_pairs(A[i], B[j])
         k = d <= window
         keys, least = np.concatenate([keys, own_a[i[k]].astype(np.int64) * n + own_b[j[k]]]), np.concatenate([least, d[k]])

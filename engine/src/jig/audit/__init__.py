@@ -16,6 +16,7 @@ Public API:
 
 from __future__ import annotations
 
+import tempfile
 import time
 
 CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain", "rules", "mass", "parts", "unknowns")
@@ -96,6 +97,8 @@ def run(
 
     contact.clear_caches()  # they are keyed by component id: an overlay may have changed a part since
     ctx = Ctx(snap, opt, focus)
+    scratch = tempfile.TemporaryDirectory(prefix="jig-audit-") if parallel.can_fork(ctx) else None
+    opt.scratch_dir = scratch.name if scratch is not None else None
     report = Report()
     enabled = set(wanted)
     times = {}
@@ -142,6 +145,9 @@ def run(
     finally:
         parallel.shutdown()
         contact.clear_caches()
+        if scratch is not None:
+            opt.scratch_dir = None
+            scratch.cleanup()
     # closest approach of parts that move relative to each other (motion sweeps and given poses);
     # pairs further apart than closest_search_mm everywhere were not measured
     if "motion" in enabled or poses:
