@@ -283,8 +283,9 @@ def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf):
     """(distance, point on A, point on B) of two triangle soups (n,3,3) when they come within
     `window` (by default, whatever their distance), else None. Memory does not grow with the number
     of near triangle pairs (_Search). The separating axes are asked first, also where the window is already close to the
-    distance: between flat parts they save nothing then, and cost nothing to speak of, but between rings side by side
-    they save two thirds of the time."""
+    distance. Between the flat parts of a plain robot that costs a third more time in the search for the nearest part
+    (about 14 s of a static audit of 120); for O-rings round a core it saves two thirds, and without it that search
+    ran past its limit."""
     best = (np.inf, None, None)
     search = _Search(A, B, window, shrink=True)
     for i, j in search:

@@ -28,6 +28,7 @@ DEADLINE_S = 3300.0  # default wall-clock deadline: 55 minutes, so that the whol
 SHARES = {"rules": 1.0, "mass": 0.5, "parts": 1.0, "interference": 4.0, "drivetrain": 1.0, "modelling": 4.0, "motion": 29.0, "clearance": 2.0,
           "combined": 5.0, "unknowns": 0.5, "poses": 2.0, "pictures": 5.0}
 PAIRS_SHARE = 46.0
+ONE_PROCESS_BUDGET_S = 600.0  # CPU of the motion sweeps where they cannot be stopped one by one (the spec's 10 minutes)
 PAIR_CHECKS = ("interference", "drivetrain", "modelling", "motion", "clearance", "combined")
 
 
@@ -44,7 +45,7 @@ def run(
     workers: int | None = None,
     exclude_tags=("reference", "removed"),
     exact_cap_s: float | None = 20.0,
-    motion_budget_s: float | None = 600.0,
+    motion_budget_s: float | str | None = "auto",
     deadline_s: float | None = DEADLINE_S,
     changed=None,
     redo_joints=(),
@@ -58,8 +59,9 @@ def run(
     exact_cap_s: longest exact check of one part pair in the saved pose; a pair that runs past it
     is reported as an unknown (needs workers > 1; None: no limit).
     motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
-    again); sweeps not started when it is spent are unknowns (None: no limit). Its default holds only without
-    a deadline, or where everything runs in one process: otherwise the deadline alone decides. Any other value holds always.
+    again); sweeps not started when it is spent are unknowns (None or 0: no limit). "auto": none where workers
+    can be used, as each sweep has a limit of its own there; 600 s per worker asked for where everything runs in one
+    process all the same (workers=1, or an overlay as in the fit check) and nothing ends a sweep. A number holds always.
     rerun: the focus is what --since runs again, not parts asked about: the touch floor holds for them too.
     deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
     what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a
@@ -99,12 +101,14 @@ def run(
         workers=parallel.default_workers() if workers is None else max(1, int(workers)),
         rules=rules if isinstance(rules, dict) or rules is None else str(rules),
         exact_cap_s=None if exact_cap_s is None or exact_cap_s <= 0 else float(exact_cap_s),
-        motion_budget_s=None if motion_budget_s is None or motion_budget_s <= 0 else float(motion_budget_s),
+        motion_budget_s=None if motion_budget_s in (None, "auto") or motion_budget_s <= 0 else float(motion_budget_s),
     )
     from jig.audit import contact
 
     contact.clear_caches()  # they are keyed by component id: an overlay may have changed a part since
     ctx = Ctx(snap, opt, focus)
+    if motion_budget_s == "auto" and not parallel.can_fork(ctx):
+        opt.motion_budget_s = ONE_PROCESS_BUDGET_S
     ctx.changed = set(changed) if changed is not None and focus else None
     ctx.whole = set(redo_joints)
     scratch = tempfile.TemporaryDirectory(prefix="jig-audit-", ignore_cleanup_errors=True) if parallel.can_fork(ctx) else None

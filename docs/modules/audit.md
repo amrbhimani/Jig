@@ -23,7 +23,7 @@ report = audit.run(
     workers=None,             # processes for exact geometry; default from CPUs and memory; 1 = in-process
     exclude_tags=("reference", "removed"),   # scale filler, and parts a brief removes or replaces
     exact_cap_s=20.0,         # CPU seconds for the exact check of one part pair (needs workers > 1)
-    motion_budget_s=600.0,    # CPU seconds per worker for all motion sweeps (and for all combined searches); see below
+    motion_budget_s="auto",   # CPU seconds per worker for all motion sweeps (and for all combined searches); see below
     deadline_s=3300.0,        # wall-clock seconds for the whole audit (None: no limit)
 )
 report.findings   # ranked: severity, then size; ids "<check>-NNNN"
@@ -69,7 +69,7 @@ CLI:
 ```
 jig audit <snapshot-dir> [--checks a,b] [--focus ID ...] [--floor-mm 3] [--preferred-mm 5]
           [--pictures DIR] [--out report.json] [--rules FILE] [--workers N] [--include-reference]
-          [--exact-cap-s 20] [--motion-budget-s 600] [--deadline-s 3300]
+          [--exact-cap-s 20] [--motion-budget-s SECONDS] [--deadline-s 3300]
 jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
@@ -332,8 +332,10 @@ over their free range.
   `overlapping_pair_not_swept`. An unknown that lists only the first parts (20 or 40) gives their
   number in `numbers.parts`.
 - The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
-  on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit). The default holds
-  only without a deadline or in one process: otherwise the deadline alone ends them. Any other value holds always.
+  on each worker (`--motion-budget-s`; a number holds always, 0 is no limit). When it is not given there is none
+  where workers can be used: each sweep has its own limit there, and the deadline, if any, ends them all. In one process
+  nothing stops a sweep, and it is 600 s, the spec's 10 minutes, with `workers=1`. For an overlay (the fit check) it is
+  600 s for each worker the machine would have, though only one process works.
   Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
   path length of the fastest point), then the free ranges of joints with no limits (the joint with the fewest pairs first), and last the pairs that
   such a joint drives and that touch already, gears and belts, over the whole turn: they take longest and end

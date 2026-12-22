@@ -35,8 +35,8 @@ def register(subparsers) -> None:
     p.add_argument("--workers", type=int, default=None, help="processes for exact geometry (default: from the machine)")
     p.add_argument("--exact-cap-s", type=float, default=20.0, metavar="SECONDS",
                    help="longest exact check of one part pair; a pair past it is an unknown, never a pass (default 20; 0: no limit)")
-    p.add_argument("--motion-budget-s", type=float, default=600.0, metavar="SECONDS",
-                   help="CPU the motion sweeps may use per worker (the combined searches the same); sweeps not run are unknowns (default 600, and with a deadline and workers only the deadline; 0: no limit)")
+    p.add_argument("--motion-budget-s", type=float, default=None, metavar="SECONDS",
+                   help="CPU the motion sweeps may use per worker (the combined searches the same); sweeps not run are unknowns (default: no limit with workers, 600 with --workers 1; 0: no limit)")
     p.add_argument("--deadline-s", type=float, default=None, metavar="SECONDS",
                    help="wall-clock time for the whole audit; what is not measured by then is a counted unknown, never a pass, "
                         "and the reply says cut_off (default 3300, 55 minutes; 0: no limit)")
@@ -89,6 +89,7 @@ def _main(args: argparse.Namespace) -> dict:
     from jig.audit import CHECKS, DEADLINE_S, incremental
 
     deadline = DEADLINE_S if args.deadline_s is None else args.deadline_s
+    budget = "auto" if args.motion_budget_s is None else args.motion_budget_s
     checks = [c.strip() for c in args.checks.split(",") if c.strip()] if args.checks else None
     excl = ("removed",) if args.include_reference else ("reference", "removed")
     out = Path(args.out) if args.out else snap_dir.resolve().parent / "audit-report.json"
@@ -100,7 +101,7 @@ def _main(args: argparse.Namespace) -> dict:
         # the old report is read before the new one is written over it
         report = incremental.audit_since(snap, since, checks=checks, floor_mm=args.floor_mm, preferred_mm=args.preferred_mm,
                                          rules=args.rules, workers=args.workers, exclude_tags=excl, pictures_dir=args.pictures,
-                                         exact_cap_s=args.exact_cap_s, motion_budget_s=args.motion_budget_s,
+                                         exact_cap_s=args.exact_cap_s, motion_budget_s=budget,
                                          deadline_s=deadline)
     else:
         focus = _focus_ids(snap, args.focus)
@@ -115,7 +116,7 @@ def _main(args: argparse.Namespace) -> dict:
             workers=args.workers,
             exclude_tags=excl,
             exact_cap_s=args.exact_cap_s,
-            motion_budget_s=args.motion_budget_s,
+            motion_budget_s=budget,
             deadline_s=deadline,
         )
         report.checked["signatures"] = incremental.signatures(snap)

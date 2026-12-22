@@ -109,28 +109,45 @@ def test_the_shares_of_motion_and_combined():
     assert ends["motion"] * audit.DEADLINE_S > 2900
 
 
-def test_the_deadline_and_not_the_default_budget_ends_motion(faulty):
+@pytest.mark.parametrize("given, workers, deadline_s, left", [
+    ({}, 2, 3300.0, None), ({}, 2, None, None),  # not given: no budget where workers can be used, with a deadline or without
+    ({}, 1, 3300.0, 600.0), ({}, 1, None, 600.0),  # in one process nothing else ends the sweeps
+    ({"motion_budget_s": 600.0}, 2, 3300.0, 1200.0), ({"motion_budget_s": 600.0}, 2, None, 1200.0),  # a number holds always, this one too
+    ({"motion_budget_s": 0}, 1, 3300.0, None), ({"motion_budget_s": None}, 1, None, None)])  # no limit, when that is asked for
+def test_the_budget_of_the_motion_check(faulty, monkeypatch, tmp_path, given, workers, deadline_s, left):
+    """What a check finds in ctx; also from the command line, where a number the user gives must not be taken for the
+    default."""
+    from jig.audit import parallel
+    from jig.audit.checks import mass
+    from jig.cli import main
+
+    seen = []
+    monkeypatch.setattr(mass, "run", lambda ctx, *_: seen.append(parallel.sweep_budget(ctx)))
+    audit.run(faulty / "snapshot", checks=["mass"], workers=workers, deadline_s=deadline_s, **given)
+    assert seen == [left]
+    if given.get("motion_budget_s", 1) is None:  # 0 on the command line
+        return
+    words = [w for k, v in given.items() for w in ("--" + k.replace("_", "-"), f"{v:g}")]
+    assert main(["audit", str(faulty / "snapshot"), "--checks", "mass", "--workers", str(workers), "--deadline-s", f"{deadline_s or 0:g}",
+                 "--out", str(tmp_path / "r.json"), *words]) == 0
+    assert seen == [left, left]
+
+
+def test_a_budget_that_is_spent_and_a_deadline_are_told_apart(faulty):
     from jig.audit import firsthit, parallel
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load
 
-    snap = load(faulty / "snapshot")
+    def run(left, seconds, **opt):
+        ctx = Ctx(load(faulty / "snapshot"), Options(workers=2, **opt))
+        ctx.stop_at = time.perf_counter() + 4.0
+        s = firsthit.Spend(ctx, lambda what: None)
+        s.left = left
+        (r,) = s.run("jig.audit.parallel.spin_task", [seconds], "sweeps")
+        assert isinstance(r, parallel.NotRun)
+        return r.deadline
 
-    def spend(deadline: bool = True, **opt):
-        ctx = Ctx(snap, Options(**opt))
-        ctx.stop_at = time.perf_counter() + 4.0 if deadline else None
-        return firsthit.Spend(ctx, lambda what: None)
-
-    assert spend(workers=6).left is None
-    assert spend(workers=6, deadline=False).left == 3600.0  # nothing else would end it
-    assert spend(workers=1).left == 600.0  # as in the fit check: a deadline stops no sweep there
-    s = spend(workers=2, motion_budget_s=0.05)  # what the user asks for holds, with a deadline too
-    assert s.left == 0.1
-    s.left -= 1.0
-    (r,) = s.run("jig.audit.parallel.spin_task", [0.0], "sweeps")
-    assert isinstance(r, parallel.NotRun) and not r.deadline
-    (r,) = spend(workers=2).run("jig.audit.parallel.spin_task", [1e6], "sweeps")
-    assert isinstance(r, parallel.NotRun) and r.deadline
+    assert run(-0.1, 0.0, motion_budget_s=0.05) is False and run(None, 1e6) is True
 
 
 def test_the_combined_searches_are_done_when_time_is_short(faulty):
