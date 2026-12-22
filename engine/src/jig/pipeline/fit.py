@@ -166,7 +166,8 @@ def check_clearance(r, ctx: FitContext) -> dict:
     `moving_contacts` (a new part touching a part that moves against it: a bearing, or a rub?) and
     `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part) and
     `differs_nearby` (a robot part marked as different on the real robot). See jig.pipeline.moving.
-    None changes the status."""
+    None of these changes the status. Motion beside a new part that nothing measured (a closed loop, a
+    part that was not read: moving.not_measured) makes it unknown."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
@@ -175,7 +176,11 @@ def check_clearance(r, ctx: FitContext) -> dict:
     poses = _unique([{}] + named)
     rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir,
                                   deadline_s=ctx.audit_deadline_s)
+    unknown, risks = moving.not_measured(ctx, r, focus)
+    rep = {**rep, "unmeasured": [*rep.get("unmeasured", []), *unknown]}
     res = _judge_clearance(r, ctx, rep, parts, focus, poses, named_joints)
+    if risks and res["status"] in ("pass", "accepted"):  # accepted for just these parts: shown, never a plain pass
+        res = _accept_unmeasured(r, res, risks)
     ask, meant = moving.moving_contacts(ctx, r, rep.get("contacts", []), focus, named_joints)
     if ask:
         res["moving_contacts"] = ask
@@ -188,6 +193,15 @@ def check_clearance(r, ctx: FitContext) -> dict:
     if marked:
         res["differs_nearby"] = marked
     return res
+
+
+def _accept_unmeasured(r, res: dict, risks: list[dict]) -> dict:
+    """Motion nobody measured, for which the user accepted a risk naming its parts: the check is
+    accepted, with what was not measured said in its message."""
+    said = [f"accepted, not measured ({a.id}, by {a.accepted_by} on {a.accepted_on}: {a.reason}). {u['summary'].rstrip('.')}." for u in risks for a in u["accepted_by"][:1]]
+    ids = list(dict.fromkeys([*(res.get("accepted") or []), *(a.id for u in risks for a in u["accepted_by"])]))
+    res["measured"]["accepted_not_measured"] = [{**{k: u[k] for k in ("kind", "names", "joints", "summary")}, "ids": [a.id for a in u["accepted_by"]]} for u in risks]
+    return {**res, "status": "accepted", "accepted": ids, "message": " ".join([res.get("message") or f"{r.id}:", *said])}
 
 
 def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: list[str], poses: list[dict], named_joints: set[str]) -> dict:

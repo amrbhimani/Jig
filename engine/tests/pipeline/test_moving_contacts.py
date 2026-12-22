@@ -263,9 +263,9 @@ def test_a_new_part_on_the_locked_joint_is_the_audits_own_unknown(small, tmp_pat
 def test_the_nearest_radius_is_of_the_surface_not_of_its_corners():
     d = RotateDof(axis=(1, 0, 0), origin_mm=(0, 0, 0), value_deg=0.0, min_deg=0.0, max_deg=0.0, limits="both")
     wide = np.array([[[0, 7, -100], [0, 7, 100], [10, 7, 0]]], float)
-    assert moving._nearest_radius(wide, d) == pytest.approx(7.0)
+    assert moving.nearest_radius(wide, d.axis, d.origin_mm) == pytest.approx(7.0)
     through = np.array([[[0, -10, -10], [0, 10, -10], [0, 0, 20]]], float)
-    assert moving._nearest_radius(through, d) == 0.0
+    assert moving.nearest_radius(through, d.axis, d.origin_mm) == 0.0
 
 
 def test_a_text_is_listed_once_with_the_checks_it_came_from():
