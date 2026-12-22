@@ -140,6 +140,54 @@ def test_closed_loop():
     assert np.allclose(place(g, {"A": 0})["crank"], np.eye(4))
 
 
+def _four_bar(*grounds):
+    """crank and rocker on two posts, a coupler between their tips; the posts in `grounds` are grounded."""
+    occs = [occ("post", grounded="post" in grounds), occ("pillar", grounded="pillar" in grounds), occ("crank"), occ("coupler"), occ("rocker")]
+    return KinematicGraph(occs, [
+        revolute("A", "crank", "post", (0, 0, 1), (0, 0, 0)),
+        revolute("B", "coupler", "crank", (0, 0, 1), (50, 0, 0)),
+        revolute("C", "rocker", "coupler", (0, 0, 1), (50, 100, 0)),
+        revolute("D", "rocker", "pillar", (0, 0, 1), (0, 100, 0)),
+    ], [])
+
+
+def test_a_joint_between_two_grounded_parts_cannot_move_alone():
+    g = _four_bar("post", "pillar")
+    for name in "ABCD":
+        with pytest.raises(JigError) as e:
+            g.moved_by(name)
+        assert e.value.code == "closed_loop" and set(e.value.data["grounded"]) == {"post", "pillar"}
+        assert "'post'" in e.value.message and "'pillar'" in e.value.message and "unground" in e.value.data["fix"]
+    with pytest.raises(JigError):
+        place(g, {"A": 10})
+    # with one of them not grounded it is an open chain again, and moves
+    assert _four_bar("post").moved_by("D") == ["pillar"]
+    assert _four_bar("post").moved_by("A") == ["pillar", "crank", "coupler", "rocker"]
+
+
+def test_a_part_grounded_inside_a_moving_assembly_moves_with_it():
+    occs = [occ("base", grounded=True), occ("turret"), occ("turret+plate", parent="turret", grounded=True),
+            occ("turret+wheel", parent="turret"), occ("turret+cover", parent="turret")]
+    joints = [revolute("Turn", "turret", "base", (0, 0, 1), (0, 0, 0)), revolute("Spin", "turret+wheel", "turret+plate", (0, 0, 1), (50, 0, 0))]
+    g = KinematicGraph(occs, joints, [])
+    assert g.moved_by("Turn") == ["turret", "turret+plate", "turret+wheel", "turret+cover"]
+    assert g.moved_by("Spin") == ["turret+wheel"]
+    assert np.allclose(place(g, {"Turn": 90})["turret+plate"], tf.rotation((0, 0, 1), 90, (0, 0, 0)))
+
+
+def test_assemblies_with_their_own_ground_do_not_fix_each_other():
+    """Two sub-assemblies, each with a part grounded in it, joined by one joint and grounded nowhere: the
+    joint moves (occurrence_one's side, Fusion's convention), and nothing is called a loop."""
+    occs = [occ("arm"), occ("arm+plate", parent="arm", grounded=True), occ("frame"), occ("frame+rail", parent="frame", grounded=True), occ("frame+lid", parent="frame")]
+    g = KinematicGraph(occs, [revolute("Hinge", "arm+plate", "frame+rail", (0, 0, 1), (0, 0, 0))], [])
+    assert g.moved_by("Hinge") == ["arm", "arm+plate"]
+    assert g.roots == [g.link_index("frame")]
+    # one of them alone keeps the side it is on, whichever side of the joint that is
+    occs[1] = occ("arm+plate", parent="arm")
+    occs[3] = occ("frame+rail", parent="frame", grounded=True)
+    assert KinematicGraph(occs, [revolute("Hinge", "frame+rail", "arm+plate", (0, 0, 1), (0, 0, 0))], []).moved_by("Hinge") == ["arm+plate"]
+
+
 def test_multi_dof_needs_named_values():
     occs = [occ("a", grounded=True), occ("b")]
     dofs = [

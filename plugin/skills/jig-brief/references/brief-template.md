@@ -1,4 +1,4 @@
-<!-- Copied from engine/examples/briefs/brief-template.md, with a risks section added. -->
+<!-- Copied from engine/examples/briefs/brief-template.md, with two sections added: confirmed on the real robot, and risks. -->
 # <Brief name>
 
 Status: draft | approved v<n> on <date> by <who>   (brief.json is the contract; this file explains it)
@@ -20,6 +20,14 @@ measured), vendor drawing, team fit test, user, team config, or derived (say how
 Mark estimates as estimates.
 
 | Number | Value | Source |
+|---|---|---|
+| | | |
+
+## Confirmed on the real robot
+The few CAD dimensions these parts depend on, checked by the user on the robot, or unconfirmed.
+Also any part they mount to or pass near that clashes in the CAD or is marked as different.
+
+| Dimension | In the CAD | On the robot (value, who, when) or "unconfirmed" |
 |---|---|---|
 | | | |
 

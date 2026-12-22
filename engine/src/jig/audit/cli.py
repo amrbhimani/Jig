@@ -8,12 +8,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from jig.audit.next_step import NEXT, with_next_step
 from jig.core import JigError
 
 TOP = 10
+REPLY_BYTES = 8000  # the reply a person or an agent reads; everything else is in the report file
 
 
 def register(subparsers) -> None:
@@ -118,27 +120,84 @@ def _main(args: argparse.Namespace) -> dict:
         )
         report.checked["signatures"] = incremental.signatures(snap)
         report.checked["settings"] = incremental.settings(checks or list(CHECKS), args.floor_mm, args.preferred_mm, args.rules, excl)
+    if report.lines is None:  # findings merged from two runs (--since)
+        from jig.audit import groups
+
+        report.lines = groups.read(snap, report)
     path = report.write(out)
     inc = report.checked.get("incremental")
     cut = report.checked["deadline"]
     errors = report.checked.get("task_errors") or {}
-    return {
+    thin = (report.checked.get("interference") or {}).get("overlaps_counted_as_touches") or []
+    return _short(report.lines, {
         "ok": True,
         **({"cut_off": cut["summary"]} if cut["cut_off"] else {}),
         **({"internal_error": errors["summary"]} if "summary" in errors else {}),
         **({"task_errors": errors["count"]} if errors else {}),
+        **({"about": report.lines["about"]} if report.findings else {}),
         "counts": report.counts(),
         "unknowns_count": len(report.unknowns),
-        "top": [
-            {k: f[k] for k in ("id", "severity", "confidence", "summary", "numbers", "limit", "pose", "picture") if f.get(k) not in (None, {}, [])}
-            for f in report.findings[:TOP]
-        ],
-        "more_findings": max(0, len(report.findings) - TOP),
-        "unknowns": [{"id": u["id"], "summary": u["summary"]} for u in report.unknowns],
+        **({"touches": len(thin), "touches_are": "overlaps so thin that two surfaces are drawn in one place: listed in the report, not findings"} if thin else {}),
         "report": path,
         **({"field": report.checked["field"]} if report.checked.get("field") else {}),
         "time_s": report.checked["run"]["time_s"],
         "time_by_check": _times(report.checked["run"].get("time_by_check_s") or {}),
         **({"incremental": {k: inc[k] for k in ("full", "reason", "added", "removed", "changed", "joints_changed",
                                                  "rerun_focus", "rerun_checks", "carried_over") if k in inc}} if inc else {}),
-    }
+    })
+
+
+def _short(lines: dict, base: dict) -> dict:
+    """The reply: the most serious lines, and every unknown when they fit in REPLY_BYTES, else one row per kind
+    of unknown with its count and an example. Whatever it holds, never longer than that."""
+    from jig.core import round_floats
+
+    found, unknown = lines["findings"], lines["unknowns"]
+    front = ("ok", "cut_off", "internal_error", "task_errors", "about", "counts", "unknowns_count")
+
+    def reply(n: int, chars: int, by_kind: bool, example: int, listed: int, kinds: int) -> dict:
+        top = [{"line": x["line"], "findings": x["findings"][0] if x["count"] == 1 else f"{x['findings'][0]} and {x['count'] - 1} more",
+                **{k: x[k] for k in ("severity", "confidence", "approximate", "summary", "numbers", "limit", "pose", "picture") if x.get(k) not in (None, {}, [])}} for x in found[:n]]
+        for t in top:
+            t["summary"] = _cut(t["summary"], chars)
+        if by_kind:
+            of: dict[str, list] = {}
+            for u in unknown:
+                of.setdefault(u["kind"], []).append(u)
+            rows = [{"kind": k, "count": sum(u["count"] for u in us), "example" if len(us) > 1 or us[0]["count"] > 1 else "summary": _cut(us[0]["summary"], example)}
+                    for k, us in sorted(of.items(), key=lambda kv: -sum(u["count"] for u in kv[1]))]
+            if len(rows) > kinds:
+                rows = [*rows[:kinds], {"kind": f"{len(rows) - kinds} more kinds", "count": sum(r["count"] for r in rows[kinds:])}]
+        else:
+            rows = [{"kind": u["kind"], **({"count": u["count"]} if u["count"] > 1 else {}), "summary": u["summary"]} for u in unknown]
+        by = {s: sum(x["severity"] == s for x in found) for s in ("blocker", "warning", "note")}
+        rest = found[len(top):]
+        hidden = sum(x["severity"] == "blocker" and any(p.get("hidden") for p in x["places"]) for x in rest)
+        head = {k: v if not isinstance(v, str) else _cut(v, max(chars, 200)) for k, v in base.items() if k in front}
+        tail = {k: _shorter(v, listed, max(chars, 200)) for k, v in base.items() if k not in front}
+        return {**head, "lines": {"findings": len(found), **by}, "top": top, "more_lines": len(rest), "more_findings": sum(x["count"] for x in rest),
+                **({"more_blocker_lines": sum(x["severity"] == "blocker" for x in rest)} if rest else {}),
+                **({"more_blocker_lines_with_hidden_parts": hidden} if hidden else {}),
+                "unknowns_by_kind" if by_kind else "unknowns": rows, **tail}
+
+    big = 10**6
+    for args in ((TOP, big, False, 0, big, big), (TOP, big, False, 0, 10, big), (TOP, 400, True, 300, 10, big), (TOP, 300, True, 160, 5, 40), (TOP, 220, True, 100, 5, 40),
+                 (5, 200, True, 60, 3, 40), (3, 120, True, 30, 0, 40), (1, 80, True, 10, 0, 5)):
+        out = reply(*args)
+        if len(json.dumps(round_floats(out), separators=(",", ":"))) <= REPLY_BYTES:
+            return out
+    keep = ("ok", "task_errors", "counts", "unknowns_count", "lines", "more_lines", "more_findings", "report")
+    return {k: v for k, v in out.items() if k in keep}
+
+
+def _shorter(v, listed: int, chars: int):
+    """A value of the reply with its lists cut to `listed` items and a count of the rest, its texts to `chars`."""
+    if isinstance(v, dict):
+        return {k: _shorter(x, listed, chars) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return list(v) if len(v) <= listed else [*v[:listed], f"{len(v) - listed} more"]
+    return _cut(v, chars) if isinstance(v, str) and "/" not in v and "\\" not in v else v
+
+
+def _cut(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 4].rstrip() + " ..."

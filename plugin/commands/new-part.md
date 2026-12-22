@@ -17,4 +17,4 @@ Rules that apply throughout (spec section 7):
 - Disagree once with a calculation, then follow the user and record the risk.
 - Nothing is built before the user says go to a stated plan; never change an approved decision silently; a known clash is a blocker until fixed or the user says to build anyway with the clash named.
 - No Fusion read or write in this command. Team data never goes to outside services.
-- Every frozen brief version is committed to git on its own (`jig-brief` step 6) when the project is a repository; nothing is ever pushed.
+- Every frozen brief version is committed to git on its own (`jig-brief` step 7) when the project is a repository; nothing is ever pushed.

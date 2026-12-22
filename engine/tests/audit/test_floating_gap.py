@@ -85,7 +85,7 @@ def test_a_gap_cut_off_by_the_time_limit_comes_from_the_meshes(floating_dir, mon
     (f,), rows = _floating(floating_dir, workers=1)
     n = f["numbers"]
     assert f["parts"] == ["Block:1", "Plate:1"] and abs(n["gap_mm"] - GAP) <= n["gap_within_mm"]
-    assert "about" in f["summary"] and "cut off by the time limit" in f["summary"]
+    assert "about" in f["summary"] and {"TimedOut": "its exact measurement ran past its 20 s limit", "NotRun": "was not started: the time budget was spent"}[result] in f["summary"]
     assert rows["loose_groups"][0]["within_mm"] == n["gap_within_mm"]
     # every distance of the check goes through the limits, a lone one too
     caps = {name: (cap, kw) for name, cap, kw in asked}
@@ -98,7 +98,7 @@ def test_a_floating_part_is_reported_even_with_no_distance_at_all(floating_dir, 
 
     _cut(monkeypatch, {"shortlist_task": lambda: parallel.TimedOut(20.0)})
     (f,), rows = _floating(floating_dir, workers=1)
-    assert f["parts"] == ["Block:1"] and f["numbers"] == {} and "was not measured: time limit" in f["summary"]
+    assert f["parts"] == ["Block:1"] and f["numbers"] == {} and "was not measured: the search ran past its 20 s limit" in f["summary"]
     assert rows["loose_groups"][0]["not_measured"] is True
 
 

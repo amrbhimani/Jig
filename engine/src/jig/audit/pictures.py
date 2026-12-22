@@ -41,15 +41,15 @@ def _overlaps(ctx: Ctx, parts: list[str], pose) -> list:
     """The shared solids of the parts, pairwise, in the pose (red items)."""
     from build123d import Shape
 
-    from jig.audit import geom
+    from jig.audit import shared
 
     out = []
     parts = parts[:MAX_OVERLAP_PARTS]
     for i, a in enumerate(parts):
         for b in parts[i + 1 :]:
-            vol, shp = geom.common(ctx.shape(a, pose), ctx.shape(b, pose))
-            if shp is not None and vol > ctx.opt.volume_tol_mm3:
-                out.append({"shape": Shape.cast(shp), "name": f"overlap {len(out) + 1}", "color": OVERLAP_RGB})
+            o = shared.overlap(ctx, a, b, ctx.placement(a, pose), ctx.placement(b, pose))
+            if o.overlapping and o.shape is not None:  # known from the meshes only: the parts and the dimension show it
+                out.append({"shape": Shape.cast(o.shape), "name": f"overlap {len(out) + 1}", "color": OVERLAP_RGB})
     return out
 
 

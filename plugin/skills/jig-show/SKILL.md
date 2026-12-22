@@ -16,6 +16,7 @@ Lowest margin: <check>: factor <sf> against <required> (<governing>).
 Mass: <g> g. Print: <plates> plates, about <time> (<source of the estimate>).
 Changed since the plan you approved: <list, or "nothing">.
 Risks you accepted: <list with numbers, or "none">.
+Not confirmed on the real robot: <dimensions from brief.md to measure before printing, or "none">.
 ```
 
 Say which checks were reused and which reran, after an edit. Report unknowns as unknowns, and a stage with status `not_run` as "not run" with its `reason`, never left out. Print time: say whether it is a slicer estimate or a rough guess from volume.

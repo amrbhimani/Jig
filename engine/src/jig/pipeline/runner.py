@@ -62,7 +62,8 @@ def snapshot_id(snapshot_dir: str | Path | None) -> str | None:
         return None
     root = Path(snapshot_dir)
     h = hashlib.sha256()
-    for name in ("manifest.json", "structure.json", "motion.json"):
+    # team.json: the marks (differs), named poses and field tags are part of what the fit stage checks
+    for name in ("manifest.json", "structure.json", "motion.json", "team.json"):
         p = root / name
         if p.is_file():
             h.update(p.read_bytes())
@@ -580,6 +581,10 @@ class Runner:
                     fn = {"clearance": fit.check_clearance, "interface": fit.check_interface, "tool_access": fit.check_tool_access,
                           "keep_out": fit.check_keep_out_robot}[c.kind]
                     out[c.id] = fn(r, ctx)
+                if c.kind in ("style", "interface"):  # what a part mounts to and touches; a clearance adds what it measured
+                    marked = moving.differs_nearby(ctx, c.parts, interface=brief.requirement(c.id) if c.kind == "interface" else None)
+                    if marked:
+                        out[c.id]["differs_nearby"] = marked
             except JigError as e:
                 out[c.id] = {"id": c.id, "kind": c.kind, "stage": "fit", "parts": c.parts, "status": "unknown", "measured": {}, "limit": {},
                              "message": f"{c.id}: could not check: {e.message}", "error": e.code}

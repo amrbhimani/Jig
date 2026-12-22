@@ -251,7 +251,9 @@ def root_section(shape, root_point, beam_axis, load_direction) -> dict:
     bb = shape.bounding_box()
     size = 4 * bb.diagonal + 10
     pl = Plane(origin=tuple(root_point), x_dir=tuple(u), z_dir=n)
-    cut = shape.intersect(Face.make_rect(size, size, pl))
+    from jig.measure.core import copy_of
+
+    cut = copy_of(shape).intersect(Face.make_rect(size, size, pl))  # a copy: the kernel's booleans alter what they are given
     c = sec["centroid_mm"]
     pts = [v_ for f in cut.faces() for v_ in f.vertices()]
     c_mm = max(abs((p.X - c[0]) * d[0] + (p.Y - c[1]) * d[1] + (p.Z - c[2]) * d[2]) for p in pts)

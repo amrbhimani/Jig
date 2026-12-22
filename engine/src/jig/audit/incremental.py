@@ -174,7 +174,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     removed = sorted(set(o_old) - set(o_new))
     changed = sorted(o for o in set(o_new) & set(o_old) if o_new[o] != o_old[o])
     j_old, j_new = old_sig["joints"], new_sig["joints"]
-    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n))
+    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n)
+                            or old_sig["joint_moves"].get(n) != new_sig["joint_moves"].get(n))  # also when another part's ground decides it
     seed = set(added) | set(removed) | set(changed)
     for n in joints_changed:
         seed |= set(old_sig["joint_moves"].get(n, [])) | set(new_sig["joint_moves"].get(n, []))
@@ -218,7 +219,7 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     if global_checks:
         reports.append(run(snap, checks=global_checks, pictures_dir=pictures_dir, deadline_s=left(), **opts))
     if pair_checks and focus:
-        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, deadline_s=left(), **opts))
+        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, deadline_s=left(), rerun=True, **opts))
 
     # 4. merge: the new results, then what the old audit found that no change can reach
     old_sizes = old_checked.get("finding_sizes", {})
@@ -265,6 +266,12 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
         for k, v in r.checked.items():
             if k not in ("run", "closest", "closest_search_mm", "finding_sizes"):
                 checked[k] = v
+    # overlaps under the touch floor: what the rerun found, and the old ones no change can reach
+    touches = [t for t in (old_checked.get("interference") or {}).get("overlaps_counted_as_touches", [])
+               if not set(t["parts"]) & affected and set(t["parts"]) <= set(snap.occurrences)]
+    new = [t for r in reports for t in (r.checked.get("interference") or {}).get("overlaps_counted_as_touches", [])]
+    if touches or new:
+        checked["interference"] = {**checked.get("interference", {}), "overlaps_counted_as_touches": sorted(touches + new, key=lambda t: t["parts"])}
     closest = [c for c in old_checked.get("closest", []) if not set(c.get("parts") or []) & affected
                and set(c.get("parts") or []) <= set(snap.occurrences)]
     for r in reports:

@@ -45,7 +45,7 @@ def _slug(s: str) -> str:
 
 class Pair2:
     def __init__(self, ctx: Ctx, d1: DofRange, d2: DofRange, a: str, b: str) -> None:
-        self.ctx, self.d1, self.d2, self.a, self.b = ctx, d1, d2, a, b
+        self.ctx, self.d1, self.d2, self.a, self.b = ctx.for_pair(a, b), d1, d2, a, b
         self.r1, self.r2 = d1.sweep_range(), d2.sweep_range()
         self.full1 = abs(self.r1[1] - self.r1[0] - 360) < 1e-9 and d1.kind == "rotate"
         self.full2 = abs(self.r2[1] - self.r2[0] - 360) < 1e-9 and d2.kind == "rotate"
@@ -63,11 +63,6 @@ class Pair2:
         p = motion_matrix(self.ctx, self.d1, self._wrap(x1, self.r1, self.full1, self.d1))
         return motion_matrix(self.ctx, self.d2, self._wrap(x2, self.r2, self.full2, self.d2), p)
 
-    def shapes(self, x1, x2):
-        pose = self.pose(x1, x2)
-        pl = self.ctx.placements_for([self.a, self.b], pose)
-        return self.ctx.shape(self.a, placement=pl[self.a]), self.ctx.shape(self.b, placement=pl[self.b])
-
     def dist(self, x1, x2, window: float, exact: bool = False):
         """Exact distance when within `window` (or exact=True), else a lower bound of at least `window`."""
         from jig.audit import contact
@@ -79,17 +74,18 @@ class Pair2:
         return r
 
     def common(self, x1, x2):
-        """(shared volume, shared solid). The one place this search asks the kernel for a volume, and
-        the one place a volume that is not proven becomes NaN (counted): never "no clash"."""
-        from jig.audit import geom
+        """What the parts share there (jig.audit.shared). The one place this search asks for a volume,
+        and the one place a volume that is not known (NaN) is counted: never "no clash"."""
+        from jig.audit import shared
 
         self.booleans += 1
-        v, shp = geom.common(*self.shapes(x1, x2))
-        self.failed_booleans += math.isnan(v)
-        return v, shp
+        pl = self.ctx.placements_for([self.a, self.b], self.pose(x1, x2))
+        o = shared.overlap(self.ctx, self.a, self.b, pl[self.a], pl[self.b])
+        self.failed_booleans += not o.measured
+        return o
 
     def vol(self, x1, x2) -> float:
-        return self.common(x1, x2)[0]
+        return self.common(x1, x2).volume_mm3
 
 
 def search_task(ctx: Ctx, task) -> dict:
@@ -249,19 +245,16 @@ def search_task(ctx: Ctx, task) -> dict:
     for _ in range(2):
         x, vol = _golden_max(lambda t, y=y: seen(t, y), *around(x, h1, P.r1, P.full1), tol=1e-3 / max(v1, 1e-9))
         y, vol = _golden_max(lambda t, x=x: seen(x, t), *around(y, h2, P.r2, P.full2), tol=1e-3 / max(v2, 1e-9))
-    from jig.audit import geom
-
     tries = [(x, y), found, *((c[1], c[2]) for c in sorted(clash_cells, reverse=True))]
     for x, y in tries:
-        vol, shp = P.common(x, y)
-        if shp is not None and vol > vt:
+        o = P.common(x, y)
+        if o.overlapping:
             break
     else:  # measured once, not again: an unknown rather than a clash without numbers
         out["unsettled"] += 1
         out["failed_booleans"] = P.failed_booleans
         return out
-    dep = geom.overlap_depth(*P.shapes(x, y), shp)
-    _, centre = geom.volume_centroid(shp)
+    vol, dep, centre = o.volume_mm3, o.depth(), o.centre()
 
     def edge(f, x0, step, limit_lo, limit_hi, wrap):
         """Walk from x0 (clashing) by `step` until clear, then bisect."""

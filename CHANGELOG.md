@@ -109,6 +109,18 @@ Audit in full, without `--since`, so that no earlier result is reused.
   checked every 0.1 s while tasks run.
 - A worker process that is killed or crashes costs only the task it had, and so does an error inside one
   task. Each is an unknown that says what happened, and the audit goes on.
+### Fixed: parts that overlap could be reported as only touching (2026-12-21)
+- The geometry kernel sometimes says that two solids share nothing when they do, without an error:
+  where faces nearly coincide, and for a part whose own bodies overlap. It also altered the shapes it
+  was given, so that later volumes could be wrong. The audit took such a zero as a contact, and
+  `jig check` could pass a filled keep-out or a blocked screwdriver path. On a real robot four such
+  pairs were found, sharing up to 217 mm³.
+- Every check now goes through one function that never changes its inputs and, when the kernel finds
+  nothing or is not sure, asks fine closed meshes of the two parts. A certain overlap is reported,
+  marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
+  (`overlap_below_mm`: 0.005 mm where a move of that size frees the parts, 0.17 mm where only their meshes
+  tell); and what cannot be told is unknown, never clear, with the most it can be where that is known.
+- Two faces whose distance the kernel cannot measure no longer make their parts "apart".
 
 ### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
 - The id of a subassembly, such as `Lift:1`, now stands for every part under it. Before, it was

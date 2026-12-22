@@ -19,6 +19,7 @@ from jig.pipeline.partcheck import (
     axis_offset,
     box_solid,
     match_hole,
+    overlap_of,
     overlap_volume,
 )
 
@@ -164,8 +165,10 @@ def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include
 def check_clearance(r, ctx: FitContext) -> dict:
     """The clearance result (_judge_clearance), plus what it cannot decide and must not pass over:
     `moving_contacts` (a new part touching a part that moves against it: a bearing, or a rub?) and
-    `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part). See
-    jig.pipeline.moving. Neither changes the status."""
+    `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part) and
+    `differs_nearby` (a robot part marked as different on the real robot). See jig.pipeline.moving.
+    None of these changes the status. Motion beside a new part that nothing measured (a closed loop, a
+    part that was not read: moving.not_measured) makes it unknown."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
@@ -174,7 +177,11 @@ def check_clearance(r, ctx: FitContext) -> dict:
     poses = _unique([{}] + named)
     rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir,
                                   deadline_s=ctx.audit_deadline_s)
+    unknown, risks = moving.not_measured(ctx, r, focus)
+    rep = {**rep, "unmeasured": [*rep.get("unmeasured", []), *unknown]}
     res = _judge_clearance(r, ctx, rep, parts, focus, poses, named_joints)
+    if risks:  # accepted for just these parts: shown whatever the result, and never a plain pass
+        res = _accept_unmeasured(r, res, risks)
     ask, meant = moving.moving_contacts(ctx, r, rep.get("contacts", []), focus, named_joints)
     if ask:
         res["moving_contacts"] = ask
@@ -183,6 +190,24 @@ def check_clearance(r, ctx: FitContext) -> dict:
     locked = moving.positions_not_checked(ctx, r, rep["unknowns"], focus, named_joints)
     if locked:
         res["positions_not_checked"] = locked
+    marked = moving.differs_nearby(ctx, parts, reach_mm=r.min_mm, rep=rep)
+    if marked:
+        res["differs_nearby"] = marked
+    return res
+
+
+def _accept_unmeasured(r, res: dict, risks: list[dict]) -> dict:
+    """Motion nobody measured, for which the user accepted a risk naming its parts. It is said in
+    `accepted_not_swept`, beside what the audit's own accepted overlaps left unmeasured, whatever the
+    result; a check that would pass is accepted, with it in the message."""
+    rows = []
+    for u in risks:
+        by = "; ".join(f"{a.id}, by {a.accepted_by} on {a.accepted_on}: {a.reason}" for a in u["accepted_by"])
+        rows.append({"joints": u["joints"], "parts": u["parts"], "names": u["names"], "text": f"Accepted without a measurement ({by}). {u['summary'].rstrip('.')}."})
+    res = {**res, "accepted_not_swept": [*(res.get("accepted_not_swept") or []), *rows]}
+    if res["status"] in ("pass", "accepted"):
+        ids = [*(res.get("accepted") or []), *(a.id for u in risks for a in u["accepted_by"])]
+        res.update(status="accepted", accepted=list(dict.fromkeys(ids)), message=" ".join([res.get("message") or f"{r.id}:", *(x["text"] for x in rows)]))
     return res
 
 
@@ -235,12 +260,17 @@ def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: lis
         if res is not None:
             status, msg, rows = res
             measured["accepted"] = rows
+            known = {frozenset(it["parts"]) for it in items}
+            missing, growth = moving.accepted_not_swept(ctx, missing, known) if status != "fail" else (missing, [])
             if status != "fail" and missing:  # accepted as far as measured; the rest was not measured
                 status, msg = "unknown", (f"{msg} Not known beyond that, because the audit did not measure everything this "
                                           f"clearance rests on ({missing[0].get('reason') or 'not measured'}): "
                                           f"{missing[0].get('summary', '').rstrip('.')}.")
-            return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
-                        picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            out = _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
+                       picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            if growth:
+                out["accepted_not_swept"] = growth
+            return out
     if bad:
         f = _worst(bad)
         more = f" ({len(bad)} findings; the worst is given)" if len(bad) > 1 else ""
@@ -487,15 +517,14 @@ def _obstructions(ctx: FitContext, solid, exclude=()) -> list[dict]:
     for oid in ctx.ov.near_box(lo, hi, 0.0):
         if oid in exclude or "field" in ctx.ov.occurrences[oid].tags:
             continue
-        v = overlap_volume(ctx.ov.shape(oid), solid)
-        if v > EPS_MM3:
-            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": v,
-                        "common": solid.intersect(ctx.ov.shape(oid))})
+        o = overlap_of(ctx.ov.shape(oid), solid)
+        if o.volume_mm3 > EPS_MM3:
+            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": o.volume_mm3, "points": o.points()})
     return out
 
 
 def check_shared_interface(itf, ctx: FitContext) -> dict:
-    rows, problems = [], []
+    rows, problems, unread = [], [], []
     for pt in itf.points:
         for pid in itf.parts:
             want = pt.hole_diameter_mm[pid]
@@ -517,19 +546,28 @@ def check_shared_interface(itf, ctx: FitContext) -> dict:
             k = pt.keepout
             start = [p + a * k.from_mm for p, a in zip(pt.position_mm, pt.axis)]
             zone = cylinder_solid(start, pt.axis, k.radius_mm, k.to_mm - k.from_mm)
+            unread += [f"{x} at {pt.name}" for x in moving.unread_in(ctx, zone)]
             for o in _obstructions(ctx, zone):
                 problems.append(f"{o['name']} fills {o['overlap_volume_mm3']:.1f} mm³ of the keep-out zone at {pt.name}")
                 rows.append({"point": pt.name, "keepout_filled_by": o["name"], "overlap_volume_mm3": o["overlap_volume_mm3"]})
     limit = {"position_tolerance_mm": itf.position_tolerance_mm, "angle_tolerance_deg": itf.angle_tolerance_deg,
              "diameter_tolerance_mm": itf.diameter_tolerance_mm}
+    if not problems and unread:
+        return _res(itf.id, "shared_interface", list(itf.parts), "unknown", {"points": rows, "not_read": unread}, limit,
+                    _not_read(itf.id, "whether the keep-out zones are free", unread))
     if not problems:
         return _res(itf.id, "shared_interface", list(itf.parts), "pass", {"points": rows}, limit)
     return _res(itf.id, "shared_interface", list(itf.parts), "fail", {"points": rows}, limit,
                 f"{itf.id} {itf.name}: " + "; ".join(problems) + ".")
 
 
+def _not_read(check_id: str, what: str, unread: list[str]) -> str:
+    return (f"{check_id}: not known {what}, because the import could not read the geometry of {', '.join(unread)}, which may stand there. "
+            "Import it again, or look on the robot.")
+
+
 def check_tool_access(r, ctx: FitContext) -> dict:
-    rows, problems = [], []
+    rows, problems, unread = [], [], []
     for s in r.screws:
         head, axis = list(s.head_point_mm), list(s.axis)
         if s.frame == "part":
@@ -538,13 +576,14 @@ def check_tool_access(r, ctx: FitContext) -> dict:
         start = [h + a * 0.05 for h, a in zip(head, axis)]
         path = cylinder_solid(start, axis, s.driver_diameter_mm / 2, s.driver_length_mm)
         obs = _obstructions(ctx, path)
+        unread += [f"{x} at screw {s.name}" for x in moving.unread_in(ctx, path)]
         if not obs:
             rows.append({"screw": s.name, "clear_length_mm": s.driver_length_mm, "blocked_by": []})
             continue
         first = math.inf
         for o in obs:
             ax = np.asarray(axis)
-            ts = [float((np.array([v.X, v.Y, v.Z]) - np.asarray(head)) @ ax) for v in o["common"].vertices()]
+            ts = ((o["points"] - np.asarray(head)) @ ax).tolist()
             o["from_mm"] = max(0.0, min(ts)) if ts else 0.0
             first = min(first, o["from_mm"])
         blockers = sorted(obs, key=lambda o: o["from_mm"])
@@ -555,6 +594,8 @@ def check_tool_access(r, ctx: FitContext) -> dict:
                         f"{b['from_mm']:.1f} mm from the head ({b['overlap_volume_mm3']:.0f} mm³ in the way); it needs {s.driver_length_mm:g} mm clear")
     limit = {"driver_length_mm": {s.name: s.driver_length_mm for s in r.screws}}
     parts = sorted({s.part for s in r.screws if s.part})
+    if not problems and unread:
+        return _res(r.id, r.kind, parts, "unknown", {"screws": rows, "not_read": unread}, limit, _not_read(r.id, "whether the driver has room", unread))
     if not problems:
         return _res(r.id, r.kind, parts, "pass", {"screws": rows}, limit)
     return _res(r.id, r.kind, parts, "fail", {"screws": rows}, limit, f"{r.id}: " + "; ".join(problems) + ".")

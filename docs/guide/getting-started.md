@@ -137,30 +137,40 @@ jig audit robot/snapshot --pictures robot/findings
 ```
 
 ```
-{"ok":true,"counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":3,"top":[
- {"id":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
+{"ok":true,"about":"These lines are about the CAD: a clash in it can be a design problem, a modelling
+  mistake, or already different on the real robot.",
+ "counts":{"blocker":4,"warning":7,"note":2},"unknowns_count":4,
+ "lines":{"findings":13,"blocker":4,"warning":7,"note":2},"top":[
+ {"line":1,"findings":"combined-0001","severity":"blocker","confidence":"sampled","summary":"With Turret at 180.0 deg and
   Lift at 123.0 mm, Lift Carriage runs 10.00 mm into Shooter Hood (Turret 136.0 to 224.0 deg, Lift 83.0 to
   153.0 mm); each joint alone is clear.", ... "picture":"robot/findings/combined-0001.png"},
- {"id":"motion-0001","severity":"blocker","confidence":"sampled","summary":"Moving Lift from 4.0 to 47.0 mm
-  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 15.7 mm.", ...},
- {"id":"rules-0001","severity":"blocker","confidence":"measured","summary":"9 motors against a limit of 8
+ {"line":2,"findings":"rules-0001","severity":"blocker","confidence":"measured","summary":"9 motors against a limit of 8
   (R503): 1 too many.", ...},
- {"id":"rules-0002","severity":"blocker","confidence":"measured","summary":"Starting height is 458.0 mm
+ {"line":3,"findings":"rules-0002","severity":"blocker","confidence":"measured","summary":"Starting height is 458.0 mm
   against 457.2 mm (R102): 0.8 mm over, at Lift Top Block.", ...},
+ {"line":4,"findings":"motion-0001","severity":"blocker","confidence":"sampled","summary":"Moving Lift from 4.0 to 47.0 mm
+  drives Lift Carriage into Deck Plate (hidden): 4.00 mm deep at 15.7 mm.", ...},
  ...],
+ "more_lines":3,"more_findings":3,
  "unknowns":[
- {"id":"unknown-joint_no_limits-0001","summary":"The Turret joint has no limits: its real range is unknown,
+  {"kind":"clashing_pairs_not_swept","summary":"2 pairs of parts that already overlap in the saved pose
+  were not checked as Transfer B moves, alone or with another joint: a deeper clash, or one elsewhere,
+  is possible."},
+ {"kind":"joint_no_limits","summary":"The Turret joint has no limits: its real range is unknown,
   so the sweeps cover a full turn."},
- {"id":"unknown-note_contradicts_cad-0001","summary":"Note 'Team notes' (2026-10-02) says \"The transfer
+ {"kind":"note_contradicts_cad","summary":"Note 'Team notes' (2026-10-02) says \"The transfer
   channel is about 146 mm wide between the side plates.\"; the CAD has 88.0 mm ..., 58.0 mm different.
   Which one is the real robot?"},
- {"id":"unknown-pose_not_modelled-0001","summary":"The Intake Pivot joint can only sit at 0 deg in the CAD:
+ {"kind":"pose_not_modelled","summary":"The Intake Pivot joint can only sit at 0 deg in the CAD:
   its other positions (for example where it is deployed) are not modelled, ..."}],
  "report":"robot/audit-report.json","time_s":49.28}
 ```
 
 How to read it:
 
+- **top** has the ten most serious lines. A problem that repeats (the same two parts left and right, a
+  row of rollers) is one line that says at how many places; the report file has every pair. Lines with a
+  hidden part come after the others of their severity.
 - **blocker**: must be fixed before the robot works (a clash, a rule broken).
   **warning**: probably wrong (a belt 1 mm from a channel, a part at the wrong material).
   **note**: worth a look (a clearance between the 3 mm floor and the preferred 5 mm).

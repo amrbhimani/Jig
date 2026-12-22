@@ -13,6 +13,7 @@ import numpy as np
 from jig.audit import kinds as K
 from jig.audit.checks.clearance import belt_pulleys, pulley_axis
 from jig.audit.context import Ctx
+from jig.audit.groups import bought_assembly
 from jig.audit.report import finding, unknown
 
 CENTRE_TOL_MM = 0.25  # belt: centre distance error accepted (belt stretch and tensioning)
@@ -44,8 +45,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if ctx.kind.get(belt) in ("belt", "chain"):
             belts.append(_belt(ctx, report, belt))
     gears = _gears(ctx, report)
-    possible = _possible_belts(ctx, report)
-    report.checked["drivetrain"] = {"belts": belts, "gear_meshes": gears, "possible_belts": possible, "belt_centre_tolerance_mm": CENTRE_TOL_MM, "gear_tolerance_module_ratio": GEAR_TOL_MODULE}
+    possible, no_belt = _possible_belts(ctx, report)
+    report.checked["drivetrain"] = {"belts": belts, "gear_meshes": gears, "possible_belts": possible, "wraps_that_are_no_belt": no_belt, "belt_centre_tolerance_mm": CENTRE_TOL_MM, "gear_tolerance_module_ratio": GEAR_TOL_MODULE}
 
 
 def _belt(ctx: Ctx, report, belt: str) -> dict:
@@ -116,12 +117,12 @@ WRAP_GAP_MM = 3.0  # band seat radius minus the round it sits on (teeth, a crown
 WRAP_AXIS_MM = 0.5  # the arc's axis and the round's axis this close: the band sits on the round
 
 
-def _arcs(ctx: Ctx, o: str) -> list[dict]:
-    """Concave round faces of a part grouped by axis line and radius, with the angle they cover
-    (faces split at a seam are added up). Arcs short of a whole turn are what a band wraps with."""
+def _arcs(ctx: Ctx, o: str, convex: bool = False) -> list[dict]:
+    """Concave (or convex) round faces of a part grouped by axis line and radius, with the angle they
+    cover (faces split at a seam are added up). Arcs short of a whole turn are what a band wraps with."""
     groups: dict[tuple, dict] = {}
     for r in ctx.rounds(o):
-        if r.convex or r.t1 - r.t0 <= 1e-6:
+        if r.convex != convex or r.t1 - r.t0 <= 1e-6:
             continue
         ang = r.area_mm2 / (r.radius_mm * (r.t1 - r.t0))
         d = np.asarray(r.axis, dtype=float)
@@ -139,10 +140,43 @@ def _arcs(ctx: Ctx, o: str) -> list[dict]:
     return [g for g in groups if g["angle"] < WRAP_MAX_RAD]
 
 
-def _possible_belts(ctx: Ctx, report) -> list[dict]:
-    """Parts not named as belts or chains that wrap partial arcs around round faces of two or more
+BAND_TURN_RAD = math.radians(330)  # a closed band turns through at least a whole turn; the arcs may be a little short of it
+BAND_THICKNESS_MM = 0.3  # how much a band's thickness may differ from one axis to the next
+
+
+def _not_a_band(ctx: Ctx, band: str, axes: list[tuple]) -> str | None:
+    """Why a part that wraps round faces on several axes is no belt (a case round a motor, a circuit
+    board's rounded corners), or None. A belt runs over a different part on each of two axes or more, and
+    there it is a band: an outer round face about the same axis, the same thickness from it at every
+    axis, whose arcs close a loop (add up to a whole turn)."""
+    parts = [ax[2] for ax in axes]
+    if all(bought_assembly(ctx.snap, band, o) for p in parts for o in p):
+        return "it and what it wraps are pieces of one bought part"
+    if not any(p - q and q - p for i, p in enumerate(parts) for q in parts[i + 1:]):
+        return "it wraps one part, not one on each axis"
+    outer = _arcs(ctx, band, convex=True)
+    thick, turn = [], 0.0
+    for _, h, _others in axes:
+        over = [g for g in outer if g["round"].parallel(h) and g["round"].axial_overlap(h) > 1e-6 and g["round"].offset_to(h) <= WRAP_AXIS_MM
+                and g["round"].radius_mm > h.radius_mm]
+        if over:
+            g = min(over, key=lambda g: g["round"].radius_mm)
+            thick.append(g["round"].radius_mm - h.radius_mm)
+            turn += g["angle"]
+    if len(thick) < 2:
+        return "it has no outer face following the inner one round two axes"
+    if max(thick) - min(thick) > BAND_THICKNESS_MM:
+        return "its thickness differs from one axis to the next"
+    if turn < BAND_TURN_RAD:
+        return "it does not close a loop"
+    return None
+
+
+def _possible_belts(ctx: Ctx, report) -> tuple[list[dict], list[dict]]:
+    """Parts not named as belts or chains that run as a closed band around round faces of two or more
     other parts on separate parallel axes, the way a belt runs over pulleys or rollers. Their length
-    and tension cannot be checked without knowing what they are: each is an unknown."""
+    and tension cannot be checked without knowing what they are: each is an unknown. Returns those,
+    and the parts that wrap round faces on several axes but are no band, with why."""
     wraps: dict[str, list] = {}
     for (a, b), info in sorted(ctx.pairs().items()):
         if info.unmeasured:
@@ -160,7 +194,7 @@ def _possible_belts(ctx: Ctx, report) -> list[dict]:
                     h = g["round"]
                     if h.parallel(s) and h.axial_overlap(s) > 1e-6 and 0.0 <= h.radius_mm - s.radius_mm <= WRAP_GAP_MM and h.offset_to(s) <= WRAP_AXIS_MM:
                         wraps.setdefault(band, []).append((other, h))
-    rows = []
+    rows, others = [], []
     for band, ws in sorted(wraps.items()):
         axes: list[tuple] = []
         for other, h in ws:
@@ -174,7 +208,12 @@ def _possible_belts(ctx: Ctx, report) -> list[dict]:
             continue
         over = sorted({o for ax in axes for o in ax[2]})
         spread = max(axes[i][1].offset_to(axes[j][1]) for i in range(len(axes)) for j in range(i + 1, len(axes)))
-        rows.append({"part": band, "wraps": over, "axes": len(axes), "axis_spread_mm": spread})
+        row = {"part": band, "wraps": over, "axes": len(axes), "axis_spread_mm": spread}
+        no = _not_a_band(ctx, band, axes)
+        if no:
+            others.append({**row, "why_not": no})
+            continue
+        rows.append(row)
         parts = sorted({band, *over})
         if not ctx.in_focus(parts):
             continue
@@ -186,7 +225,7 @@ def _possible_belts(ctx: Ctx, report) -> list[dict]:
                     parts=parts, names=[ctx.name(p) for p in parts], numbers={"axes": float(len(axes)), "axis_spread_mm": spread},
                     reason="a band around round parts on separate axes, not named as a belt or chain")
         )
-    return rows
+    return rows, others
 
 
 def _link_members(ctx: Ctx, occ: str) -> list[str]:

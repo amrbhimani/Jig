@@ -89,6 +89,7 @@ class Report:
     findings: list[dict] = field(default_factory=list)
     unknowns: list[dict] = field(default_factory=list)
     checked: dict = field(default_factory=dict)
+    lines: dict | None = None  # the same findings and unknowns as a person reads them (jig.audit.groups)
 
     def counts(self) -> dict:
         out = {"blocker": 0, "warning": 0, "note": 0}
@@ -97,7 +98,7 @@ class Report:
         return out
 
     def to_dict(self) -> dict:
-        return {"findings": self.findings, "unknowns": self.unknowns, "checked": self.checked}
+        return {**({"lines": self.lines} if self.lines is not None else {}), "findings": self.findings, "unknowns": self.unknowns, "checked": self.checked}
 
     def write(self, path: str | Path) -> str:
         from jig.core import round_floats
