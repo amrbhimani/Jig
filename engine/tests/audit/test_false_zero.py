@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import random
 
+import numpy as np
 import pytest
 
 
@@ -275,6 +276,19 @@ def no_meshes(monkeypatch):
     monkeypatch.setattr(geom, "solid_triangles", lambda *_: None)
 
 
+def _nothing(monkeypatch, times=10**9) -> None:
+    """The first `times` booleans find nothing and say they are sure, as the kernel does for faces that nearly coincide."""
+    from jig.audit import geom
+
+    real, calls = geom.boolean_common, []
+
+    def answer(a, b, **kw):
+        calls.append(1)
+        return geom.Common(0.0, None, True, "") if len(calls) <= times else real(a, b, **kw)
+
+    monkeypatch.setattr(geom, "boolean_common", answer)
+
+
 @pytest.mark.parametrize("size", [5, 40, 200])
 def test_a_nudge_does_not_turn_a_contact_into_an_overlap(no_meshes, size):
     """Moved by 4 micrometres, a plate lying on another shares a sliver with it: some 90 mm3 for the largest here."""
@@ -287,39 +301,143 @@ def test_a_nudge_does_not_turn_a_contact_into_an_overlap(no_meshes, size):
     for a, b in ((lower, upper), (upper, lower)):  # the nudge lifts one off, and sinks the other in
         slivers += geom.boolean_common(a, geom.translated(b, shared.NUDGE_MM)).volume_mm3 > 1e-3
         o = shared.between(a, b)
-        assert (o.status, o.volume_mm3, o.below_mm) == ("touch", 0.0, shared.CLEAR_MM)
+        assert (o.status, o.volume_mm3, o.below_mm) == ("touch", 0.0, 0.005)
     assert slivers == 1
-    turn = Rot(20, 30, 40)
+    turn = Rot(20, 30, 40)  # the direction that frees them is then no axis, but the normal where they meet
     o = shared.between((turn * Box(size, size, 5)).wrapped, (turn * Pos(0, 0, 5) * Box(size, size, 5)).wrapped)
-    assert o.status in ("touch", "unknown")  # moved along the axes it may not come clear: still never an overlap
+    assert (o.status, o.below_mm) == ("touch", 0.005)
+
+
+@pytest.mark.parametrize("depth", [0.004, 0.006, 0.05, 0.09, 0.3])
+def test_a_press_no_boolean_finds_is_bounded_not_a_touch(no_meshes, monkeypatch, depth):
+    """Without a closed mesh and with a kernel that finds nothing, moving the part says how deep it may be."""
+    from jig.audit import shared
+
+    _nothing(monkeypatch)
+    for a, b in ((_box(20, 20, 5), _box(20, 20, 5, (0, 0, 5 - depth))), (_box(20, 20, 5, (0, 0, 5 - depth)), _box(20, 20, 5))):
+        o = shared.between(a, b)
+        if depth <= shared.TOUCH_FLOOR_MM:
+            assert (o.status, o.below_mm) == ("touch", 0.005)
+        elif depth <= shared.CLEAR_MM:
+            assert o.status == "bounded" and depth <= o.below_mm <= depth + 0.004 and not o.measured and not o.overlapping
+            assert math.isnan(o.volume_mm3)
+        else:
+            assert (o.status, o.below_mm) == ("unknown", None)
 
 
 def test_an_equal_bore_without_meshes_is_not_known(no_meshes):
     from jig.audit import shared
 
     o = shared.between(_cyl(4, 30, (10, 10, -10)), _cut(_box(20, 20, 10), _cyl(4, 12, (10, 10, -1))))
-    assert o.status == "unknown" and math.isnan(o.volume_mm3)  # no small move frees it
+    assert o.status == "unknown" and math.isnan(o.volume_mm3)  # no single move frees it
 
 
 @pytest.mark.parametrize("depth", [0.05, 0.5, 3.0])
 def test_a_retry_still_finds_a_real_overlap(no_meshes, monkeypatch, depth):
-    """The first boolean finds nothing, as the kernel does for faces that nearly coincide."""
-    from jig.audit import geom, shared
+    from jig.audit import shared
 
-    real, calls = geom.boolean_common, []
-
-    def first_zero(a, b, **kw):
-        calls.append(1)
-        return geom.Common(0.0, None, True, "") if len(calls) == 1 else real(a, b, **kw)
-
-    monkeypatch.setattr(geom, "boolean_common", first_zero)
+    _nothing(monkeypatch, 1)
     o = shared.between(_box(20, 20, 5), _box(20, 20, 5, (0, 0, 5 - depth)))
     assert o.status == "overlap" and o.volume_mm3 == pytest.approx(400 * depth, rel=0.1)
 
 
-def test_a_part_inside_another_is_not_clear_of_it(no_meshes, monkeypatch):
-    """A small block inside a big one, against its wall: moved 0.1 mm inward their surfaces are apart."""
+def test_a_sliver_beside_a_real_overlap(no_meshes, monkeypatch):
+    """Two feet on a plate, one flush on 100 x 100 mm and one sunk 1 mm on 5 x 5: the retry finds a wide sliver
+    and a small block. The block counts, by itself: neither hidden by the sliver nor with its volume."""
     from jig.audit import geom, shared
 
-    monkeypatch.setattr(geom, "boolean_common", lambda a, b, **kw: geom.Common(0.0, None, True, ""))
+    plate = _box(200, 200, 10)
+    feet = _bodies(_box(100, 100, 5, (0, 0, 10)), _box(5, 5, 6, (150, 150, 9)))
+    monkeypatch.setattr(shared, "NUDGE_MM", np.array([3.1e-3, -2.3e-3, -1.7e-3]))  # sinks the wide foot in
+    monkeypatch.setattr(shared, "RETRIES", ((0.0, 1.0),))
+    raw = geom.boolean_common(plate, geom.translated(feet, shared.NUDGE_MM))
+    assert len(geom.solids(raw.shape)) == 2 and raw.volume_mm3 > 40
+    _nothing(monkeypatch, 1)
+    o = shared.between(plate, feet)
+    assert o.status == "overlap" and o.volume_mm3 == pytest.approx(25.0, rel=0.01) and len(geom.solids(o.shape)) == 1
+
+
+def test_a_part_inside_another_is_not_clear_of_it(no_meshes, monkeypatch):
+    """A small block inside a big one, against its wall: moved inward, their surfaces are apart."""
+    from jig.audit import shared
+
+    _nothing(monkeypatch)
     assert shared.between(_box(2, 2, 2, (0, 9, 9)), _box(20, 20, 20)).status == "unknown"
+
+
+def _turned(deg_cos, deg_sin, at):
+    return [[deg_cos, deg_sin, 0.0, at[0]], [-deg_sin, deg_cos, 0.0, at[1]], [0.0, 0.0, 1.0, at[2]], [0.0, 0.0, 0.0, 1.0]]
+
+
+PLACED = [  # (tapped block, screw): two of the twelve copies on the dense test robot
+    (_turned(0.987953683, 0.154749866, (647.673568824, -774.739177146, 103.0)), _turned(-0.99978862, 0.02056004, (647.673568824, -774.739177146, 113.0))),
+    (_turned(-0.4814364, 0.876481028, (608.888799205, -704.769600575, 103.0)), _turned(0.789976935, -0.613136561, (608.888799205, -704.769600575, 113.0))),
+]
+
+
+def test_a_threaded_screw_the_kernel_loses_at_some_places():
+    """The dense test robot's screw in its tapped block: 7.3 mm3 of thread, and nothing by the plain boolean where
+    two of its copies stand."""
+    from jig.audit import geom, shared
+    from jig.testrobot.recipes import build
+    from jig.testrobot.scale import _dense_parts
+
+    parts = _dense_parts()
+    block, screw = (build(next(p for p in parts.values() if p.id == i).bodies[0].solid) for i in ("dense-tapped-block", "dense-screw-m4x9-threaded"))
+    zeros = 0
+    for Pb, Ps in PLACED:
+        a, b = (geom.place(geom.unwrap(s), np.array(P)) for s, P in ((block, Pb), (screw, Ps)))
+        zeros += geom.boolean_common(a, b).volume_mm3 == 0
+        assert shared.between(a, b).volume_mm3 == pytest.approx(7.33, abs=0.02)
+    assert zeros
+
+
+# ---------------------------------------------------------------- in an audit: a car on a rail, sliding to a stop
+
+
+def _on_a_rail(tmp_path, sunk: float):
+    from jig.snapshot import transforms as tf
+    from jig.snapshot.loader import load
+    from jig.snapshot.models import Joint, SlideDof, SourceDocument
+    from jig.testrobot.definition import BodyDef, MaterialDef, OccurrenceDef, PartDef, RobotDef
+    from jig.testrobot.recipes import box, union
+    from jig.testrobot.write import write_robot
+
+    solids = {"rail": union(box((0, 0, 0), (200, 60, 5)), box((120, 0, 0), (130, 60, 40))), "car": box((25, 5, 5.0 - sunk), (55, 25, 12))}
+    write_robot(RobotDef(
+        name="rail", documents=[SourceDocument(key="root", name="rail", version=1, saved_at="2026-12-16T09:00:00Z", is_root=True)],
+        default_material="Steel", materials=[MaterialDef(name="Steel", density_g_per_cm3=7.85)],
+        parts=[PartDef(id=k, name=k.title(), bodies=[BodyDef(name="Body1", material="Steel", solid=s)]) for k, s in solids.items()],
+        occurrences=[OccurrenceDef(id=k.title() + ":1", name=k.title(), part=k, placement=tf.to_flat(np.eye(4)), grounded=k == "rail") for k in solids],
+        joints=[Joint(name="Slide", type="slider", occurrence_one="Car:1", occurrence_two="Rail:1", dofs=[
+            SlideDof(axis=(1, 0, 0), value_mm=0.0, min_mm=0.0, max_mm=72.5, limits="both")])]), tmp_path / "snapshot", imported_at="2026-12-16T00:00:00Z")
+    return load(tmp_path / "snapshot")
+
+
+@pytest.mark.parametrize("sunk", [0.0, 0.05])
+def test_the_clash_further_along_is_named(tmp_path, monkeypatch, no_meshes, sunk):
+    """The kernel is not sure of the 30 x 20 mm face the car stands on. Flush, it is a touch; pressed 0.05 mm in, an
+    unknown with its bound. Either way no finding in the saved pose, and the 7.5 mm it runs into the stop is one."""
+    from dataclasses import replace
+
+    from jig import audit
+    from jig.audit import geom
+
+    real = geom.boolean_common
+
+    def unsure(a, b, **kw):
+        c = real(a, b, **kw)
+        return replace(c, proven=False, volume_mm3=0.0, shape=None, why="planted: the kernel is not sure") if c.volume_mm3 <= 600 * sunk * 1.2 + 1e-3 else c
+
+    monkeypatch.setattr(geom, "boolean_common", unsure)
+    r = audit.run(_on_a_rail(tmp_path, sunk), checks=["interference", "motion"], workers=1)
+    assert [f["check"] for f in r.findings] == ["motion"]
+    n = r.findings[0]["numbers"]
+    assert n["clash_from_mm"] == pytest.approx(65.0, abs=0.05) and n["clash_to_mm"] == 72.5  # the planted fault hides the first 36 mm3
+    assert n["overlap_depth_mm"] == pytest.approx(7.5 if not sunk else 11.95, abs=0.02)  # sunk in, moving back does not free it
+    said = [u for u in r.unknowns if u["kind"] == "overlap_not_measured"]
+    if not sunk:
+        assert not said and r.checked["interference"]["contacts"][0]["overlap_below_mm"] == 0.005
+    else:
+        assert len(said) == 1 and "Whether they also overlap could not be measured; if they do, it is by at most 0.05" in said[0]["summary"]
+        assert 0.05 <= said[0]["numbers"]["overlap_at_most_mm"] <= 0.054

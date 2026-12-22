@@ -148,12 +148,17 @@ the same shape. So:
    micrometres; if none agrees with the meshes' volume to 10 %, theirs is reported, `approximate`.
 3. One mesh drawn in by 0.06 mm that shares nothing with the other shows that no overlap is deeper than
    0.17 mm: the parts touch, and the contact says so (`overlap_below_mm`).
-4. Neither can be shown, or a part has no closed mesh: the boolean tried again counts by itself only when what
-   it finds is thicker than 0.02 mm on average (a nudge makes a sliver of every flat contact). Failing that, one
-   part is moved 0.1 mm along its own and the other's axes: when one such move brings the two wholly clear of each
-   other, they touch and no overlap is deeper than that (`overlap_below_mm` 0.1).
-5. Otherwise not known. In the audit an unknown
-   (`overlap_not_measured`), in `jig check` an unknown check, in `jig measure` null with a reason.
+4. Neither can be shown, or a part has no closed mesh: the boolean tried again counts by itself only for the
+   separate pieces it finds that are thicker than its own nudge or tolerance can make them (5 times it, and at least
+   0.005 mm; a nudge makes a sliver of every flat contact).
+5. Failing that, one part is moved a little, both ways along the normals of the faces where the two meet and along both
+   parts' axes. Wholly clear after 0.005 mm (the touch floor): they touch, and no overlap is deeper than that. Clear only
+   after a larger move, up to 0.1 mm: not measured, but bounded by the least such move. In the audit that is the
+   unknown `overlap_not_measured` with `overlap_at_most_mm` ("if they do, it is by at most x mm"); the pair is swept
+   and searched like one that touches. No single move frees a pin in a hole of its own size: there the
+   meshes decide, or it stays unknown.
+6. Otherwise not known: `overlap_not_measured` in the audit, an unknown check in `jig check`, null with a reason in
+   `jig measure`.
 
 Volumes from meshes are exact for the meshes: `jig.audit.meshsolid` integrates over the pairs of
 triangles whose shadows overlap. A sweep of two parts with small meshes asks them at every sample where
@@ -186,8 +191,9 @@ over their free range.
 
 ## What the audit cannot be sure of, and how it says so
 
-- Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
-  swept through a full turn; a slide is not swept at all. A joint in a closed loop cannot be moved
+- Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation with no
+  limits is checked as far as it turns freely (with `--focus`, through a full turn), one with a single limit
+  through a full turn from it; a slide is not swept at all. A joint in a closed loop cannot be moved
   on its own and is not swept: `joint_not_movable_alone`. Suppressed joints: `joint_suppressed`.
   Problems the import recorded in the manifest: `import_issue`.
 - Joints locked at one value in the CAD (min = max): an unknown `pose_not_modelled`; their other

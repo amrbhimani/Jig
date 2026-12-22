@@ -203,6 +203,41 @@ def inside(solid, point) -> bool:
     return c.State() == TopAbs_IN
 
 
+def normals_at(shape, point, tol_mm: float = 1e-3) -> list[np.ndarray]:
+    """The normals, there, of the faces of a shape that the point lies on (within tol_mm)."""
+    fs = faces(shape)
+    if point is None or not fs:
+        return []
+    p = np.asarray(point, dtype=float)
+    out = []
+    for f in fs:
+        lo, hi = bbox(f, optimal=False)
+        if np.all(p >= lo - tol_mm) and np.all(p <= hi + tol_mm) and (n := face_normal(f, p, tol_mm)) is not None:
+            out.append(n)
+    return out
+
+
+def face_normal(face, p: np.ndarray, tol_mm: float) -> np.ndarray | None:
+    """The normal of a face's surface at a point on the face; None when the point is not on it."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.GeomLProp import GeomLProp_SLProps
+    from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+
+    q = gp_Pnt(*map(float, p))
+    try:
+        if distance(BRepBuilderAPI_MakeVertex(q).Vertex(), face).distance_mm > tol_mm:
+            return None
+        s = BRep_Tool.Surface_s(TopoDS.Face(unwrap(face)))
+        uv = ShapeAnalysis_Surface(s).ValueOfUV(q, tol_mm)
+        props = GeomLProp_SLProps(s, uv.X(), uv.Y(), 1, 1e-9)
+        if not props.IsNormalDefined():
+            return None
+        n = props.Normal()
+        return np.array([n.X(), n.Y(), n.Z()])
+    except RuntimeError:
+        return None
+
+
 def holds(outer, inner) -> bool:
     """For two shapes whose surfaces are apart: does a solid of `inner` lie inside a solid of `outer`?"""
     from OCP.TopAbs import TopAbs_VERTEX

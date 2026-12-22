@@ -150,7 +150,7 @@ jig audit robot/snapshot --pictures robot/findings
  ...],
  "unknowns":[
  {"id":"unknown-joint_no_limits-0001","summary":"The Turret joint has no limits: its real range is unknown,
-  so the sweeps cover a full turn."},
+  so it is checked only as far as it turns freely."},
  {"id":"unknown-note_contradicts_cad-0001","summary":"Note 'Team notes' (2026-10-02) says \"The transfer
   channel is about 146 mm wide between the side plates.\"; the CAD has 88.0 mm ..., 58.0 mm different.
   Which one is the real robot?"},
