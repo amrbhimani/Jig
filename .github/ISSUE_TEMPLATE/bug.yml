@@ -8,6 +8,9 @@ body:
         If you can, show the problem on the test robot (`jig testrobot make robot`) or an example
         part, so nothing from your team's robot has to be shared. Never attach your robot snapshot
         to a public issue.
+
+        Read a log or a report before you paste it: the audit's log and its report name your robot's
+        parts and joints. Replace the names, or paste only the lines that matter.
   - type: input
     id: version
     attributes:

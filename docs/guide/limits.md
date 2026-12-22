@@ -13,9 +13,13 @@ As of version 0.1.0 (December 2026):
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
 - **A large robot takes long to audit.** The audit stops at its 55 minute deadline and says what it did not
-  measure. On a real robot of about 2,000 occurrences, on 2026-12-21, it reached that limit with only 139
-  of 6,171 motion sweeps finished. It has been made faster since; PENDING (director): the time with this
-  version. No team has checked its findings. If `cut_off` is in the reply, audit a few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
+  measure. On a real robot of about 2,000 occurrences it took 50 minutes with 6 workers on a 16 GB Mac, and
+  time ran out for 26 motion sweeps. No team has checked its findings.
+- **On a robot that large, the default time can leave out sweeps of parts that touch already, and clashes
+  with them.** On the robot above, five clashes in the CAD that an earlier version had found, up to 9.5 mm deep, are not
+  found within it. The report lists those pairs as not measured, never as clear. So if `cut_off` is in the
+  reply, give the audit more time (`--deadline-s 7200`; not tried on that robot yet) or audit a few parts at a
+  time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
 - **Auditing a large robot again after a small change is not quick.** `jig audit --since` reruns the changed
   parts and everything connected to them. On a small robot that can take seconds. On the real robot above,
   one changed part reaches about two thirds of the parts, so expect nearly the time of a full audit. That

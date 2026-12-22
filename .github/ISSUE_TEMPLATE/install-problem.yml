@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         Thanks for trying Jig. Please do not paste anything from your team's robot files, your
-        Fusion hub or project names, or file paths with your name in them: this repository is public.
+        Fusion hub or project names, or file paths with your name in them: this repository is public. Read a log before you paste it:
+        an audit's log names your robot's parts.
   - type: dropdown
     id: os
     attributes:
