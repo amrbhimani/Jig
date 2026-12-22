@@ -78,6 +78,10 @@ And some things it cannot know at all:
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
   measure one are marked `approximate`.
+- **Very thin overlaps of parts that touch.** Where the geometry kernel finds no overlap and the parts' meshes
+  agree, an overlap of up to 0.17 mm can still be there; the contact list gives the bound for each pair
+  (`overlap_below_mm`). Where neither can tell, the pair is an unknown, with the most the overlap can be
+  when that is known.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled
   results say `"confidence":"sampled"` and give their step.
