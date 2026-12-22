@@ -269,3 +269,45 @@ def test_a_neighbour_that_was_not_read_makes_the_clearance_unknown(linkage, tmp_
     assert res["status"] == "unknown"
     (u,) = res["measured"]["not_measured"]
     assert u["kind"] == "neighbour_not_read" and says in res["message"] and "never compared" in res["message"]
+
+
+def _driver(z, src):  # along Y past the mast (x -100..-90, y 200..210, z 0..60), 10 mm wide
+    return {"id": "R2", "kind": "tool_access", "source": src, "screws": [{"name": "s1", "frame": "robot", "part": "ring", "head_point_mm": [-95, 150, z],
+                                                                       "axis": [0, 1, 0], "driver_diameter_mm": 6, "driver_length_mm": 100}]}
+
+
+def test_a_driver_past_an_unread_part_is_unknown(linkage, tmp_path):
+    from jig.pipeline import fit
+    from jig.pipeline.brief import validate_data
+    from jig.testrobot.recipes import build
+
+    raw, src = _raw(tmp_path)
+    seen = {}
+    for name, snap in (("read", linkage), ("unread", _unread(linkage, tmp_path, "mast"))):
+        for z in (30, 90):  # through it, and 27 mm above it
+            brief = validate_data({**raw, "requirements": [_driver(z, src)]})
+            shapes = {"ring": build(_at(-98, 130, z - 5))}
+            res = fit.check_tool_access(brief.requirements[0], fit.FitContext(brief, fit.make_overlay(snap, brief, shapes), shapes))
+            seen[name, z] = res["status"]
+            if (name, z) == ("unread", 30):
+                assert "Mast:1 at screw s1" in res["message"] and res["measured"]["not_read"] == ["Mast:1 at screw s1"]
+    assert seen == {("read", 30): "fail", ("read", 90): "pass", ("unread", 30): "unknown", ("unread", 90): "pass"}
+
+
+def test_a_keep_out_zone_with_an_unread_part_is_unknown(linkage, tmp_path):
+    from jig.pipeline import fit
+    from jig.pipeline.brief import validate_data
+    from jig.testrobot.recipes import build, cut, cyl_y
+
+    raw, src = _raw(tmp_path)
+    solid = cut(box((-105, 150, 20), (-85, 160, 40)), cyl_y(149, 161, -95, 30, 2.2))
+    a = raw["parts"][0]
+    point = {"name": "P1", "position_mm": [-95, 150, 30], "axis": [0, 1, 0], "hole_diameter_mm": {"ring": 4.4, "lid": 4.4},
+             "keepout": {"radius_mm": 5, "from_mm": 12, "to_mm": 70}}
+    brief = validate_data({**raw, "parts": [a, {**a, "id": "lid", "name": "Lid", "file": "lid.yaml"}],
+                           "interfaces": [{"id": "I1", "name": "joint", "parts": ["ring", "lid"], "points": [point], "source": src}]})
+    shapes = {"ring": build(solid), "lid": build(solid)}
+    for snap, status in ((linkage, "fail"), (_unread(linkage, tmp_path, "mast"), "unknown")):
+        res = fit.check_shared_interface(brief.interfaces[0], fit.FitContext(brief, fit.make_overlay(snap, brief, shapes), shapes))
+        assert res["status"] == status, res
+        assert "Mast:1" in res["message"]

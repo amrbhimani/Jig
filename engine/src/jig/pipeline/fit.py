@@ -513,7 +513,7 @@ def _obstructions(ctx: FitContext, solid, exclude=()) -> list[dict]:
 
 
 def check_shared_interface(itf, ctx: FitContext) -> dict:
-    rows, problems = [], []
+    rows, problems, unread = [], [], []
     for pt in itf.points:
         for pid in itf.parts:
             want = pt.hole_diameter_mm[pid]
@@ -535,19 +535,28 @@ def check_shared_interface(itf, ctx: FitContext) -> dict:
             k = pt.keepout
             start = [p + a * k.from_mm for p, a in zip(pt.position_mm, pt.axis)]
             zone = cylinder_solid(start, pt.axis, k.radius_mm, k.to_mm - k.from_mm)
+            unread += [f"{x} at {pt.name}" for x in moving.unread_in(ctx, zone)]
             for o in _obstructions(ctx, zone):
                 problems.append(f"{o['name']} fills {o['overlap_volume_mm3']:.1f} mm³ of the keep-out zone at {pt.name}")
                 rows.append({"point": pt.name, "keepout_filled_by": o["name"], "overlap_volume_mm3": o["overlap_volume_mm3"]})
     limit = {"position_tolerance_mm": itf.position_tolerance_mm, "angle_tolerance_deg": itf.angle_tolerance_deg,
              "diameter_tolerance_mm": itf.diameter_tolerance_mm}
+    if not problems and unread:
+        return _res(itf.id, "shared_interface", list(itf.parts), "unknown", {"points": rows, "not_read": unread}, limit,
+                    _not_read(itf.id, "whether the keep-out zones are free", unread))
     if not problems:
         return _res(itf.id, "shared_interface", list(itf.parts), "pass", {"points": rows}, limit)
     return _res(itf.id, "shared_interface", list(itf.parts), "fail", {"points": rows}, limit,
                 f"{itf.id} {itf.name}: " + "; ".join(problems) + ".")
 
 
+def _not_read(check_id: str, what: str, unread: list[str]) -> str:
+    return (f"{check_id}: not known {what}, because the import could not read the geometry of {', '.join(unread)}, which may stand there. "
+            "Import it again, or look on the robot.")
+
+
 def check_tool_access(r, ctx: FitContext) -> dict:
-    rows, problems = [], []
+    rows, problems, unread = [], [], []
     for s in r.screws:
         head, axis = list(s.head_point_mm), list(s.axis)
         if s.frame == "part":
@@ -556,6 +565,7 @@ def check_tool_access(r, ctx: FitContext) -> dict:
         start = [h + a * 0.05 for h, a in zip(head, axis)]
         path = cylinder_solid(start, axis, s.driver_diameter_mm / 2, s.driver_length_mm)
         obs = _obstructions(ctx, path)
+        unread += [f"{x} at screw {s.name}" for x in moving.unread_in(ctx, path)]
         if not obs:
             rows.append({"screw": s.name, "clear_length_mm": s.driver_length_mm, "blocked_by": []})
             continue
@@ -573,6 +583,8 @@ def check_tool_access(r, ctx: FitContext) -> dict:
                         f"{b['from_mm']:.1f} mm from the head ({b['overlap_volume_mm3']:.0f} mm³ in the way); it needs {s.driver_length_mm:g} mm clear")
     limit = {"driver_length_mm": {s.name: s.driver_length_mm for s in r.screws}}
     parts = sorted({s.part for s in r.screws if s.part})
+    if not problems and unread:
+        return _res(r.id, r.kind, parts, "unknown", {"screws": rows, "not_read": unread}, limit, _not_read(r.id, "whether the driver has room", unread))
     if not problems:
         return _res(r.id, r.kind, parts, "pass", {"screws": rows}, limit)
     return _res(r.id, r.kind, parts, "fail", {"screws": rows}, limit, f"{r.id}: " + "; ".join(problems) + ".")

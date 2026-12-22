@@ -207,7 +207,7 @@ class _Near:
     def __init__(self, ctx, r) -> None:
         self.ov = ctx.ov
         pad = float(getattr(self.ov.manifest, "mesh_tolerance_mm", None) or 0.5)
-        self.margin = r.min_mm + 2 * pad  # both parts are known here by their coarse meshes
+        self.margin = (r.min_mm if r is not None else 0.0) + 2 * pad  # both parts are known here by their coarse meshes
         self._mesh: dict[str, np.ndarray] = {}
 
     def mesh(self, occ: str) -> np.ndarray:
@@ -436,6 +436,36 @@ def _poses_of(ov, joints: list[str]) -> list[str]:
     return out
 
 
+def _source_box(ov, occ: str) -> tuple[np.ndarray, np.ndarray] | None:
+    """The part's box as the source CAD gave it (part frame), or None."""
+    s = ov.components[ov.occurrences[occ].component].source
+    return None if s is None else (np.asarray(s.bbox_min_mm, dtype=float), np.asarray(s.bbox_max_mm, dtype=float))
+
+
+def unread_in(ctx, solid) -> list[str]:
+    """Robot parts the import could not read that may stand in this space (a driver's path, a keep-out
+    zone), saved pose, in words. A part whose size is not known either may be anywhere."""
+    from build123d import Location, Plane
+
+    from jig import measure
+    from jig.pipeline.partcheck import box_solid
+
+    ov, out = ctx.ov, []
+    near = _Near(ctx, None)
+    for o in ov.occurrences:
+        if ov.is_new(o) or not near.on_robot(o) or not near.unread(o):
+            continue
+        name, box = ov.occurrences[o].name, _source_box(ov, o)
+        if box is None:
+            out.append(f"{name} (its size is not known either)")
+            continue
+        M = np.asarray(ov.placement(o))
+        placed = Location(Plane(origin=tuple(M[:3, 3]), x_dir=tuple(M[:3, 0]), z_dir=tuple(M[:3, 2]))) * box_solid(*(box[0] - near.margin, box[1] + near.margin))
+        if measure.min_distance(placed, solid)["distance_mm"] <= 0.0:
+            out.append(name)
+    return out
+
+
 def _unread(ov, near: _Near, r, focus: list[str]) -> list[dict]:
     """New parts that may be near a robot part whose geometry the import could not read. How big that
     part is comes from the source CAD's own box, when it gave one."""
@@ -451,13 +481,13 @@ def _unread(ov, near: _Near, r, focus: list[str]) -> list[dict]:
         me = ov.occurrences[n].name
         for o in missing:
             them = ov.occurrences[o].name
-            c = ov.components[ov.occurrences[o].component]
+            box = _source_box(ov, o)
             lead = f"The geometry of {them} could not be read at the import, so {me} was never compared with it. "
             fix = " Import it again, or measure it on the robot"
-            if c.source is None:
+            if box is None:
                 text = f"{lead}Its size is not known either, so how near it is cannot be said.{fix}"
             else:
-                lo, hi = np.asarray(c.source.bbox_min_mm, dtype=float), np.asarray(c.source.bbox_max_mm, dtype=float)
+                lo, hi = box
                 P = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
                 M = np.asarray(ov.placement(o))
                 P = P @ M[:3, :3].T + M[:3, 3]
