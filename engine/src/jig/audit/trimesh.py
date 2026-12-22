@@ -279,17 +279,21 @@ class _Search:
             stack.append((ka, kb, i, j))
 
 
-def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf):
+def mesh_distance(A: np.ndarray, B: np.ndarray, window: float = np.inf, bound: bool = False):
     """(distance, point on A, point on B) of two triangle soups (n,3,3) when they come within
     `window` (by default, whatever their distance), else None. Memory does not grow with the number
-    of near triangle pairs (_Search)."""
+    of near triangle pairs (_Search). bound: the window is itself close to their distance; the answer is the
+    same, but the separating axes are not asked: they cost about a third of the exact distance, and rule out
+    too few pairs then (a fifth more time; within a window chosen for its own sake they save a quarter)."""
     best = (np.inf, None, None)
     search = _Search(A, B, window, shrink=True)
     for i, j in search:
-        k = ~separated(A[i], B[j], search.window)
-        if not k.any():
-            continue
-        d, pa, pb = triangle_pairs(A[i[k]], B[j[k]])
+        if not bound:
+            k = ~separated(A[i], B[j], search.window)
+            i, j = i[k], j[k]
+            if not len(i):
+                continue
+        d, pa, pb = triangle_pairs(A[i], B[j])
         k = int(np.argmin(d))
         if d[k] < best[0]:
             best = (float(d[k]), pa[k], pb[k])

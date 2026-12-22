@@ -215,6 +215,23 @@ def test_what_meets_a_part_at_a_gap_in_its_coarse_mesh_is_found(contacts_dir, mo
     contact.clear_caches()
 
 
+def test_the_processes_of_an_audit_share_what_covers_a_gap(contacts_dir, tmp_path, monkeypatch):
+    """Found once per audit: a second process reads the same triangles and count, also of a part without a gap."""
+    from jig.audit import contact, trimesh
+
+    ctx = _ctx(contacts_dir, workers=1, scratch_dir=str(tmp_path))
+    _without_top(ctx, monkeypatch)
+    contact.clear_caches()
+    first = {c: contact.covering_mesh(ctx, c) for c in ("plate", "touch")}
+    counts = dict(contact._COVER)
+    contact.clear_caches()
+    monkeypatch.setattr(trimesh, "closed", lambda *_: pytest.fail("asked again"))
+    for c, (v, t) in first.items():
+        v2, t2 = contact.covering_mesh(ctx, c)
+        assert np.array_equal(v[t], v2[t2]) and contact._COVER[c][1] == counts[c][1] and (contact._COVER[c][0] is None) == (c == "touch")
+    contact.clear_caches()
+
+
 def test_an_old_snapshot_with_a_gap_has_to_be_prepared_again(contacts_dir, monkeypatch):
     """Format 1.0 has no exact boxes: the box of a mesh with a gap may leave out part of the part."""
     from jig import audit
