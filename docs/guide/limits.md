@@ -81,12 +81,13 @@ And some things it cannot know at all:
   untested starting values.
 - **Whether something meant to bend should.** A flexible part (TPU) that overlaps something is a
   warning, not a blocker: the CAD cannot show whether the bend is intended.
-- **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
-  sweeps share a budget. The whole audit stops after 55 minutes (`--deadline-s`). It also has
+- **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and
+  the whole audit stops after 55 minutes (`--deadline-s`). It also has
   a 3.5 GB memory limit, which covers its worker processes only: the fit check of a new part, and an audit
   with one worker, have none.
   Whatever is not finished is listed as an unknown, never as passed. On a
-  large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
+  large robot that list can be long; a longer `--deadline-s` gives it more time. With one worker, and in the fit
+  check of `jig check`, all motion sweeps together have a CPU limit too.
 - **In rare cases an audit can run past its deadline.** Most measurements run in worker processes, where Jig
   stops them in time. It cannot stop a few single ones: belts, the saved gap of a motion finding, a misaligned
   shaft. With one worker it can stop none, and the same holds for the fit check of `jig check`, which has no

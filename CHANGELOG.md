@@ -90,12 +90,16 @@ Then speed on a large robot. PENDING (director): how much each saves, and how lo
   checked, never as passed.
 - Follow touching parts through a joint's travel on their meshes, and use the exact shapes only where the meshes
   cannot tell.
+- Look at every joint once before any joint gets a second, longer look, and search for the first parts hit by all
+  joints together, so that a short audit says something about each joint.
+- Go back at the very end to the motion checks that were left out, with the time that is left.
 - Check your own parts and the parts that joints move first, so that a 10 minute audit answers what you
   asked. The whole audit takes as long as before.
 
 After that:
 - Judge a thin overlap one face at a time, and measure a clash's depth without the faces it only touches.
 - Give a tighter bound than 0.17 mm where moving a part by 0.005 mm frees it.
+- Say "15 clearances between 3 and 5 mm" in one line instead of 15.
 - Fold overlaps inside a bought part into one line per part number (57 lines for 14 numbers on one robot).
 - Say in the fit result what is already wrong with a new part's neighbours: notes, sizes, clashes.
 - Check in Fusion how a part grounded inside a turning assembly behaves, and the ground-to-parent setting.
@@ -180,6 +184,8 @@ For those who used Jig from `main`, newest first.
   a search, and the rest are searched only where they can come near (`pairs_shown_clear_by_slices`). A
   joint with no limits is searched over its free range. A finding no longer says that each joint alone is
   clear when that sweep did not finish.
+- With several workers the motion sweeps no longer have a time budget of their own: only the audit's deadline
+  ends them, unless you give `--motion-budget-s`. With one worker, and in `jig check`, the budget stays.
 - `jig audit --since` a report of an earlier version runs in full once.
 
 #### Fixed: parts that overlap could be reported as only touching (2026-12-21)
