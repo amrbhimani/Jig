@@ -217,7 +217,7 @@ def test_the_search_for_the_closest_approach_ends(tmp_path, monkeypatch, beyond)
     corner = 100 + beyond - math.hypot(100, 5)  # the arm's corner on the post's flat side: the closest they come
     c = r["closest"]
     assert r["hit"] is None and bool(c.get("at_least")) == (corner >= 5.5)  # nearer than that the distance is told, with its tolerance
-    assert c["distance_mm"] == pytest.approx(5.0 if corner >= 5.5 else corner, abs=1e-3) and c.get("to_within_mm") == (None if corner >= 5.5 else 0.5)
+    assert c["distance_mm"] == pytest.approx(5.0 if corner >= 5.5 else corner, abs=1e-3) and c.get("to_within_mm") == (None if corner >= 5.5 else pytest.approx(0.68))
 
 
 def test_a_deadline_leaves_out_the_touching_pairs_and_not_the_free_range(tmp_path, monkeypatch):
@@ -298,7 +298,7 @@ def _report(snap, folder):
     return out
 
 
-def _side(apart, near, v: float, turned: float = 180.0):
+def _side(apart, near, v: float, turned: float = 180.0, stray: float = 0.0):
     """A pair apart(u) mm apart when the joint has turned u degrees, whose boxes say "maybe near" where near(u) is true;
     v mm: how far its fastest point moves per degree. Counts how often a distance is asked."""
     from types import SimpleNamespace as NS
@@ -306,14 +306,14 @@ def _side(apart, near, v: float, turned: float = 180.0):
     from jig.audit import firsthit, reach
 
     s = object.__new__(firsthit._Side)
-    s.ctx, s.d, s.side, s.v, s.thr, s.cap, s.stray = NS(opt=NS(sweep_step_mm=1.0)), NS(saved=0.0), 1, v, 5.0, 6.0, 0.0
+    s.ctx, s.d, s.side, s.v, s.thr, s.cap, s.stray = NS(opt=NS(sweep_step_mm=1.0)), NS(saved=0.0), 1, v, 5.0, 6.0, stray
     s.known, s.asked, s.most = {}, 0, reach.BINS * max(1, math.ceil(v * turned / reach.BINS / 2 / 0.45)) + 400  # each step once, and the search downhill
 
     def dist(u):
         if u not in s.known:
             s.asked += 1
             assert s.asked <= s.most, "more asks than there are steps"
-            s.known[u] = min(apart(u), s.cap)
+            s.known[u] = min(apart(u) + stray, s.cap)  # the meshes told further apart than the parts are, by all they may stray
         return s.known[u]
 
     at = turned * (np.arange(reach.BINS) + 0.5) / reach.BINS
@@ -387,6 +387,22 @@ def test_a_long_arm_that_passes_one_post_and_hits_another(tmp_path, gap):
     assert c == ([pytest.approx(real, abs=0.01)] if real < 5.0 else [])
 
 
+def test_at_least_counts_how_far_the_meshes_stray():
+    """The meshes say 5.55 mm at the approach that is found and 5.06 at another that no sample shows: the parts are 4.97 mm
+    apart there. Told as at least 5 mm that would be wrong; the first one's distance with its tolerance is true."""
+    stray = 0.09
+
+    def apart(u):
+        return 5.46 if u < 90.0 else 4.97
+
+    s = _side(apart, lambda u: u < 90.0, 1.75, stray=stray)  # the second lies outside what is looked at: as good as not seen
+    r = s.closest(0.0, 180.0)
+    assert "at_least" not in r and r["distance_mm"] == pytest.approx(5.46) and r["to_within_mm"] == pytest.approx(0.5 + 2 * stray)
+    assert r["distance_mm"] - r["to_within_mm"] <= 4.97
+    r = _side(lambda u: 5.51, lambda u: True, 1.75, stray=stray).closest(0.0, 180.0)  # 5.6 on the meshes: nothing under 5 can be left unseen
+    assert r["at_least"] and r["distance_mm"] == 5.0
+
+
 def test_a_pair_just_past_the_threshold_is_no_finding_and_its_distance_is_told(tmp_path):
     """A post 5.2 mm past the arm's corner, through the whole audit: nothing to report, nothing unknown, and the distance is
     in the joint's numbers and among the closest approaches, as for a joint with limits."""
@@ -394,7 +410,7 @@ def test_a_pair_just_past_the_threshold_is_no_finding_and_its_distance_is_told(t
     real = 105.325 - math.hypot(100.0, 5.0)
     c = info["closest_approach"]
     assert not r.findings and not r.unknowns and info["free_range_measured"]
-    assert c["distance_mm"] == pytest.approx(real, abs=1e-3) and c["to_within_mm"] == 0.5 and "at_least" not in c
+    assert c["distance_mm"] == pytest.approx(real, abs=1e-3) and c["to_within_mm"] == pytest.approx(0.68) and "at_least" not in c
     assert [x["clearance_mm"] for x in r.checked["closest"] if "Post:1" in x["parts"]] == [pytest.approx(real, abs=1e-3)]
 
 

@@ -180,10 +180,11 @@ class _Side:
 
     def closest(self, u0: float, u1: float) -> dict:
         """The closest approach over [u0, u1], where the parts do not overlap: an exact distance, true to within
-        `to_within_mm`, half the sweep's step (they may come nearer by no more than that, as between the samples of a
-        sweep that are a step apart); or `at_least` the threshold, when nothing is nearer. Both are found on the
-        parts' meshes, which may add up to `stray` (0.09 mm) to the tolerance. Where the first clash starts does
-        not rest on this: _walk goes no further at a time than the parts are apart.
+        `to_within_mm` (they may come nearer by no more than that); or `at_least` the threshold, when nothing is nearer.
+        The tolerance is half the sweep's step, as between the samples of a sweep that are a step apart, and twice
+        `stray` where the search goes by the parts' meshes: the one found may be nearer on the meshes than it is, and
+        another further. Where the first clash starts does not rest on this: _walk goes no further at a time than
+        the parts are apart.
 
         The way is cut into steps. One is settled when the surfaces cannot come nearer in it than the nearest found
         so far (reach), or when a sample says so to within half a sweep's step: a distance changes by at most v per
@@ -239,7 +240,7 @@ class _Side:
                     raise RuntimeError(f"the search for the closest approach did not settle an angle it had asked ({u:.4f} degrees turned)")
             else:
                 raise RuntimeError("the search for the closest approach asked more angles than there are")
-        if best >= self.thr + slack:  # and nothing is nearer than best - slack
+        if best >= self.thr + slack + self.stray:  # and nothing is nearer than best - slack, less what the meshes stray
             return far
         if u1 > u0:
             step = self.ctx.opt.sweep_step_mm / self.v
@@ -250,7 +251,7 @@ class _Side:
                     break
                 step *= 2
         e = self.ev.dist(self.x(at), exact=True)
-        return {"value": self.x(at), "distance_mm": e.distance_mm, "to_within_mm": slack, "point_a": e.point_a.tolist(), "point_b": e.point_b.tolist()}
+        return {"value": self.x(at), "distance_mm": e.distance_mm, "to_within_mm": slack + 2 * self.stray, "point_a": e.point_a.tolist(), "point_b": e.point_b.tolist()}
 
 
 class Late(Exception):
