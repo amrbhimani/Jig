@@ -18,7 +18,7 @@ A line marked `PENDING (director)` waits for a run on the final engine. The figu
 |---|---|---|
 | Default set | PENDING (director): final counts. At a1da522: 951 passed, 10 skipped, in 11 minutes on one Mac (2026-12-21) | CI on every push, on macOS, Linux and Windows |
 | Installed wheel | PENDING (director): final counts. At 112470b: 947 passed, 10 skipped, plus smoke checks of every data file (2026-12-21) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag, and has not run yet. CI runs the smoke checks on all three on every push |
-| Slow set | PENDING (director): final count. 103 tests on 2026-12-21 | CI, Linux, in four parts |
+| Slow set | PENDING (director): final count. 103 tests on 2026-12-21 | CI, Linux, in seven parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
 Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work. The install check builds a part, because a server lists all its tools even when the geometry kernel cannot load (`bench/rehearsal/pin-check.py`).
