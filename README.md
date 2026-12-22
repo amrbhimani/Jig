@@ -78,21 +78,20 @@ nothing has been measured on an 8 GB machine.
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **its full audit does not finish.** It stops itself after 55 minutes, with a report, and lists what
-    it did not measure as unknowns. Comparing the parts in the saved pose took 29.5 minutes, against a
-    target of about 4 for the whole static audit, and only 139 of 6,171 motion sweeps finished. One
-    worker process reached 13 GB of memory, against a target of 4 GB for everything; the cause is
-    fixed, but the robot has not been audited again.
+  - **its full audit reached the 55 minute limit** on 2026-12-21, with a report, and most of the motion
+    unmeasured. One worker process reached 13 GB of memory, against a target of 4 GB for everything. Both
+    causes have been worked on since. PENDING (director): time and memory with this version.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 
 **Not proven yet:**
-- **The plugin's design conversation has not been walked with this version.** An offline walk as a new
-  team covered the install check, the robot import and the audit. It did not reach the conversation, the
-  brief, the builders, the checks, `/jig:show` or `/jig:send-to-fusion`.
+- **Nobody has been through a whole design conversation**, from the first question to a part in Fusion. The
+  steps have been tried one by one, by stand-ins for the user. With this version that was the install check,
+  the robot import, the audit, and the brief and fit report on saved results.
 - **No part designed with Jig has been printed and mounted on a real robot.**
 - **No outside team has installed Jig**, and no team has checked audit findings against its real
   robot. The guide's steps were run on one Mac; Windows and Linux are covered by CI only.
+- **No laptop with 8 GB of memory has been tried.**
 - **Nothing has been written to a team's own Fusion project.** The plugin's import and send
   commands have run end to end in Fusion, but only in the developers' sandbox. One real robot was
   imported read-only, by Jig's author.
