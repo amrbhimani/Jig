@@ -42,7 +42,11 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             continue
         err = ctx.moved_error(j.name)
         if err:
-            report.unknowns.append(unknown("unknowns", "joint_not_movable_alone", f"The {j.name} joint is in a closed loop and cannot be moved on its own: its sweep was not done.", parts=parts, joints=[j.name], reason=err))
+            two = ctx.between_grounds(j.name)
+            why = (f"is on a way between {ctx.name(two[0])} and {ctx.name(two[1])}, which are both grounded in the CAD, and cannot be moved on its own: its sweep was "
+                   "not done. If only one of them is really fixed, unground the other in Fusion and import again" if two else
+                   "is in a closed loop and cannot be moved on its own: its sweep was not done")
+            report.unknowns.append(unknown("unknowns", "joint_not_movable_alone", f"The {j.name} joint {why}.", parts=sorted({*parts, *two}), joints=[j.name], reason=err))
         for d in j.dofs:
             lo = d.min_deg if d.kind == "rotate" else d.min_mm
             hi = d.max_deg if d.kind == "rotate" else d.max_mm
@@ -52,7 +56,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
             label = j.name if len(j.dofs) == 1 else f"{j.name} {d.name}"
             if d.limits != "both":
                 if d.kind == "rotate":
-                    how = "the sweeps cover a full turn"
+                    free = d.limits == "none" and (ctx.focus is None or ctx.changed is not None)
+                    how = "it is checked only as far as it turns freely" if free else "the sweeps cover a full turn"
                 else:
                     how = "the slide was not swept"
                 report.unknowns.append(

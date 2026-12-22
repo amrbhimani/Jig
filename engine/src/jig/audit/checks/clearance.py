@@ -104,7 +104,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     for (label, _ca, _cb), items in sorted(found.items()):
         a, b, dist, value, pa, pb, conf = min(items, key=lambda t: t[2])
         parts = sorted({p for it in items for p in (it[0], it[1])})
-        if not ctx.in_focus(parts):
+        if label not in ctx.whole and not ctx.in_focus(parts):
             continue
         d = dof_by_label(ctx, label)
         sev = "warning" if dist < floor else "note"
@@ -196,7 +196,7 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
                     n = -n
                 runs = []
                 for sgn in (1.0, -1.0):
-                    _, part = geom.common(shape, geom.half_space_box(c1, sgn * n))
+                    part = geom.boolean_common(shape, geom.half_space_box(c1, sgn * n)).shape
                     runs.append((_run_name(sgn * n), part))
                 if any(part is None for _, part in runs):  # the kernel could not cut it: the belt whole, never a run left out
                     runs = [("whole belt", shape)]

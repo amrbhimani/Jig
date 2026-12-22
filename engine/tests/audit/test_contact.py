@@ -128,7 +128,7 @@ def test_pairs_match_whole_part_distances(contacts_dir):
     dome = pairs[("Dome:1", "Plate:1")]
     assert dome.distance_mm == pytest.approx(geom.distance(ctx.shape("Dome:1"), ctx.shape("Plate:1")).distance_mm, abs=1e-6)
     assert dome.distance_mm == pytest.approx(TOUCH_GAP, abs=1e-4)
-    assert contact.contact(ctx, "Dome:1", "Plate:1").get("path") != "analytic"  # the fine-mesh path
+    assert contact.contact(ctx, "Dome:1", "Plate:1")["face_pairs"] > 0  # by the fine meshes
     r = pairs[("Plate:1", "Roller:1")]
     assert r.distance_mm < 1e-6 and r.overlap_mm3 == 0.0 and r.kind == "contact" and r.point_b[2] == pytest.approx(5.0, abs=1e-6)
     # every box-near pair the stages called apart is apart by the whole-part distance as well
@@ -137,6 +137,101 @@ def test_pairs_match_whole_part_distances(contacts_dir):
         assert d > ctx.opt.contact_tol_mm
     assert geom.distance(ctx.shape("Near:1"), ctx.shape("Plate:1")).distance_mm == pytest.approx(NEAR_GAP, abs=1e-6)
     assert geom.distance(ctx.shape("Post:1"), ctx.shape("Plate:1")).distance_mm == pytest.approx((math.sqrt(2) - 1) * POST_R, abs=1e-6)
+
+
+def test_a_face_that_will_not_mesh(contacts_dir, monkeypatch):
+    """A face that will not mesh is stood in for by the patch it lies on, and with no mesh at all it
+    is measured against every face near it: the same distances either way."""
+    from OCP import BRepMesh
+
+    from jig.audit import contact
+
+    ctx = _ctx(contacts_dir, workers=1)
+    pairs = [("Plate:1", "Touch:1"), ("Dome:1", "Plate:1"), ("Plate:1", "Roller:1"), ("Near:1", "Plate:1"), ("Plate:1", "Post:1")]
+    want = [contact.contact(ctx, a, b) for a, b in pairs]
+    real, calls = BRepMesh.BRepMesh_IncrementalMesh, [0]
+
+    def check(skip):
+        def mesh(f, *args):
+            calls[0] += 1
+            return None if skip(calls[0]) else real(f, *args)
+
+        contact.clear_caches()
+        ctx._local.clear()
+        ctx.snap.cache.clear()
+        monkeypatch.setattr(BRepMesh, "BRepMesh_IncrementalMesh", mesh)
+        for (a, b), w in zip(pairs, want):
+            r = contact.contact(ctx, a, b)
+            assert r.get("apart") == w.get("apart"), (a, b)
+            if not w.get("apart"):
+                assert r["distance_mm"] == pytest.approx(w["distance_mm"], abs=1e-6), (a, b)
+
+    check(lambda n: n % 2 == 1)  # each face fails, its patch meshes
+    assert contact._MESHED and all(f is not None and not f.IsSame(contact.faces(ctx, c)[0][k]) for (c, k), f in contact._MESHED.items())
+    check(lambda n: True)  # nothing meshes
+    assert contact._MESHED and all(f is None for f in contact._MESHED.values())
+    contact.clear_caches()
+
+
+def _without_top(ctx, monkeypatch) -> None:
+    """The snapshot's coarse mesh of the plate has no triangles on its top face."""
+    real = ctx.snap.local_mesh
+
+    def holed(cid):
+        v, t = real(cid)
+        return (v, t[~(np.abs(v[t][:, :, 2] - 5.0) < 1e-6).all(axis=1)]) if cid == "plate" else (v, t)
+
+    monkeypatch.setattr(ctx.snap, "local_mesh", holed)
+    assert len(holed("plate")[1]) < len(real("plate")[1])
+
+
+@pytest.mark.parametrize("remesh", ["works", "leaves the face out", "leaves face and patch out"])
+def test_what_meets_a_part_at_a_gap_in_its_coarse_mesh_is_found(contacts_dir, monkeypatch, remesh):
+    """One block lies 0.02 mm above the plate's top face and another is sunk 2 mm into it, and that face is
+    missing from the plate's mesh: a contact and an overlap all the same, whether or not the face meshes
+    when it is tried again. Without the cover both pairs read as apart."""
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    contact.clear_caches()
+    faces = geom.face_triangles
+
+    def failing(shape, *args):
+        out = faces(shape, *args)
+        one = len(out) == 1  # a patch
+        top = [T is not None and bool((np.abs(T[:, :, 2] - 5.0) < 1e-6).all()) for T in out]
+        return [None if t and (not one or "patch" in remesh) else T for t, T in zip(top, out)]
+
+    _without_top(ctx, monkeypatch)
+    if remesh != "works":
+        monkeypatch.setattr(geom, "face_triangles", failing)
+    pairs = ctx.pairs()
+    assert pairs["Plate:1", "Touch:1"].distance_mm == pytest.approx(TOUCH_GAP, abs=1e-6)
+    assert pairs["Plate:1", "Sunk:1"].overlap_mm3 == pytest.approx(10 * 10 * SINK, rel=1e-3)
+    assert ctx.pair_stats["open_meshes"] == {"plate": 0 if remesh == "works" else 5}  # the face, and the four that share its edges
+    monkeypatch.setattr(contact, "covering_mesh", lambda c, cid: c.snap.local_mesh(cid))
+    contact.clear_caches()
+    assert contact.contact(ctx, "Plate:1", "Touch:1").get("apart") and contact.contact(ctx, "Plate:1", "Sunk:1").get("apart")
+    contact.clear_caches()
+
+
+def test_an_old_snapshot_with_a_gap_has_to_be_prepared_again(contacts_dir, monkeypatch):
+    """Format 1.0 has no exact boxes: the box of a mesh with a gap may leave out part of the part."""
+    from jig import audit
+
+    for gap in (False, True):
+        ctx = _ctx(contacts_dir, workers=1)
+        ctx.snap.components["plate"].geometry.box_min_mm = None
+        if gap:
+            _without_top(ctx, monkeypatch)
+        rep = audit.run(ctx.snap, checks=["interference"], workers=1)
+        said = [u for u in rep.unknowns if u["kind"] == "part_box_not_known"]
+        assert len(said) == gap
+        if gap:
+            assert said[0]["parts"] == ["Plate:1", "Plate:2"] and "jig snapshot prepare" in said[0]["summary"]
+            # asked about one part only: whether it is near the gap is what is not known, so it is told all the same
+            (u,) = [u for u in audit.run(ctx.snap, checks=["interference"], workers=1, focus=["Near:1"]).unknowns if u["kind"] == "part_box_not_known"]
+            assert u["parts"] == ["Near:1", "Plate:1", "Plate:2"]
 
 
 def test_identical_pairs_are_checked_once(contacts_dir):
@@ -220,17 +315,44 @@ def test_a_wide_window_needs_little_memory(contacts_dir):
 
 
 def test_a_failed_boolean_is_an_unknown_not_a_pass(contacts_dir, monkeypatch):
-    """When the kernel cannot compute a shared volume (it fails on some platforms where it works on
-    others), the pair is not measured: an unknown, never a contact with no overlap."""
+    """When neither the kernel nor the parts' meshes can tell whether two touching parts overlap, the
+    pair is not measured: an unknown, never a contact with no overlap."""
     from jig import audit
-    from jig.audit import geom
+    from jig.audit import contact, geom
     from jig.snapshot.loader import load
 
-    monkeypatch.setattr(geom, "common", lambda a, b: (float("nan"), None))
+    monkeypatch.setattr(geom, "_common_of", lambda a, b, fuzzy: geom.Common(float("nan"), None, False, "patched"))
+    monkeypatch.setattr(contact, "closed_mesh", lambda ctx, cid: None)
     r = audit.run(load(contacts_dir / "snapshot"), checks=["interference"], workers=1)
     (u,) = [u for u in r.unknowns if u["kind"] == "overlap_not_measured" and "Sunk:1" in u["parts"]]
     assert "Plate:1" in u["parts"] and "could not compute" in u["summary"]
     assert not [f for f in r.findings if set(f["parts"]) == {"Plate:1", "Sunk:1"}]
+
+
+def test_faces_the_kernel_cannot_measure_are_not_apart(contacts_dir, monkeypatch):
+    """A face pair whose distance search fails says nothing: the whole parts are measured instead, and
+    when that fails as well the pair is unmeasured, never "apart"."""
+    import OCP.BRepExtrema
+
+    from jig import audit
+    from jig.audit import contact, geom
+    from jig.snapshot.loader import load
+
+    class Fails:
+        def __getattr__(self, name):
+            return lambda *a: name not in ("IsDone",) and 0
+
+    real = OCP.BRepExtrema.BRepExtrema_DistShapeShape
+    monkeypatch.setattr(OCP.BRepExtrema, "BRepExtrema_DistShapeShape", Fails)
+    ctx = _ctx(contacts_dir, workers=1)
+    assert geom.BRepExtrema_DistShapeShape is real  # the whole parts can still be measured
+    r = contact.contact(ctx, "Plate:1", "Touch:1")
+    assert r["distance_mm"] == pytest.approx(TOUCH_GAP, abs=1e-6)
+    monkeypatch.setattr(geom, "BRepExtrema_DistShapeShape", Fails)
+    assert "not_measured" in contact.contact(ctx, "Plate:1", "Touch:1")
+    assert contact.contact(ctx, "Plate:1", "Post:1").get("apart") or "not_measured" in contact.contact(ctx, "Plate:1", "Post:1")
+    rep = audit.run(load(contacts_dir / "snapshot"), checks=["interference"], workers=1)
+    assert any(u["kind"] == "contact_not_measured" and "Touch:1" in u["parts"] and "could not measure" in u["summary"] for u in rep.unknowns)
 
 
 def test_surface_bounds_never_exceed_face_distances(contacts_dir):

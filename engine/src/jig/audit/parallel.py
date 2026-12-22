@@ -267,6 +267,15 @@ def footprint_mb(proc) -> float:
 EVENTS = ("started", "retired_for_memory", "stopped_for_memory", "run_again_alone", "over_memory", "stopped_at_limit", "lost")
 
 
+def why_not(r) -> str | None:
+    """Why a task has no result, to put after "it" ("was stopped by ..."), or None when it has one."""
+    if isinstance(r, TimedOut):
+        return r.why
+    if isinstance(r, NotRun):
+        return "was not started before the deadline" if r.deadline else "was not started: the time budget was spent"
+    return None
+
+
 def _count(ctx, what: str, n: int = 1) -> None:
     ctx.worker_events[what] = ctx.worker_events.get(what, 0) + n
 
@@ -630,14 +639,11 @@ def default_workers() -> int:
 
 
 def pair_task(ctx, task) -> dict:
-    from jig.audit import geom
+    from jig.audit import geom, shared
 
     a, b = task
-    sa, sb = ctx.shape(a), ctx.shape(b)
-    d = geom.distance(sa, sb)
-    vol = 0.0
-    if d.distance_mm <= 1e-7:
-        vol, _ = geom.common(sa, sb)
+    d = geom.distance(ctx.shape(a), ctx.shape(b))
+    vol = shared.overlap(ctx, a, b).volume_mm3 if d.distance_mm <= 1e-7 else 0.0
     return {"distance_mm": d.distance_mm, "point_a": d.point_a.tolist(), "point_b": d.point_b.tolist(), "overlap_mm3": vol}
 
 

@@ -89,6 +89,44 @@ Audit in full, without `--since`, so that no earlier result is reused.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Changed: a snapshot from a newer Jig says so (2026-12-22)
+- A snapshot file with a field this version does not know is refused with `snapshot_newer`: the error names the
+  field and says to update Jig or to import the robot again. Snapshots of earlier versions load as before.
+  In `team.json`, which is written by hand, an unknown field is still reported as a slip.
+
+### Changed: a joint with no limits is checked over its free range (2026-12-21)
+- A rotation with no limits is no longer swept a whole turn through the robot. `jig audit` finds how far it
+  turns freely from the saved pose, reports the first part it hits on each side as before, and measures
+  every clearance in between. What it would hit past that is one warning per joint that asks for the
+  joint's limits in Fusion; the report lists every pair with its approximate angles
+  (`checked.motion.joints`, `free_range` and `beyond_free_range`). See docs/decisions/015.
+- A new or changed part, or a part in `--focus`, is still a finding of its own over the whole turn.
+- Sweeps sample only the joint values at which two parts can come near each other, found all at once.
+- Two joints moved together: most pairs of parts are shown to stay clear in slabs of one joint's range, without
+  a search, and the rest are searched only where they can come near (`pairs_shown_clear_by_slices`). A
+  joint with no limits is searched over its free range. A finding no longer says that each joint alone is
+  clear when that sweep did not finish.
+- `jig audit --since` a report of an earlier version runs in full once.
+
+### Fixed: parts that overlap could be reported as only touching (2026-12-21)
+- The geometry kernel sometimes says that two solids share nothing when they do, without an error:
+  where faces nearly coincide, and for a part whose own bodies overlap. It also altered the shapes it
+  was given, so that later volumes could be wrong. The audit took such a zero as a contact, and
+  `jig check` could pass a filled keep-out or a blocked screwdriver path. On a real robot four such
+  pairs were found, sharing up to 217 mm³.
+- Every check now goes through one function that never changes its inputs and, when the kernel finds
+  nothing or is not sure, asks fine closed meshes of the two parts. A certain overlap is reported,
+  marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
+  (`overlap_below_mm`: 0.005 mm where a move of that size frees the parts, 0.17 mm where only their meshes
+  tell); and what cannot be told is unknown, never clear, with the most it can be where that is known.
+- Two faces whose distance the kernel cannot measure no longer make their parts "apart".
+- A contact or a clash at a face that is missing from a part's coarse mesh is found. Some faces of real
+  parts do not mesh, and the audit's first stage took the gap for empty space. 26 of a real robot's 365
+  parts have such a gap; none of their 470 close pairs had been missed. It holds for snapshots prepared
+  before this version. Only one of format 1.0, which has no exact part boxes, has to be prepared again,
+  and the audit says so. `prepare` now records the number of faces left out (`geometry.faces_not_meshed`),
+  and the audit lists the parts (`checked.interference.pair_stage.open_meshes`).
+
 ### Added: the fit check asks about a new part that rubs (2026-12-21)
 - Parts that touch in the saved pose count as joined, so no clearance is measured between them. When a
   joint moves a robot part against a new part it touches, the check still passes but now asks "a

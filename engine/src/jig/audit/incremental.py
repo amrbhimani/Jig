@@ -18,7 +18,9 @@ and the audit settings. The new snapshot's signatures are compared with those:
   `carried_over: true`.
 
 The result is the report a full audit would give (tests/audit/test_incremental.py checks that
-on edits of each kind); `checked.incremental` says what was compared, what was rerun and what
+on edits of each kind), with one thing more: where a joint has no limits, what it drives a new or
+changed part into (or the reverse) is a finding of its own, measured over the whole turn, also past the
+free range; `checked.incremental` says what was compared, what was rerun and what
 was carried over, and why when the audit had to run in full.
 """
 
@@ -35,7 +37,7 @@ from jig.core import JigError
 PAIR_CHECKS = ("interference", "modelling", "motion", "clearance", "combined", "drivetrain")
 GLOBAL_CHECKS = ("rules", "mass", "parts", "unknowns")
 TOUCH_MM = 0.5  # parts this close (by their boxes) count as touching when growing the rerun set
-SIGNATURE_VERSION = 1
+SIGNATURE_VERSION = 2  # 2: a joint with no limits has a free range
 
 
 def _h(obj) -> str:
@@ -118,6 +120,20 @@ def _whole_robot(f: dict) -> bool:
     return f["check"] == "modelling" and ("bodies_at_default" in nums or "components_at_default" in nums)
 
 
+def _met_past_free_range(info: dict) -> set[str]:
+    """Every part the report names as what a joint with no limits hits, first or past its free range."""
+    out = {p for h in info.get("first_hits", []) for p in h["parts"]}
+    for kind in ("clash", "may_clash"):
+        for a, others in info.get("beyond_free_range", {}).get(kind, {}).items():
+            out |= {a, *others}
+    return out
+
+
+def _moved_dofs(f: dict) -> set[str]:
+    """The joints (or joint.dof) of a finding's pose, by the names the motion check gives them."""
+    return {x for j, v in (f.get("pose") or {}).items() for x in ([f"{j}.{k}" for k in v] if isinstance(v, dict) else [j])}
+
+
 def _key(d: dict) -> str:
     return json.dumps([d.get("check"), d.get("kind"), d.get("severity"), sorted(d.get("parts") or []),
                        sorted(d.get("joints") or []), d.get("summary")], sort_keys=True)
@@ -146,7 +162,7 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     why_full = None
     old_snap = None
     if not old_sig or old_sig.get("version") != SIGNATURE_VERSION:
-        why_full = "the old report has no signatures (written before `--since` existed); audit it once more to start"
+        why_full = "the old report has no signatures, or older ones (an earlier Jig wrote it); audit it once more to start"
     elif old_checked.get("settings") != new_set:
         why_full = "the audit settings differ from the old audit's (checks, floor, preferred clearance, rules or excluded tags)"
     elif old_sig["team"] != new_sig["team"] or old_sig["rigid_groups"] != new_sig["rigid_groups"]:
@@ -174,7 +190,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     removed = sorted(set(o_old) - set(o_new))
     changed = sorted(o for o in set(o_new) & set(o_old) if o_new[o] != o_old[o])
     j_old, j_new = old_sig["joints"], new_sig["joints"]
-    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n))
+    joints_changed = sorted(n for n in set(j_old) | set(j_new) if j_old.get(n) != j_new.get(n)
+                            or old_sig["joint_moves"].get(n) != new_sig["joint_moves"].get(n))  # also when another part's ground decides it
     seed = set(added) | set(removed) | set(changed)
     for n in joints_changed:
         seed |= set(old_sig["joint_moves"].get(n, [])) | set(new_sig["joint_moves"].get(n, []))
@@ -210,6 +227,10 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
             break
         affected |= grow
     focus = sorted(a for a in affected if a in snap.occurrences)
+    # a joint with no limits: its free range hangs on all its parts, so one that a change can reach is
+    # searched again as a whole (motion.plan finds those the focus is near; here, those it was near)
+    old_joints = (old_checked.get("motion") or {}).get("joints") or {}
+    redo = sorted(label for label, info in old_joints.items() if _met_past_free_range(info) & affected)
 
     # 3. rerun
     pair_checks = [c for c in wanted if c in PAIR_CHECKS]
@@ -218,7 +239,9 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
     if global_checks:
         reports.append(run(snap, checks=global_checks, pictures_dir=pictures_dir, deadline_s=left(), **opts))
     if pair_checks and focus:
-        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, deadline_s=left(), **opts))
+        reports.append(run(snap, checks=pair_checks, focus=focus, pictures_dir=pictures_dir, deadline_s=left(),
+                           changed=[o for o in added + changed if o in snap.occurrences], redo_joints=redo, rerun=True, **opts))
+    whole = {label for r in reports for label, info in (r.checked.get("motion") or {}).get("joints", {}).items() if "free_range" in info}
 
     # 4. merge: the new results, then what the old audit found that no change can reach
     old_sizes = old_checked.get("finding_sizes", {})
@@ -237,6 +260,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
             continue
         if "modelling" in pair_checks and focus and _whole_robot(f):
             continue  # the rerun gave the whole robot's version
+        if f["check"] in ("motion", "clearance") and _moved_dofs(f) & whole:
+            continue  # nor what the rerun measured for a joint as a whole
         if fresh[_key(f)] > 0:
             fresh[_key(f)] -= 1
             continue
@@ -249,6 +274,8 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
         if set(u.get("parts") or []) & affected or set(u.get("joints") or []) & set(joints_changed):
             continue
         if not set(u.get("parts") or []) <= set(snap.occurrences):
+            continue
+        if u["check"] == "motion" and set(u.get("joints") or []) & {v for x in whole for v in (x, x.rsplit(".", 1)[0])}:
             continue
         if fresh_u[_key(u)] > 0:
             fresh_u[_key(u)] -= 1
@@ -265,6 +292,16 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
         for k, v in r.checked.items():
             if k not in ("run", "closest", "closest_search_mm", "finding_sizes"):
                 checked[k] = v
+    if "motion" in checked and checked["motion"] is not old_checked.get("motion"):
+        for label, info in checked["motion"]["joints"].items():  # a free range nothing that changed can reach is as it was
+            if "free_range" not in info and "free_range" in old_joints.get(label, {}):
+                checked["motion"]["joints"][label] = {**old_joints[label], "carried_over": True}
+    # overlaps under the touch floor: what the rerun found, and the old ones no change can reach
+    touches = [t for t in (old_checked.get("interference") or {}).get("overlaps_counted_as_touches", [])
+               if not set(t["parts"]) & affected and set(t["parts"]) <= set(snap.occurrences)]
+    new = [t for r in reports for t in (r.checked.get("interference") or {}).get("overlaps_counted_as_touches", [])]
+    if touches or new:
+        checked["interference"] = {**checked.get("interference", {}), "overlaps_counted_as_touches": sorted(touches + new, key=lambda t: t["parts"])}
     closest = [c for c in old_checked.get("closest", []) if not set(c.get("parts") or []) & affected
                and set(c.get("parts") or []) <= set(snap.occurrences)]
     for r in reports:

@@ -52,3 +52,26 @@ def test_stl_mesh_is_the_kernel_mesh_of_the_solid(tmp_path):
     assert np.array_equal(canon(v[t]), canon(kv[kt]))
     lo, hi = geo.bbox(shape)
     assert np.allclose(v.min(axis=0), lo, atol=1e-9) and np.allclose(v.max(axis=0), hi, atol=1e-9)
+
+
+def test_faces_that_will_not_mesh_are_counted():
+    """prepare records how many faces the coarse mesh leaves out: a bare infinite plane has no mesh."""
+    from build123d import Box
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from OCP.TopoDS import TopoDS_Compound
+
+    from jig.snapshot import geometry as geo
+
+    block = Box(10, 10, 10).wrapped
+    _v, t, left_out = geo.mesh_counted(block, 0.5, 30)
+    assert left_out == 0 and len(t) == 12
+    both = TopoDS_Compound()
+    b = BRep_Builder()
+    b.MakeCompound(both)
+    b.Add(both, block)
+    b.Add(both, BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 50), gp_Dir(0, 0, 1))).Face())
+    v2, t2, left_out = geo.mesh_counted(both, 0.5, 30)
+    assert left_out == 1 and len(t2) == 12
+    assert [len(x) for x in geo.mesh(both, 0.5, 30)] == [len(v2), len(t2)]

@@ -130,6 +130,9 @@ class Geometry(_Model):
     mesh_deviation_mm: float | None = None  # how far the triangles may lie from the true surface
     brep: str | None = None  # relative path, OpenCascade BREP cache
     mesh: MeshRef | None = None
+    # faces the kernel could not mesh, so missing from `mesh` (the audit covers them itself). None: not
+    # recorded (prepared before this field, or a mesh-only part).
+    faces_not_meshed: int | None = None
     # 1.1: the exact geometry's box in the part frame, enlarged by BOX_MARGIN_MM so it contains
     # every point (a mesh box falls short of curved faces by up to the mesh tolerance). None in
     # snapshots prepared before 1.1: the loader then grows the mesh box by the mesh tolerance.

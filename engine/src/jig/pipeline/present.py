@@ -202,7 +202,7 @@ def _picture_sets(brief, shapes, snap, ov, tight, summary_in, built: Path, out: 
             pose = cl.get("pose") or {}
             tightest = {"points_mm": cl["points_mm"], "clearance_mm": cl["clearance_mm"],
                         "parts": [_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences],
-                        "label": f"{c['id']}: tightest clearance {cl['clearance_mm']:.2f} mm between "
+                        "label": f"{c['id']}: tightest moving clearance {cl['clearance_mm']:.2f} mm between "
                                  + " and ".join(_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences)
                                  + f", {_pose_words(pose)}"}
         new_occ = {o: _base(ov.occurrences[o].name) for o in ov.occurrences if ov.is_new(o)}
@@ -246,7 +246,7 @@ def _set_pics(res: dict, brief, sheet: bool = True) -> list[dict]:
     kinds = {"parts": "part", "in_place": "in_place", "closeup_clearance": "closeup_clearance",
              "closeup_margin": "closeup_margin", "before_after": "before_after"}
     what = {"part": "{n} alone, holes labelled as in the checks", "in_place": "new parts in colour among the robot's parts",
-            "closeup_clearance": "tightest clearance, {c:.2f} mm, with where it is on the robot", "before_after": "{n} before and after the edit"}
+            "closeup_clearance": "tightest clearance between parts that move against each other, {c:.2f} mm, with where it is on the robot", "before_after": "{n} before and after the edit"}
     out = []
     for pic in res["pictures"]:
         k = kinds.get(pic["kind"], pic["kind"])
@@ -284,19 +284,14 @@ def _pose_items(snap, occ_ids, pose) -> list[dict]:
 
 
 def _overlap_centre(ov, occ_ids, pose):
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from jig.audit import shared
 
-    a, b = (ov.shape(o, pose) for o in occ_ids)
-    op = BRepAlgoAPI_Common(a.wrapped, b.wrapped)
-    op.Build()
-    from build123d import Shape
-
-    common = Shape.cast(op.Shape())
-    bb = common.bounding_box()
-    size = [bb.size.X, bb.size.Y, bb.size.Z]
-    if max(size) <= 0:
+    points = shared.between(*(ov.shape(o, pose) for o in occ_ids)).points()
+    if not len(points):
         return None, None
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    size = (hi - lo).tolist()
     # look across the overlap's thinnest direction so its depth shows; a centre inside both
     # solids hides everything from an oblique camera
     view = "right" if size.index(min(size)) == 1 else "front"
-    return [bb.center().X, bb.center().Y, bb.center().Z], view
+    return ((lo + hi) / 2).tolist(), view
