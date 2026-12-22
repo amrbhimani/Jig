@@ -82,6 +82,14 @@ Audit in full, without `--since`, so that no earlier result is reused.
   - The `cut_off` line counts pictures among the unknowns.
   - `checked.combined.budget_exhausted` also lists pairs that the deadline cut off.
 
+### Added: the fit check asks about a new part that rubs (2026-12-21)
+- Parts that touch in the saved pose count as joined, so no clearance is measured between them. When a
+  joint moves a robot part against a new part it touches, the check still passes but now asks "a
+  bearing, or a rub?" (`moving_contacts`). Record a contact that is meant in the brief's
+  `intended_contacts`.
+- A joint that the CAD locks at one position, but that could reach the new part in another, is named under
+  `positions_not_checked`.
+
 ### Fixed: a failed or skipped calculation is never "no clash" (2026-12-21)
 - When the geometry kernel could not compute the volume two parts share, some checks went on as if they
   shared none: the search over two joints, named poses, and one part inside another. The pair is now an
