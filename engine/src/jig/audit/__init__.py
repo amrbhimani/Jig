@@ -153,6 +153,8 @@ def run(
         f.pop("_size", None)
         f.pop("_draw", None)
     report.checked["deadline"] = _deadline(limit, ctx.cut)
+    if ctx.task_errors:
+        report.checked["task_errors"] = task_errors(ctx.task_errors)
     if ctx.field_ids:  # one line: what the robot's size, mass and rules leave out
         tops = sorted({snap.occurrences[o].name for o in ctx.field_ids})
         report.checked["field"] = (f"{len(ctx.field_ids)} field part(s) left out of the robot's size, mass and rule checks "
@@ -226,6 +228,34 @@ def subtree(snap, ids) -> list[str]:
             out.append(o)
             todo.extend(kids.get(o, []))
     return sorted(out)
+
+
+MANY_ERRORS = 0.25  # the same error in more than this share of a stage's tasks: the stage did not do its job
+
+
+def task_errors(stages: list[tuple]) -> dict:
+    """What errors inside tasks cost: how many tasks, and each different error with its stage, place, count,
+    share of the stage and one traceback. "summary" only when one stopped a large share of a stage."""
+    rows: dict[tuple, dict] = {}
+    of: dict[str, int] = {}
+    for stage, n, errors in stages:
+        of[stage] = of.get(stage, 0) + n
+        for task, e in errors:
+            r = rows.setdefault((stage, e.error, e.at), {"stage": stage, "error": e.error, "at": e.at, "message": e.message, "tasks": 0, "first_task": task, "traceback": e.trace})
+            r["tasks"] += 1
+    for r in rows.values():
+        r["of"] = of[r["stage"]]
+    return _task_error_summary(sorted(rows.values(), key=lambda r: -r["tasks"]))
+
+
+def _task_error_summary(rows: list[dict]) -> dict:
+    out = {"count": sum(r["tasks"] for r in rows), "errors": rows}
+    many = [r for r in rows if r["tasks"] > MANY_ERRORS * r["of"]]
+    if many:
+        out["summary"] = ("A bug in Jig stopped a large part of this audit: "
+                          + "; ".join(f"{r['error']} at {r['at']} in {r['tasks']} of {r['of']} {r['stage']} checks" for r in many)
+                          + ". What they would have measured is unknown, not passed.")
+    return out
 
 
 def _deadline(limit: float | None, cut: dict[str, int]) -> dict:

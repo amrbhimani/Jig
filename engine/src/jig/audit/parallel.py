@@ -35,8 +35,23 @@ def _call(job):
     mod, name = fn_path.rsplit(".", 1)
     import importlib
 
-    fn = getattr(importlib.import_module(mod), name)
-    return fn(_WORKER_CTX, task)
+    return _safe(getattr(importlib.import_module(mod), name), _WORKER_CTX, task)
+
+
+def _safe(fn, ctx, task):
+    """fn(ctx, task), or a TaskError if it raises: an error in one task costs that task. JIG_DEBUG=1 raises."""
+    from jig.errors import debug
+
+    t0 = time.perf_counter()
+    try:
+        return fn(ctx, task)
+    except Exception as err:
+        if debug():
+            raise
+        r = TaskError(time.perf_counter() - t0, err)
+    if r.error == "MemoryError":
+        drop_caches(ctx)
+    return r
 
 
 def can_fork(ctx) -> bool:
@@ -54,14 +69,22 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
         import importlib
 
         fn = getattr(importlib.import_module(mod), name)
-        return [fn(ctx, t) for t in tasks]
+        return _noted(ctx, fn_path, tasks, [_safe(fn, ctx, t) for t in tasks])
     import dataclasses
 
     opt = dataclasses.asdict(ctx.opt)
     n = min(ctx.opt.workers, len(tasks))
     pool = _pool(str(ctx.snap.root), opt, n)
     chunk = max(1, len(tasks) // (n * 4))
-    return list(pool.imap(_call, [(fn_path, t) for t in tasks], chunksize=chunk))
+    return _noted(ctx, fn_path, tasks, list(pool.imap(_call, [(fn_path, t) for t in tasks], chunksize=chunk)))
+
+
+def _noted(ctx, fn_path: str, tasks: list, results: list) -> list:
+    """The results, with the errors among them kept in ctx.task_errors for the report."""
+    errors = [(t, r) for t, r in zip(tasks, results) if isinstance(r, TaskError)]
+    if errors:
+        ctx.task_errors.append((fn_path.rsplit(".", 1)[1].removesuffix("_task"), len(tasks), errors))
+    return results
 
 
 class NotRun:
@@ -115,6 +138,27 @@ class WorkerLost(TimedOut):
 
     def __repr__(self) -> str:
         return f"WorkerLost(code {self.code}, after {self.seconds:.0f} s)"
+
+
+class TaskError(TimedOut):
+    """The result of a task that raised an error: a bug in Jig, or a kernel failure nobody caught. Not
+    measured, like a task cut off; counted apart in the report (jig.audit.task_errors)."""
+
+    def __init__(self, seconds: float, err: BaseException) -> None:
+        super().__init__(seconds)
+        self.error = type(err).__name__
+        self.message = " ".join(str(err).split())[:200]
+        self.trace = "".join(traceback.format_exception(err))[-4000:]
+        frames = traceback.extract_tb(err.__traceback__)
+        ours = [f for f in frames if "jig" in os.path.normpath(f.filename).split(os.sep)[-4:-1]] or frames
+        self.at = f"{os.path.basename(ours[-1].filename)}:{ours[-1].lineno}" if ours else "?"
+
+    @property
+    def why(self) -> str:
+        return f"was stopped by an internal error in Jig ({self.error} at {self.at})"
+
+    def __repr__(self) -> str:
+        return f"TaskError({self.error} at {self.at})"
 
 
 _PENDING = object()  # a task without a result yet (None can be a result)
@@ -204,7 +248,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     and this process pass MEMORY_CEILING_MB while tasks run, the largest worker is stopped and its task
     runs again at the end with nothing beside it; one that does not fit even so is OverMemory (a
     TimedOut). A worker that ends unexpectedly costs the task it had (WorkerLost, a TimedOut) and is
-    replaced; if workers cannot start at all, every task left is WorkerLost. CPU time, not wall time, so that a busy or
+    replaced; if workers cannot start at all, every task left is WorkerLost. A task that raises is a
+    TaskError (a TimedOut) and the others go on (JIG_DEBUG=1 raises instead). CPU time, not wall time, so that a busy or
     swapping machine does not stop tasks that would finish (a task is stopped after
     WALL_BACKSTOP x cap_s of wall time all the same). OpenCascade cannot be interrupted from Python,
     so the cap needs worker processes: in this process (workers=1 or an overlay snapshot) every
@@ -242,10 +287,10 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 out.append(NotRun())
                 continue
             t1 = time.process_time()
-            r = fn(ctx, t)
+            r = _safe(fn, ctx, t)
             used = time.process_time() - t1
-            out.append(TimedOut(used) if measured and used >= cap_s else r)
-        return out
+            out.append(TimedOut(used) if measured and used >= cap_s and not isinstance(r, TaskError) else r)
+        return _noted(ctx, fn_path, tasks, out)
     import dataclasses
 
     import psutil
@@ -280,6 +325,15 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         w["proc"].kill()
         w["proc"].join()
         w["conn"].close()
+
+    def ended(w) -> bool:
+        """Whether a worker was killed or crashed (exit code 0: it retired, its result is on the way)."""
+        if w["proc"].exitcode is None:
+            try:
+                w["ps"].cpu_times()
+            except psutil.Error:  # on its way out: its exit code comes in a moment
+                w["proc"].join(timeout=5)
+        return bool(w["proc"].exitcode)
 
     def lose(w):
         """Take out a worker whose process has ended by itself; its task is lost, the others go on."""
@@ -369,7 +423,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         used = 0.0
                     spent += used
                     # past the cap but ended before the check below saw it: cut off all the same
-                    results[w["task"]] = TimedOut(used) if used >= cap_s else value
+                    results[w["task"]] = TimedOut(used) if used >= cap_s and not isinstance(value, TaskError) else value
                     w["task"] = None
                     left -= 1
                     if progress:
@@ -383,7 +437,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         if todo:
                             start()
             for w in workers[:]:
-                if w["proc"].exitcode:  # killed or crashed since (0: it retired, its result is on the way)
+                if w["task"] is not None and ended(w):
                     lose(w)
             now = time.perf_counter()
             for w in list(workers):
@@ -394,6 +448,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 except psutil.Error:
                     used = cap_s
                 if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
+                    if ended(w):  # not past its limit: it died while it was looked at
+                        lose(w)
+                        continue
                     results[w["task"]] = TimedOut(used)
                     spent += used
                     left -= 1
@@ -443,7 +500,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
             w["proc"].join(timeout=5)
             if w["proc"].is_alive():
                 w["proc"].kill()
-    return results
+    return _noted(ctx, fn_path, tasks, results)
 
 
 def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> None:
@@ -461,7 +518,7 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
             return
         try:
             result = _call(job)
-        except Exception:  # noqa: BLE001 - reported to the parent, which raises it
+        except Exception:  # noqa: BLE001 - only with JIG_DEBUG=1: reported to the parent, which raises it
             conn.send(("error", traceback.format_exc()))
             continue
         retire = False
@@ -564,6 +621,13 @@ def fill_task(ctx, mb) -> int:
     block[:: 4096] = b"x" * len(block[:: 4096])
     time.sleep(2.0)
     return int(mb)
+
+
+def fail_task(ctx, what) -> int:
+    """Raise the kind of error named, or return the number given (for tests of errors in a task)."""
+    if isinstance(what, str):
+        raise {"value": ValueError, "memory": MemoryError, "zero": ZeroDivisionError}[what]("asked to fail")
+    return what
 
 
 def end_task(ctx, code) -> int:

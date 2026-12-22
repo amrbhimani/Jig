@@ -181,7 +181,11 @@ From the exact distance, the shared volume and the round faces of the two parts:
   The main process drops its own geometry before workers start when it holds over a quarter of the
   limit. Tasks that run in the main process (`workers=1`, an overlay) have no memory limit. A
   worker process that is killed or crashes costs only the task it had: that is an unknown which says
-  the process ended, with its signal or exit code, and the audit goes on. `checked.interference.pair_stage`
+  the process ended, with its signal or exit code, and the audit goes on. An error raised inside a task (a
+  bug in Jig, a kernel failure, no memory) also costs only that task: an unknown with the error's type,
+  file and line. They are counted in `checked.task_errors` (with the traceback) and in the reply's
+  `task_errors`; the same error in more than a quarter of a stage's tasks is `internal_error`, near the
+  top of the reply. `JIG_DEBUG=1` raises instead. `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
 - Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
   are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap
