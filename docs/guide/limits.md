@@ -12,12 +12,13 @@ As of version 0.1.0 (December 2026):
 - **One team's real robot has been imported, by Jig's author, read-only.** The import from Fusion
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
-- **The audit does not cover a whole large robot in an hour.** On a real robot of about 2,000
-  occurrences, the audit stops at its 55 minute deadline and says what it did not measure. Comparing
-  the parts in the saved pose took 29.5 minutes, and only 139 of 6,171 motion sweeps finished, so its
-  report says almost nothing about motion. No team has checked its findings. On a robot that size, audit a
-  few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
+- **A large robot takes long to audit.** The audit stops at its 55 minute deadline and says what it did not
+  measure. On a real robot of about 2,000 occurrences, on 2026-12-21, it reached that limit with only 139
+  of 6,171 motion sweeps finished. It has been made faster since; PENDING (director): the time with this
+  version. No team has checked its findings. If `cut_off` is in the reply, audit a few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
+- **Nobody has been through a whole design conversation with it**, from the first question to a part in
+  Fusion. The steps have been tried one by one, by stand-ins for the user.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
   runs the tests on Windows and Linux.
 - **Memory has been measured on a 16 GB Mac only.** Jig is aimed at 8 GB laptops; that has not been
@@ -51,7 +52,7 @@ The CAD is not the robot. Jig reports these as **unknowns**, in their own list, 
 
 - **Joints with no limits.** Their real range is unknown. A rotation is checked exactly as far as it turns
   freely, to the first part it hits on each side; what lies past that is one warning with approximate angles
-  that asks for the limits. A slide is not swept at all.
+  that asks for the limits. Clearances past that are not measured. A slide is not swept at all.
 - **Poses that are not modelled.** An intake locked at 0° in the CAD may deploy to 90° on the
   robot; Jig cannot check where it goes.
 - **Team notes that disagree with the CAD.** "The channel is about 146 mm wide" when the CAD says
@@ -84,6 +85,13 @@ And some things it cannot know at all:
   agree, an overlap of up to 0.17 mm can still be there; the contact list gives the bound for each pair
   (`overlap_below_mm`). Where neither can tell, the pair is an unknown, with the most the overlap can be
   when that is known.
+- **How deep a very thin overlap on two faces really is.** A part drawn a few thousandths of a millimetre
+  into both sides of a slot or a corner is reported as a clash, and too deep (2.00 mm for 0.002 mm in one
+  test), because no small move clears both faces. No clash is hidden by this.
+- **How an overlap grows in motion.** Two parts that already overlap in the saved pose are not checked as a
+  joint moves them. That is an unknown.
+- **Whether a grounded part inside an assembly stands still.** Jig takes it to move with its assembly.
+  Autodesk's documentation does not say, and it has not been checked in Fusion.
 - **Clashes narrower than its step.** Motion is swept with a guaranteed step; the clash range is
   found to 0.001 mm of travel, but the deepest point is found by search, not proven. Sampled
   results say `"confidence":"sampled"` and give their step.
@@ -112,16 +120,16 @@ And some things it cannot know at all:
 
 ## Install size
 
-The spec's budget is under 1 GB including the geometry kernel. CI measured the installed wheel with
-its Python on 2026-12-20:
+The spec's budget is under 1 GB including the geometry kernel. CI measured a clean
+install of the wheel with its Python on 2026-12-22:
 
 | System | Environment, MB | Python, MB | Total, MB |
 |---|---|---|---|
-| Linux | 895.4 | 96.4 | **991.8** |
-| macOS | 623.1 | 287.2 | **910.3** |
-| Windows | 640.0 | 187.6 | **827.6** |
+| Linux | 892.5 | 93.0 | **985.5** |
+| macOS | 620.3 | 287.2 | **907.5** |
+| Windows | 637.1 | 186.7 | **823.8** |
 
-Linux is only 8.2 MB under the budget. CI's figure includes the test runner, and on macOS its Python
+Linux is only 14.5 MB under the budget. On macOS CI's Python
 is a larger build than the one uv installs. By hand on a Mac (Apple silicon), a fresh environment
 from the wheel with Python 3.12.14 from uv:
 

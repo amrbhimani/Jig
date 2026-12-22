@@ -140,6 +140,16 @@ $ jig audit examples
 Point at the snapshot folder itself, the one holding `manifest.json` (for the test robot,
 `robot/snapshot`, not `robot`). After a Fusion import, run `jig snapshot prepare` on it first.
 
+### `snapshot_newer`, and the audit asks you to prepare a snapshot again
+
+`snapshot_newer` means the snapshot was made by a newer Jig than yours: update Jig, or import the robot
+again. A snapshot of format 1.0, prepared before 2026-12-16, has to be prepared once more (`jig snapshot
+info` shows the format). It needs no Fusion:
+
+```bash
+jig snapshot prepare robot/snapshot
+```
+
 ### `snapshot_in_use`
 
 Another program has the snapshot's mesh files open, and Windows will not replace a file that is in
@@ -249,9 +259,8 @@ MCP server the reply comes back as a normal result, not a tool error.
 ## Memory
 
 A whole-robot audit took about 2.4 GB in all on the 100-part test robot with 4 worker processes, the
-largest under 0.6 GB of it. The audit has a 3.5 GB limit
-for its worker processes. An audit with one worker and the fit check of a new part have no limit. Pictures of a 1,000-part robot
-about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
+largest under 0.6 GB of it. The audit has a 3.5 GB limit for its worker processes. An audit with one
+worker and the fit check of a new part have no limit. Pictures of a 1,000-part robot took about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
 and audit one area with `--focus` if a whole-robot audit runs out of memory. The audit uses several
 worker processes; set the environment variable `JIG_WORKERS` to a small number, such as 2, to use
 fewer.

@@ -1,6 +1,6 @@
 # Build status
 
-Updated 2026-12-20 for version 0.1.0, which is not yet tagged. This page says:
+Updated 2026-12-22 for version 0.1.0, which is not yet tagged. This page says:
 - what works;
 - what was measured, and where;
 - what is not verified;
@@ -10,13 +10,15 @@ Updated 2026-12-20 for version 0.1.0, which is not yet tagged. This page says:
 
 The finish line for 0.1.0 is that every part of Jig works end to end. The spec's speed and memory targets are not blockers for 0.1.0; where they are missed, this page says so.
 
+A line marked `PENDING (director)` waits for a run on the final engine. The figure beside it is older, and says so.
+
 ## Tests
 
 | Run | Result | Where it runs |
 |---|---|---|
-| Default set | 946 passed, 10 skipped, in about 8 minutes on one Mac (2026-12-21) | CI on every push, on macOS, Linux and Windows |
-| Installed wheel | Default set: 947 passed, 10 skipped, plus smoke checks of every data file (2026-12-21) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag, and has not run yet. CI runs the smoke checks on all three on every push |
-| Slow set | 103 tests | CI, Linux, in four parts |
+| Default set | PENDING (director): final counts. At a1da522: 951 passed, 10 skipped, in 11 minutes on one Mac (2026-12-21) | CI on every push, on macOS, Linux and Windows |
+| Installed wheel | PENDING (director): final counts. At 112470b: 947 passed, 10 skipped, plus smoke checks of every data file (2026-12-21) | The whole set by hand on macOS (`scripts/test_wheel.py`); the release workflow does it on all three systems, for a release branch and for a tag, and has not run yet. CI runs the smoke checks on all three on every push |
+| Slow set | PENDING (director): final count. 103 tests on 2026-12-21 | CI, Linux, in four parts |
 | Fusion tests | Run against a fake of the Fusion API | CI |
 
 Installing from GitHub (`uv tool install git+…`) and starting the plugin's pinned MCP server both work. The install check builds a part, because a server lists all its tools even when the geometry kernel cannot load (`bench/rehearsal/pin-check.py`).
@@ -30,10 +32,10 @@ build123d is held below 0.15. That release replaced the OpenCascade binding Jig 
 | Part format, native build, per-feature cache | `jig.part` | Done. Rebuild after one parameter change: 0.03 to 0.6 s |
 | Exact measurement | `jig.measure` | Done |
 | Briefs: validate, approve (freeze), diff | `jig.pipeline` | Done. A one-part view, `jig brief show --part ID --stage part/fit/physics`, is in the builder's and checkers' instructions. A material requirement names the engine material (`bambu_petg_basic`, not `PETG`); a part's `replaces` names the robot parts it takes the place of |
-| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. Eleven planted defects are each caught by the intended stage, the newest a screw hole lined up with a larger hole that the screw would fall through; the sizes a load calculation needs are measured on the built part. `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged |
+| Checks: part, fit and style, physics, pictures; edits rerun only what changed | `jig.pipeline` | Done. The fit check says what it could not settle: linkages, locked joints, robot parts the import could not read, parts marked as different, and a new part that touches a moving one. Eleven planted defects are each caught by the intended stage, the newest a screw hole lined up with a larger hole that the screw would fall through; the sizes a load calculation needs are measured on the built part. `run/summary.json` keeps every stage run on the frozen brief while its inputs are unchanged |
 | Physics | `jig.physics` | Done: 39 calculations, all on sourced data |
-| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 14 of 14 planted faults found with the right numbers, and nothing extra. Motion and combined sweeps bound distances with the coarse meshes first, and measure exactly only near contact, within a CPU budget (`--motion-budget-s`). A pair or sweep that runs out of its limit is an unknown, never a pass. The whole audit has a deadline and a 3.5 GB memory limit, both checked while it runs. The memory limit covers worker processes only |
-| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail. A snapshot with no part geometry is `incomplete`, never ready, and says how to fix it. Field parts (floor tiles) are proposed at prepare, confirmed by the user, and left out of the robot's size, mass and rules. A folder can be prepared again while its snapshot is loaded, on Windows too |
+| Audit (nine checks), incremental audit, accepted risks | `jig.audit` | Done on the test robot: 14 of 14 planted faults found with the right numbers, and nothing extra. One rule decides whether two parts overlap: the geometry kernel first, then the parts' closed meshes, then a small move (`audit/shared.py`). What cannot be told is an unknown. A joint with no limits is checked over its free range (decision 015). The reply has the ten most serious lines, with repeats folded; the report file has every finding. The whole audit has a deadline and a 3.5 GB memory limit, both checked while it runs. The memory limit covers worker processes only |
+| Snapshot format, preparation, verification, lazy loading | `jig.snapshot` | Done. Preparation runs in worker processes. Picture meshes are written at three levels of detail. A snapshot with no part geometry is `incomplete`, never ready, and says how to fix it. One made by a newer Jig is refused by name. Field parts (floor tiles) are proposed at prepare, confirmed by the user, and left out of the robot's size, mass and rules. A folder can be prepared again while its snapshot is loaded, on Windows too |
 | Test robot with planted faults (revision 3, 14 faults) | `jig.testrobot` | Done. The clean variant audits to 0 findings and 0 unknowns |
 | Pictures, drawings, print plate with time estimate, 3D viewer | `jig.render`, `jig.export`, `jig.viewer` | Done. The phone sheet has every new part's drawing; with nothing near the new parts, the clearance check names the nearest moving part and the close-up shows it |
 | Export: STEP, STL, 3MF | `jig.export` | Done |
@@ -49,7 +51,7 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 
 | What | Measured | Spec target |
 |---|---|---|
-| Install size, with Python | 637 MB, or 692 MB with compiled bytecode, by hand on macOS. On CI (d53365c): Linux 991.8 MB, macOS 910.3 MB, Windows 827.6 MB | under 1 GB: **met**, on Linux by only 8.2 MB |
+| Install size, with Python | 637 MB, or 692 MB with compiled bytecode, by hand on macOS. On CI, a clean install (7282c21): Linux 985.5 MB, macOS 907.5 MB, Windows 823.8 MB | under 1 GB: **met**, on Linux by only 14.5 MB |
 | Test robot (100 occurrences): full audit | 51 s with pictures, 39 s without; about 2.4 GB in all processes (4 workers, 2026-12-20). Revision 3 with 2 workers: 63 s with pictures | |
 | The same robot imported from Fusion: full audit | 100 to 170 s, against 55 s for the original in the same session. Its two hidden parts come across as meshes, measured on their triangles and marked approximate (was 1,048 s with pictures) | |
 | Test robot: `jig check` through every stage | 15 to 17 s | |
@@ -57,13 +59,13 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 | One real robot (about 2,000 occurrences, imported with read-only scripts): snapshot load | 0.39 s, 67 MB | under 10 s: **met** |
 | Real robot: `jig snapshot verify` against Fusion's numbers | 296 s, 1.3 GB. 365 unique parts: 23 disagree (14 only in centre of mass, by 0.01 to 0.1 mm; 2 broken by the STEP translation), 40 more only inside the kernel-difference band (decision 012) | every part matches (G2): **not met** |
 | Real robot: three standard pictures | 3.3 to 3.9 s on an idle machine, peak 3.5 GB (was 20 to 27 s at 5.4 GB) | 2 s: **missed** |
-| Real robot: preparing the snapshot | about 4 minutes with 3 workers, peak 2.3 GB (was 7 to 10 minutes at 4 to 6 GB) | |
+| Real robot: preparing the snapshot | PENDING (director): time and memory with this version. On 2026-12-16: about 4 minutes with 3 workers, peak 2.3 GB | |
 | Real robot: audit, quick checks (rules, mass, drivetrain, unknowns) | 40 s, 0.67 GB | |
-| Real robot: audit, contact and overlap stage | 29.5 minutes on 4 workers (25.5 minutes on 2026-12-20; 48 minutes on six workers before that) | 2 minutes per 1,000 occurrences: **badly missed** |
-| Real robot: full audit | 2026-12-21, 16 GB Mac, 4 workers, default options, nothing reused from earlier runs: stopped by its own 55 minute deadline after 3,219 s, with a full report marked `cut_off`. It does not finish on this robot. Saved-pose pairs 29.5 min: 7,993 close pairs (4,114 distinct), 235 of the 7,993 not measured; none of the 353 clash depths measured. Motion 756 s: 139 of 6,171 sweeps finished, 6,030 never ran, so motion was not checked. Combined: 6 of 186 searches finished. 378 findings (353 blockers, 18 warnings, 7 notes) and 196 unknowns. A guard paused the run once for 76 s, and one worker that had reached 13 GB was stopped by hand. The ten worst findings were checked by a second method: all ten overlaps are in the CAD, but they are five distinct problems, and nine of the ten involve a hidden part. The team has checked none | static 2 minutes per 1,000 occurrences, motion 10 minutes: **missed** |
+| Real robot: audit, contact and overlap stage | PENDING (director): time with this version. At f39aaa4: 29.5 minutes on 4 workers | 2 minutes per 1,000 occurrences: **badly missed** at f39aaa4 |
+| Real robot: full audit | PENDING (director): the run with this version. The run before the speed work, at f39aaa4: 2026-12-21, 16 GB Mac, 4 workers, default options, nothing reused from earlier runs: stopped by its own 55 minute deadline after 3,219 s, with a full report marked `cut_off`. It did not finish on this robot. Saved-pose pairs 29.5 min: 7,993 close pairs (4,114 distinct), 235 of the 7,993 not measured; none of the 353 clash depths measured. Motion 756 s: 139 of 6,171 sweeps finished, 6,030 never ran, so motion was not checked. Combined: 6 of 186 searches finished. 378 findings (353 blockers, 18 warnings, 7 notes) and 196 unknowns. A guard paused the run once for 76 s, and one worker that had reached 13 GB was stopped by hand. The ten worst findings were checked by a second method: all ten overlaps are in the CAD, but they are five distinct problems, and nine of the ten involve a hidden part. The team has checked none | static 2 minutes per 1,000 occurrences, motion 10 minutes: **missed** at f39aaa4 |
 | Real robot: full audit, memory | One worker reached 13 GB, and swap grew by up to 9.6 GB. Two causes, both fixed since: the limit did not count memory macOS had compressed, and one search listed 159 million triangle pairs at once. That pair now peaks at 182 MB in its worker. The whole robot has not been run again | 4 GB: **missed** |
-| Dense synthetic robot (1,027 occurrences), 4 workers | static audit 221.1 to 265.7 s on CI (221.1 s at 82731c0), 158 s on the Mac; peak, all processes at one time: 3,102 MB on the Mac with compressed and swapped memory counted (2026-12-21, code a17fd05); 2,113 MB on CI at 82731c0 by the older count, resident memory only | 120 s: **missed** for 0.1.0 (`docs/spec-errata.md`); 4 GB: **met** |
-| Plain synthetic robot (990 parts), CI, 4 workers | static audit 118 s, motion 41 s (at 82731c0; 133 s and 51 s before); peak 2,043 MB, all processes together (older count, resident memory only); on the Mac 2,788 MB with compressed and swapped memory counted (2026-12-21, code a17fd05) | 120 s: **met** on CI's runner by 2 s and on the Mac (44 s); 10 minutes and 4 GB: **met** |
+| Dense synthetic robot (1,027 occurrences), 4 workers | PENDING (director): times with this version. Before the speed work: static audit 221.1 to 265.7 s on CI (221.1 s at 82731c0), 158 s on the Mac; peak, all processes at one time: 3,102 MB on the Mac with compressed and swapped memory counted (2026-12-21, code a17fd05); 1,437 MB on CI by the same count, which leaves out the library files the workers share (7282c21) | 120 s: **missed** for 0.1.0 (`docs/spec-errata.md`); 4 GB: **met** |
+| Plain synthetic robot (990 parts), CI, 4 workers | PENDING (director): times with this version. Before the speed work: static audit 118 s, motion 41 s (at 82731c0; 133 s and 51 s before); peak, all processes together, with compressed and swapped memory counted: 1,290 MB (7282c21); on the Mac 2,788 MB (2026-12-21, code a17fd05) | 120 s: **met** on CI's runner by 2 s and on the Mac (44 s); 10 minutes and 4 GB: **met** |
 | Builder tokens per part | 80 to 81k in the rehearsal harness; 24k to 34k in a narrow stand-in agent | about 34k: met in the stand-in only. A clean install has not been measured |
 | Fusion export with self-check, 21-feature part | 14.5 s inside Fusion, 45.2 s for the whole call | under 60 s: **met** |
 | From "go" to a checked part with pictures | about 6 minutes (about 4 from the frozen brief) | under 5 minutes: **missed** |
@@ -72,10 +74,11 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 
 ## Not verified
 
-- **The plugin's design steps, with this version:** an offline walk as a new team covered the install check, `/jig:import-robot` and the audit (`bench/rehearsal/walk-2026-12-20.md`). It did not reach the design conversation, the brief, the builders, the checks, `/jig:show` or `/jig:send-to-fusion`. The plugin text it corrected has not been run again by an agent.
+- **A whole design conversation:** nobody has been through one with a real user, from the first question to a part in Fusion. Stand-in agents have tried steps of this version: the install check, `/jig:import-robot` and the audit (`bench/rehearsal/walk-2026-12-20.md`), then the audit's report, the brief up to the freeze and the fit report, read from saved results (`bench/rehearsal/reader-walk-2026-12-22.md`). The builders, `/jig:show` and `/jig:send-to-fusion` have not been walked with it.
+- **Grounded parts inside an assembly:** Jig takes a part grounded inside an assembly to move with that assembly; only parts grounded at the top level are one fixed body. Autodesk's page on `isGrounded` does not say relative to what a part is pinned, so this is not confirmed. To check once in Fusion: a grounded part inside a turning assembly, and the newer ground-to-parent setting.
 - **Printing:** no part designed with Jig has been printed and mounted on a real robot.
 - **Other teams:** no team outside the builders has installed Jig. No real robot's audit findings have been checked against the physical robot.
-- **Real robot:** one has been imported, prepared, verified and drawn. Its full audit does not finish within the deadline (above).
+- **Real robot:** one has been imported, prepared, verified and drawn. Its full audit did not finish within the deadline when last run (above).
 - **A team's own Fusion project:** exports and placement have run only in the developers' sandbox.
 - **Other systems:** the guide's install steps were run on one Mac only. Windows and Linux are covered by CI.
 - **8 GB laptop:** nothing has been measured on one.
@@ -100,9 +103,11 @@ All of it in the sandbox, except the read-only import of one real robot.
 
 ## Known issues
 
-- **Audit on a large robot:** on a real robot of about 2,000 occurrences the audit ends at its deadline (`--deadline-s`, 55 minutes by default) with nearly all of the motion unmeasured. It counts what it did not measure as unknowns and says `cut_off`. This is a known limit of 0.1.0.
+- **Audit on a large robot:** at f39aaa4 a real robot of about 2,000 occurrences reached the deadline (`--deadline-s`, 55 minutes by default) with nearly all of the motion unmeasured. The audit counts what it did not measure as unknowns and says `cut_off`. The speed work since has not been run on the whole robot yet.
+- **Thin overlaps:** where only the parts' meshes agree, parts that touch can still overlap by up to 0.17 mm (`overlap_below_mm`). A part drawn a few thousandths of a millimetre into two faces at once is reported as a clash, and too deep.
+- **Free ranges:** past the free range of a joint with no limits, clearances are not measured (decision 015).
 - **Audit memory:** the 3.5 GB limit covers the audit's worker processes only. An audit with one worker, the fit check of a new part and some named-pose checks run in the main process, which has no limit. The limit is checked ten times a second, so a check that grows very fast can pass it for a moment.
-- **Install size on Linux:** 991.8 MB against the 1,000 MB at which CI and the release workflow fail. Nothing heavy can be left out, so the four largest packages are held to measured versions (decision 014). Growth in Python or a smaller package could still stop a release.
+- **Install size on Linux:** 985.5 MB against the 1,000 MB at which CI and the release workflow fail. Nothing heavy can be left out, so the four largest packages are held to measured versions (decision 014). Growth in Python or a smaller package could still stop a release.
 - **Fusion's crash-recovery notice:** if Fusion shows it, every script times out until a person closes it (decision 007).
 - **Spec wording:** where measurement contradicts the spec's wording, `docs/spec-errata.md` lists it. `docs/spec-coverage.md` lists the requirements that are missing or partial and who has each.
 

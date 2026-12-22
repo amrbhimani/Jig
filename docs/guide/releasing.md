@@ -59,7 +59,18 @@ Do this from the repository root, on an up-to-date `main` with CI green. The com
 first release; put the new version in for later ones. `scripts/version.py` needs Python 3.11 or
 newer, so run it through uv.
 
-1. **Start a release branch.** Until the tag exists on GitHub, a plugin pinned to it cannot start its
+1. **Start from a clean, current `main`.** After the pull, the first command must list no changed file.
+   The second must say `completed success` for the commit you are on:
+
+   ```bash
+   git switch main && git pull --ff-only && git status --short
+   ```
+
+   ```bash
+   gh run list --workflow CI --commit "$(git rev-parse HEAD)"
+   ```
+
+   **Start a release branch.** Until the tag exists on GitHub, a plugin pinned to it cannot start its
    engine. New users install the plugin from `main`, so the release commit must not reach `main`
    before the tag does.
 
@@ -96,7 +107,13 @@ newer, so run it through uv.
 4. **Write the changelog date.** For 0.1.0, replace "not yet tagged" in the heading
    `## [0.1.0] - not yet tagged` with the date. For later versions, rename
    `## [Unreleased]` to `## [0.2.0] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it.
-   The check in step 6 fails without a date. The whole section becomes the text of the GitHub release,
+   The check in step 6 fails without a date. For 0.1.0 on a Mac, with today's date:
+
+   ```bash
+   sed -i '' "s/^## \[0.1.0\] - not yet tagged/## [0.1.0] - $(date +%Y-%m-%d)/" CHANGELOG.md
+   ```
+
+   The whole section becomes the text of the GitHub release,
    so read it through.
 
 5. **Change the pages that say the version is not out.** For 0.1.0: "not yet released" in `README.md`,
@@ -106,7 +123,8 @@ newer, so run it through uv.
    sed -i '' -e 's/version 0.1.0, not yet released/version 0.1.0/' -e 's/for version 0.1.0, which is not yet tagged\./for version 0.1.0./' -e 's/(version 0.1.0, not yet tagged)/(version 0.1.0)/' -e 's/Version 0.1.0 is not yet released, and nothing is published/Version 0.1.0 is released on GitHub as `v0.1.0`/' -e '/^- \*\*Release:\*\* 0.1.0 is not yet tagged/d' README.md docs/STATUS.md docs/spec-coverage.md
    ```
 
-   If a line is marked `PENDING`, give its result, or say plainly that it is not known. This finds
+   If a line is marked `PENDING`, give its result, or say plainly that it is not known, and remove the
+   lines in `docs/STATUS.md` and `docs/spec-coverage.md` that explain the mark. This finds
    what is left, and must print nothing when you are done:
 
    ```bash
@@ -129,7 +147,12 @@ newer, so run it through uv.
 
 7. **Wait for CI and the Release workflow to pass on that commit.** On a release branch the Release
    workflow is a rehearsal: it builds the wheel and runs the whole default set on it, on three systems,
-   and publishes nothing. If a job fails, see [below](#when-a-job-fails).
+   and publishes nothing. Its `GitHub release` and `PyPI` jobs must show as skipped. Allow an hour. If a
+   job fails, see [below](#when-a-job-fails). Both must say `success`:
+
+   ```bash
+   gh run list --branch release-0.1.0
+   ```
 
    The test counts in `docs/STATUS.md` carry their date, so they need no change here. To bring them up to
    date, take them from the last line of `cd engine && uv run pytest -q` before step 6.
@@ -140,7 +163,15 @@ newer, so run it through uv.
    cd engine && uv build && cd .. && uv run --no-project --python 3.12 python scripts/test_wheel.py
    ```
 
-8. **Put it on `main` and tag it, in one push.** `--atomic` makes both arrive or neither. If `main`
+8. **Put it on `main` and tag it, in one push.** This is the step that publishes. A GitHub release
+   can be deleted; an upload to PyPI cannot be undone. See first whether PyPI is on: with no
+   `PYPI_PUBLISH` in this list, it goes to GitHub only.
+
+   ```bash
+   gh variable list
+   ```
+
+   `--atomic` makes both arrive or neither. If `main`
    has moved on, `--ff-only` stops: merge `main` into the branch and go back to step 6.
 
    ```bash
@@ -159,7 +190,8 @@ newer, so run it through uv.
    git push --atomic origin main v0.1.0
    ```
 
-9. **Watch the Release workflow** in the Actions tab. When it is done, the release page has
+9. **Watch the Release workflow** in the Actions tab. It tests everything once more, so allow an hour
+   again. When it is done, the release page has
    `jig_cad-0.1.0-py3-none-any.whl` and `jig_cad-0.1.0.tar.gz`. PyPI has `jig-cad 0.1.0` only if you
    set it up; otherwise the `pypi` job shows as skipped.
 
@@ -207,21 +239,22 @@ plugin must always work with the engine its own `.mcp.json` names (step 10 check
 
 ## What can stop a release
 
-- **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-20 the Linux figure was
-  991.8 MB, with the test tools installed beside Jig and after the smoke checks. It is now measured on a
-  clean install, before any test; CI has not printed that figure yet.
+- **Install size on Linux.** The workflow fails above 1,000 MB. On 2026-12-22 a clean
+  install on Linux took 985.5 MB.
+- **Time.** The default set took 24 minutes on Windows on 2026-12-22. The workflow stops a test job after
+  60 minutes, and CI after 45.
 - **Dependencies are resolved fresh.** The wheel tests do not use the lock file, so a new release of a
   dependency can break them although CI's main test jobs pass. build123d 0.15 did this; it is now
   held below 0.15, and the four heaviest packages are held to measured versions (decision 014).
 
 ## What was not run
 
-On 2026-12-21 steps 1 to 8 were run as written on a copy of the repository on a Mac, without the
-pushes. The version check passed, step 5's search printed nothing, and the wheel passed the whole
+On 2026-12-21 the commands of steps 1 to 8 were run on a copy of the repository on a Mac, without the
+pushes and the `gh` commands. The version check passed, step 5's search printed nothing, and the wheel passed the whole
 default set (947 passed, 10 skipped) and every smoke check.
 
 The release workflow itself has never run, neither for a branch nor for a tag. So the whole default set
 has not been run on the installed wheel on Linux or Windows: CI runs only the smoke checks there. The
 push of `main` and the tag together, the `github-release` and `pypi` jobs, and steps 9 and 10 have not
-been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-20; if that is still so, a
+been tried either. `PYPI_PUBLISH` was not set on the repository on 2026-12-22; if that is still so, a
 tag publishes to GitHub only.
