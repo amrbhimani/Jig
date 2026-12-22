@@ -36,7 +36,7 @@ from jig.audit.sweep import dof_by_label, motion_matrix, swept_boxes
 from jig.snapshot.bvh import box_distance
 
 MAX_EVALS_PER_PAIR = 4000  # for the search, and as many again for refining its leaves
-REFINE_AFTER_CLASH = 20  # once a clash is found, only this many of the nearest leaves are refined (for a worse one)
+NEAREST_LEAVES = 20  # leaves refined by local descent; the others are split until a clash in them is excluded
 
 
 def _slug(s: str) -> str:
@@ -141,20 +141,11 @@ def search_task(ctx: Ctx, task) -> dict:
             for s in (-0.5, 0.5):
                 heapq.heappush(heap, (d, c1, c2 + s * h2, h1, h2 / 2))
     exhausted = bool(heap)
-    # near leaves: local descent on distance; reaching zero means a clash inside the cell. A leaf that
-    # can neither clash nor beat the closest approach found is left out; one that could and is not
-    # reached within the evaluations allowed is counted, never dropped.
-    unrefined = 0
     last_eval = P.evals + MAX_EVALS_PER_PAIR
-    for k, (d0, c1, c2, h1, h2) in enumerate(sorted(near_leaves)):
-        low = d0 - (v1 * h1 + v2 * h2)  # nothing in the leaf is nearer than this
-        if low > floor or (low > 0.0 and low >= closest[0]):
-            continue
-        if clash_cells and k >= REFINE_AFTER_CLASH:
-            break
-        if P.evals >= last_eval:
-            unrefined += 1
-            continue
+
+    def descend(d0, c1, c2, h1, h2) -> None:
+        """Local descent on distance inside a leaf: reaching zero means a clash in it."""
+        nonlocal closest, unsettled
         x, y, dbest = c1, c2, d0
         s1, s2 = h1, h2
         for _ in range(30):
@@ -177,6 +168,45 @@ def search_task(ctx: Ctx, task) -> dict:
             else:  # they only touch there (or it could not be measured): look round it
                 unsettled += math.isnan(vol)
                 touching.append((c1, c2, h1, h2))
+
+    # The nearest leaves: descent, which also gives the closest approach.
+    near_leaves.sort()
+    for leaf in near_leaves[:NEAREST_LEAVES]:
+        low = leaf[0] - (v1 * leaf[3] + v2 * leaf[4])  # nothing in the leaf is nearer than this
+        if low <= 0.0 or (low <= floor and low < closest[0]):
+            descend(*leaf)
+    # The others are only asked whether they can hold a clash (or, when nothing under the floor was
+    # found, an approach under it): split until that is excluded, which takes few evaluations, and
+    # descend where it cannot be. What is not reached within the evaluations allowed is counted.
+    unrefined = 0
+    cells = [] if clash_cells else near_leaves[NEAREST_LEAVES:][::-1]  # nearest last, so taken first
+    while cells and not clash_cells:
+        d, c1, c2, h1, h2 = cells.pop()
+        bound = v1 * h1 + v2 * h2
+        if d - bound > (0.0 if closest[0] < floor else floor):
+            continue
+        if P.evals >= last_eval:
+            unrefined += 1
+        elif bound <= res / 64:  # two halves cost 2 evaluations, a descent some 40
+            descend(d, c1, c2, h1, h2)
+        else:
+            if v1 * h1 >= v2 * h2:
+                halves = [(c1 + s * h1, c2, h1 / 2, h2) for s in (-0.5, 0.5)]
+            else:
+                halves = [(c1, c2 + s * h2, h1, h2 / 2) for s in (-0.5, 0.5)]
+            for x, y, k1, k2 in halves:
+                r = P.dist(x, y, floor + bound + res)
+                if r.distance_mm < closest[0]:
+                    closest = (r.distance_mm, (x, y), r.exact)
+                if r.distance_mm > ctol:
+                    cells.append((r.distance_mm, x, y, k1, k2))
+                    continue
+                vol = P.vol(x, y) if r.distance_mm <= 1e-7 else 0.0
+                if vol > vt:
+                    clash_cells.append((vol, x, y, k1, k2))
+                else:
+                    unsettled += math.isnan(vol)
+                    touching.append((x, y, k1, k2))
     # leaves where the parts touch: a clash may start beside the centre, so their corners are
     # measured too (neighbouring leaves share them)
     corners: dict[tuple, float] = {}

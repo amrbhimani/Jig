@@ -201,9 +201,11 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - **A calculation that fails is an unknown, not "no clash".** A shared volume the kernel cannot
   compute makes the pair unknown unless a clash is measured anyway: `overlap_not_measured`,
   `sweep_boolean_failed`, `pose_pairs_not_measured`, and `combined_search_not_finished` with the
-  reason "shared-volume boolean failed during the combined search". The combined search refines every
-  leaf that could hold a clash (as many evaluations again as the search); leaves left over also make
-  it unfinished. `checked.combined.not_settled` lists those pairs. Joined parts are measured at the
+  reason "shared-volume boolean failed during the combined search". The combined search descends
+  into its 20 nearest leaves and splits every other leaf that could hold a clash until one is found or
+  excluded, with as many evaluations again as the search; leaves left over also make it unfinished
+  (two parts that pass a fraction of a millimetre apart over a wide range of both joints: their
+  clearance is reported too). `checked.combined.not_settled` lists those pairs. Joined parts are measured at the
   leaf's centre and corners, so a clash of two joined parts smaller than that spacing (2 mm of
   travel) can still be missed.
 - A pair that overlaps in the saved pose without being a clash there (a press fit, a thread) is not

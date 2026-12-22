@@ -197,9 +197,11 @@ def test_a_clash_beyond_the_twenty_nearest_leaves_is_found(monkeypatch):
 
 
 def test_leaves_left_when_the_evaluations_run_out_are_counted(monkeypatch):
-    r = _search(monkeypatch, lambda x, y: _wall(x, y, half=(24.0, 24.0)))
+    r = _search(monkeypatch, lambda x, y: _wall(x, y, half=(24.0, 24.0), gap=0.2))
     assert r["clash"] is None and not r["exhausted_budget"] and r["unrefined"] > 0
     assert not combined._settled(r)
+    r = _search(monkeypatch, lambda x, y: _wall(x, y, half=(16.0, 16.0)))  # 1 mm apart over hundreds of leaves: proven clear
+    assert r["unrefined"] == 0 and combined._settled(r)
 
 
 def test_a_clash_beside_the_centre_of_a_touching_leaf_is_found(monkeypatch):
