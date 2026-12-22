@@ -78,15 +78,18 @@ class Pair2:
         self.exact_evals += r.exact
         return r
 
-    def vol(self, x1, x2) -> float:
-        """Shared volume; NaN (counted) when the kernel could not compute it: never "no clash"."""
+    def common(self, x1, x2):
+        """(shared volume, shared solid). The one place this search asks the kernel for a volume, and
+        the one place a volume that is not proven becomes NaN (counted): never "no clash"."""
         from jig.audit import geom
 
         self.booleans += 1
-        sa, sb = self.shapes(x1, x2)
-        v, _ = geom.common(sa, sb)
+        v, shp = geom.common(*self.shapes(x1, x2))
         self.failed_booleans += math.isnan(v)
-        return v
+        return v, shp
+
+    def vol(self, x1, x2) -> float:
+        return self.common(x1, x2)[0]
 
 
 def search_task(ctx: Ctx, task) -> dict:
@@ -220,15 +223,14 @@ def search_task(ctx: Ctx, task) -> dict:
 
     tries = [(x, y), found, *((c[1], c[2]) for c in sorted(clash_cells, reverse=True))]
     for x, y in tries:
-        sa, sb = P.shapes(x, y)
-        vol, shp = geom.common(sa, sb)
+        vol, shp = P.common(x, y)
         if shp is not None and vol > vt:
             break
     else:  # measured once, not again: an unknown rather than a clash without numbers
         out["unsettled"] += 1
         out["failed_booleans"] = P.failed_booleans
         return out
-    dep = geom.overlap_depth(sa, sb, shp)
+    dep = geom.overlap_depth(*P.shapes(x, y), shp)
     _, centre = geom.volume_centroid(shp)
 
     def edge(f, x0, step, limit_lo, limit_hi, wrap):

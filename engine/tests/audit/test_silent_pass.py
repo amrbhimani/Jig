@@ -159,8 +159,12 @@ class _Field:
         self.booleans += 1
         return type(self).vol_at(x, y) if type(self).dist_at(x, y) <= 1e-7 else 0.0
 
+    def common(self, x, y):
+        v = self.vol(x, y)
+        return v, (None if math.isnan(v) else object())
+
     def shapes(self, x, y):
-        return (x, y), None
+        return None, None
 
 
 def _search(monkeypatch, dist, vol=lambda x, y: 1.0, floor=0.0):
@@ -168,13 +172,8 @@ def _search(monkeypatch, dist, vol=lambda x, y: 1.0, floor=0.0):
         dist_at = staticmethod(dist)
         vol_at = staticmethod(vol)
 
-    def common(a, b):
-        v = F(None, None, None, "", "").vol(*a)
-        return v, (None if math.isnan(v) else object())
-
     monkeypatch.setattr(combined, "Pair2", F)
     monkeypatch.setattr(combined, "dof_by_label", lambda c, label: None)
-    monkeypatch.setattr(geom, "common", common)
     monkeypatch.setattr(geom, "overlap_depth", lambda a, b, s: NS(depth_mm=1.0, exact=True, point_from=np.zeros(3), point_to=np.zeros(3)))
     monkeypatch.setattr(geom, "volume_centroid", lambda s: (1.0, np.zeros(3)))
     opt = NS(combined_resolution_mm=2.0, volume_tol_mm3=1e-3, contact_tol_mm=0.05)

@@ -58,15 +58,15 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                     d = contact.distance(ctx, a, b, place[a], place[b], ctx.opt.contact_tol_mm)
                 else:
                     d = geom.distance(sa, sb)
-                vol, shp = geom.common(sa, sb) if d.distance_mm <= 1e-7 else (0.0, None)
+                vol, shp = _shared(sa, sb) if d.distance_mm <= 1e-7 else (0.0, None)
             except RuntimeError:  # geom.distance: the kernel found no answer
                 failed.append((a, b))
                 continue
-            if math.isnan(vol):
+            if vol is None:
                 failed.append((a, b))
             if not joined:
                 ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
-            if vol > ctx.opt.volume_tol_mm3:
+            if vol is not None and vol > ctx.opt.volume_tol_mm3:
                 dep = geom.overlap_depth(sa, sb, shp)
                 if joined and _as_saved(ctx, p, vol, dep.depth_mm, shp, place[a], place[b]):
                     same += 1
@@ -117,6 +117,15 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"pairs": len(pairs)},
             reason=reason))
     report.checked["given_poses"] = rows
+
+
+def _shared(sa, sb):
+    """(shared volume, shared solid); the volume is None when the kernel did not prove it. The one place
+    this check asks for a volume."""
+    from jig.audit import geom
+
+    v, shp = geom.common(sa, sb)
+    return (None if math.isnan(v) else v), shp
 
 
 SAME_MM = 0.05  # an overlap this much deeper than in the saved pose, or this far from it, is another one
