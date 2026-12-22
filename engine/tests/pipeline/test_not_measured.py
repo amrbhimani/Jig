@@ -110,6 +110,18 @@ def test_a_clearance_a_closed_loop_can_reach_is_unknown(linkage, tmp_path, solid
     assert "closed loop" in res["message"] and "named poses" in res["message"] and "on the robot" in res["message"]
 
 
+@pytest.mark.parametrize(("solid", "says"), [
+    (_at(-90, 215, 0), "no part that moves against it comes within 5 mm through the motions, nor is one within 50 mm"),  # 5 mm from the fixed mast
+    (_at(-185, -5, 20), "The nearest part that moves against it is Arm:1, 15.00 mm from Ring:1"),
+], ids=["only-a-fixed-one", "a-moving-one"])
+def test_the_note_speaks_of_parts_that_move_against_the_new_one(linkage, tmp_path, solid, says):
+    raw, _ = _raw(tmp_path)
+    res = _check(linkage, raw, solid)
+    assert res["status"] == "pass" and says in res["note"]
+    assert res["note"].endswith("Parts fixed to the same body, or standing still like it, were not looked at here.")
+    assert "nothing comes within" not in res["note"] and "no robot part" not in res["note"]
+
+
 def test_the_nearest_part_of_the_loop_is_named(linkage, tmp_path):
     raw, _ = _raw(tmp_path)
     assert "as drawn Bar:1 is nearest, about 5 mm away" in _check(linkage, raw, ABOVE)["message"]

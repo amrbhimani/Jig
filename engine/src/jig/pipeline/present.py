@@ -202,7 +202,7 @@ def _picture_sets(brief, shapes, snap, ov, tight, summary_in, built: Path, out: 
             pose = cl.get("pose") or {}
             tightest = {"points_mm": cl["points_mm"], "clearance_mm": cl["clearance_mm"],
                         "parts": [_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences],
-                        "label": f"{c['id']}: tightest clearance {cl['clearance_mm']:.2f} mm between "
+                        "label": f"{c['id']}: tightest moving clearance {cl['clearance_mm']:.2f} mm between "
                                  + " and ".join(_base(ov.occurrences[o].name) for o in cl["parts"] if o in ov.occurrences)
                                  + f", {_pose_words(pose)}"}
         new_occ = {o: _base(ov.occurrences[o].name) for o in ov.occurrences if ov.is_new(o)}
@@ -246,7 +246,7 @@ def _set_pics(res: dict, brief, sheet: bool = True) -> list[dict]:
     kinds = {"parts": "part", "in_place": "in_place", "closeup_clearance": "closeup_clearance",
              "closeup_margin": "closeup_margin", "before_after": "before_after"}
     what = {"part": "{n} alone, holes labelled as in the checks", "in_place": "new parts in colour among the robot's parts",
-            "closeup_clearance": "tightest clearance, {c:.2f} mm, with where it is on the robot", "before_after": "{n} before and after the edit"}
+            "closeup_clearance": "tightest clearance between parts that move against each other, {c:.2f} mm, with where it is on the robot", "before_after": "{n} before and after the edit"}
     out = []
     for pic in res["pictures"]:
         k = kinds.get(pic["kind"], pic["kind"])

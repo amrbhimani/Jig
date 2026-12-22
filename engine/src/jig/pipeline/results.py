@@ -36,7 +36,7 @@ def headline(r: dict) -> dict | None:
         v = c["clearance_mm"] if c else m.get("clearance_at_least_mm")
         if v is None:
             return None
-        out = {"value": v, "limit": lim.get("min_mm"), "unit": "mm", "what": "closest clearance"}
+        out = {"value": v, "limit": lim.get("min_mm"), "unit": "mm", "what": "closest clearance to a part that moves against it"}
         if c:
             out["parts"] = c["parts"]
             out["pose"] = c.get("pose", {})
