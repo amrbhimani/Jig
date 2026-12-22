@@ -7,6 +7,7 @@ overlay), everything runs in this process."""
 from __future__ import annotations
 
 import ctypes
+import importlib
 import logging
 import multiprocessing as mp
 import os
@@ -33,8 +34,6 @@ def _init(root: str, opt_dict: dict) -> None:
 def _call(job):
     fn_path, task = job
     mod, name = fn_path.rsplit(".", 1)
-    import importlib
-
     return _safe(getattr(importlib.import_module(mod), name), _WORKER_CTX, task)
 
 
@@ -66,8 +65,6 @@ def run(ctx, fn_path: str, tasks: list, *, min_tasks: int = 8) -> list:
         return []
     if not can_fork(ctx) or len(tasks) < min_tasks:
         mod, name = fn_path.rsplit(".", 1)
-        import importlib
-
         fn = getattr(importlib.import_module(mod), name)
         return _noted(ctx, fn_path, tasks, [_safe(fn, ctx, t) for t in tasks])
     import dataclasses
@@ -183,6 +180,7 @@ MEMORY_CEILING_MB = 3500.0  # the same total while tasks run: past it the larges
 WORKER_FLOOR_MB = 500.0  # each worker's share is at least this; fewer workers if the budget is short
 POLL_S = 0.5
 FAILED_STARTS = 3  # this many workers in a row that end before they are ready: no more are started
+CPU_TICK_S = 0.02  # another process's CPU time is only known to about this (Linux counts in 10 ms ticks)
 MEMORY_POLL_S = 0.1  # while tasks run, their memory is looked at this often: one can grow by over 1 GB a second
 
 
@@ -256,6 +254,8 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
     task runs to its end. A result counts only if its task stayed within cap_s of CPU, however fast
     it finished: one past it is TimedOut even if it ended before the next check, and so is one of
     fewer than min_tasks tasks run here when workers could have been used (measured, not stopped).
+    The CPU of a task that ended is measured by its worker, around the task alone: not its start-up
+    or imports, and not in the clock ticks other processes' times come in.
     So whether a result is cut off depends on the work, not on how soon this process looked.
     progress(done, total) is called as tasks end. Once the tasks have used budget_cpu_s of CPU
     between them, no further task is started: the rest are NotRun (tasks in order; put the cheap ones first).
@@ -274,8 +274,6 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
         measured = cap_s is not None and can_fork(ctx)  # few tasks: run here, held to the cap all the same
         if budget_cpu_s is None and not measured and stop_at is None:
             return run(ctx, fn_path, tasks, min_tasks=min_tasks if cap_s is None else len(tasks) + 1)
-        import importlib
-
         mod, name = fn_path.rsplit(".", 1)
         fn = getattr(importlib.import_module(mod), name)
         out, t0 = [], time.process_time()
@@ -407,7 +405,7 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
             for conn in ready:
                 w = next(x for x in workers if x["conn"] is conn)
                 try:
-                    kind, value = conn.recv()
+                    kind, value, used = conn.recv()  # used: the task's own CPU, measured by the worker
                 except (EOFError, OSError):
                     lose(w)
                     continue
@@ -417,10 +415,6 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                 elif kind == "error":
                     raise RuntimeError(f"audit worker task failed:\n{value}")
                 else:
-                    try:
-                        used = _cpu_s(w["ps"]) - w["cpu0"]
-                    except psutil.Error:
-                        used = 0.0
                     spent += used
                     # past the cap but ended before the check below saw it: cut off all the same
                     results[w["task"]] = TimedOut(used) if used >= cap_s and not isinstance(value, TaskError) else value
@@ -437,17 +431,17 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
                         if todo:
                             start()
             for w in workers[:]:
-                if w["task"] is not None and ended(w):
+                if w["task"] is not None and not w["conn"].poll() and ended(w):  # a waiting result is read first
                     lose(w)
             now = time.perf_counter()
             for w in list(workers):
-                if w["task"] is None:
+                if w["task"] is None or w["conn"].poll():  # its result is waiting: judged by that
                     continue
                 try:
                     used = _cpu_s(w["ps"]) - w["cpu0"]
-                except psutil.Error:
-                    used = cap_s
-                if used >= cap_s or now - w["since"] >= WALL_BACKSTOP * cap_s:
+                except psutil.Error:  # the worker is gone: the next pass reads its result or its end
+                    continue
+                if used >= cap_s + CPU_TICK_S or now - w["since"] >= WALL_BACKSTOP * cap_s:
                     if ended(w):  # not past its limit: it died while it was looked at
                         lose(w)
                         continue
@@ -505,7 +499,9 @@ def run_capped(ctx, fn_path: str, tasks: list, cap_s: float | None, *, min_tasks
 
 def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> None:
     _init(root, opt_dict)
-    conn.send(("ready", None))
+    from jig.audit import contact, geom, sweep, trimesh  # noqa: F401 - loaded before any task is timed
+
+    conn.send(("ready", None, 0.0))
     me = None
     if limit_mb:
         import psutil
@@ -517,15 +513,18 @@ def _serve(conn, root: str, opt_dict: dict, limit_mb: float | None = None) -> No
         if job is None:
             return
         try:
+            importlib.import_module(job[0].rsplit(".", 1)[0])
+            t0 = time.process_time()
             result = _call(job)
+            used = time.process_time() - t0
         except Exception:  # noqa: BLE001 - only with JIG_DEBUG=1: reported to the parent, which raises it
-            conn.send(("error", traceback.format_exc()))
+            conn.send(("error", traceback.format_exc(), 0.0))
             continue
         retire = False
         if me is not None and footprint_mb(me) > limit_mb:
             drop_caches(_WORKER_CTX)
             retire = footprint_mb(me) > max(limit_mb, 1.25 * start_mb)  # the kernel kept it
-        conn.send(("done_retire" if retire else "done", result))
+        conn.send(("done_retire" if retire else "done", result, used))
         if retire:
             return
 
