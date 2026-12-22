@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def test_the_standalone_copy_is_the_same_file():
     engine = ROOT / "engine" / "src" / "jig" / "doctor" / "checks.py"
-    assert (ROOT / "scripts" / "jig_doctor.py").read_bytes() == engine.read_bytes(), \
+    assert (ROOT / "scripts" / "jig_doctor.py").read_text(encoding="utf-8") == engine.read_text(encoding="utf-8"), \
         "copy engine/src/jig/doctor/checks.py over scripts/jig_doctor.py"
 
 
