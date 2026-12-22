@@ -25,6 +25,19 @@ audit ends at its 55 minute deadline (`--deadline-s`) with a report and lists wh
 as unknowns: nearly all of the motion. The spec's speed and memory targets are not all
 met. `docs/STATUS.md` has the measured numbers and what is not verified.
 
+### If you installed the plugin before this release
+Its version was already 0.1.0, and Claude Code does not replace a plugin whose version has not
+changed: `claude plugin update` says it is already at the latest version. Install it again:
+
+```bash
+claude plugin marketplace update jig
+claude plugin uninstall jig@jig
+claude plugin install jig@jig
+```
+
+Then start Claude Code again. If you installed the engine itself before this release, run the install
+line in the README again.
+
 ### Known limits, planned for 0.1.1
 - **The audit on a large robot.** On a real robot of about 2,000 occurrences it stops at its
   55 minute deadline. Comparing the parts in the saved pose took 29.5 minutes, only 139 of 6,171

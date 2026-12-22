@@ -71,6 +71,20 @@ under a second.
 
 ### The plugin's engine does not start in Claude Code
 
+If this is the first start, Claude Code may have stopped waiting (30 seconds) while the engine was still
+downloading. Install the engine first
+([getting started, step 2](getting-started.md#2-install-the-jig-engine)), then open `/mcp` in Claude
+Code and choose **Reconnect** for Jig. On a slow computer, also give servers more time: put this in
+`~/.claude/settings.json` (in milliseconds) and start Claude Code again:
+
+```json
+{ "env": { "MCP_TIMEOUT": "180000" } }
+```
+
+If `git --version` prints nothing, install git: uv needs it to download the engine.
+
+Otherwise:
+
 The plugin starts the engine with `uvx`, so uv must be on the PATH that Claude Code sees. Check
 with the doctor's `mcp` line, and run `jig mcp` in a terminal: it should wait silently (it talks
 to Claude Code over its input and output); press Ctrl+D to stop it (on Windows, Ctrl+Z then Enter).

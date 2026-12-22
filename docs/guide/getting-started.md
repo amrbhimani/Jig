@@ -50,6 +50,10 @@ Other ways (Homebrew `brew install uv`, WinGet `winget install --id=astral-sh.uv
 > setup action, not these installers. If anything differs on your computer, please
 > [open an install issue](https://github.com/amrbhimani/Jig/issues/new?template=install-problem.yml).
 
+uv downloads Jig from GitHub with **git**, and so does the plugin. Check that `git --version` prints a
+version. If not: on a Mac run `xcode-select --install`, on Windows install
+[Git for Windows](https://git-scm.com/downloads/win), on Linux use your package manager.
+
 ## 2. Install the Jig engine
 
 ```bash
@@ -349,8 +353,13 @@ Everything above is what Claude does for you in a session, through the engine's 
 
 3. Ask, for example, "audit the test robot in robot/snapshot and show me the worst clash".
 
-The plugin starts the engine with `uvx`, so uv must be installed (step 1). The first start
-downloads the engine like step 2 did.
+The plugin starts the engine with `uvx`, so uv and git must be installed (step 1).
+
+**Do step 2 before you start Claude Code with the plugin.** Claude Code waits 30 seconds for a server
+to start. A first start with nothing downloaded took 25 seconds on the test Mac, so on a slower
+connection it can run out of time. After step 2 it took 3 seconds, because uv keeps what it downloaded.
+If Jig's tools are missing, see
+[the plugin's engine does not start](troubleshooting.md#the-plugins-engine-does-not-start-in-claude-code).
 
 **Check that it can build**, not only that it starts: ask Claude to "run the Jig doctor, then build a
 part". Jig's tools are listed even when the geometry kernel cannot load, so a list of tools proves

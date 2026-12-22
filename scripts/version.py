@@ -13,6 +13,7 @@ The source is `version` in engine/pyproject.toml. Everything else must agree wit
 
     python scripts/version.py                  # check (CI); exit 1 on any mismatch
     python scripts/version.py --tag v0.2.0     # also check a release tag (release workflow)
+    python scripts/version.py --release        # the same, for the tag this version will get (release branch)
     python scripts/version.py --set 0.2.0      # write the new version everywhere (owner, before tagging)
 
 Standard library only (Python 3.11+ for tomllib).
@@ -162,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--tag", help="also check a release tag, e.g. v0.2.0")
+    g.add_argument("--release", action="store_true",
+                   help="also check that everything is ready for this version's own tag")
     g.add_argument("--set", metavar="X.Y.Z", help="write this version everywhere")
     args = ap.parse_args(argv)
     if args.set:
@@ -169,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"set {args.set} in {c}")
         print(f"Now give CHANGELOG.md the heading '## [{args.set}] - YYYY-MM-DD' (docs/guide/releasing.md).")
         return 0
+    if args.release:
+        args.tag = f"v{source_version()}"
     for where, got in found().items():
         print(f"{got or '-':>12}  {where}")
     problems = check(args.tag)

@@ -6,7 +6,9 @@ workflow.
 
 ## What the release workflow does
 
-On a pushed tag `vX.Y.Z`:
+It runs on a pushed tag `vX.Y.Z`. It also runs on every push to a branch named `release-*`, as a
+rehearsal: jobs 1 and 2 only, with the version taken from `engine/pyproject.toml`. Jobs 3 and 4 need a
+tag, so a branch publishes nothing.
 
 1. **build**: checks that the tag, `engine/pyproject.toml`, `jig --version`, the plugin's
    `plugin.json`, the marketplace entry, every engine pin (the plugin's `.mcp.json` and
@@ -14,7 +16,8 @@ On a pushed tag `vX.Y.Z`:
    once.
 2. **test**: on macOS, Linux and Windows, installs that wheel into a fresh environment and runs the
    default test suite against the installed package, not the source tree
-   (`scripts/test_wheel.py`), and checks the install size is under 1 GB.
+   (`scripts/test_wheel.py`). Before the tests it installs the wheel once more on its own and checks that
+   this takes under 1 GB.
 3. **github-release**: creates the GitHub release for the tag with both files attached and the
    tag's section of `CHANGELOG.md` as its notes.
 4. **pypi**: uploads both files to PyPI with trusted publishing. **Skipped unless the repository
@@ -100,7 +103,7 @@ newer, so run it through uv.
    "not yet tagged" in `docs/STATUS.md` and `docs/spec-coverage.md`. On a Mac:
 
    ```bash
-   sed -i '' -e 's/version 0.1.0, not yet released/version 0.1.0/' -e 's/for version 0.1.0, which is not yet tagged\./for version 0.1.0./' -e 's/(version 0.1.0, not yet tagged)/(version 0.1.0)/' README.md docs/STATUS.md docs/spec-coverage.md
+   sed -i '' -e 's/version 0.1.0, not yet released/version 0.1.0/' -e 's/for version 0.1.0, which is not yet tagged\./for version 0.1.0./' -e 's/(version 0.1.0, not yet tagged)/(version 0.1.0)/' -e 's/Version 0.1.0 is not yet released, and nothing is published/Version 0.1.0 is released on GitHub as `v0.1.0`/' -e '/^- \*\*Release:\*\* 0.1.0 is not yet tagged/d' README.md docs/STATUS.md docs/spec-coverage.md
    ```
 
    If a line is marked `PENDING`, give its result, or say plainly that it is not known. This finds
@@ -124,9 +127,14 @@ newer, so run it through uv.
    git push origin release-0.1.0
    ```
 
-7. **Wait for CI to pass on that commit.** CI runs on every branch. It runs only the smoke checks on
-   the installed wheel; the release workflow runs the whole default set on it, on three systems. To
-   find a problem before tagging rather than after, run the same thing here first:
+7. **Wait for CI and the Release workflow to pass on that commit.** On a release branch the Release
+   workflow is a rehearsal: it builds the wheel and runs the whole default set on it, on three systems,
+   and publishes nothing. If a job fails, see [below](#when-a-job-fails).
+
+   The test counts in `docs/STATUS.md` carry their date, so they need no change here. To bring them up to
+   date, take them from the last line of `cd engine && uv run pytest -q` before step 6.
+
+   The same test on your own machine takes about 15 minutes:
 
    ```bash
    cd engine && uv build && cd .. && uv run --no-project --python 3.12 python scripts/test_wheel.py
@@ -164,17 +172,38 @@ newer, so run it through uv.
     It starts the server exactly as the plugin does, from the tag, and exits with an error if a part
     cannot be built. Listing the tools is not enough.
 
-If the workflow fails, nothing has been published by the steps after the failure. The tag is already
-what the plugin on `main` starts, so do not leave it deleted. Fix the problem and release the next
-version. Moving the tag is possible only while no GitHub release exists, and anyone who has already
-started the plugin may keep the old engine from uv's cache.
+### When a job fails
+
+1. **Read why first.** A job that never got a machine ("The job was not acquired by Runner", most often
+   on macOS) says nothing about the release. Open the run in the Actions tab and choose **Re-run failed
+   jobs**. The jobs that wait for it then go on.
+2. **A real failure on the release branch** costs nothing: fix it on `main`, merge `main` into the branch,
+   and go back to step 6.
+3. **A real failure on the tag.** Nothing has been published by the steps after the failure. The tag is
+   already what the plugin on `main` starts, so do not leave it deleted. Fix the problem and release the
+   next version. Moving the tag is possible only while no GitHub release exists, and anyone who has
+   already started the plugin may keep the old engine from uv's cache.
 
 ### Updating, for users
 
 - **Engine.** An install from `main` updates with `uv tool upgrade jig-cad`. An install from a tag stays
   on that tag: to move, run the install line again with the new tag. Put the new line in the release
   notes.
-- **Plugin.** In Claude Code, `/plugin marketplace update jig`.
+- **Plugin.** `claude plugin marketplace update jig`, then `claude plugin update jig@jig`, then start
+  Claude Code again. This works only when the plugin's version has changed. With the same version,
+  `update` says "already at the latest version" and keeps the old files; uninstalling and installing
+  again after the marketplace update does replace them. Both were tried with Claude Code 2.1.352 on
+  2026-12-21. So never change the plugin for users without a new version.
+
+### Why the plugin's install line does not name the tag
+
+`claude plugin marketplace add amrbhimani/Jig` follows `main`. Claude Code also accepts
+`amrbhimani/Jig#v0.1.0`, but such a marketplace stays on that tag: `marketplace update` would never bring
+0.1.1, and every user would have to remove and add it again. From `main`, the two update commands above
+are enough. The engine is still fixed: the plugin's `.mcp.json` names the tag.
+
+The price: a plugin installed between two releases has the text that is on `main` that day. So `main`'s
+plugin must always work with the engine its own `.mcp.json` names (step 10 checks that).
 
 ## What can stop a release
 

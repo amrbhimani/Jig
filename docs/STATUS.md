@@ -41,7 +41,7 @@ build123d is held below 0.15. That release replaced the OpenCascade binding Jig 
 | MCP server (one tool per command) and `jig doctor` | `jig.mcp`, `jig.doctor` | Done |
 | Parts library: 132 goBILDA and REV parts, with sourced dimensions | `jig.parts` | Done, as `jig parts check` and inside `jig audit`: a bought part drawn at another size or mass than published is a warning; a number the library does not have is an unknown |
 | Plugin: planner skill, builder, fit checker, physics checker, reviewer, five commands, safety hooks | `plugin/` | One builder per part, in parallel (each owns its part; hook-enforced); builder and fit checker on Sonnet. Fusion reads ask once per document, writes every time; web tools ask while a real robot is in the project; each brief version is committed to git. Rehearsed on the test robot: the two-part brief passed every stage on the first loop, 120,783 agent tokens (`bench/rehearsal/`). `/jig:import-robot` and `/jig:send-to-fusion` have run end to end in Fusion, in the sandbox |
-| Packaging and release workflow | `engine/`, `scripts/`, `.github/workflows/release.yml` | The wheel and sdist build. The wheel was installed in a clean environment and passed its tests. No release has been tagged, and nothing is published |
+| Packaging and release workflow | `engine/`, `scripts/`, `.github/workflows/release.yml` | The wheel and sdist build. The wheel was installed in a clean environment and passed its tests. Version 0.1.0 is not yet released, and nothing is published |
 
 ## What was measured
 
@@ -72,13 +72,14 @@ Numbers come from one Mac with 10 cores and 16 GB of memory, unless a line says 
 
 ## Not verified
 
+- **The plugin's design steps, with this version:** an offline walk as a new team covered the install check, `/jig:import-robot` and the audit (`bench/rehearsal/walk-2026-12-20.md`). It did not reach the design conversation, the brief, the builders, the checks, `/jig:show` or `/jig:send-to-fusion`. The plugin text it corrected has not been run again by an agent.
 - **Printing:** no part designed with Jig has been printed and mounted on a real robot.
 - **Other teams:** no team outside the builders has installed Jig. No real robot's audit findings have been checked against the physical robot.
 - **Real robot:** one has been imported, prepared, verified and drawn. Its full audit does not finish within the deadline (above).
 - **A team's own Fusion project:** exports and placement have run only in the developers' sandbox.
 - **Other systems:** the guide's install steps were run on one Mac only. Windows and Linux are covered by CI.
 - **8 GB laptop:** nothing has been measured on one.
-- **Release:** the release workflow has never run, because no tag has been pushed.
+- **Release:** 0.1.0 is not yet tagged, so the release workflow's two publishing jobs have never run.
 - **Builder tokens:** not measured in a clean Claude Code install. That needs a signed-in headless Claude.
 
 ## What has run in Fusion

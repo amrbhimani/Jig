@@ -1,22 +1,24 @@
 name: Release
 
-# Runs only when a version tag (v0.2.0) is pushed. Nothing here runs on an ordinary push.
-# What it does, in order: checks the tag matches the one version everywhere; builds the wheel
-# and sdist once; installs that wheel on macOS, Linux and Windows and runs the whole test suite
-# against it; attaches both files to a GitHub release; and, only if the owner has set up PyPI
-# trusted publishing and the PYPI_PUBLISH variable, uploads them to PyPI.
+# Runs when a version tag (v0.2.0) is pushed, and as a rehearsal when a release-* branch is.
+# In both cases: checks the one version everywhere; builds the wheel and sdist once; on macOS,
+# Linux and Windows checks the install size and runs the whole default suite on that wheel.
+# Only for a tag: attaches both files to a GitHub release; and, only if the owner has set up PyPI
+# trusted publishing and the PYPI_PUBLISH variable, uploads them to PyPI. A branch publishes nothing.
 # The owner's steps are in docs/guide/releasing.md.
 
 on:
   push:
     tags: ["v*.*.*"]
+    branches: ["release-*"]
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A new push to a release branch replaces its rehearsal. A tag's run is never cancelled.
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   build:
@@ -31,7 +33,12 @@ jobs:
           python-version: "3.12"
 
       - name: Tag matches the version everywhere
-        run: uv run --no-project python scripts/version.py --tag "${{ github.ref_name }}"
+        if: github.ref_type == 'tag'
+        run: uv run --no-project python scripts/version.py --tag "$GITHUB_REF_NAME"
+
+      - name: Release branch is ready for its tag (version from pyproject.toml)
+        if: github.ref_type == 'branch'
+        run: uv run --no-project python scripts/version.py --release
 
       - name: Build
         working-directory: engine
@@ -67,19 +74,25 @@ jobs:
           name: dist
           path: engine/dist
 
+      # Measured on an install of its own, before any test: tests write bytecode into theirs.
+      - name: Install size, clean install (under 1 GB)
+        shell: bash
+        run: |
+          uv venv --python 3.12 "${{ runner.temp }}/size"
+          uv pip install --python "${{ runner.temp }}/size" engine/dist/*.whl
+          uv run --no-project --python 3.12 python scripts/install_size.py --python "${{ runner.temp }}/size" --limit-mb 1000
+          rm -rf "${{ runner.temp }}/size"
+
       # The default test set, run against the installed wheel (not the source tree), plus the
       # commands that read the wheel's data files.
       - name: Tests against the installed wheel
         shell: bash
         run: uv run --no-project --python 3.12 python scripts/test_wheel.py --workdir "${{ runner.temp }}/wheel" engine/dist/*.whl
 
-      - name: Install size (under 1 GB)
-        shell: bash
-        run: uv run --no-project --python 3.12 python scripts/install_size.py --python "${{ runner.temp }}/wheel/venv" --limit-mb 1000
-
   github-release:
     name: GitHub release
     needs: test
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -112,7 +125,7 @@ jobs:
     needs: test
     # Off until the owner registers the trusted publisher on PyPI and sets the repository
     # variable PYPI_PUBLISH to true (docs/guide/releasing.md).
-    if: vars.PYPI_PUBLISH == 'true'
+    if: github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
