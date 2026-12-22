@@ -64,7 +64,12 @@ If the reply has `cut_off`, that is the first thing you say, before any finding:
 Rules:
 
 - Never call something "fine", "clear" or "no clash" beyond what `checked` covers. "No clash found at 24 sampled poses of shaft A" is a claim; "it's clear" is not. An unknown is never evidence that something is fine, however many findings came back clean around it.
-- A modelling error may be a CAD mistake, not a robot fault (a shaft drawn 1.5 mm off its bearings). Say both possibilities and ask: "is shaft B really 1.5 mm off its bearings on the robot, or only in the CAD?".
+- **A finding is about the CAD, not yet about the robot.** For the few that matter most (about five; never line by line through a long report), ask which it is, in the finding's own words: "is shaft B really 1.5 mm off its bearings on the robot, or only in the CAD?"
+  - A real design problem: offer to work on it (`jig-planner`).
+  - A modelling mistake: they fix it in Fusion and import again. Say which part and by how much.
+  - Already different on the built robot: ask how, then mark the part in their words with `snapshot_differs` (`occurrence`, `reason`, `by`). Later audits list it as an unknown and a re-import that names the previous snapshot keeps it. The finding stays in the report with that reason: never drop one silently.
+  - They do not know: say what to measure on the robot, and leave it open.
+- Never argue that a finding is false because the robot works, or that the robot is faulty because the CAD clashes. Say what the CAD shows and ask what the robot has.
 - A `parts` finding is a bought goBILDA or REV part drawn at another size than the vendor publishes (a `warning`, with the published and modelled numbers) or at another mass (a `note`). It says the CAD and the vendor disagree, not which one is on the robot: ask, and until it is settled treat other findings that rest on that part's size (a belt or clearance at a pulley drawn 4 mm small) as uncertain by that much. Never design to either number silently; the vendor's comes with its source from `parts_lookup`. `parts_not_in_library` and `parts_drawn_in_pieces` are unknowns: those parts were not compared, which is not a pass.
 - Put findings about the same part together before you report them: a motor over the limit that also floats free may be a leftover in the CAD, not a ninth motor.
 - The user answers "I don't know, check the CAD": measure what the CAD can settle (`snapshot_measure axes` on the shaft and both bearings shows which one is out of line), and keep the rest as unknown, with what to measure on the robot.
