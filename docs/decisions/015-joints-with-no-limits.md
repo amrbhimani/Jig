@@ -54,7 +54,9 @@ round the axis, is as deep inside the other.
 - A closest approach: an exact distance between the parts at the angle told, and nothing on the way is nearer by more than
   0.5 mm, half a sweep's step (`to_within_mm`), as between two samples of a sweep. This holds at any distance
   from the axis: the way is cut into steps in which no point moves by more than that.
-- "At least 5 mm": strict. The search begins 1 mm past the threshold, so the 0.5 mm lie beyond it.
+- "At least 5 mm": nothing is nearer. The search begins 1 mm past the threshold and says this only when nothing under
+  5.5 mm was found, so the 0.5 mm lie beyond it. From 5 to 5.5 mm the distance itself is told.
+- Both are searched on the parts' meshes. How far those may be off, at most 0.09 mm for two parts, comes on top.
 
 ## Measured
 

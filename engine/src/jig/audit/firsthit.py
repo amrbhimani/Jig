@@ -181,7 +181,9 @@ class _Side:
     def closest(self, u0: float, u1: float) -> dict:
         """The closest approach over [u0, u1], where the parts do not overlap: an exact distance, true to within
         `to_within_mm`, half the sweep's step (they may come nearer by no more than that, as between the samples of a
-        sweep that are a step apart); or `at_least` the threshold, which is strict.
+        sweep that are a step apart); or `at_least` the threshold, when nothing is nearer. Both are found on the
+        parts' meshes, which may add up to `stray` (0.09 mm) to the tolerance. Where the first clash starts does
+        not rest on this: _walk goes no further at a time than the parts are apart.
 
         The way is cut into steps. One is settled when the surfaces cannot come nearer in it than the nearest found
         so far (reach), or when a sample says so to within half a sweep's step: a distance changes by at most v per
