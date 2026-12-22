@@ -121,9 +121,12 @@ def _main(args: argparse.Namespace) -> dict:
     path = report.write(out)
     inc = report.checked.get("incremental")
     cut = report.checked["deadline"]
+    errors = report.checked.get("task_errors") or {}
     return {
         "ok": True,
         **({"cut_off": cut["summary"]} if cut["cut_off"] else {}),
+        **({"internal_error": errors["summary"]} if "summary" in errors else {}),
+        **({"task_errors": errors["count"]} if errors else {}),
         "counts": report.counts(),
         "unknowns_count": len(report.unknowns),
         "top": [

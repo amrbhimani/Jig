@@ -277,13 +277,17 @@ def audit_since(snap, since, *, checks=None, floor_mm=3.0, preferred_mm=5.0, rul
                 best[k] = c
         checked["closest"] = sorted(best.values(), key=lambda c: (c["clearance_mm"], c["parts"]))
         checked["closest_search_mm"] = max(floor_mm, preferred_mm)
-    from jig.audit import _deadline
+    from jig.audit import _deadline, _task_error_summary
 
     cut: dict[str, int] = {}
     for r in reports:
         for k, n in r.checked["deadline"]["not_measured"].items():
             cut[k] = cut.get(k, 0) + n
     checked["deadline"] = _deadline(None if deadline_s is None or deadline_s <= 0 else float(deadline_s), cut)
+    failed = [e for r in reports for e in (r.checked.get("task_errors") or {}).get("errors", [])]
+    checked.pop("task_errors", None)
+    if failed:
+        checked["task_errors"] = _task_error_summary(failed)
     runs = [r.checked["run"] for r in reports]
     checked["run"] = {**(runs[-1] if runs else {}), "checks": [c for c in CHECKS if c in wanted], "focus": None,
                       "time_s": time.perf_counter() - t0}

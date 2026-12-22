@@ -61,3 +61,76 @@ def test_mesh_distance_without_a_window_is_the_closest_pair():
         d, _, _ = trimesh.triangle_pairs(np.repeat(A, len(B), axis=0), np.tile(B, (len(A), 1, 1)))
         r = trimesh.mesh_distance(A, B)
         assert r is not None and r[0] == pytest.approx(float(d.min()), abs=1e-9)
+
+
+def _sphere(n, radius, centre=(0.0, 0.0, 0.0)):
+    u, v = np.linspace(0, 2 * np.pi, 2 * n + 1), np.linspace(0.01, np.pi - 0.01, n + 1)
+    g = radius * np.stack([np.outer(np.sin(v), np.cos(u)), np.outer(np.sin(v), np.sin(u)), np.outer(np.cos(v), np.ones_like(u))], axis=-1) + centre
+    a, b, c, d = g[:-1, :-1], g[1:, :-1], g[1:, 1:], g[:-1, 1:]
+    return np.concatenate([np.stack([a, b, c], axis=2).reshape(-1, 3, 3), np.stack([a, c, d], axis=2).reshape(-1, 3, 3)])
+
+
+def _peak_mb(f):
+    import tracemalloc
+
+    tracemalloc.start()
+    try:
+        return f(), tracemalloc.get_traced_memory()[1] / 2**20
+    finally:
+        tracemalloc.stop()
+
+
+def test_the_search_finds_what_measuring_every_pair_finds(monkeypatch):
+    """However small its blocks: the least distance, and each two owners' least distance, are those of
+    all triangle pairs, for random meshes near, far and crossing, with and without a window."""
+    rng = np.random.default_rng(23)
+    for t in range(60):
+        monkeypatch.setattr(trimesh, "NODE_PAIRS", int(rng.choice([4, 64, 16384])))
+        monkeypatch.setattr(trimesh, "LEAF_PAIRS", int(rng.choice([1, 8, 1024])))
+        n, m = rng.integers(2, 90, 2)
+        A = rng.uniform(-3, 3, (n, 1, 3)) + rng.uniform(-0.5, 0.5, (n, 3, 3))
+        B = rng.uniform(-3, 3, (m, 1, 3)) + rng.uniform(-0.5, 0.5, (m, 3, 3)) + [rng.uniform(0, 9), 0, 0]
+        i, j = np.divmod(np.arange(n * m), m)
+        d, _, _ = trimesh.triangle_pairs(A[i], B[j])
+        window = float(rng.choice([0.2, 2.0, 50.0]))
+        r = trimesh.mesh_distance(A, B, window)
+        assert (r is None) == (d.min() > window)
+        if r is not None:
+            assert r[0] == d.min() and np.linalg.norm(r[1] - r[2]) == pytest.approx(r[0], abs=1e-9)
+        own_a, own_b = np.arange(n) // 5, np.arange(m) // 3
+        want: dict = {}
+        for p, q, x in zip(own_a[i], own_b[j], d):
+            if x <= window:
+                want[p, q] = min(want.get((p, q), np.inf), x)
+        p, q, x = trimesh.owner_distances(A, B, own_a, own_b, window)
+        assert dict(zip(zip(p, q), x)) == want and (np.diff(x) >= 0).all()
+        p, q, x = trimesh.owner_distances(A, B, own_a, own_b, window, slack=0.4)
+        near = {k: v for k, v in want.items() if v <= min(want.values()) + 0.4}
+        assert near.items() <= dict(zip(zip(p, q), x)).items()
+
+
+@pytest.mark.parametrize("n", [16, 36])
+def test_memory_does_not_grow_with_the_pairs(n):
+    """Spheres one in the other are near everywhere: a wide window takes in every triangle pair (27
+    million at the larger size, over 2 GB when they were listed; a real robot once took 13 GB)."""
+    A, B = _sphere(n, 10.0), _sphere(n, 10.5)
+    r, mb = _peak_mb(lambda: trimesh.mesh_distance(A, B))
+    assert 0.4 < r[0] < 0.5 and mb < 50
+    own = np.arange(len(A)) // 100
+    (_, _, d), mb = _peak_mb(lambda: trimesh.owner_distances(A, B, own, own, 60.0, slack=0.2))
+    assert d[0] == r[0] and mb < 50
+
+
+def test_box_pairs_are_compared_in_bounded_blocks():
+    from jig.audit import contact
+
+    rng = np.random.default_rng(3)
+    lo1, lo2 = rng.uniform(0, 100, (3000, 3)), rng.uniform(0, 100, (2500, 3))
+    (i, j), mb = _peak_mb(lambda: contact._any_within(lo1, lo1 + 1, lo2, lo2 + 1, 30.0))
+    assert mb < 60
+    p, q, g = contact._pairs_within(lo1, lo1 + 1, lo2, lo2 + 1, 1.5)
+    k, m = np.divmod(np.arange(3000 * 2500), 2500)
+    near = contact.box_gap(lo1[k], lo1[k] + 1, lo2[m], lo2[m] + 1) <= 1.5
+    assert set(zip(p.tolist(), q.tolist())) == set(zip(k[near].tolist(), m[near].tolist())) and (g <= 1.5).all()
+    i, j = contact._any_within(lo1, lo1 + 1, lo2, lo2 + 1, 1.5)
+    assert (i == np.unique(k[near])).all() and (j == np.unique(m[near])).all()

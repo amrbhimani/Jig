@@ -199,6 +199,26 @@ def test_distance_at_any_placement(contacts_dir):
     assert r.exact and r.distance_mm == 0.0
 
 
+def test_a_wide_window_needs_little_memory(contacts_dir):
+    """The combined search first asks for distances within the travel of a whole cell of the two
+    joints, tens of millimetres: nearly every triangle of both parts is that near. The answer is the
+    one a narrow window gives, and what is held stays small."""
+    import tracemalloc
+
+    from jig.audit import contact, geom
+
+    ctx = _ctx(contacts_dir, workers=1)
+    for a, b in [("Dome:1", "Plate:1"), ("Dome:1", "Post:1"), ("Dome:1", "Roller:1")]:
+        Pa, Pb = ctx.placement(a), ctx.placement(b)
+        contact.clear_caches()
+        tracemalloc.start()
+        r = contact.distance(ctx, a, b, Pa, Pb, window=150.0)
+        mb = tracemalloc.get_traced_memory()[1] / 2**20
+        tracemalloc.stop()
+        assert r.exact and r.distance_mm == pytest.approx(geom.distance(ctx.shape(a), ctx.shape(b)).distance_mm, abs=1e-6)
+        assert mb < 100, (a, b)
+
+
 def test_a_failed_boolean_is_an_unknown_not_a_pass(contacts_dir, monkeypatch):
     """When the kernel cannot compute a shared volume (it fails on some platforms where it works on
     others), the pair is not measured: an unknown, never a contact with no overlap."""
@@ -303,13 +323,36 @@ def test_a_worker_over_its_memory_share_is_replaced(contacts_dir, monkeypatch):
     assert out == [200, 200, 200, 200]
 
 
+def test_a_part_whose_contacts_were_cut_off_is_not_called_floating(contacts_dir, monkeypatch):
+    """The same on any machine: every contact of the plate but the post's is cut off. The post, which
+    was measured and stands apart, is called floating (its nearest part is the plate, which is only
+    named in it); the plate and the parts whose contacts were cut off are not."""
+    from jig import audit
+    from jig.audit import parallel
+
+    real = parallel.run_capped
+
+    def cut(ctx, fn_path, tasks, cap_s, **kw):
+        out = real(ctx, fn_path, tasks, cap_s, **kw)
+        if not fn_path.endswith("contact_task"):
+            return out
+        return [parallel.TimedOut(20.0) if "Plate:1" in t and "Post:1" not in t else r for t, r in zip(tasks, out)]
+
+    monkeypatch.setattr(parallel, "run_capped", cut)
+    rep = audit.run(contacts_dir / "snapshot", checks=["interference", "modelling"], workers=1)
+    floating = [f["summary"].split(" touches nothing")[0] for f in rep.findings if "touches nothing" in f["summary"]]
+    assert len(floating) == 2 and any("Near" in x for x in floating) and any("Post" in x for x in floating), floating
+    cut_off = {p for u in rep.unknowns if u["kind"] == "contact_not_measured" for p in u["parts"]}
+    assert {"Plate:1", "Touch:1", "Inner:1", "Sunk:1", "Roller:1", "Dome:1"} <= cut_off
+
+
 @pytest.mark.slow
 def test_unmeasured_pairs_are_unknowns_not_passes(contacts_dir):
     """With a time limit no exact check can meet, every box-near pair becomes an unknown: none is
     reported clear, and no part is called floating for want of a measured contact."""
     from jig import audit
 
-    rep = audit.run(contacts_dir / "snapshot", checks=["interference", "modelling"], workers=2, exact_cap_s=1e-3)
+    rep = audit.run(contacts_dir / "snapshot", checks=["interference", "modelling"], workers=2, exact_cap_s=1e-6)
     assert not [f for f in rep.findings if f["check"] == "interference"]
     # Near really floats (0.3 mm, measured by the floating check itself); the parts whose only
     # contacts went unmeasured must not be called floating

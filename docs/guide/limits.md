@@ -13,9 +13,9 @@ As of version 0.1.0 (December 2026):
   was built on a 100-part test robot and then run on a 365-part competition robot; no team has run
   it themselves.
 - **The audit does not cover a whole large robot in an hour.** On a real robot of about 2,000
-  occurrences, comparing the parts in the saved pose took about 25 minutes, and most motion sweeps were
-  not reached. No full audit of it has been completed, and no team has checked findings. The audit
-  now ends on its own after 55 minutes and says what it did not measure. On a robot that size, audit a
+  occurrences, the audit stops at its 55 minute deadline and says what it did not measure. Comparing
+  the parts in the saved pose took 29.5 minutes, and only 139 of 6,171 motion sweeps finished, so its
+  report says almost nothing about motion. No team has checked its findings. On a robot that size, audit a
   few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **No outside team has installed Jig.** Only its author's Mac has run the steps in this guide; CI
@@ -72,8 +72,9 @@ And some things it cannot know at all:
 - **Whether something meant to bend should.** A flexible part (TPU) that overlaps something is a
   warning, not a blocker: the CAD cannot show whether the bend is intended.
 - **Checks it ran out of time for.** Each contact check and motion sweep has a CPU limit, and the
-  sweeps share a budget. The whole audit stops after 55 minutes (`--deadline-s`). It also keeps
-  itself under 3.5 GB of memory. Whatever is not finished is listed as an unknown, never as passed. On a
+  sweeps share a budget. The whole audit stops after 55 minutes (`--deadline-s`). It also has
+  a 3.5 GB memory limit, which does not hold on a Mac with a large robot (one worker reached 13 GB).
+  Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
   measure one are marked `approximate`.
