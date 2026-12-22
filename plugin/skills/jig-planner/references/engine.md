@@ -2,7 +2,8 @@
 
 ## What the user must have installed
 
-- **uv** (https://docs.astral.sh/uv/). Nothing else: uv fetches Python 3.12 and the engine (about 600 MB with the OpenCascade kernel, prebuilt wheels, no compiler).
+- **uv** (https://docs.astral.sh/uv/) and **git** (uv downloads the engine from GitHub with it). uv fetches Python 3.12 and the engine (about 600 MB with the OpenCascade kernel, prebuilt wheels, no compiler).
+- The engine itself, before Claude Code starts with the plugin: steps 1 and 2 of https://github.com/amrbhimani/Jig/blob/main/docs/guide/getting-started.md. Otherwise the plugin's first start installs it, and Claude Code stops waiting after 30 seconds.
 - Autodesk Fusion with its MCP connector, only for importing the robot and sending parts back.
 
 The plugin starts the engine as an MCP server named `jig` with:
@@ -11,7 +12,7 @@ The plugin starts the engine as an MCP server named `jig` with:
 uvx --python 3.12 --from "${JIG_ENGINE_SOURCE:-git+https://github.com/amrbhimani/Jig@d878e6aa9e734f32651392f3a71075ccc0a86b2f#subdirectory=engine}" jig mcp
 ```
 
-The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. The first start downloads the kernel and can take a few minutes; if the tools are missing after that, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
+The engine is pinned to a commit (see `.mcp.json` in the plugin folder), so after the first start it runs offline from uv's cache. If Jig's tools are missing, the first start probably ran out of time: check `uv --version` and `git --version`, warm the cache once in a terminal with the same command and `--version` in place of `mcp`, then reconnect with `/mcp`.
 
 One engine call may take up to 3 hours (`timeout` in `.mcp.json`); past that Claude Code ends it and nothing comes back. Only a whole-robot audit comes near it, and it stops itself first (`deadline_s`, 55 minutes unless you change it).
 

@@ -47,16 +47,33 @@ def test_this_process_drops_its_geometry_before_workers_start(ctx, monkeypatch):
 
 
 def test_the_footprint_counts_what_a_process_holds():
-    """Pages a process has written count in full, and go when it frees them."""
-    import mmap
+    """Pages a process has written for itself count in full, and go when it frees them."""
+    import sys
 
     before = _own_mb()
-    block = mmap.mmap(-1, 200 * 2**20)  # a mapping of its own: closing it gives the pages back at once
-    for at in range(0, len(block), 4096):
-        block[at] = 1
+    if sys.platform == "win32":  # from the heap, as arrays and the geometry kernel are: a large block goes back at once
+        import numpy as np
+
+        block = np.ones(200 * 2**20, dtype=np.uint8)
+    else:  # a private mapping: macOS keeps large heap blocks for reuse, so freeing one would not show
+        import mmap
+
+        block = mmap.mmap(-1, 200 * 2**20, flags=mmap.MAP_PRIVATE | mmap.MAP_ANON)
+        for at in range(0, len(block), 4096):
+            block[at] = 1
     assert 190 <= _own_mb() - before <= 230
-    block.close()
+    if sys.platform != "win32":
+        block.close()
+    del block
     assert _own_mb() - before < 40
+
+
+def test_the_kernel_takes_its_memory_from_the_heap():
+    """Windows counts private bytes, which leave out memory mapped as shared. The geometry kernel can be built to
+    map its memory that way; this build must not, or the limit would not see it."""
+    from OCP.Standard import Standard
+
+    assert Standard.GetAllocatorType_s() == Standard.AllocatorType_e.NATIVE
 
 
 def test_memory_that_is_not_resident_counts_too(ctx, monkeypatch):
@@ -140,15 +157,18 @@ def test_what_became_of_the_workers_is_counted(ctx, monkeypatch, capsys):
     def watched(proc):
         mb = held(proc)
         if proc.pid != psutil.Process().pid:
-            seen.append(mb)
+            try:
+                seen.append((mb, proc.memory_info().rss / 2**20))
+            except psutil.Error:
+                pass
         return mb
 
     monkeypatch.setattr(parallel, "footprint_mb", watched)
     parallel.run_capped(ctx, "jig.audit.parallel.spin_task", [1.0, 1.0], cap_s=30.0)
     assert ctx.worker_events == {"started": 2}
     with capsys.disabled():
-        print(f"\nMEMORY a fresh worker holds {max(seen):.0f} MB ({psutil.Process().memory_info().rss / 2**20:.0f} MB resident in this process)")
-    assert 0 < max(seen) < parallel.WORKER_FLOOR_MB
+        print(f"\nMEMORY a fresh worker holds {max(seen)[0]:.0f} MB, {max(seen)[1]:.0f} MB resident")
+    assert 0 < max(seen)[0] < parallel.WORKER_FLOOR_MB
     monkeypatch.setattr(parallel, "MEMORY_CEILING_MB", _own_mb() + 500.0)
     monkeypatch.setattr(parallel, "WORKER_FLOOR_MB", 100.0)
     ctx.worker_events.clear()
