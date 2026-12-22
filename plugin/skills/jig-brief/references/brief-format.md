@@ -80,6 +80,14 @@ reruns that requirement's check.
               "reason": "the bumper is foam on the real robot", "source": "S9"}]
 ```
 
+**Intended contact**: parts that touch in the saved pose count as joined, so no clearance is
+measured between them. When a new part touches a part that a joint moves against it, the check still
+passes but asks "a bearing, or a rub?" (`moving_contacts`). Once the user says the contact is meant,
+record it in the clearance requirement's `intended_contacts`: `part` is the new part's id, `occurrence`
+what it touches (a robot occurrence id, a subassembly standing for its parts, or another new part's
+id). An interface, a shared interface or an accepted risk between the two, or a part named a
+bearing or bushing, answers it too.
+
 **Shared interface** (spec 6.4, parallel parts): named mounting points owned by neither part.
 `{id, name, parts: [a, b], points: [{name, position_mm, axis (head to tip), hole_diameter_mm:
 {part: d}, keepout?: {radius_mm, from_mm, to_mm} along the axis}], position_tolerance_mm (0.2),
@@ -98,7 +106,7 @@ Every requirement has `id` (R1, R12), `kind`, `source`, and optional `text` in p
 | `faces` | part | `part, faces: [{name, point_mm, normal}], angle_tolerance_deg, point_tolerance_mm` | a planar face through the point with that outward normal |
 | `points` | part | `part, points: [{name?, point_mm, where: inside or outside}]` | each point on the stated side |
 | `keep_out` | part (frame part) or fit (frame robot) | `part, frame, box: {min_mm, max_mm}, motions` | no material in the box (at any pose of the motions) |
-| `clearance` | fit | `parts ([] = all placed), min_mm, motions, include_nearby_joints (true)` | no clash, and every moving clearance at or above `min_mm` through the motions and any joint that reaches the area |
+| `clearance` | fit | `parts ([] = all placed), min_mm, motions, include_nearby_joints (true), intended_contacts?: [{part, occurrence, reason, source}]` | no clash, and every moving clearance at or above `min_mm` through the motions and any joint that reaches the area |
 | `interface` | fit | `part, occurrence, holes: [{name?, part_point_mm, robot_point_mm, diameter_min_mm?, diameter_max_mm?, existing_diameter_max_mm?}], position_tolerance_mm (0.2), angle_tolerance_deg (1)` | each new hole lines up with the existing hole (axis offset, angle) and has its diameter, and the existing hole is no larger than `existing_diameter_max_mm` (default: the new hole's diameter + 1 mm), so a fastener for the new hole cannot fall through a clearance hole |
 | `tool_access` | fit | `screws: [{name, frame, part?, head_point_mm, axis (away from the head), driver_diameter_mm, driver_length_mm}]` | a straight driver of that size is clear of every part for its length |
 | `bed_fit` | part | `part, bed_mm? (default team printer), margin_mm (0), allow_rotation (true)` | the footprint in the print orientation fits the bed (turned on the plate if allowed) and the height fits |

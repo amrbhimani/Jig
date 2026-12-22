@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 
-from jig.pipeline import audit_adapter
+from jig.pipeline import audit_adapter, moving
 from jig.pipeline.partcheck import (
     EPS_MM3,
     _fmt,
@@ -162,13 +162,10 @@ def _unmeasured_for(rep: dict, focus: list[str], named_joints: set[str], include
 
 
 def check_clearance(r, ctx: FitContext) -> dict:
-    """Clashes and clearances of the new parts through every motion the brief names (each named
-    pose checked exactly, as a pose given to the audit) and every joint the audit finds moving the
-    parts or bringing others near them (swept through its whole range, alone and two at a time).
-    A clash or a clearance under the minimum that was measured fails. Otherwise, when any pair,
-    sweep or search the requirement rests on was not measured (the audit's deadline, its per-pair
-    limit, the motion budget, the memory limit, a boolean the kernel could not compute), the result
-    is unknown and names what was not measured and why: never a pass."""
+    """The clearance result (_judge_clearance), plus what it cannot decide and must not pass over:
+    `moving_contacts` (a new part touching a part that moves against it: a bearing, or a rub?) and
+    `positions_not_checked` (a joint locked in the CAD whose parts could reach a new part). See
+    jig.pipeline.moving. Neither changes the status."""
     brief = ctx.brief
     parts = list(r.parts) or [p.id for p in brief.parts if p.placement is not None]
     focus = [ctx.occ(p) for p in parts]
@@ -177,6 +174,27 @@ def check_clearance(r, ctx: FitContext) -> dict:
     poses = _unique([{}] + named)
     rep = audit_adapter.run_audit(ctx.ov, focus=focus, poses=poses, floor_mm=r.min_mm, pictures_dir=ctx.pictures_dir,
                                   deadline_s=ctx.audit_deadline_s)
+    res = _judge_clearance(r, ctx, rep, parts, focus, poses, named_joints)
+    ask, meant = moving.moving_contacts(ctx, r, rep.get("contacts", []), focus, named_joints)
+    if ask:
+        res["moving_contacts"] = ask
+    if meant:
+        res["measured"]["contacts_meant"] = meant
+    locked = moving.positions_not_checked(ctx, r, rep["unknowns"], focus, named_joints)
+    if locked:
+        res["positions_not_checked"] = locked
+    return res
+
+
+def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: list[str], poses: list[dict], named_joints: set[str]) -> dict:
+    """Clashes and clearances of the new parts through every motion the brief names (each named
+    pose checked exactly, as a pose given to the audit) and every joint the audit finds moving the
+    parts or bringing others near them (swept through its whole range, alone and two at a time).
+    A clash or a clearance under the minimum that was measured fails. Otherwise, when any pair,
+    sweep or search the requirement rests on was not measured (the audit's deadline, its per-pair
+    limit, the motion budget, the memory limit, a boolean the kernel could not compute), the result
+    is unknown and names what was not measured and why: never a pass."""
+    brief = ctx.brief
     findings = rep["findings"]
     nearby = sorted(set(rep["focus_joints"]) - named_joints)
     if not r.include_nearby_joints:  # only the named motions (and the saved pose) count
