@@ -110,7 +110,7 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
 
 On a large connected robot the rerun set is most of the robot. By this rule, without running it, one
 changed part of a real robot (1,608 parts with geometry) reached 1,052 to 1,190 parts (8 parts tried), so
-the rerun costs nearly a full audit: 35 to 45 minutes expected, against about 50.
+the rerun is expected to cost nearly a full audit.
 
 The audit runs in full, and says why in `checked.incremental.reason`, when the old report has no
 signatures, the settings differ, the team file or rigid groups changed, the old audit had a focus,
