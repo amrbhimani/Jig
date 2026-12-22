@@ -145,7 +145,7 @@ def test_two_surfaces_drawn_in_one_place_are_a_touch(thin):
     assert len(_audit(thin, focus=["Pad:1"]).findings) == 1
 
 
-@pytest.mark.parametrize(("result", "why"), [("deadline", "deadline"), ("budget", "the time budget for clash depths was spent"), ("cap", "ran past its 20 s limit")])
+@pytest.mark.parametrize(("result", "why"), [("deadline", "deadline"), ("budget", "the time budget for clash depths was spent"), ("cap", "the check ran past its 20 s limit")])
 def test_a_missing_depth_says_why(rack, monkeypatch, result, why):
     from jig.audit import parallel
 
@@ -186,6 +186,8 @@ def test_the_reply_is_short_and_the_counts_are_whole():
     base = {"ok": True, "cut_off": "This audit was cut off. " * 12, "counts": {}, "unknowns_count": 600, "report": "/a/long/path/" * 10, "time_s": 1.0}
     out = cli._short({"findings": [found(i) for i in range(400)], "unknowns": unknowns}, base)
     assert len(json.dumps(round_floats(out), separators=(",", ":"))) <= cli.REPLY_BYTES
+    said = cli._short({"findings": [], "unknowns": []}, {"ok": True, "internal_error": "A bug in Jig", "task_errors": 9, "counts": {}, "unknowns_count": 0, "report": "r"})
+    assert list(said)[:3] == ["ok", "internal_error", "task_errors"]
     assert list(out)[:2] == ["ok", "cut_off"] and out["lines"]["findings"] == 400
     assert out["more_lines"] + len(out["top"]) == 400 and out["more_findings"] == 3 * out["more_lines"]
     assert len(out["unknowns_by_kind"]) == 25 and sum(u["count"] for u in out["unknowns_by_kind"]) == 600

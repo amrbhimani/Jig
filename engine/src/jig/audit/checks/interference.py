@@ -73,7 +73,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         cut = isinstance(d, (parallel.TimedOut, parallel.NotRun))
         if cut:
             depth_timeouts += 1
-            why = d.why if isinstance(d, parallel.TimedOut) else "deadline" if d.deadline else "the time budget for clash depths was spent"
+            why = f"the check {d.why}" if isinstance(d, parallel.TimedOut) else "deadline" if d.deadline else "the time budget for clash depths was spent"
             if getattr(d, "deadline", False):
                 ctx.note_cut("clash depths")
         elif d is not None:
