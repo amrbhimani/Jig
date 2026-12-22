@@ -3,6 +3,7 @@ saved-pose contact analysis every check builds on (computed once, lazily)."""
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 import time
@@ -32,6 +33,7 @@ class Options:
     rules: dict | None = None
     motion_budget_s: float | None = 600.0  # the motion sweeps, and apart the combined searches, may use this x workers of CPU
     exact_cap_s: float | None = 20.0  # longest exact check of one part pair in the saved pose (with workers)
+    drawn_in: dict = field(default_factory=dict)  # pair -> (part, move): pairs under the touch floor, see Ctx.for_pair
 
 
 @dataclass
@@ -83,10 +85,13 @@ class PairInfo:
     point_b: np.ndarray
     overlap_mm3: float = 0.0
     overlap: object = None  # the shared solid (overlapping pairs only)
+    approximate: bool = False  # the overlap was measured on fine meshes of the parts, not by the kernel
+    overlap_below_mm: float | None = None  # touching: an overlap deeper than this is ruled out (None: not asked)
     kind: str = "separate"  # see classify()
     detail: dict = field(default_factory=dict)
     unmeasured: str | None = None  # "contact" or "overlap": the exact check ran past its time cap
     overlap_points: object = None  # points of the shared solid, from the worker that measured it
+    skin: bool = False  # the overlap is under the touch floor (checks/interference.py): a touch everywhere else too
 
     @property
     def touching(self) -> bool:
@@ -94,7 +99,7 @@ class PairInfo:
 
     @property
     def overlapping(self) -> bool:
-        return self.overlap_mm3 > VOLUME_TOL_MM3
+        return self.overlap_mm3 > VOLUME_TOL_MM3 and not self.skin
 
 
 INTENDED_OVERLAP = {"press_fit", "thread"}
@@ -109,6 +114,8 @@ class Ctx:
         self.snap = snap
         self.opt = options or Options()
         self.focus = set(focus) if focus else None
+        self._out: tuple[str, np.ndarray] | None = None  # (part, its placement's correction): only in a view from for_pair
+        self.protect: set[str] = set(self.focus or ())  # parts asked about: their clashes are reported as found (empty in a --since rerun)
         self.t0 = time.perf_counter()
         self.timings: dict[str, float] = {}
         occs = snap.structure.occurrences
@@ -132,9 +139,9 @@ class Ctx:
         mt = getattr(snap.manifest, "mesh_tolerance_mm", None)
         self.mesh_pad = float(mt) if mt else 0.5
         self._local: dict[str, object] = {}
+        self._last_overlap: tuple = (None, None)  # (pair, what it shares): see overlap_of
         self.worker_events: dict[str, int] = {}  # what became of the worker processes (parallel.EVENTS)
         self.task_errors: list[tuple] = []  # (stage, its tasks, [(task, parallel.TaskError)])
-        self._last_overlap: tuple = (None, None)  # (pair, the solid it shares): see overlap_shape
         self._rounds_local: dict[str, list] = {}
         self._pairs: dict[tuple[str, str], PairInfo] | None = None
         self._dofs: list[DofRange] | None = None
@@ -240,7 +247,37 @@ class Ctx:
                 del self._local[next(iter(self._local))]
         return s
 
+    def for_pair(self, a: str, b: str) -> Ctx:
+        """This robot as the pair is swept and searched. Two parts under the touch floor are drawn a few
+        thousandths of a mm into each other: that overlap goes with them wherever they slide, and would hide a
+        real clash on the way. One of them is taken moved out by that much, so that they only touch, and are
+        checked like any two parts drawn flush. The same Ctx for any other pair."""
+        at = self.opt.drawn_in.get((a, b) if a < b else (b, a))
+        if at is None:
+            return self
+        part, move = at
+        P, T = self.snap.placement(part, None), np.eye(4)
+        T[:3, 3] = move
+        view = copy.copy(self)
+        view._out = (part, np.linalg.inv(P) @ T @ P)
+        return view
+
+    def _corrected(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        return m @ self._out[1] if self._out is not None and self._out[0] == occ_id else m
+
+    @property
+    def moved_out(self) -> bool:
+        """Is this the view of a pair under the touch floor (for_pair)?"""
+        return self._out is not None
+
+    def as_drawn(self, occ_id: str, m: np.ndarray) -> np.ndarray:
+        """A placement taken from this view, without the view's correction."""
+        return m @ np.linalg.inv(self._out[1]) if self._out is not None and self._out[0] == occ_id else m
+
     def placement(self, occ_id: str, pose=None) -> np.ndarray:
+        return self._corrected(occ_id, self._placement(occ_id, pose))
+
+    def _placement(self, occ_id: str, pose=None) -> np.ndarray:
         if not pose:
             return self.snap.placement(occ_id, None)
         g = getattr(self.snap, "graph", None)
@@ -251,11 +288,11 @@ class Ctx:
 
     def placements_for(self, occ_ids, pose) -> dict[str, np.ndarray]:
         if not pose:
-            return {o: self.snap.placement(o, None) for o in occ_ids}
+            return {o: self.placement(o, None) for o in occ_ids}
         g = getattr(self.snap, "graph", None)
         if g is not None and all(o in g.index for o in occ_ids):
             T = g.link_transforms(pose)
-            return {o: T[g.link_of[g.index[o]]] @ self.snap.placement(o, None) for o in occ_ids}
+            return {o: self._corrected(o, T[g.link_of[g.index[o]]] @ self.snap.placement(o, None)) for o in occ_ids}
         return {o: self.placement(o, pose) for o in occ_ids}
 
     def shape(self, occ_id: str, pose=None, placement: np.ndarray | None = None):
@@ -492,6 +529,9 @@ class Ctx:
         if r.get("apart"):
             stats["apart"] += (a, b) == rep
             return None
+        if "not_measured" in r:  # the kernel could not measure the faces that decide it: never "apart"
+            pa = (self.boxes_of(a)[0] + self.boxes_of(a)[1]) / 2
+            return PairInfo(a, b, 0.0, pa, pa, 0.0, unmeasured="contact", detail={"seconds": 0.0, "failed": True, "why": r["not_measured"]})
         move = self.placement(a) @ np.linalg.inv(self.placement(rep[0]))
 
         def moved(p):
@@ -516,11 +556,14 @@ class Ctx:
                     stats["not_run_overlap"] = stats.get("not_run_overlap", 0) + 1
                 info.unmeasured = "overlap"
                 info.detail = {"not_run": True}
-            elif ov is not None and math.isnan(ov["overlap_mm3"]):  # the boolean failed
+            elif ov is not None and math.isnan(ov["overlap_mm3"]):  # neither the kernel nor the meshes can tell
                 info.unmeasured = "overlap"
-                info.detail = {"seconds": 0.0, "failed": True}
+                info.detail = {"seconds": 0.0, "failed": True, "why": ov.get("why") or "the kernel could not compute it",
+                               **({"below_mm": ov["below_mm"]} if ov.get("below_mm") is not None else {})}  # at most this deep, if they overlap
             elif ov is not None:
                 info.overlap_mm3 = ov["overlap_mm3"]
+                info.approximate = bool(ov.get("approximate")) and info.overlapping
+                info.overlap_below_mm = ov.get("below_mm")
                 if ov.get("overlap_points") is not None:
                     info.overlap_points = np.asarray(ov["overlap_points"], dtype=np.float64) @ move[:3, :3].T + move[:3, 3]
         if not (info.touching or info.overlapping or info.unmeasured):
@@ -549,15 +592,23 @@ class Ctx:
     def pair(self, a: str, b: str) -> PairInfo | None:
         return self.pairs().get((a, b) if a < b else (b, a))
 
-    def overlap_shape(self, info: PairInfo):
-        """The solid the pair shares. Only the last one is kept: a robot has hundreds."""
-        if info.overlap is not None:
-            return info.overlap
+    def overlap_of(self, info: PairInfo):
+        """What the pair shares (jig.audit.shared.Overlap). Only the last one is kept: a robot has hundreds."""
         if self._last_overlap[0] is not info:
+            from jig.audit import shared
+
+            self._last_overlap = (info, shared.overlap(self, info.a, info.b))
+        return self._last_overlap[1]
+
+    def overlap_points(self, info: PairInfo) -> np.ndarray:
+        """Points over the surface of what the pair shares: from the worker that measured it, or now."""
+        if info.overlap_points is not None:
+            return info.overlap_points
+        if info.overlap is not None:  # one part wholly inside the other
             from jig.audit import geom
 
-            self._last_overlap = (info, geom.common_local(self.shape(info.a), self.shape(info.b))[1])
-        return self._last_overlap[1]
+            return geom.mesh_points(info.overlap, 0.05)
+        return self.overlap_of(info).points()
 
 
 def _log_progress(what: str):
@@ -624,14 +675,8 @@ def best_fit(ctx: Ctx, a: str, b: str, pa=None, pb=None) -> dict | None:
 
 def _overlap_in_fit(ctx: Ctx, info: PairInfo, fit: dict) -> bool:
     """Does the overlap lie in the ring between the shaft and the bore?"""
-    from jig.audit import geom
 
-    pts = info.overlap_points
-    if pts is None:
-        shp = ctx.overlap_shape(info)
-        if shp is None:
-            return False
-        pts = geom.mesh_points(shp, 0.05)
+    pts = ctx.overlap_points(info)
     if not len(pts):
         return False
     s = fit["shaft_round"]
@@ -644,14 +689,8 @@ def _crests_in_bore(ctx: Ctx, info: PairInfo, fit: dict) -> bool:
     """A modelled thread in a plain hole: does the overlap lie in a thin ring just outside the bore
     wall (no deeper than a thread, a quarter of the bore radius), within the bore's length? The
     crests are helical, so no cylinder of the shaft describes them."""
-    from jig.audit import geom
 
-    pts = info.overlap_points
-    if pts is None:
-        shp = ctx.overlap_shape(info)
-        if shp is None:
-            return False
-        pts = geom.mesh_points(shp, 0.05)
+    pts = ctx.overlap_points(info)
     if not len(pts):
         return False
     r = fit["bore_round"]

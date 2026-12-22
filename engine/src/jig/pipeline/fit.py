@@ -19,6 +19,7 @@ from jig.pipeline.partcheck import (
     axis_offset,
     box_solid,
     match_hole,
+    overlap_of,
     overlap_volume,
 )
 
@@ -179,7 +180,7 @@ def check_clearance(r, ctx: FitContext) -> dict:
     unknown, risks = moving.not_measured(ctx, r, focus)
     rep = {**rep, "unmeasured": [*rep.get("unmeasured", []), *unknown]}
     res = _judge_clearance(r, ctx, rep, parts, focus, poses, named_joints)
-    if risks and res["status"] in ("pass", "accepted"):  # accepted for just these parts: shown, never a plain pass
+    if risks:  # accepted for just these parts: shown whatever the result, and never a plain pass
         res = _accept_unmeasured(r, res, risks)
     ask, meant = moving.moving_contacts(ctx, r, rep.get("contacts", []), focus, named_joints)
     if ask:
@@ -196,12 +197,18 @@ def check_clearance(r, ctx: FitContext) -> dict:
 
 
 def _accept_unmeasured(r, res: dict, risks: list[dict]) -> dict:
-    """Motion nobody measured, for which the user accepted a risk naming its parts: the check is
-    accepted, with what was not measured said in its message."""
-    said = [f"accepted, not measured ({a.id}, by {a.accepted_by} on {a.accepted_on}: {a.reason}). {u['summary'].rstrip('.')}." for u in risks for a in u["accepted_by"][:1]]
-    ids = list(dict.fromkeys([*(res.get("accepted") or []), *(a.id for u in risks for a in u["accepted_by"])]))
-    res["measured"]["accepted_not_measured"] = [{**{k: u[k] for k in ("kind", "names", "joints", "summary")}, "ids": [a.id for a in u["accepted_by"]]} for u in risks]
-    return {**res, "status": "accepted", "accepted": ids, "message": " ".join([res.get("message") or f"{r.id}:", *said])}
+    """Motion nobody measured, for which the user accepted a risk naming its parts. It is said in
+    `accepted_not_swept`, beside what the audit's own accepted overlaps left unmeasured, whatever the
+    result; a check that would pass is accepted, with it in the message."""
+    rows = []
+    for u in risks:
+        by = "; ".join(f"{a.id}, by {a.accepted_by} on {a.accepted_on}: {a.reason}" for a in u["accepted_by"])
+        rows.append({"joints": u["joints"], "parts": u["parts"], "names": u["names"], "text": f"Accepted without a measurement ({by}). {u['summary'].rstrip('.')}."})
+    res = {**res, "accepted_not_swept": [*(res.get("accepted_not_swept") or []), *rows]}
+    if res["status"] in ("pass", "accepted"):
+        ids = [*(res.get("accepted") or []), *(a.id for u in risks for a in u["accepted_by"])]
+        res.update(status="accepted", accepted=list(dict.fromkeys(ids)), message=" ".join([res.get("message") or f"{r.id}:", *(x["text"] for x in rows)]))
+    return res
 
 
 def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: list[str], poses: list[dict], named_joints: set[str]) -> dict:
@@ -253,12 +260,17 @@ def _judge_clearance(r, ctx: FitContext, rep: dict, parts: list[str], focus: lis
         if res is not None:
             status, msg, rows = res
             measured["accepted"] = rows
+            known = {frozenset(it["parts"]) for it in items}
+            missing, growth = moving.accepted_not_swept(ctx, missing, known) if status != "fail" else (missing, [])
             if status != "fail" and missing:  # accepted as far as measured; the rest was not measured
                 status, msg = "unknown", (f"{msg} Not known beyond that, because the audit did not measure everything this "
                                           f"clearance rests on ({missing[0].get('reason') or 'not measured'}): "
                                           f"{missing[0].get('summary', '').rstrip('.')}.")
-            return _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
-                        picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            out = _res(r.id, r.kind, parts, status, measured, limit, f"{r.id}: {msg}", unknowns=rep["unknowns"],
+                       picture=_worst(items).get("picture"), accepted=[row["id"] for row in rows])
+            if growth:
+                out["accepted_not_swept"] = growth
+            return out
     if bad:
         f = _worst(bad)
         more = f" ({len(bad)} findings; the worst is given)" if len(bad) > 1 else ""
@@ -505,10 +517,9 @@ def _obstructions(ctx: FitContext, solid, exclude=()) -> list[dict]:
     for oid in ctx.ov.near_box(lo, hi, 0.0):
         if oid in exclude or "field" in ctx.ov.occurrences[oid].tags:
             continue
-        v = overlap_volume(ctx.ov.shape(oid), solid)
-        if v > EPS_MM3:
-            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": v,
-                        "common": solid.intersect(ctx.ov.shape(oid))})
+        o = overlap_of(ctx.ov.shape(oid), solid)
+        if o.volume_mm3 > EPS_MM3:
+            out.append({"occurrence": oid, "name": ctx.ov.occurrences[oid].name, "overlap_volume_mm3": o.volume_mm3, "points": o.points()})
     return out
 
 
@@ -572,7 +583,7 @@ def check_tool_access(r, ctx: FitContext) -> dict:
         first = math.inf
         for o in obs:
             ax = np.asarray(axis)
-            ts = [float((np.array([v.X, v.Y, v.Z]) - np.asarray(head)) @ ax) for v in o["common"].vertices()]
+            ts = ((o["points"] - np.asarray(head)) @ ax).tolist()
             o["from_mm"] = max(0.0, min(ts)) if ts else 0.0
             first = min(first, o["from_mm"])
         blockers = sorted(obs, key=lambda o: o["from_mm"])

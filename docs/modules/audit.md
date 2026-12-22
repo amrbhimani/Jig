@@ -34,6 +34,32 @@ audit.score(report, "ground-truth.json")   # found / missed / extra against a te
 audit.load_rules()                          # the rules as data
 ```
 
+`report.lines` (and `lines` in the report file, first) is the same list as a person reads it
+(`jig.audit.groups`); `findings` and `unknowns` keep every pair, unchanged, and are what the fit
+stage uses. `lines.about` says once what they are: findings about the CAD, which can be a design problem, a
+modelling mistake, or already different on the real robot. The reply has the same sentence (`about`) before
+the counts. In the lines:
+- clashes in the saved pose of the same two shapes, in the same or the mirrored arrangement and equally
+  deep, are one line with a count and every place; so are those of the same two components at other
+  places along one shared axis (rollers on a shaft), equally deep and sharing the same volume. Equally
+  deep is within 0.05 mm, or, when a depth is not known, the same shared volume within 5 %. Shapes and
+  arrangements are compared by volume, moments and reach, not by name, and a part turned end for end is
+  another arrangement;
+- clashes in the saved pose between the pieces of one bought part are one `warning` for each arrangement of
+  two pieces, equally deep, with `severity_of_each` and `bought_part`. Bought: an assembly named by its
+  goBILDA or REV number and at most the vendor's own description of it, with no joint that moves the two
+  pieces apart;
+- findings, or unknowns, worded the same are one line with a count;
+- the order within a severity: deep in view, deep with a hidden part, shallow in view, shallow with a
+  hidden part. Shallow is measured under 0.1 mm deep; a depth that is not known counts as deep. Clashes in
+  the saved pose are ordered among themselves by shared volume, whether or not their depth is known;
+- a clash with a part asked about (`focus`) or a new part always has its own line, as found.
+The counts of the lines add up to the number of findings. `jig.audit.groups.read(snap, report)` reads a
+saved report the same way, without a new audit. The command's reply has the ten most serious lines and
+is never over 8,000 bytes: every unknown when they fit (`unknowns`), else one row per kind with a count
+and an example (`unknowns_by_kind`). It says how many blocker lines are not shown, how many of those
+have a hidden part, and how many overlaps were counted as `touches`.
+
 `audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass, parts,
 unknowns. They run in the order `audit.RUN_ORDER`: rules, mass and parts first, then the pairs of the
 saved pose, drivetrain, modelling, motion, clearance, combined.
@@ -48,8 +74,9 @@ jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
 
-The first prints compact JSON: counts by severity, the top 10 findings, every unknown, the
-report path (default `audit-report.json` beside the snapshot folder) and the time.
+The first prints compact JSON of at most 8,000 bytes: counts by severity, the ten most serious lines, the
+unknowns (or one row per kind when they do not fit), the report path (default `audit-report.json` beside
+the snapshot folder) and the time.
 
 ## Named poses (snapshot format 1.1)
 
@@ -73,7 +100,8 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
   after (box distance 0.5 mm), every occurrence of the same part, and every part of an old pair
   finding or unknown that involves one of them;
 - interference, modelling, motion, clearance, combined and drivetrain rerun with that set as
-  their focus; rules, mass, parts and unknowns rerun in full (about a second); the default-material
+  their focus (what is run again, not parts asked about: the touch floor holds for them, and the old and new
+  touches are merged); rules, mass, parts and unknowns rerun in full (about a second); the default-material
   finding is about the whole robot's mass, so the modelling rerun gives it for the whole robot
   and the old one is not carried over;
 - every other old finding and unknown of a pair check is carried over with
@@ -131,6 +159,40 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - `clash`: anything else that shares volume. A blocker, or a warning when one part is a flexible
   material (rubber, TPU, foam, ...), which may be meant to deform.
 
+## Do two parts overlap? (`jig.audit.shared`)
+
+One function decides it for every check: the pair stage, sweeps, combined searches, clash depths, a
+part's own bodies, `jig measure`, and the part and fit stages of `jig check` (keep-outs, a
+screwdriver's path). The kernel's boolean alone cannot be trusted to say "no": where faces nearly
+coincide it can return nothing, with or without a warning (four pairs of a real robot, up to 217 mm3),
+and by default it raises tolerances inside the shapes it is given, which spoils later booleans on
+the same shape. So:
+
+1. `geom.boolean_common`: OpenCascade's boolean, non-destructive, body by body, and "not proven" when
+   it reports an error or a warning. A volume it is sure of is the answer.
+2. When it finds nothing, or is not sure, the parts' closed triangle meshes (0.03 mm; only a watertight
+   mesh is used) are asked. A point deeper in both than a mesh can stray (0.045 mm) is inside both
+   parts: they overlap. The boolean is tried again with a small tolerance and a nudge of a few
+   micrometres; if none agrees with the meshes' volume to 10 %, theirs is reported, `approximate`.
+3. One mesh drawn in by 0.06 mm that shares nothing with the other shows that no overlap is deeper than
+   0.17 mm: the parts touch, and the contact says so (`overlap_below_mm`).
+4. Neither can be shown, or a part has no closed mesh: the boolean tried again counts by itself only for the
+   separate pieces it finds that are thicker than its own nudge or tolerance can make them (5 times it, and at least
+   0.005 mm; a nudge makes a sliver of every flat contact).
+5. Failing that, one part is moved a little, both ways along the normals of the faces where the two meet and along both
+   parts' axes. Wholly clear after 0.005 mm (the touch floor): they touch, and no overlap is deeper than that. Clear only
+   after a larger move, up to 0.1 mm: not measured, but bounded by the least such move. In the audit that is the
+   unknown `overlap_not_measured` with `overlap_at_most_mm` ("if they do, it is by at most x mm"); the pair is swept
+   and searched like one that touches. No single move frees a pin in a hole of its own size: there the
+   meshes decide, or it stays unknown.
+6. Otherwise not known: `overlap_not_measured` in the audit, an unknown check in `jig check`, null with a reason in
+   `jig measure`.
+
+Volumes from meshes are exact for the meshes: `jig.audit.meshsolid` integrates over the pairs of
+triangles whose shadows overlap. A sweep of two parts with small meshes asks them at every sample where
+the boolean finds nothing; for larger ones each touching stretch is checked at both ends and in its
+middle, and if one is an overlap the sweep is walked again asking everywhere.
+
 ## What the audit cannot be sure of, and how it says so
 
 - Joints with no limits (or a limit at one end only): an unknown `joint_no_limits`. A rotation is
@@ -164,9 +226,8 @@ From the exact distance, the shared volume and the round faces of the two parts:
      the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
      other (point-in-solid test for each solid whose own extreme points all lie in the other's box; when only
-     some of a part's solids are inside, the boolean measures what they share).
-  4. Overlap: the shared solid of parts at zero distance (every boolean in the audit uses
-     OpenCascade's oriented-box prefilter: 2 to 3 times faster on a real robot's parts).
+     some of a part's solids are inside, the shared volume is measured).
+  4. Overlap of parts at zero distance: `jig.audit.shared` (next section).
   Pairs of the same two components in the same relative placement are checked once. Each pair's
   distance check and its overlap boolean run in worker processes under a CPU-time limit
   (`exact_cap_s`, default 20 s, with 10 times that in wall time as a backstop); a pair past it is
@@ -249,8 +310,26 @@ From the exact distance, the shared volume and the round faces of the two parts:
   cannot be stopped, so the audit may end up to about a minute past the deadline. In one process
   (`workers=1`, or an overlay) it ends at the next task. An audit that was cut off is no base for
   `--since`: that runs in full.
-- The depths of all clashes share 120 s of CPU per worker, the largest overlaps first; a clash
-  whose depth was not measured is reported with its volume.
+- The depths of all clashes share 120 s of CPU per worker and have a share of the deadline of their own
+  after the pairs. One clash of every arrangement comes first, largest first, then the repeats; a clash
+  whose depth was not measured is reported with its volume and the reason.
+- The touch floor: an overlap under 0.1 mm³ whose measured depth is under 0.005 mm, and each separate piece
+  of it no thicker than that (twice its volume over its surface), is two surfaces drawn in one place. It is
+  a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps
+  and combined searches check the pair as if it were drawn flush, with one part moved out by that depth
+  (`Ctx.for_pair`), so a clash on the way is found as for any two parts that touch. Moved out of
+  one face the part may meet another it is drawn flush with: on the way, pieces that are slabs thinner than
+  the floor as drawn are touches too, and end neither a sweep nor a search. Known limits: a thin overlap on two
+  faces at once in the saved pose (a tongue in a slot, a square peg, a right angle) has no single direction
+  that clears it, so it is a finding with too large a depth; and a part that sits between two faces while it
+  hits a third is reported too deep. An overlap whose depth was not measured is a finding, and so is one of a part asked about
+  (`focus`) or a new part.
+- A pair that already clashes in the saved pose is not swept or searched: `clashing_pairs_not_swept` is an
+  unknown for each joint that moves such a pair, as moving it may go deeper or hit elsewhere.
+- A possible belt is a band whose name does not say so: it runs over a different part on each of two axes
+  or more, keeps one thickness round them, closes a loop, and is not a piece of a bought part with what
+  it wraps. Other parts that wrap round faces (cases, circuit boards) are in
+  `checked.drivetrain.wraps_that_are_no_belt` with why.
 - Belt length is checked only for a belt on exactly two pulleys with a pitch length and pitch it
   can read; otherwise an unknown `belt_length_not_checked`. Gear mesh needs tooth counts from names or
   part numbers; otherwise `gear_mesh_not_checked`.
@@ -307,7 +386,7 @@ belt; a chain guard or tensioner is not a chain; a pulley cover or mount is not 
 
 ## Files
 
-`__init__.py` (run, score, load_rules), `context.py` (Ctx: shapes, placements, boxes, pairs and
+`__init__.py` (run, score, load_rules), `shared.py` and `meshsolid.py` (what two parts share), `context.py` (Ctx: shapes, placements, boxes, pairs and
 their classification), `geom.py` (OpenCascade helpers: distance, common, overlap depth, round
 faces), `sweep.py` (one moving part against one obstacle through a range), `parallel.py`,
 `report.py`, `pictures.py`, `scoring.py`, `kinds.py`, `next_step.py`, `cli.py`, `checks/*.py`,

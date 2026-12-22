@@ -15,6 +15,10 @@
   it was measured against the CAD. Every placed part's style check carries what it mounts to and
   touches, so this does not depend on the brief asking for a clearance.
 
+- ``accepted_not_swept``: an accepted risk that nobody measured through the motion: an accepted overlap of parts
+  that a joint moves apart (its size was measured where it was accepted), or the accepted parts of a
+  linkage or an unread neighbour.
+
 Only ``not_measured`` changes a check's status."""
 
 from __future__ import annotations
@@ -647,4 +651,23 @@ def texts(results: list[dict], key: str) -> list[dict]:
     return [{"ids": ids, "text": t} for t, ids in seen.items()]
 
 
-KEYS = ("moving_contacts", "positions_not_checked", "differs_nearby")
+def accepted_not_swept(ctx, missing: list[dict], accepted: set[frozenset]) -> tuple[list[dict], list[dict]]:
+    """(what else was not measured, the accepted overlaps whose growth in motion was not). Parts that already overlap
+    in the saved pose are not swept. When the overlap is an accepted risk that is known and said, not a reason
+    to call the check unknown: its size in the saved and named poses was measured against what was accepted."""
+    rest, said = [], []
+    for u in missing:
+        pairs = u.get("pairs") or ([u["parts"]] if len(u.get("parts") or []) == 2 and (u.get("numbers") or {}).get("pairs") == 1 else None)
+        if u.get("kind") not in ("clashing_pairs_not_swept", "overlapping_pair_not_swept") or not pairs or not all(frozenset(p) in accepted for p in pairs):
+            rest.append(u)
+            continue
+        joint = ", ".join(u.get("joints") or [])
+        for p in pairs:
+            names = [ctx.ov.occurrences[o].name for o in p]
+            said.append({"joints": list(u.get("joints") or []), "parts": list(p), "names": names,
+                         "text": f"The accepted overlap of {names[0]} and {names[1]} was measured in the saved and the named poses. "
+                                 f"Whether it grows while {joint} moves was not checked."})
+    return rest, said
+
+
+KEYS = ("moving_contacts", "positions_not_checked", "accepted_not_swept", "differs_nearby")

@@ -151,6 +151,35 @@ def test_an_accepted_risk_names_every_part_it_covers(linkage, tmp_path):
     assert _check(linkage, accept("Crank A:1"), ABOVE)["status"] == "unknown"
 
 
+def test_an_accepted_overlap_and_an_accepted_linkage_are_both_said(linkage, tmp_path):
+    """One new part 1 mm into the arm (which a joint moves) and 5 mm above the linkage's bar."""
+    from jig.pipeline.results import stage_summary
+    from jig.testrobot.recipes import union
+
+    raw, src = _raw(tmp_path)
+    solid = union(box((-210, 40, 70), (20, 48, 78)), box((-210, 4, 50), (-200, 48, 78)))
+
+    def risk(i, parts, numbers, why):
+        return {"id": i, "requirement": "R1", "parts": ["ring", *parts], "numbers": numbers, "accepted_by": "user", "accepted_on": "2026-12-21", "reason": why, "source": src}
+
+    arm = risk("A1", ["Arm:1"], {"overlap_depth_mm": 1.0, "overlap_volume_mm3": 100.0}, "the arm is filed down there")
+    bar = risk("A2", CRANKS, {"clearance_mm": 5.0}, "measured by hand")
+    both = _check(linkage, {**raw, "accepted": [arm, bar]}, solid)
+    assert both["status"] == "accepted" and both["accepted"] == ["A1", "A2"], both["message"]
+    grows, loop = both["accepted_not_swept"]
+    assert "Whether it grows while Arm moves was not checked" in grows["text"]
+    assert loop["text"].startswith("Accepted without a measurement (A2, by user on 2026-12-21: measured by hand).") and "closed loop" in loop["text"]
+    assert "filed down" in both["message"] and "measured by hand" in both["message"]
+    short = stage_summary("fit", [both], status="pass", counts={}, rerun=[], time_s=0.0)
+    assert [x["text"] for x in short["accepted_not_swept"]] == [grows["text"], loop["text"]]
+    # with one of them not accepted, the other is still said
+    only_arm = _check(linkage, {**raw, "accepted": [arm]}, solid)
+    assert only_arm["status"] == "unknown" and "closed loop" in only_arm["message"]
+    assert [x["text"] for x in only_arm["accepted_not_swept"]] == [grows["text"]]
+    only_bar = _check(linkage, {**raw, "accepted": [bar]}, solid)
+    assert only_bar["status"] == "fail" and [x["text"] for x in only_bar["accepted_not_swept"]] == [loop["text"]]
+
+
 def test_a_loop_through_two_grounded_parts_is_one(tmp_path_factory, tmp_path):
     snap = _write(tmp_path_factory, "linkage-2", two_grounds=True)
     assert Reach(snap).in_loops() == set(LOOP)

@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from jig import audit
-from jig.audit import geom
+from jig.audit import geom, shared
 from jig.audit.checks import combined, modelling
 from jig.audit.context import Ctx, Options
 from jig.snapshot import transforms as tf
@@ -33,7 +33,6 @@ from jig.testrobot.definition import (
 from jig.testrobot.recipes import box, cut, cyl_x, prism
 
 ALU = "Aluminium 5052"
-NAN = (float("nan"), None)
 
 
 def _slide(name, one, axis, lo, hi) -> Joint:
@@ -97,9 +96,9 @@ def snap(tmp_path_factory):
 
 
 def _fails_for(monkeypatch, when) -> None:
-    """The kernel fails (NaN, as geom.common reports it) on every boolean where when() is true."""
-    real = geom.common
-    monkeypatch.setattr(geom, "common", lambda a, b: NAN if when(a, b) else real(a, b))
+    """What two parts share cannot be told (neither kernel nor meshes) wherever when() is true."""
+    real = shared.between
+    monkeypatch.setattr(shared, "between", lambda a, b, **kw: shared.Overlap(a, b, "unknown", math.nan, why="patched") if when(a, b) else real(a, b, **kw))
 
 
 def _kinds(rep) -> dict[str, dict]:
@@ -161,10 +160,8 @@ class _Field:
 
     def common(self, x, y):
         v = self.vol(x, y)
-        return v, (None if math.isnan(v) else object())
-
-    def shapes(self, x, y):
-        return None, None
+        return NS(volume_mm3=v, overlapping=v > 1e-3, centre=lambda: np.zeros(3),
+                  depth=lambda: NS(depth_mm=1.0, exact=True, point_from=np.zeros(3), point_to=np.zeros(3)))
 
 
 def _search(monkeypatch, dist, vol=lambda x, y: 1.0, floor=0.0):
@@ -174,8 +171,6 @@ def _search(monkeypatch, dist, vol=lambda x, y: 1.0, floor=0.0):
 
     monkeypatch.setattr(combined, "Pair2", F)
     monkeypatch.setattr(combined, "dof_by_label", lambda c, label: None)
-    monkeypatch.setattr(geom, "overlap_depth", lambda a, b, s: NS(depth_mm=1.0, exact=True, point_from=np.zeros(3), point_to=np.zeros(3)))
-    monkeypatch.setattr(geom, "volume_centroid", lambda s: (1.0, np.zeros(3)))
     opt = NS(combined_resolution_mm=2.0, volume_tol_mm3=1e-3, contact_tol_mm=0.05)
     return combined.search_task(NS(opt=opt), ("1", "2", "a", "b", 1.0, 1.0, floor))
 
@@ -252,9 +247,7 @@ def test_a_deeper_overlap_than_the_saved_one_is_reported(snap):
     Pa, Pb = ctx.placement(p.a), ctx.placement(p.b)
     up = tf.translation(0, 0, 0.5) @ Pb
     for place, same in ((Pb, True), (up, False)):
-        sa, sb = ctx.shape(p.a, placement=Pa), ctx.shape(p.b, placement=place)
-        vol, shp = geom.common(sa, sb)
-        assert poses._as_saved(ctx, p, vol, shp, Pa, place) is same
+        assert poses._as_saved(ctx, p, shared.overlap(ctx, p.a, p.b, Pa, place), Pa, place) is same
 
 
 def test_a_kernel_that_fails_in_a_pose_is_an_unknown(snap, monkeypatch):
@@ -390,7 +383,7 @@ def test_a_belt_the_kernel_cannot_split_is_measured_whole(clean_dir, monkeypatch
 
     ctx = Ctx(load(clean_dir / "snapshot"), Options(workers=1))
     ctx.pairs()
-    _fails_for(monkeypatch, lambda a, b: True)
+    monkeypatch.setattr(geom, "boolean_common", lambda a, b, **kw: geom.Common(math.nan, None, False, "patched"))
     out = _belts(ctx, Report(), 3.0, 5.0, {"bridged_pass_through": []})
     assert out and all([r["run"] for r in b["runs"]] == ["whole belt"] for b in out)
     assert any(b["runs"][0]["clearance_mm"] is not None or b["runs"][0]["nearest"] is None for b in out)
