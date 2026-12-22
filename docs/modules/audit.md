@@ -326,7 +326,9 @@ over their free range.
 - The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
   on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit).
   Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
-  path length of the fastest point); those not started when the budget is spent are one unknown
+  path length of the fastest point), then the free ranges of joints with no limits, and last the pairs that
+  such a joint drives and that touch already, gears and belts, over the whole turn: they take longest and end
+  no free range. Those not started when the budget is spent are one unknown
   per joint (`sweeps_not_run`, with the count), and combined searches likewise
   (`combined_search_not_finished`). On the owner's real robot (6,186 sweeps, two joints turned a
   full turn for want of limits) more than half the sweeps hold a sliding contact or a clash for

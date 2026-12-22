@@ -193,6 +193,31 @@ def test_what_was_not_measured_is_said(tmp_path, monkeypatch, what, lost):
         assert r.checked["deadline"]["cut_off"] and r.checked["deadline"]["not_measured"] == {"motion sweeps": 1}
 
 
+def test_a_deadline_leaves_out_the_touching_pairs_and_not_the_free_range(tmp_path, monkeypatch):
+    """The arm lies flush on a shelf all the way round. That pair's sweep takes longest and says nothing of how far the arm
+    turns: it comes last, so that when time runs out the free range and what ends it are measured all the same."""
+    from jig.audit import firsthit, parallel
+
+    snap = _robot(tmp_path / "s", {"Left": (70, 80, 6), "Right": (-50, 80, 6)}, limits=False, extra=[("Shelf", (40, -4, -8), (60, 4, 0))])
+    whole, want = _run(snap)
+    real, order = firsthit.Spend.run, []
+
+    def run(self, fn, tasks, what):
+        order.extend([what] if tasks else [])
+        cut = "first parts hit" in order and what == "motion sweeps of touching parts"  # the deadline comes after the hits
+        return [parallel.NotRun(deadline=True) for _ in tasks] if cut else real(self, fn, tasks, what)
+
+    monkeypatch.setattr(firsthit.Spend, "run", run)
+    r, info = _run(snap)
+    assert order[-1] == "motion sweeps of touching parts" and order.count(order[-1]) == 1
+    hits = lambda rep: [(f["parts"], f["numbers"]) for f in rep.findings if f["check"] == "motion" and f["severity"] == "blocker"]
+    assert info["free_range"] == want["free_range"] and info["first_hits"] == want["first_hits"] and info["free_range_measured"]
+    assert hits(r) == hits(whole) and {p for ps, _ in hits(r) for p in ps} == {"Arm:1", "Left:1", "Right:1"}
+    assert [u["parts"] for u in r.unknowns if u["kind"] == "sweeps_not_run"] == [["Arm:1", "Shelf:1"]]
+    assert not [u for u in whole.unknowns if u["kind"] == "sweeps_not_run"]
+    assert r.checked["deadline"]["cut_off"] and not whole.checked["deadline"]["cut_off"]
+
+
 def test_a_focus_part_is_always_reported_on_its_own(tmp_path):
     """Back is met only past the free range: with it in focus it is a finding of its own, with the numbers of
     the full sweep, over the whole turn."""

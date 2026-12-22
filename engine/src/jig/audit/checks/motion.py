@@ -94,8 +94,14 @@ def plan(ctx: Ctx) -> dict:
         tasks.extend(pairs)
     tasks.sort(key=lambda t: _cost(ctx, t))  # cheap first: a spent budget leaves the fewest sweeps undone
     spend = firsthit.Spend(ctx, _log_progress)
-    _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "motion sweeps"))
+    # the whole turn of a pair that touches already (or gears, or a belt) ends no free range and takes longest: a budget or
+    # a deadline that runs out leaves those out, not how far a joint turns
+    own = {(label, *ab) for label, (_d, _rest, pairs) in free.items() for ab in pairs}
+    waits = [t[0] in free and t[:3] not in own for t in tasks]
+    first, late = [t for t, w in zip(tasks, waits) if not w], [t for t, w in zip(tasks, waits) if w]
+    _record(ctx, first, spend.run("jig.audit.checks.motion.sweep_task", first, "motion sweeps"))
     _free_ranges(ctx, spend, per_dof, free, thr)
+    _record(ctx, late, spend.run("jig.audit.checks.motion.sweep_task", late, "motion sweeps of touching parts"))
     ctx.sweeps["plan"] = per_dof
     return per_dof
 
