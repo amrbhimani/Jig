@@ -351,7 +351,8 @@ over their free range.
   the least serious findings go without a picture. `checked.deadline` has `cut_off`, the counts and
   a one-line summary, which the command's reply repeats as `cut_off`. The report is written in
   full either way. Work in the main process (classifying the contacts, one belt, one picture)
-  cannot be stopped, so the audit may end up to about a minute past the deadline. In one process
+  cannot be stopped, so the audit may end past the deadline, and a kernel call that hangs there holds it
+  for good. In one process
   (`workers=1`, or an overlay) it ends at the next task. An audit that was cut off is no base for
   `--since`: that runs in full.
 - The depths of all clashes share 120 s of CPU per worker and have a share of the deadline of their own

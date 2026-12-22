@@ -87,8 +87,12 @@ And some things it cannot know at all:
   with one worker, have none.
   Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
-  With one worker the audit can end later than its deadline, because a motion sweep that has started is
-  finished first.
+- **In rare cases an audit can run past its deadline.** Most measurements run in worker processes, where Jig
+  stops them in time. It cannot stop a few single ones: belts, the saved gap of a motion finding, a misaligned
+  shaft. With one worker it can stop none, and the same holds for the fit check of `jig check`, which has no
+  workers. Between two measurements Jig looks at the clock, so this usually costs little. But if the
+  geometry kernel hangs in one of them, the command does not end by itself: stop it, and audit fewer parts at a
+  time with `--focus`.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
   measure one are marked `approximate`.
 - **Very thin overlaps of parts that touch.** Where the geometry kernel finds no overlap and the parts' meshes

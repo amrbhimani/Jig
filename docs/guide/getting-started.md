@@ -180,8 +180,8 @@ How to read it:
 - The whole report, all 13 findings, is in `robot/audit-report.json`. The terminal shows the top
   ten.
 
-The audit took 49 to 72 s here, depending on what else the computer was doing, and about 2.4 GB
-of memory in all, with 4 worker processes.
+The audit took 49 to 72 s here with an earlier version, depending on what else the computer was doing, and
+about 2.4 GB of memory in all, with 4 worker processes. PENDING (director): the time with this version.
 
 Because the test robot's problems were planted, Jig can score itself against the list:
 
