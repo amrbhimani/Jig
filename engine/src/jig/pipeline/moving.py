@@ -9,7 +9,8 @@
   The same for a suppressed joint, and for a named pose the CAD cannot be put in.
 - ``not_measured``: motion beside a new part that nothing measured, so that its clearance is unknown and
   not a pass: a closed loop (a linkage), which Jig cannot move, and a part whose geometry the import
-  could not read, which was never compared with it.
+  could not read, which was never compared with it (or may not have been: a part whose coarse mesh has a gap
+  in a snapshot prepared before exact part boxes were kept).
 - ``differs_nearby``: a robot part the team marked as different from the real robot (itself, or an
   assembly it belongs to) that a new part mounts to, touches, or comes near. What was measured against
   it was measured against the CAD. Every placed part's style check carries what it mounts to and
@@ -213,6 +214,7 @@ class _Near:
         pad = float(getattr(self.ov.manifest, "mesh_tolerance_mm", None) or 0.5)
         self.margin = (r.min_mm if r is not None else 0.0) + 2 * pad  # both parts are known here by their coarse meshes
         self._mesh: dict[str, np.ndarray] = {}
+        self._gapped: dict[str, bool] = {}
 
     def mesh(self, occ: str) -> np.ndarray:
         if occ not in self._mesh:
@@ -232,6 +234,21 @@ class _Near:
         c = self.ov.components[self.ov.occurrences[occ].component]
         g = c.geometry
         return needs_geometry(c) and (g is None or g.mesh is None or g.mesh.triangle_count == 0)
+
+    def gapped(self, occ: str) -> bool:
+        """Is the part's box only that of a coarse mesh with a gap (a snapshot of format 1.0)? Then pairs
+        near it may never have been looked at (the audit's part_box_not_known)."""
+        cid = self.ov.occurrences[occ].component
+        if cid not in self._gapped:
+            from jig.audit import trimesh
+
+            g = self.ov.components[cid].geometry
+            old = g is not None and g.mesh is not None and not g.mesh_only and (g.box_min_mm is None or g.box_max_mm is None)
+            if old:
+                v, t = self.ov.local_mesh(cid)
+                old = not trimesh.closed(np.asarray(v, dtype=float)[np.asarray(t, dtype=np.int64)])
+            self._gapped[cid] = old
+        return self._gapped[cid]
 
     def gap(self, a: str, P: np.ndarray) -> float:
         """Between the saved pose's boxes of part a and of points P."""
@@ -468,9 +485,11 @@ def unread_in(ctx, solid) -> list[str]:
     ov, out = ctx.ov, []
     near = _Near(ctx, None)
     for o in ov.occurrences:
-        if ov.is_new(o) or not near.on_robot(o) or not near.unread(o):
+        if ov.is_new(o) or not near.on_robot(o) or not (near.unread(o) or near.gapped(o)):
             continue
         name, box = ov.occurrences[o].name, _source_box(ov, o)
+        if not near.unread(o):
+            name += " (its mesh in this old snapshot has a gap: run `jig snapshot prepare`)"
         if box is None:
             out.append(f"{name} (its size is not known either)")
             continue
@@ -486,7 +505,7 @@ def _unread(ov, near: _Near, r, focus: list[str]) -> list[dict]:
     part is comes from the source CAD's own box, when it gave one."""
     from jig.pipeline.reach import Reach, can_reach
 
-    missing = [o for o in ov.occurrences if not ov.is_new(o) and near.on_robot(o) and near.unread(o)]
+    missing = [o for o in ov.occurrences if not ov.is_new(o) and near.on_robot(o) and (near.unread(o) or near.gapped(o))]
     if not missing:
         return []
     g, out = Reach(ov), []
@@ -497,8 +516,13 @@ def _unread(ov, near: _Near, r, focus: list[str]) -> list[dict]:
         for o in missing:
             them = ov.occurrences[o].name
             box = _source_box(ov, o)
+            kind, reason = "neighbour_not_read", "a neighbour's geometry could not be read"
             lead = f"The geometry of {them} could not be read at the import, so {me} was never compared with it. "
             fix = " Import it again, or measure it on the robot"
+            if not near.unread(o):
+                kind, reason = "neighbour_box_not_known", "a neighbour's mesh has a gap in an old snapshot"
+                lead = f"The snapshot was prepared by an older version and the mesh of {them} has a gap, so {me} may not have been compared with it there. "
+                fix = f" Run `jig snapshot prepare {ov.root}` and check again"
             if box is None:
                 text = f"{lead}Its size is not known either, so how near it is cannot be said.{fix}"
             else:
@@ -512,7 +536,7 @@ def _unread(ov, near: _Near, r, focus: list[str]) -> list[dict]:
                     continue
                 where = f"as drawn it is about {gap:.0f} mm away" if gap > 0 else "as drawn their boxes meet"
                 text = f"{lead}By its size in the source CAD, {where}{', and its joints could bring it nearer' if moves else ''}.{fix}"
-            out.append(_row(ov, "neighbour_not_read", "a neighbour's geometry could not be read", n, [o], [], text))
+            out.append(_row(ov, kind, reason, n, [o], [], text))
     return out
 
 

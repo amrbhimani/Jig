@@ -565,7 +565,7 @@ def check_shared_interface(itf, ctx: FitContext) -> dict:
 
 
 def _not_read(check_id: str, what: str, unread: list[str]) -> str:
-    return (f"{check_id}: not known {what}, because the import could not read the geometry of {', '.join(unread)}, which may stand there. "
+    return (f"{check_id}: not known {what}, because the geometry of {', '.join(unread)}, which may stand there, was not read in full. "
             "Import it again, or look on the robot.")
 
 
