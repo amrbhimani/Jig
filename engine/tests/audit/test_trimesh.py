@@ -154,3 +154,16 @@ def test_separated_never_rules_out_a_near_pair():
         assert trimesh.separated(flat, flat * [-1, 1, 1] - [gap, 0, 0], w)[0] == want
 
 
+def test_a_window_that_is_a_bound_changes_no_answer():
+    """mesh_distance leaves out its pre-test when the window is a bound of the distance: the same distance and points."""
+    rng = np.random.default_rng(4)
+    for k in range(40):
+        A, B = (rng.uniform(-1, 1, (60, 1, 3)) * 10 + rng.uniform(-1, 1, (60, 3, 3)) for _ in range(2))
+        B = B + [rng.uniform(0, 25), 0, 0]
+        d, pa, pb = trimesh.mesh_distance(A, B)
+        for w in (d + 1e-9, d + 1.0, np.inf):
+            for bound in (False, True):
+                e, qa, qb = trimesh.mesh_distance(A, B, w, bound=bound)
+                assert e == d and np.array_equal(pa, qa) and np.array_equal(pb, qb), (k, w, bound)
+        if d > 0:
+            assert trimesh.mesh_distance(A, B, d * 0.99, bound=True) is None

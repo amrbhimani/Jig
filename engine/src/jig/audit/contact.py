@@ -126,7 +126,15 @@ def covering_mesh(ctx, cid: str) -> tuple[np.ndarray, np.ndarray]:
     if mesh_only(ctx, cid):
         return v, t
     if cid not in _COVER:
-        _COVER[cid] = (None, 0) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
+        f = _scratch(ctx, cid, "cover")  # told once per audit, not once per worker process
+        if f is not None and f.is_file():
+            kept = np.load(f)
+        else:
+            T, n = (np.zeros((0, 3, 3)), 0) if trimesh.closed(v[t]) else _gap_cover(ctx, cid)
+            kept = np.concatenate([np.full((1, 3, 3), float(n)), T])  # the count, then the triangles (none: no gap)
+            if f is not None:
+                _write(f, kept)
+        _COVER[cid] = (kept[1:] if len(kept) > 1 else None, int(kept[0, 0, 0]))
     T = _COVER[cid][0]
     return (v, t) if T is None else (T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3))
 
@@ -743,7 +751,7 @@ def _mesh_distance(ctx, ca: str, cb: str, Pa, Pb, la, ha, lb, hb):
         rows = np.concatenate([np.arange(k * CHUNK_TRIANGLES, min((k + 1) * CHUNK_TRIANGLES, len(c["t"]))) for k in ks])
         return _world(c["v"][c["t"][rows]], P)
 
-    r = trimesh.mesh_distance(tris(A, ka, Pa), tris(B, kb, Pb), U)
+    r = trimesh.mesh_distance(tris(A, ka, Pa), tris(B, kb, Pb), U, bound=True)
     if r is None:  # cannot happen: two vertices are U apart
         raise RuntimeError("mesh distance search found nothing within its own upper bound")
     return r
