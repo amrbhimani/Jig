@@ -20,6 +20,16 @@ IMPORT_RESOLVED = {"child_geometry_removed"}
 JOINT_CHECK_COVERS = {"joint_no_limits", "closed_loop"}  # reported above, per joint, already
 
 
+PARTS_CAP = 20  # parts an unknown about a joint lists
+
+
+def _left_out(*parts) -> dict:
+    """{"parts": how many there are} when the list is cut, so that a part missing from it is not read as
+    one the unknown does not concern."""
+    n = len(set().union(*parts))
+    return {"parts": n} if n > PARTS_CAP else {}
+
+
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
     checked = {"joints": [], "notes": []}
     for j in ctx.snap.motion.joints:
@@ -50,9 +60,10 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                         "unknowns",
                         "joint_no_limits",
                         f"The {label} joint has {'no limits' if d.limits == 'none' else 'a limit at one end only'}: its real range is unknown, so {how}.",
-                        parts=sorted(set(moving) | set(parts))[:20],
+                        parts=sorted(set(moving) | set(parts))[:PARTS_CAP],
                         joints=[j.name],
-                        numbers={k: v for k, v in ((f"min_{unit}", lo), (f"max_{unit}", hi)) if v is not None},
+                        numbers={**{k: v for k, v in ((f"min_{unit}", lo), (f"max_{unit}", hi)) if v is not None},
+                                 **({} if d.kind == "rotate" else {"not_swept": 1}), **_left_out(moving, parts)},
                         reason=f"limits: {d.limits}",
                     )
                 )
@@ -63,9 +74,9 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                         "pose_not_modelled",
                         f"The {label} joint can only sit at {lo:g} {unit} in the CAD: its other positions (for example where it is deployed) are not modelled, "
                         "so clearances, clashes and the expansion envelope there are unknown.",
-                        parts=sorted(set(moving) | set(parts))[:20],
+                        parts=sorted(set(moving) | set(parts))[:PARTS_CAP],
                         joints=[j.name],
-                        numbers={f"min_{unit}": lo, f"max_{unit}": hi},
+                        numbers={f"min_{unit}": lo, f"max_{unit}": hi, **_left_out(moving, parts)},
                         reason="minimum and maximum are equal",
                     )
                 )
@@ -90,8 +101,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         report.unknowns.append(unknown(
             "unknowns", "named_pose_not_modelled",
             f"The team's {p['kind']} pose {p['name']!r} cannot be set in the CAD ({p['message']}): clashes, clearances and sizes in that pose are unknown.",
-            parts=moving[:20], joints=joints,
-            numbers={k: v for k, v in p.items() if k.startswith(("value_", "min_", "max_")) and v is not None},
+            parts=moving[:PARTS_CAP], joints=joints,
+            numbers={**{k: v for k, v in p.items() if k.startswith(("value_", "min_", "max_")) and v is not None}, **_left_out(moving)},
             reason=p["error"]))
     checked["named_poses"] = {"checked": [p["name"] for p in ctx.named_poses()[0]], "not_modelled": [p["name"] for p in ctx.named_poses()[1]]}
     for iss in ctx.snap.manifest.issues:

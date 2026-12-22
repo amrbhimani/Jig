@@ -40,7 +40,7 @@ PREFERRED_MM = 5.0  # the audit looks for closest approaches out to max(floor, t
 UNMEASURED = frozenset({
     "contact_not_measured", "overlap_not_measured", "pairs_not_measured",  # saved pose: per-pair limit, memory, failed boolean, deadline
     "pose_pairs_not_measured",  # named and given poses: deadline
-    "sweeps_not_run", "sweep_not_finished", "sweep_boolean_failed",  # motion: budget or deadline, own limit, failed boolean
+    "sweeps_not_run", "sweep_not_finished", "sweep_boolean_failed", "overlapping_pair_not_swept",  # motion: budget or deadline, own limit, failed boolean
     "clearances_not_measured",  # parts turning on their own axis: deadline
     "combined_searches_not_run", "combined_search_not_finished",  # two joints at once: deadline, budget or limit
     "joint_not_movable_alone",  # a joint in a closed loop: "its sweep was not done"
@@ -54,7 +54,13 @@ PART_LIST_CAP = 40  # the audit lists at most this many parts in an unknown
 
 def is_unmeasured(u: dict) -> bool:
     k = str(u.get("kind") or "")
-    return k in UNMEASURED or bool(_FAMILY.search(k))
+    return k in UNMEASURED or bool(_FAMILY.search(k)) or not_swept(u)
+
+
+def not_swept(u: dict) -> bool:
+    """A slide with an open end: the audit has no range to sweep it over, so it did not. (A turning
+    joint with no limits is swept a full turn.)"""
+    return u.get("kind") == "joint_no_limits" and bool((u.get("numbers") or {}).get("not_swept"))
 
 
 def parts_list_complete(u: dict) -> bool:
