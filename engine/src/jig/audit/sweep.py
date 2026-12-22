@@ -300,7 +300,7 @@ def _missed(ev: PairEval, samples: list, vt: float) -> bool:
             o = ev.shared(x)
             if o.overlapping:
                 return True
-            if o.status == "unknown":
+            if not o.measured:
                 ev.failed_booleans += 1
     return False
 

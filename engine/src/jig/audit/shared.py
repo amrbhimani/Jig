@@ -10,11 +10,15 @@ zero, or is not sure, the closed triangle meshes of the two parts are asked as w
   volume; if none agrees with the meshes, theirs is given, marked approximate.
 - One mesh drawn in by meshsolid.SHRINK_MM shares nothing with the other: no overlap is deeper than
   TOUCH_BOUND_MM. The parts touch, and the answer says up to what depth that is known.
-- Neither can be shown, or a part has no closed mesh: the boolean is tried again, and its volume counts
-  when the shared solid is thicker than the nudge or tolerance itself can make it (THICK_MM; moving a
-  part by a few micrometres against another it lies on makes a sliver). Failing that, one part is moved
-  away by CLEAR_MM along the axes: when that alone brings the two clear of each other, no overlap is
-  deeper than that, and they touch. Otherwise unknown. Never "no overlap".
+- Neither can be shown, or a part has no closed mesh: the boolean is tried again, and a separate piece of
+  what it finds counts when it is thicker than the nudge or tolerance itself can make it (a part moved by
+  a few micrometres against another it lies on shares a sliver with it).
+- Failing that, one part is moved a little, both ways along the normals of the faces where the two meet and
+  along the axes of both parts. When a move of TOUCH_FLOOR_MM brings them wholly clear, no overlap is deeper than
+  that: they touch. When only a larger one does, up to CLEAR_MM, the answer is "bounded": whether they
+  overlap is not known, only that it is by no more than that move. No single move frees a pin in a hole
+  of its own size: there the meshes decide, or nothing does.
+- Otherwise unknown. Never "no overlap".
 
 A part known only as a mesh (a hidden part imported as one) is its own closed mesh; the kernel, for
 which each of its triangles is a face, is not asked."""
@@ -34,8 +38,11 @@ TOUCH_BOUND_MM = 0.17
 AGREE = 0.1  # a second boolean counts when it is this close to the meshes' volume (relative)
 RETRIES = ((1e-4, 0.0), (0.0, 1.0), (1e-3, 0.0))  # (fuzzy tolerance, nudge) of the booleans tried again
 NUDGE_MM = np.array([3.1e-3, -2.3e-3, 1.7e-3])
-THICK_MM = 0.02  # what a retry finds counts by itself from this mean thickness (5 times the nudge)
-CLEAR_MM = 0.1  # parts that this move brings clear of each other overlap by no more than it
+SLIVER = 5.0  # a piece found by a retry counts from this many times the retry's own nudge or tolerance in mean thickness
+TOUCH_FLOOR_MM = 0.005  # an overlap known to be no deeper than this is a touch
+CLEAR_MM = 0.1  # the furthest a part is moved to see whether the two come clear
+SURE_MM = 1e-4  # they are clear when the kernel puts them further apart than this
+HALVINGS = 5  # of the way from TOUCH_FLOOR_MM to CLEAR_MM, to find the least move that clears them
 DIRECTIONS = 12  # normals of a mesh overlap tried as ways to clear it, besides the axes
 
 
@@ -76,8 +83,9 @@ class Part:
 @dataclass
 class Overlap:
     """What two solids share. status: "overlap" (volume_mm3 is what they share), "touch" (nothing
-    deeper than below_mm; volume_mm3 is 0), "apart" (their boxes do not meet) or "unknown" (volume_mm3
-    is NaN, `why` says what went wrong). approximate: measured on fine meshes, not by the kernel."""
+    deeper than below_mm; volume_mm3 is 0), "apart" (their boxes do not meet), "bounded" (whether they
+    overlap is not known, only that it is by at most below_mm) or "unknown"; for the last two volume_mm3 is
+    NaN and `why` says what went wrong. approximate: measured on fine meshes, not by the kernel."""
 
     a: Part
     b: Part
@@ -92,6 +100,11 @@ class Overlap:
     @property
     def overlapping(self) -> bool:
         return self.status == "overlap"
+
+    @property
+    def measured(self) -> bool:
+        """Is it known whether they overlap?"""
+        return self.status not in ("bounded", "unknown")
 
     def corners(self) -> tuple[np.ndarray, np.ndarray]:
         """(corners of the shared solid, normals of the faces that bound it), from the meshes."""
@@ -135,9 +148,9 @@ class Overlap:
                                   lambda v: meshsolid.shared_volume(A + v, B) <= tol, *box, self.centre())
 
 
-def between(a, b, *, volume_tol_mm3: float = 1e-3, clear=None) -> Overlap:
+def between(a, b, *, volume_tol_mm3: float = 1e-3, mover=None) -> Overlap:
     """What two solids share, as the module says. a, b: shapes, or Parts that keep their meshes.
-    clear(v): is a, moved by v, wholly apart from b (default: by the kernel's distance)?"""
+    mover: moves a and measures its distance to b (default: Mover, on the shapes themselves)."""
     from jig.audit import geom, meshsolid
 
     a, b = (x if isinstance(x, Part) else Part(geom.unwrap(x)) for x in (a, b))
@@ -151,7 +164,7 @@ def between(a, b, *, volume_tol_mm3: float = 1e-3, clear=None) -> Overlap:
                 return Overlap(a, b, "overlap", v, approximate=True)
             if said == "touch":
                 return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_BOUND_MM, approximate=True)
-        return _or_touch(a, b, clear, "one part is known only as a mesh")
+        return _or_bound(a, b, mover, "one part is known only as a mesh")
     elif geom.boxes_apart(a.shape, b.shape, 1.0):
         return Overlap(a, b, "apart", 0.0)
     first = geom.boolean_common(a.shape, b.shape)
@@ -167,46 +180,123 @@ def between(a, b, *, volume_tol_mm3: float = 1e-3, clear=None) -> Overlap:
         return Overlap(a, b, "overlap", first.volume_mm3, first.shape)
     for fuzzy, nudge in RETRIES:
         c = geom.boolean_common(a.shape, geom.translated(b.shape, nudge * NUDGE_MM) if nudge else b.shape, fuzzy_mm=fuzzy)
-        if (want is not None and _agrees(c, want)) or (want is None and c.proven and c.volume_mm3 > volume_tol_mm3 and _thickness(c.shape) >= THICK_MM):
+        if want is not None and _agrees(c, want):
             return Overlap(a, b, "overlap", c.volume_mm3, c.shape)
+        if want is None and c.proven and c.volume_mm3 > volume_tol_mm3:
+            own = max(fuzzy, nudge * float(np.linalg.norm(NUDGE_MM)))
+            v, shape = _thick_pieces(c.shape, max(SLIVER * own, TOUCH_FLOOR_MM))
+            if v > volume_tol_mm3:
+                return Overlap(a, b, "overlap", v, shape)
     if want is not None:
         return Overlap(a, b, "overlap", want, approximate=True, why=first.why or "the kernel's boolean found nothing")
-    return _or_touch(a, b, clear, first.why or "the kernel's boolean found nothing")
+    return _or_bound(a, b, mover, first.why or "the kernel's boolean found nothing")
 
 
-def _or_touch(a: Part, b: Part, clear, why: str) -> Overlap:
-    """Neither the boolean nor the meshes could tell: a touch when a small move brings the parts clear, else unknown."""
-    if clear is None:
-        clear = lambda v: _kernel_clear(a, b, v)
+def _or_bound(a: Part, b: Part, mover, why: str) -> Overlap:
+    """Neither the boolean nor the meshes could tell: the least move that brings the parts clear bounds it."""
+    x = _least_clearing_move(mover or Mover(a, b))
+    if x is not None and x <= TOUCH_FLOOR_MM:
+        return Overlap(a, b, "touch", 0.0, below_mm=TOUCH_FLOOR_MM)
+    why = f"{why}, and " + ("a part has no closed mesh to check it with" if a.mesh is None or b.mesh is None else
+                            "the parts' meshes can neither show an overlap nor rule one out")
+    return Overlap(a, b, "unknown" if x is None else "bounded", float("nan"), below_mm=x, why=why)
+
+
+def _least_clearing_move(m) -> float | None:
+    """The shortest move found that brings the parts wholly clear, at most CLEAR_MM; None: none does. The
+    move tried is longer by SURE_MM, the distance that has to be left after it."""
     ways: list[np.ndarray] = []
-    for x in [*a.axes, *b.axes]:
-        n = x / np.linalg.norm(x)
-        if not any(abs(abs(float(n @ w)) - 1.0) < 1e-6 for w in ways):
-            ways.append(n)
-    if any(clear(sign * CLEAR_MM * n) for n in ways for sign in (1.0, -1.0)):
-        return Overlap(a, b, "touch", 0.0, below_mm=CLEAR_MM)
-    return Overlap(a, b, "unknown", float("nan"), why=f"{why}, and " + (
-        "a part has no closed mesh to check it with" if a.mesh is None or b.mesh is None else "the parts' meshes can neither show an overlap nor rule one out"))
+    for x in m.directions():
+        n = np.asarray(x, dtype=float) / max(float(np.linalg.norm(x)), 1e-12)
+        if np.linalg.norm(n) > 0.5 and not any(float(n @ w) > 1.0 - 1e-9 for w in ways):
+            ways += [n, -n]
+    clear = lambda n, x: m.distance(n * (x + SURE_MM)) > SURE_MM
+    if any(clear(n, TOUCH_FLOOR_MM) for n in ways):
+        return TOUCH_FLOOR_MM
+    best = None
+    for n in ways:
+        hi = CLEAR_MM if best is None else best
+        if not clear(n, hi):
+            continue  # not better than the best so far
+        lo = TOUCH_FLOOR_MM
+        for _ in range(HALVINGS):
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if clear(n, mid) else (mid, hi)
+        best = hi
+    return best
 
 
-def _kernel_clear(a: Part, b: Part, v: np.ndarray) -> bool:
-    from jig.audit import geom
+class Mover:
+    """Part a moved by a vector, against part b where it is."""
 
-    if a.shape is None or b.shape is None:
-        return False
-    A = geom.translated(a.shape, v)
-    try:
-        return geom.distance(A, b.shape).distance_mm > 1e-4 and not geom.holds(A, b.shape) and not geom.holds(b.shape, A)
-    except RuntimeError:
-        return False
+    def __init__(self, a: Part, b: Part) -> None:
+        self.a, self.b = a, b
+
+    def directions(self) -> list[np.ndarray]:
+        from jig.audit import geom
+
+        out = [*self.a.axes, *self.b.axes]
+        if self.a.shape is None or self.b.shape is None:
+            return out
+        try:
+            d = geom.distance(self.a.shape, self.b.shape)
+        except RuntimeError:
+            return out
+        return geom.normals_at(self.a.shape, d.point_a) + geom.normals_at(self.b.shape, d.point_b) + out
+
+    def distance(self, v: np.ndarray) -> float:
+        """0 as well when it is not known, or when one part is inside the other."""
+        from jig.audit import geom
+
+        if self.a.shape is None or self.b.shape is None:
+            return 0.0
+        A = geom.translated(self.a.shape, v)
+        try:
+            d = geom.distance(A, self.b.shape).distance_mm
+        except RuntimeError:
+            return 0.0
+        return 0.0 if d > SURE_MM and (geom.holds(A, self.b.shape) or geom.holds(self.b.shape, A)) else d
 
 
-def _thickness(shape) -> float:
-    """Mean thickness (twice the volume over the surface) of the thickest separate piece of a shared solid."""
+class _Placed(Mover):
+    """The same for two occurrences of the audited snapshot, by the contact stages (jig.audit.contact)."""
+
+    def __init__(self, ctx, a: str, b: str, Pa: np.ndarray, Pb: np.ndarray) -> None:
+        self.ctx, self.ids, self.P = ctx, (a, b), (Pa, Pb)
+
+    def directions(self) -> list[np.ndarray]:
+        from jig.audit import contact
+
+        out = [*self.P[0][:3, :3].T, *self.P[1][:3, :3].T]
+        r = contact.contact(self.ctx, *self.ids, *self.P)
+        return contact.normals_at(self.ctx, self.ids[0], self.P[0], r.get("point_a")) + contact.normals_at(self.ctx, self.ids[1], self.P[1], r.get("point_b")) + out
+
+    def distance(self, v: np.ndarray) -> float:
+        from jig.audit import contact
+
+        M = self.P[0].copy()
+        M[:3, 3] += v
+        r = contact.contact(self.ctx, *self.ids, M, self.P[1])
+        return r["lower_bound_mm"] if r.get("apart") else r.get("distance_mm", 0.0)  # "inside" is a distance of 0
+
+
+def _thick_pieces(shape, least_mm: float) -> tuple[float, object]:
+    """(volume, compound) of the separate pieces of a shared solid whose mean thickness, twice the volume over
+    the surface, is at least least_mm. Each piece by itself: a sliver beside a real overlap hides nothing."""
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
     from jig.audit import geom
     from jig.snapshot.geometry import area
 
-    return max((2.0 * geom.volume(x) / max(area(x), 1e-12) for x in geom.solids(shape)), default=0.0)
+    comp, bld, v = TopoDS_Compound(), BRep_Builder(), 0.0
+    bld.MakeCompound(comp)
+    for x in geom.solids(shape):
+        vx = geom.volume(x)
+        if 2.0 * vx / max(area(x), 1e-12) >= least_mm:
+            bld.Add(comp, x)
+            v += vx
+    return v, comp
 
 
 def _agrees(c, want: float) -> bool:
@@ -251,13 +341,5 @@ def part_of(ctx, occ_id: str, P: np.ndarray) -> Part:
 
 def overlap(ctx, a: str, b: str, Pa: np.ndarray | None = None, Pb: np.ndarray | None = None) -> Overlap:
     """What two occurrences share, in the saved pose or at the given placements."""
-    from jig.audit import contact
-
     Pa, Pb = ctx.placement(a) if Pa is None else Pa, ctx.placement(b) if Pb is None else Pb
-
-    def clear(v) -> bool:  # beyond the contact tolerance, and neither inside the other
-        M = Pa.copy()
-        M[:3, 3] += v
-        return bool(contact.contact(ctx, a, b, M, Pb).get("apart"))
-
-    return between(part_of(ctx, a, Pa), part_of(ctx, b, Pb), volume_tol_mm3=ctx.opt.volume_tol_mm3, clear=clear)
+    return between(part_of(ctx, a, Pa), part_of(ctx, b, Pb), volume_tol_mm3=ctx.opt.volume_tol_mm3, mover=_Placed(ctx, a, b, Pa, Pb))

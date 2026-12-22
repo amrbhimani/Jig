@@ -516,7 +516,8 @@ class Ctx:
                 info.detail = {"not_run": True}
             elif ov is not None and math.isnan(ov["overlap_mm3"]):  # neither the kernel nor the meshes can tell
                 info.unmeasured = "overlap"
-                info.detail = {"seconds": 0.0, "failed": True, "why": ov.get("why") or "the kernel could not compute it"}
+                info.detail = {"seconds": 0.0, "failed": True, "why": ov.get("why") or "the kernel could not compute it",
+                               **({"below_mm": ov["below_mm"]} if ov.get("below_mm") is not None else {})}  # at most this deep, if they overlap
             elif ov is not None:
                 info.overlap_mm3 = ov["overlap_mm3"]
                 info.approximate = bool(ov.get("approximate")) and info.overlapping

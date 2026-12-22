@@ -57,7 +57,7 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                 else:
                     d = geom.distance(sa, sb)
                 o = shared.overlap(ctx, a, b, place[a], place[b]) if d.distance_mm <= 1e-7 else None
-                vol = 0.0 if o is None else None if o.status == "unknown" else o.volume_mm3  # None: not proven
+                vol = 0.0 if o is None else None if not o.measured else o.volume_mm3  # None: not proven
             except RuntimeError:  # geom.distance: the kernel found no answer
                 failed.append((a, b))
                 continue

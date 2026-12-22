@@ -124,8 +124,8 @@ def _overlap_volume(a, b) -> dict:
     from jig.audit import shared
 
     o = shared.between(a, b, volume_tol_mm3=EPS)
-    if o.status == "unknown":
-        return {"overlap_volume_mm3": None, "reason": o.why}
+    if not o.measured:
+        return {"overlap_volume_mm3": None, "reason": o.why, **({"overlap_at_most_mm": o.below_mm} if o.below_mm is not None else {})}
     return {"overlap_volume_mm3": o.volume_mm3, "touching_only": not o.overlapping,
             **({"approximate": True} if o.approximate and o.overlapping else {}),
             **({"overlap_below_mm": o.below_mm} if o.below_mm is not None else {})}

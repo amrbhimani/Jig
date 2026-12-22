@@ -79,7 +79,8 @@ line in the README again.
 - Every check now goes through one function that never changes its inputs and, when the kernel finds
   nothing or is not sure, asks fine closed meshes of the two parts. A certain overlap is reported,
   marked approximate when only the meshes can measure it; a contact says how deep an overlap is ruled out
-  (`overlap_below_mm`, 0.17 mm); and what cannot be told is unknown, never clear.
+  (`overlap_below_mm`: 0.005 mm where a move of that size frees the parts, 0.17 mm where only their meshes
+  tell); and what cannot be told is unknown, never clear, with the most it can be where that is known.
 - Two faces whose distance the kernel cannot measure no longer make their parts "apart".
 
 ### Fixed: `jig audit --focus` with a subassembly (2026-12-21)
