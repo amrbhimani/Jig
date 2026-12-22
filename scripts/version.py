@@ -44,6 +44,8 @@ SEMVER = re.compile(r"^\d+\.\d+\.\d+([.-]?(a|b|rc|dev)\d+)?$")
 INIT_RE = re.compile(r'^__version__ = "([^"]+)"', re.MULTILINE)
 LOCK_RE = re.compile(r'(\[\[package\]\]\nname = "' + DIST + r'"\nversion = ")([^"]+)(")')
 JSON_VERSION_RE = re.compile(r'("version"\s*:\s*")[^"]+(")')
+README = ROOT / "README.md"
+README_RE = re.compile(r"\b([Vv]ersion )(\d+\.\d+\.\d+)")  # the number readers see
 PIN_RE = re.compile(r"github\.com/amrbhimani/Jig@([^#\"}]+)#subdirectory=engine")
 
 
@@ -103,6 +105,9 @@ def check(tag: str | None) -> list[str]:
             problems.append(f"{where}: no version found (expected {v})")
         elif got != v and not got.startswith("(read from"):
             problems.append(f"{where}: {got} (expected {v})")
+    if README.exists():
+        for got in sorted({m[2] for m in README_RE.finditer(README.read_text("utf-8"))} - {v}):
+            problems.append(f"README.md: says version {got} (expected {v})")
     if tag is not None:
         if tag != f"v{v}":
             problems.append(f"tag {tag} does not match the version: expected v{v}")
@@ -150,6 +155,12 @@ def set_version(v: str) -> list[str]:
         if new != text:
             path.write_text(new, encoding="utf-8")
             changed.append(path.relative_to(ROOT).as_posix())
+    if README.exists():
+        text = README.read_text(encoding="utf-8")
+        new = README_RE.sub(rf"\g<1>{v}", text)
+        if new != text:
+            README.write_text(new, encoding="utf-8")
+            changed.append("README.md")
     for path, refs in pins().items():
         if any(ref != f"v{v}" for ref in refs):
             text = path.read_text(encoding="utf-8")

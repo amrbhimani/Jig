@@ -1,5 +1,7 @@
 # Jig
 
+**Version 0.1.0**
+
 Jig is an engineering partner for robot design that runs inside Claude Code. It reads your whole
 robot out of Autodesk Fusion, audits it, talks through design choices using real numbers, builds
 new parts without opening Fusion, checks them against a written brief, shows you pictures, and can
