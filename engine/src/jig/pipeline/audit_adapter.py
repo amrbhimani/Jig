@@ -61,7 +61,7 @@ def is_unmeasured(u: dict) -> bool:
 
 def not_swept(u: dict) -> bool:
     """A slide with an open end: the audit has no range to sweep it over, so it did not. (A turning
-    joint with no limits is swept a full turn.)"""
+    joint with no limits is swept a full turn against a part in focus, so against every new part.)"""
     return u.get("kind") == "joint_no_limits" and bool((u.get("numbers") or {}).get("not_swept"))
 
 
