@@ -1,7 +1,12 @@
 """Poses given by the caller (run(..., poses=[...])): each is checked exactly at the values given,
 like the saved pose, for overlaps and for clearance below the floor between parts that move
 relative to each other (moved and still, or moved differently by two joints). Runs in addition to
-the audit's own sampling, so a pose the caller names is never only approached by a sample near it."""
+the audit's own sampling, so a pose the caller names is never only approached by a sample near it.
+
+A pair that touches or overlaps in the saved pose is checked too, for clashes only (it is joined, so
+a small gap says nothing): once one part has moved, the other may be deep inside it. It is reported
+unless the overlap is the saved pose's own: in the same place, no larger and reaching no further. A pair whose shared
+volume (jig.audit.shared) or distance cannot be told is an unknown."""
 
 from __future__ import annotations
 
@@ -13,11 +18,13 @@ from jig.snapshot.bvh import BVH
 
 
 def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
-    from jig.audit import geom
+    from jig.audit import contact, geom, shared
     from jig.audit.checks.clearance import bridge, pass_through
 
     rows = []
     late: list[tuple[str, str]] = []  # not measured before the deadline
+    failed: list[tuple[str, str]] = []  # the kernel could not compute it
+    unsure: list[tuple[str, str]] = []  # not measured in the saved pose either
     saved = ctx.pairs()
     for pose in poses:
         ids, lo, hi = ctx.boxes(pose)
@@ -26,34 +33,52 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
         bridged = []
         moved = {o for o in ids if group[o] != 0}
         tree = BVH(lo, hi)
-        n = 0
+        n = n_joined = same = 0
         for i, j in tree.pairs(max(ctx.opt.floor_mm, ctx.opt.preferred_mm)):
             a, b = sorted((ids[i], ids[j]))
             if group[a] == group[b]:
                 continue  # moved together (or both still): their clearance is that of the saved pose
             p = saved.get((a, b))
-            if p is not None and (p.touching or p.overlapping):
-                continue
+            joined = p is not None and (p.touching or p.overlapping)
             if not ctx.in_focus([a, b]):
                 continue
             if ctx.past_stop():
                 late.append((a, b))
                 continue
+            if p is not None and p.unmeasured:  # whether they are joined is not known, nor how long this would take
+                unsure.append((a, b))
+                continue
             n += 1
+            n_joined += joined
             sa, sb = ctx.shape(a, pose), ctx.shape(b, pose)
-            d = geom.distance(sa, sb)
-            vol = geom.common(sa, sb)[0] if d.distance_mm <= 1e-7 else 0.0
-            ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
-            if vol > ctx.opt.volume_tol_mm3:
-                _, shp = geom.common(sa, sb)
-                dep = geom.overlap_depth(sa, sb, shp)
+            try:
+                if joined:  # only whether they meet: cheap when they have moved apart
+                    d = contact.distance(ctx, a, b, place[a], place[b], ctx.opt.contact_tol_mm)
+                else:
+                    d = geom.distance(sa, sb)
+                o = shared.overlap(ctx, a, b, place[a], place[b]) if d.distance_mm <= 1e-7 else None
+                vol = 0.0 if o is None else None if o.status == "unknown" else o.volume_mm3  # None: not proven
+            except RuntimeError:  # geom.distance: the kernel found no answer
+                failed.append((a, b))
+                continue
+            if vol is None:
+                failed.append((a, b))
+            if not joined:
+                ctx.note_closest(a, b, d.distance_mm, pose, d.point_a, d.point_b)
+            if vol is not None and vol > ctx.opt.volume_tol_mm3:
+                if joined and _as_saved(ctx, p, o, place[a], place[b]):
+                    same += 1
+                    continue
+                dep = o.depth()
+                flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
                 report.findings.append(
-                    finding("interference", "blocker", "measured", [a, b], [ctx.name(a), ctx.name(b)],
-                            f"In {ctx.pose_label(pose)}, {ctx.label(a)} overlaps {ctx.label(b)}: {vol:.1f} mm³, {dep.depth_mm:.2f} mm deep.",
+                    finding("interference", "warning" if flexible else "blocker", "measured", [a, b], [ctx.name(a), ctx.name(b)],
+                            f"In {ctx.pose_label(pose)}, {ctx.label(a)} overlaps {ctx.label(b)}: {vol:.1f} mm³, {dep.depth_mm:.2f} mm deep"
+                            + (" (a flexible part: check it is meant to deform)." if flexible else "."),
                             pose=pose, numbers={"overlap_volume_mm3": vol, "overlap_depth_mm": dep.depth_mm}, limit={"overlap_volume_mm3": 0.0},
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=dep.depth_mm,
                             draw={"segment": [dep.point_from.tolist(), dep.point_to.tolist()], "label": f"overlap {dep.depth_mm:.2f} mm", "focus": [a, b], "pose": pose, "overlap": True}))
-            elif d.distance_mm < ctx.opt.floor_mm and d.distance_mm > ctx.opt.contact_tol_mm:
+            elif not joined and d.distance_mm < ctx.opt.floor_mm:
                 # a shaft turning in the bore its bearing fills (measured in this pose, as the
                 # clearance check does in the saved pose): the gap is by design, not a clearance
                 pt = pass_through(ctx, a, b, place[a], place[b])
@@ -67,7 +92,8 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
                             pose=pose, numbers={"clearance_mm": d.distance_mm}, limit={"clearance_mm": ctx.opt.floor_mm},
                             hidden_involved=ctx.hidden(a) or ctx.hidden(b), size=ctx.opt.floor_mm - d.distance_mm,
                             draw={"segment": [d.point_a.tolist(), d.point_b.tolist()], "label": f"{d.distance_mm:.2f} mm", "focus": [a, b], "pose": pose}))
-        rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n, "bridged_pass_through": bridged})
+        rows.append({"pose": pose, "moved_parts": len(moved), "pairs_tested": n, "bridged_pass_through": bridged,
+                     "joined_pairs_tested": n_joined, "overlaps_as_in_saved_pose": same})
     if late:
         ctx.note_cut("pairs in named poses", len(late))
         parts = sorted({p for ab in late for p in ab})
@@ -75,7 +101,44 @@ def run(ctx: Ctx, report, enabled: set[str], poses: list[dict]) -> None:
             "interference", "pose_pairs_not_measured",
             f"{len(late)} pairs of parts close together in the named or given poses were not measured: deadline. Clashes there are possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"pairs": len(late)}, reason="not measured: deadline"))
+    for pairs, what, reason in (
+            (sorted(set(failed)), "the geometry kernel could not compute whether", "distance or shared-volume calculation failed"),
+            (sorted(set(unsure)), "it was not measured (nor in the saved pose, where their check did not finish) whether", "not measured in the saved pose either")):
+        if not pairs:
+            continue
+        parts = sorted({p for ab in pairs for p in ab})
+        a, b = pairs[0]
+        more = f" (and {len(pairs) - 1} more pairs)" if len(pairs) > 1 else ""
+        report.unknowns.append(unknown(
+            "interference", "pose_pairs_not_measured",
+            f"In the named or given poses {what} {ctx.label(a)} and {ctx.label(b)}{more} "
+            f"overlap. A clash there is possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], numbers={"pairs": len(pairs)},
+            reason=reason))
     report.checked["given_poses"] = rows
+
+
+SAME_MM = 0.05  # an overlap that reaches this much further than in the saved pose is another one
+
+
+def _as_saved(ctx: Ctx, p, o, Pa, Pb) -> bool:
+    """Is this overlap the one the pair has in the saved pose? No larger, and reaching no further in
+    any direction, seen from the robot, from one part or from the other (a press fit's ring stays
+    with its bore while the shaft slides through). Not judged by how far the parts must move to come
+    clear: for a ring that depends on how much shaft is left beyond it."""
+    if not p.overlapping or o.volume_mm3 > p.overlap_mm3 * 1.02 + ctx.opt.volume_tol_mm3:
+        return False
+    was, now = ctx.overlap_points(p), o.points()
+    if not len(was) or not len(now):
+        return False
+    lo, hi = was.min(axis=0), was.max(axis=0)
+    for m in (np.eye(4), Pa @ np.linalg.inv(ctx.placement(p.a)), Pb @ np.linalg.inv(ctx.placement(p.b))):
+        back = np.linalg.inv(m)
+        moved = now @ back[:3, :3].T + back[:3, 3]
+        lo1, hi1 = moved.min(axis=0), moved.max(axis=0)
+        if np.all(lo1 >= lo - SAME_MM) and np.all(hi1 <= hi + SAME_MM):
+            return True
+    return False
 
 
 def motion_groups(ctx: Ctx, ids, pose) -> dict[str, int]:

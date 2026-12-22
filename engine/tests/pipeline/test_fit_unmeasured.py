@@ -34,6 +34,7 @@ REASONS = [
     ("sweeps_not_run", "motion", "not measured: deadline", ("lift",)),
     ("sweep_not_finished", "motion", "motion sweep stopped at its limit", ("lift",)),
     ("sweep_boolean_failed", "motion", "shared-volume boolean failed during the sweep", ("lift",)),
+    ("overlapping_pair_not_swept", "motion", "the parts overlap in the saved pose", ("lift",)),
     ("clearances_not_measured", "clearance", "not measured: deadline", ("lift",)),
     ("combined_searches_not_run", "combined", "not measured: deadline", ("lift",)),
     ("combined_search_not_finished", "combined", "combined search stopped short", ("lift",)),

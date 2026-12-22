@@ -186,8 +186,9 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
         shape = ctx.shape(belt)
         runs = [("whole belt", shape)]
         entry = {"belt": belt, "pulleys": pulleys, "runs": []}
-        if len(pulleys) == 2:
-            (c1, ax1, _), (c2, _ax2, _) = pulley_axis(ctx, pulleys[0]), pulley_axis(ctx, pulleys[1])
+        axes = [pulley_axis(ctx, p) for p in pulleys]
+        if len(pulleys) == 2 and None not in axes:
+            (c1, ax1, _), (c2, _ax2, _) = axes
             n = np.cross(ax1, c2 - c1)
             if np.linalg.norm(n) > 1e-6:
                 n = n / np.linalg.norm(n)
@@ -197,9 +198,11 @@ def _belts(ctx: Ctx, report, floor: float, pref: float, excluded: dict) -> list[
                 for sgn in (1.0, -1.0):
                     part = geom.boolean_common(shape, geom.half_space_box(c1, sgn * n)).shape
                     runs.append((_run_name(sgn * n), part))
-                if any(part is None for _, part in runs):  # the kernel could not split it
-                    runs = [("belt", shape)]
-                    entry["runs_note"] = "the belt could not be split into its runs: measured whole"
+                if any(part is None for _, part in runs):  # the kernel could not cut it: the belt whole, never a run left out
+                    runs = [("whole belt", shape)]
+                    entry["runs_note"] = "the belt could not be split into its runs"
+        elif len(pulleys) == 2:
+            entry["runs_note"] = "a pulley has no round face to read its axis from: runs not split"
         else:
             entry["runs_note"] = f"{len(pulleys)} pulleys touch the belt: runs not split"
         touching = set(ctx.contacts_of(belt))

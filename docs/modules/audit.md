@@ -188,7 +188,8 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
      near it. A part imported as a mesh (mesh-only) is its own triangles: between two such parts
      the triangle distance is the answer.
   3. Containment: surfaces that never meet are apart unless one part lies wholly inside the
-     other (point-in-solid test when one part's box lies inside the other's).
+     other (point-in-solid test for each solid whose own extreme points all lie in the other's box; when only
+     some of a part's solids are inside, the shared volume is measured).
   4. Overlap of parts at zero distance: `jig.audit.shared` (next section).
   Pairs of the same two components in the same relative placement are checked once. Each pair's
   distance check and its overlap boolean run in worker processes under a CPU-time limit
@@ -199,8 +200,20 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   process together) after a task drops its geometry caches, and is replaced if that does not
   bring it under (fewer workers when the budget cannot give each 0.5 GB). If the workers and the main
   process pass 3.5 GB while tasks run, the largest worker is stopped and its task runs again at the
-  end with nothing beside it; one that does not fit even so is cut off like one past its time. The
-  main process drops its own geometry before workers start when it holds over a quarter of that. `checked.interference.pair_stage`
+  end with nothing beside it; one that does not fit even so is cut off like one past its time. Memory is
+  counted as what each process holds, in RAM, compressed or swapped out (macOS: physical footprint;
+  Linux: its own resident pages plus swapped ones, without the library files it maps; Windows: private bytes), and looked at every 0.1 s while tasks run.
+  The main process drops its own geometry before workers start when it holds over a quarter of the
+  limit. Tasks that run in the main process (`workers=1`, an overlay) have no memory limit. `checked.run.worker_processes`
+  counts the workers started, retired, stopped for memory, run again alone, stopped at their limit and
+  lost; `checked.run.memory` says how memory was counted, and why when the system did not give the
+  footprint and the resident size had to do. A
+  worker process that is killed or crashes costs only the task it had: that is an unknown which says
+  the process ended, with its signal or exit code, and the audit goes on. An error raised inside a task (a
+  bug in Jig, a kernel failure, no memory) also costs only that task: an unknown with the error's type,
+  file and line. They are counted in `checked.task_errors` (with the traceback) and in the reply's
+  `task_errors`; the same error in more than a quarter of a stage's tasks is `internal_error`, near the
+  top of the reply. `JIG_DEBUG=1` raises instead. `checked.interference.pair_stage`
   has the counts and the CPU seconds of each stage.
 - Floating parts: the coarse meshes give each loose group's few possible nearest parts; those gaps
   are then measured exactly, each within `exact_cap_s` and all within 60 s of CPU per worker. A gap
@@ -221,6 +234,20 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   `exact_cap_s` (200 s by default). One stopped there, or a combined search that used its
   4,000 distance evaluations without settling, is an unknown (`sweep_not_finished`,
   `combined_search_not_finished`, grouped by joint(s) and the two components), never a pass.
+- **A calculation that fails is an unknown, not "no clash".** A shared volume the kernel cannot
+  compute makes the pair unknown unless a clash is measured anyway: `overlap_not_measured`,
+  `sweep_boolean_failed`, `pose_pairs_not_measured`, and `combined_search_not_finished` with the
+  reason "shared-volume boolean failed during the combined search". The combined search descends
+  into its 20 nearest leaves and splits every other leaf that could hold a clash until one is found or
+  excluded, with as many evaluations again as the search; leaves left over also make it unfinished
+  (two parts that pass a fraction of a millimetre apart over a wide range of both joints: their
+  clearance is reported too). `checked.combined.not_settled` lists those pairs. Joined parts are measured at the
+  leaf's centre and corners, so a clash of two joined parts smaller than that spacing (2 mm of
+  travel) can still be missed.
+- A pair that overlaps in the saved pose without being a clash there (a press fit, a thread) is not
+  swept; unless the joint only turns it about its own axis, that is the unknown
+  `overlapping_pair_not_swept`. An unknown that lists only the first parts (20 or 40) gives their
+  number in `numbers.parts`.
 - The motion sweeps together, and apart the combined searches, may use `motion_budget_s` of CPU
   on each worker (default 600 s, the spec's 10 minutes; `--motion-budget-s`, 0 for no limit).
   Sweeps run cheapest first (pairs apart in the saved pose before pairs touching, then by the
@@ -280,7 +307,12 @@ middle, and if one is an overlap the sweep is walked again asking everywhere.
   the audit's own words).
 - Given poses: two parts are moved relative to each other in a pose when their placements
   changed differently (not when their boxes changed: a round shaft turning keeps its box). Parts
-  that move together keep their saved-pose relation and are not re-measured.
+  that move together keep their saved-pose relation and are not re-measured. A pair that touches or
+  overlaps in the saved pose is checked for clashes only, and reported unless the overlap is the
+  saved one: in the same place, no larger, and reaching no further (0.05 mm). Parts that come into contact in the
+  pose without sharing volume are a clearance of 0.
+- A slide with an open end is not swept; its `joint_no_limits` has `numbers.not_swept`, and the fit
+  stage takes a clearance that slide can reach as unknown.
 
 ## Errors
 

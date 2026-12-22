@@ -125,7 +125,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                        f"{check}. Their boxes come within {ctx.opt.contact_tol_mm} mm.")
         parts = sorted({p for i in infos for p in (i.a, i.b)})
         report.unknowns.append(unknown("interference", f"{what}_not_measured", summary, parts=parts[:40], names=[ctx.name(p) for p in parts[:40]],
-                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check stopped at its limit"))
+                                       numbers={"time_limit_s": secs, "pairs": len(infos)}, reason=f"exact {what} check {'stopped at its limit' if why.startswith(('ran past', 'needed more')) else why}"))
     if not_run:
         parts = sorted({p for i in not_run for p in (i.a, i.b)})
         n = {w: sum(1 for i in not_run if i.unmeasured == w) for w in ("contact", "overlap")}
@@ -158,8 +158,11 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
 
 
 def depth_task(ctx: Ctx, task) -> dict | None:
-    """The overlap's depth and centre for a clash (in a worker: many booleans)."""
-    from jig.audit import shared
+    """The overlap's depth and centre for a clash (in a worker: many booleans), and the (volume, surface
+    area) of each separate piece of it (none when only the parts' meshes could measure it). None when it is
+    not proven here: the clash keeps its volume and has no depth."""
+    from jig.audit import geom, shared
+    from jig.snapshot.geometry import area
 
     a, b = task
     o = shared.overlap(ctx, a, b)
@@ -167,7 +170,9 @@ def depth_task(ctx: Ctx, task) -> dict | None:
         return None
     dep, centre = o.depth(), o.centre()
     return {"depth_mm": dep.depth_mm, "direction": dep.direction.tolist(), "point_from": dep.point_from.tolist(),
-            "point_to": dep.point_to.tolist(), "exact": dep.exact, "centre": np.asarray(centre).tolist()}
+            "point_to": dep.point_to.tolist(), "exact": dep.exact and not o.approximate,
+            "solids": [(geom.volume(x), area(x)) for x in geom.solids(o.shape)] if o.shape is not None else [],
+            "centre": np.asarray(centre).tolist()}
 
 
 def _fit_numbers(info) -> dict:

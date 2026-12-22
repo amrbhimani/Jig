@@ -71,6 +71,20 @@ under a second.
 
 ### The plugin's engine does not start in Claude Code
 
+If this is the first start, Claude Code may have stopped waiting (30 seconds) while the engine was still
+downloading. Install the engine first
+([getting started, step 2](getting-started.md#2-install-the-jig-engine)), then open `/mcp` in Claude
+Code and choose **Reconnect** for Jig. On a slow computer, also give servers more time: put this in
+`~/.claude/settings.json` (in milliseconds) and start Claude Code again:
+
+```json
+{ "env": { "MCP_TIMEOUT": "180000" } }
+```
+
+If `git --version` prints nothing, install git: uv needs it to download the engine.
+
+Otherwise:
+
 The plugin starts the engine with `uvx`, so uv must be on the PATH that Claude Code sees. Check
 with the doctor's `mcp` line, and run `jig mcp` in a terminal: it should wait silently (it talks
 to Claude Code over its input and output); press Ctrl+D to stop it (on Windows, Ctrl+Z then Enter).
@@ -235,7 +249,9 @@ MCP server the reply comes back as a normal result, not a tool error.
 ## Memory
 
 A whole-robot audit took about 2.4 GB in all on the 100-part test robot with 4 worker processes, the
-largest under 0.6 GB of it. The audit keeps itself under 3.5 GB. Pictures of a 1,000-part robot
+largest under 0.6 GB of it. The audit has a 3.5 GB limit,
+but on a Mac it does not count memory that macOS has compressed: on a real robot of about 2,000
+occurrences one worker reached 13 GB. Pictures of a 1,000-part robot
 about 1.5 GB. Only 16 GB machines have been measured. On an 8 GB laptop, close other programs,
 and audit one area with `--focus` if a whole-robot audit runs out of memory. The audit uses several
 worker processes; set the environment variable `JIG_WORKERS` to a small number, such as 2, to use
@@ -248,16 +264,15 @@ a pass. On a large robot, audit a few parts at a time with `--focus`, or give th
 with `--motion-budget-s 1800`. If the reply has `cut_off`, the whole audit ran into its deadline (55
 minutes): `--deadline-s 7200` gives it two hours, `--deadline-s 0` no limit.
 
-`--focus` takes the id of one part, as `jig snapshot tree` prints it, and can be repeated:
+`--focus` takes an id as `jig snapshot tree` prints it, and can be repeated. The id of a
+subassembly stands for every part under it:
 
 ```bash
-jig audit robot/snapshot --focus "Lift:1+Lift Carriage:1" --focus "Lift:1+Lift Top Block:1"
+jig audit robot/snapshot --focus "Lift:1" --out robot/lift-audit.json
 ```
 
-<!-- Remove this paragraph when the audit's --focus fix (a subassembly id covers its parts) is merged. -->
-Name every part you mean. The id of a subassembly, such as `Lift:1`, is accepted but does not include the
-parts inside it, so the audit then finds nothing about them. A focused audit replaces
-`audit-report.json` unless you give it another path with `--out`.
+`jig snapshot measure robot/snapshot find Carriage` finds an id from part of its name. A focused
+audit replaces `audit-report.json` unless you give it another path with `--out`.
 
 ## Still stuck
 

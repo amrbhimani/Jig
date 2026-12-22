@@ -7,7 +7,10 @@ dropped when its centre distance exceeds the most the parts can move within the 
 point-speed bound times the cell's half-width); otherwise it is split until a point moves less
 than `combined_resolution_mm` (2 mm) across it. Cells whose centre overlaps are clashes. Leaves
 that come close but do not overlap are searched locally, so a clash smaller than a cell is not
-missed for want of a sample at its centre. The worst pose maximises the shared volume; the clash
+missed for want of a sample at its centre, and so are leaves where the parts touch. A leaf that could
+hold a clash and was not settled (the kernel could not compute the shared volume there, or the
+search ran out of evaluations first) makes the pair an unknown, unless a clash is found anyway.
+The worst pose maximises the shared volume; the clash
 range of each joint is found by bisection through the worst pose (0.001 mm of travel).
 
 The same search measures clearance: a cell is kept while the parts could come within the clearance
@@ -20,6 +23,7 @@ Clashes and clearances a single joint already shows on its own are left to the m
 from __future__ import annotations
 
 import heapq
+import math
 import re
 
 import numpy as np
@@ -31,7 +35,8 @@ from jig.audit.report import finding, unknown
 from jig.audit.sweep import dof_by_label, motion_matrix, swept_boxes
 from jig.snapshot.bvh import box_distance
 
-MAX_EVALS_PER_PAIR = 4000
+MAX_EVALS_PER_PAIR = 4000  # for the search, and as many again for refining its leaves
+NEAREST_LEAVES = 20  # leaves refined by local descent; the others are split until a clash in them is excluded
 
 
 def _slug(s: str) -> str:
@@ -47,6 +52,7 @@ class Pair2:
         self.evals = 0
         self.exact_evals = 0
         self.booleans = 0
+        self.failed_booleans = 0
 
     def _wrap(self, x, r, full, d: DofRange):
         if full and (d.lo is not None or d.hi is not None) and not (r[0] <= x <= r[1]):
@@ -56,11 +62,6 @@ class Pair2:
     def pose(self, x1, x2):
         p = motion_matrix(self.ctx, self.d1, self._wrap(x1, self.r1, self.full1, self.d1))
         return motion_matrix(self.ctx, self.d2, self._wrap(x2, self.r2, self.full2, self.d2), p)
-
-    def shapes(self, x1, x2):
-        pose = self.pose(x1, x2)
-        pl = self.ctx.placements_for([self.a, self.b], pose)
-        return self.ctx.shape(self.a, placement=pl[self.a]), self.ctx.shape(self.b, placement=pl[self.b])
 
     def dist(self, x1, x2, window: float, exact: bool = False):
         """Exact distance when within `window` (or exact=True), else a lower bound of at least `window`."""
@@ -72,13 +73,19 @@ class Pair2:
         self.exact_evals += r.exact
         return r
 
-    def vol(self, x1, x2) -> float:
-        """The volume the parts share there; NaN when it cannot be known (jig.audit.shared)."""
+    def common(self, x1, x2):
+        """What the parts share there (jig.audit.shared). The one place this search asks for a volume,
+        and the one place a volume that is not known (NaN) is counted: never "no clash"."""
         from jig.audit import shared
 
         self.booleans += 1
         pl = self.ctx.placements_for([self.a, self.b], self.pose(x1, x2))
-        return shared.overlap(self.ctx, self.a, self.b, pl[self.a], pl[self.b]).volume_mm3
+        o = shared.overlap(self.ctx, self.a, self.b, pl[self.a], pl[self.b])
+        self.failed_booleans += o.status == "unknown"
+        return o
+
+    def vol(self, x1, x2) -> float:
+        return self.common(x1, x2).volume_mm3
 
 
 def search_task(ctx: Ctx, task) -> dict:
@@ -98,6 +105,8 @@ def search_task(ctx: Ctx, task) -> dict:
             heapq.heappush(heap, (0.0, lo1 + (i + 0.5) * w1, lo2 + (j + 0.5) * w2, w1 / 2, w2 / 2))
     clash_cells = []
     near_leaves = []
+    touching = []  # (joint values, half sizes) of leaves where the parts touch
+    unsettled = 0  # leaves that may hold a clash the kernel could not measure
     closest = (np.inf, None, True)  # (distance or a lower bound of it, joint values, exact)
     while heap and P.evals < MAX_EVALS_PER_PAIR:
         _, c1, c2, h1, h2 = heapq.heappop(heap)
@@ -116,6 +125,9 @@ def search_task(ctx: Ctx, task) -> dict:
         if bound <= res:
             if d > ctol:
                 near_leaves.append((d, c1, c2, h1, h2))
+            else:
+                unsettled += d <= 1e-7 and math.isnan(vol)
+                touching.append((c1, c2, h1, h2))
             continue
         # split the longer side (in point travel)
         if v1 * h1 >= v2 * h2:
@@ -125,10 +137,11 @@ def search_task(ctx: Ctx, task) -> dict:
             for s in (-0.5, 0.5):
                 heapq.heappush(heap, (d, c1, c2 + s * h2, h1, h2 / 2))
     exhausted = bool(heap)
-    # near leaves: local descent on distance; reaching zero means a clash inside the cell
-    for d0, c1, c2, h1, h2 in sorted(near_leaves)[:20]:
-        if d0 > v1 * h1 + v2 * h2 + floor:
-            continue
+    last_eval = P.evals + MAX_EVALS_PER_PAIR
+
+    def descend(d0, c1, c2, h1, h2) -> None:
+        """Local descent on distance inside a leaf: reaching zero means a clash in it."""
+        nonlocal closest, unsettled
         x, y, dbest = c1, c2, d0
         s1, s2 = h1, h2
         for _ in range(30):
@@ -148,28 +161,100 @@ def search_task(ctx: Ctx, task) -> dict:
             vol = P.vol(x, y)
             if vol > vt:
                 clash_cells.append((vol, x, y, h1, h2))
+            else:  # they only touch there (or it could not be measured): look round it
+                unsettled += math.isnan(vol)
+                touching.append((c1, c2, h1, h2))
+
+    # The nearest leaves: descent, which also gives the closest approach.
+    near_leaves.sort()
+    for leaf in near_leaves[:NEAREST_LEAVES]:
+        low = leaf[0] - (v1 * leaf[3] + v2 * leaf[4])  # nothing in the leaf is nearer than this
+        if low <= 0.0 or (low <= floor and low < closest[0]):
+            descend(*leaf)
+    # The others are only asked whether they can hold a clash (or, when nothing under the floor was
+    # found, an approach under it): split until that is excluded, which takes few evaluations, and
+    # descend where it cannot be. What is not reached within the evaluations allowed is counted.
+    unrefined = 0
+    cells = [] if clash_cells else near_leaves[NEAREST_LEAVES:][::-1]  # nearest last, so taken first
+    while cells and not clash_cells:
+        d, c1, c2, h1, h2 = cells.pop()
+        bound = v1 * h1 + v2 * h2
+        if d - bound > (0.0 if closest[0] < floor else floor):
+            continue
+        if P.evals >= last_eval:
+            unrefined += 1
+        elif bound <= res / 64:  # two halves cost 2 evaluations, a descent some 40
+            descend(d, c1, c2, h1, h2)
+        else:
+            if v1 * h1 >= v2 * h2:
+                halves = [(c1 + s * h1, c2, h1 / 2, h2) for s in (-0.5, 0.5)]
+            else:
+                halves = [(c1, c2 + s * h2, h1, h2 / 2) for s in (-0.5, 0.5)]
+            for x, y, k1, k2 in halves:
+                r = P.dist(x, y, floor + bound + res)
+                if r.distance_mm < closest[0]:
+                    closest = (r.distance_mm, (x, y), r.exact)
+                if r.distance_mm > ctol:
+                    cells.append((r.distance_mm, x, y, k1, k2))
+                    continue
+                vol = P.vol(x, y) if r.distance_mm <= 1e-7 else 0.0
+                if vol > vt:
+                    clash_cells.append((vol, x, y, k1, k2))
+                else:
+                    unsettled += math.isnan(vol)
+                    touching.append((x, y, k1, k2))
+    # leaves where the parts touch: a clash may start beside the centre, so their corners are
+    # measured too (neighbouring leaves share them)
+    corners: dict[tuple, float] = {}
+    for c1, c2, h1, h2 in touching:
+        if clash_cells:
+            break
+        for x, y in ((c1 - h1, c2 - h2), (c1 - h1, c2 + h2), (c1 + h1, c2 - h2), (c1 + h1, c2 + h2)):
+            at = (round(x, 9), round(y, 9))
+            if at in corners:
+                continue
+            if P.evals >= last_eval:
+                unrefined += 1
+                break
+            corners[at] = vol = P.vol(x, y) if P.dist(x, y, ctol).distance_mm <= 1e-7 else 0.0
+            if vol > vt:
+                clash_cells.append((vol, x, y, h1, h2))
+                break
+            unsettled += math.isnan(vol)
     out = {"pair": [a, b], "dofs": [l1, l2], "evaluations": P.evals, "exact_evaluations": P.exact_evals, "booleans": P.booleans, "exhausted_budget": exhausted, "clash": None,
-           "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None,
+           "failed_booleans": P.failed_booleans, "unsettled": int(unsettled), "unrefined": unrefined, "floor_mm": floor, "closest": {"distance_mm": float(closest[0]), "at": list(closest[1]) if closest[1] else None,
                                           "exact": bool(closest[2])}}  # not exact: a lower bound, beyond the floor
     if not clash_cells:
-        if closest[1] is not None and ctol < closest[0] < floor:
+        if closest[1] is not None and closest[0] < floor:  # touching without a shared volume is a clearance of 0
             dd = P.dist(*closest[1], floor, exact=True)
-            out["closest"].update(distance_mm=float(dd.distance_mm), point_a=dd.point_a.tolist(), point_b=dd.point_b.tolist(),
+            out["closest"].update(distance_mm=float(dd.distance_mm), point_a=np.asarray(dd.point_a).tolist(), point_b=np.asarray(dd.point_b).tolist(),
                                   at=[_in_frame(closest[1][0], P.r1), _in_frame(closest[1][1], P.r2)])
         return out
     vol, x, y, h1, h2 = worst_cell(clash_cells, P.r1, P.full1, P.r2, P.full2)
     # refine the worst pose by coordinate golden search on volume
     from jig.audit.sweep import _golden_max
 
-    for _ in range(2):
-        x, vol = _golden_max(lambda t, y=y: P.vol(t, y), x - h1, x + h1, tol=1e-3 / max(v1, 1e-9))
-        y, vol = _golden_max(lambda t, x=x: P.vol(x, t), y - h2, y + h2, tol=1e-3 / max(v2, 1e-9))
-    from jig.audit import geom
+    def seen(x1, x2) -> float:  # for the refinement: a pose that could not be measured is not the worst
+        v = P.vol(x1, x2)
+        return -1.0 if math.isnan(v) else v
 
-    sa, sb = P.shapes(x, y)
-    vol, shp = geom.common(sa, sb)
-    dep = geom.overlap_depth(sa, sb, shp)
-    _, centre = geom.volume_centroid(shp)
+    def around(c, h, r, full):  # within the joint's range: past a limit there is no such pose
+        return (c - h, c + h) if full else (max(c - h, r[0]), min(c + h, r[1]))
+
+    found = (x, y)
+    for _ in range(2):
+        x, vol = _golden_max(lambda t, y=y: seen(t, y), *around(x, h1, P.r1, P.full1), tol=1e-3 / max(v1, 1e-9))
+        y, vol = _golden_max(lambda t, x=x: seen(x, t), *around(y, h2, P.r2, P.full2), tol=1e-3 / max(v2, 1e-9))
+    tries = [(x, y), found, *((c[1], c[2]) for c in sorted(clash_cells, reverse=True))]
+    for x, y in tries:
+        o = P.common(x, y)
+        if o.overlapping:
+            break
+    else:  # measured once, not again: an unknown rather than a clash without numbers
+        out["unsettled"] += 1
+        out["failed_booleans"] = P.failed_booleans
+        return out
+    vol, dep, centre = o.volume_mm3, o.depth(), o.centre()
 
     def edge(f, x0, step, limit_lo, limit_hi, wrap):
         """Walk from x0 (clashing) by `step` until clear, then bisect."""
@@ -192,10 +277,14 @@ def search_task(ctx: Ctx, task) -> dict:
             x_in = nx
         return x_in
 
+    def vol_or_more(x1, x2) -> float:  # for the range: a pose that could not be measured counts as clashing
+        v = P.vol(x1, x2)
+        return np.inf if math.isnan(v) else v
+
     s1 = res / v1
     s2 = res / v2
-    r1 = (edge(lambda t: P.vol(t, y), x, -s1, lo1, hi1, P.full1), edge(lambda t: P.vol(t, y), x, s1, lo1, hi1, P.full1))
-    r2 = (edge(lambda t: P.vol(x, t), y, -s2, lo2, hi2, P.full2), edge(lambda t: P.vol(x, t), y, s2, lo2, hi2, P.full2))
+    r1 = (edge(lambda t: vol_or_more(t, y), x, -s1, lo1, hi1, P.full1), edge(lambda t: vol_or_more(t, y), x, s1, lo1, hi1, P.full1))
+    r2 = (edge(lambda t: vol_or_more(x, t), y, -s2, lo2, hi2, P.full2), edge(lambda t: vol_or_more(x, t), y, s2, lo2, hi2, P.full2))
     out["clash"] = {
         "worst": [_in_frame(x, P.r1), _in_frame(y, P.r2)],
         "volume_mm3": vol,
@@ -210,6 +299,7 @@ def search_task(ctx: Ctx, task) -> dict:
     out["evaluations"] = P.evals
     out["exact_evaluations"] = P.exact_evals
     out["booleans"] = P.booleans
+    out["failed_booleans"] = P.failed_booleans
     return out
 
 
@@ -311,8 +401,9 @@ def plan(ctx: Ctx) -> tuple[list, dict]:
 
 
 def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
-    """Searches that found no clash but stopped short (their evaluation budget or CPU limit): one
-    unknown per pair of joints and pair of components, never a pass."""
+    """Searches that found no clash but did not settle it (their evaluation budget or CPU limit ran
+    out, or the kernel could not compute a shared volume): one unknown per pair of joints and pair of
+    components, never a pass."""
     groups: dict[tuple, list] = {}
     late = [t for t, r in zip(tasks, results) if r.get("deadline") and ctx.in_focus([t[2], t[3]])]
     if late:
@@ -327,7 +418,7 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
     for t, r in zip(tasks, results):
         if r.get("deadline"):
             continue
-        if r["clash"] is None and r["exhausted_budget"]:
+        if not _settled(r):
             groups.setdefault((t[0], t[1], ctx.occ[t[2]].component, ctx.occ[t[3]].component), []).append((t, r))
     for (l1, l2, _ca, _cb), items in sorted(groups.items()):
         parts = sorted({p for t, _r in items for p in (t[2], t[3])})
@@ -340,15 +431,25 @@ def _not_finished(ctx: Ctx, report, tasks: list, results: list) -> None:
             why = "was not run: the combined check's time budget was spent first"
         elif secs:
             why = max(secs)[1]
-        else:
+        elif any(r["exhausted_budget"] or r.get("unrefined") for _t, r in items):
             why = f"used its {MAX_EVALS_PER_PAIR} distance evaluations"
+        else:
+            why = "met poses where the geometry kernel could not compute whether they overlap"
+        kernel = why.startswith("met poses")
+        failed = sum(r.get("failed_booleans", 0) for _t, r in items)
         report.unknowns.append(unknown(
             "combined", "combined_search_not_finished",
             f"Whether {l1} and {l2} moving together drive {ctx.label(t[2])} into {ctx.label(t[3])}{more} was not fully checked: "
             f"the search {why}. A clash there is possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({dof_by_label(ctx, x).joint for x in (l1, l2)}),
-            numbers={"pairs": len(items), **({"time_limit_s": max(secs)[0]} if secs else {"evaluations_per_pair": MAX_EVALS_PER_PAIR})},
-            reason="combined search stopped short"))
+            numbers={"pairs": len(items), **({"time_limit_s": max(secs)[0]} if secs else {} if kernel else {"evaluations_per_pair": MAX_EVALS_PER_PAIR}),
+                     **({"failed_booleans": failed} if failed else {})},
+            reason="shared-volume boolean failed during the combined search" if kernel else "combined search stopped short"))
+
+
+def _settled(r: dict) -> bool:
+    """Did the search answer whether the parts clash? A clash found is an answer, whatever else failed."""
+    return r["clash"] is not None or not (r["exhausted_budget"] or r.get("unsettled") or r.get("unrefined"))
 
 
 def _pose(ctx: Ctx, l1: str, l2: str, at) -> dict:
@@ -403,6 +504,8 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     info["distance_calls"] = evals  # beyond the floor a mesh bound is enough
     info["exact_distance_calls"] = exact
     info["budget_exhausted"] = [r["pair"] for r in results if r["exhausted_budget"]]
+    info["not_settled"] = [r["pair"] for r in results if not _settled(r)]
+    info["failed_booleans"] = sum(r.get("failed_booleans", 0) for r in results)
     _not_finished(ctx, report, tasks, results)
     info["resolution_mm"] = ctx.opt.combined_resolution_mm
     for (l1, l2, _ca, _cb), items in sorted(groups.items()):
@@ -497,7 +600,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     info["closest_without_clash"] = sorted(
         ({"parts": r["pair"], "dofs": r["dofs"], "distance_mm": r["closest"]["distance_mm"], "at": r["closest"]["at"],
           **({} if r["closest"].get("exact", True) else {"at_least": True})} for r in results
-         if r["clash"] is None and r.get("timed_out_s") is None and not r.get("not_run")),
+         if _settled(r) and r["clash"] is None),
         key=lambda x: x["distance_mm"],
     )[:10]
     report.checked["combined"] = info

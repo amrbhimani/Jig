@@ -1,7 +1,7 @@
 """Install a built Jig wheel into a fresh environment and test the installed package.
 
-Not the source tree: the tests and examples are copied into a scratch folder, so `import jig`
-can only find the installed wheel (a test added to the copy checks that). Then it runs the
+Not the source tree: the repository's tracked files, without engine/src, are copied into a
+scratch folder, so `import jig` can only find the installed wheel (a test added to the copy checks that). Then it runs the
 commands that need the engine's data files from the installed wheel: physics data, the rules
 file, the viewer page, FORMAT.md, the Fusion runtimes.
 
@@ -9,7 +9,7 @@ file, the viewer page, FORMAT.md, the Fusion runtimes.
     python scripts/test_wheel.py engine/dist/jig_cad-*.whl
     python scripts/test_wheel.py --smoke-only engine/dist/jig_cad-*.whl   # skip pytest
 
-Needs uv on PATH. Standard library only. Exit code 0 when everything passed.
+Needs uv and git on PATH. Standard library only. Exit code 0 when everything passed.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,24 +118,18 @@ def main(argv: list[str] | None = None) -> int:
     if not ok:
         return 1
 
-    # A copy of the tests and examples, laid out as in the repo, with no source package.
+    # A copy of every tracked file, laid out as in the repo, with no source package: tests may read
+    # any file of the repository. (A hand-written list missed files that new tests read.)
     proj = work / "engine"
-    if proj.exists():
-        shutil.rmtree(proj)
-    shutil.copytree(ENGINE / "tests", proj / "tests",
-                    ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
-    shutil.copytree(ENGINE / "examples", proj / "examples")
-    shutil.copy2(ENGINE / "pyproject.toml", proj / "pyproject.toml")  # pytest settings only
-    (work / "docs").mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "docs" / "brief-format.md", work / "docs" / "brief-format.md")
-    # Repository files some tests compare with the engine: the plugin's skills (part numbers, format
-    # copies), the standalone doctor and the format-trial parts the Fusion export suite includes.
-    for rel in ("plugin", "bench/format-trial/key"):
-        if (work / rel).exists():
-            shutil.rmtree(work / rel)
-        shutil.copytree(ROOT / rel, work / rel, ignore=shutil.ignore_patterns("__pycache__", "runs"))
-    (work / "scripts").mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "scripts" / "jig_doctor.py", work / "scripts" / "jig_doctor.py")
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout
+    files = [f for f in tracked.decode("utf-8").split("\0") if f and not f.startswith("engine/src/")]
+    for top in {f.split("/")[0] for f in files if "/" in f}:
+        if (work / top).exists():
+            shutil.rmtree(work / top)
+    for f in files:
+        if (ROOT / f).is_file():
+            (work / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / f, work / f)
     (proj / "tests" / "test_zz_installed_wheel.py").write_text(INSTALLED_CHECK, encoding="utf-8")
     # tests/pipeline/test_errors.py reads the package source at src/jig: point it at the
     # installed copy, so it checks what was shipped.
@@ -168,8 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         p = step("pytest (installed wheel)",
                  [str(py), "-I", "-X", "utf8", "-m", "pytest", "-p", "no:cacheprovider", *args.pytest_args.split()],
                  cwd=proj, timeout=3600)
-        print(p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "")
-        results["pytest_tail"] = p.stdout.strip().splitlines()[-1:] if p.stdout else []
+        # The kernel can print after pytest's own last line, so look for the counts.
+        counts = [ln for ln in p.stdout.splitlines() if re.search(r"\d+ (passed|failed|error)", ln)]
+        results["pytest_tail"] = counts[-1:]
+        print(*counts[-1:], flush=True)
         if p.returncode != 0:
             failed.append("pytest")
     results["failed"] = failed

@@ -65,8 +65,8 @@ the test robot:
   robot is in the project, each approved brief version is committed to git).
 - **Eleven planted design defects** are each caught by the right check stage, and the 14 planted
   faults in the test robot are all found by the audit with their numbers.
-- **Tests**: 837 in the default set, run on macOS, Linux and Windows on every change, and 94 slow
-  ones, run on Linux. The default set also passes against the installed wheel.
+- **Tests**: the default set runs on macOS, Linux and Windows on every change, the slow set on Linux.
+  [`docs/STATUS.md`](docs/STATUS.md) has the counts.
 - **Install**: one command; about 0.7 GB on disk on a Mac, close to 1 GB on Linux.
 
 **Measured, and where it falls short.** Every number comes from one Mac with 16 GB of memory;
@@ -78,14 +78,17 @@ nothing has been measured on an 8 GB machine.
   - it loads in 0.4 s and prepares in about 4 minutes at 2.3 GB;
   - its three standard pictures take about 3.5 s at 3.5 GB, against the spec's 2 s;
   - its quick audit checks take 40 s;
-  - **its full audit has never been completed.** Three attempts ended unfinished. Comparing the parts in
-    the saved pose alone took about 25 minutes, against a target of about 4 for the whole static
-    audit, and most motion sweeps would not be measured within an hour. The audit now stops itself
-    after 55 minutes and lists what it did not measure as unknowns.
+  - **its full audit does not finish.** It stops itself after 55 minutes, with a report, and lists what
+    it did not measure as unknowns. Comparing the parts in the saved pose took 29.5 minutes, against a
+    target of about 4 for the whole static audit, and only 139 of 6,171 motion sweeps finished. One
+    worker process reached 13 GB of memory, against a target of 4 GB for everything.
 - **From "go" to a checked part**: about 6 minutes, against 5.
 - **The builder's token use per part** has not been measured in a clean install.
 
 **Not proven yet:**
+- **The plugin's design conversation has not been walked with this version.** An offline walk as a new
+  team covered the install check, the robot import and the audit. It did not reach the conversation, the
+  brief, the builders, the checks, `/jig:show` or `/jig:send-to-fusion`.
 - **No part designed with Jig has been printed and mounted on a real robot.**
 - **No outside team has installed Jig**, and no team has checked audit findings against its real
   robot. The guide's steps were run on one Mac; Windows and Linux are covered by CI only.
@@ -98,15 +101,16 @@ What Jig does not do and cannot know is in [limits](docs/guide/limits.md). The d
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/); it downloads Python for
-you. Then:
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which downloads Python for
+you, and git. Then:
 
 ```bash
 uv tool install --python 3.12 --compile-bytecode "git+https://github.com/amrbhimani/Jig#subdirectory=engine"
 jig --version
 ```
 
-To use it from Claude Code, install the plugin; it fetches the engine itself through uv:
+To use it from Claude Code, then install the plugin. It starts its own copy of the engine through uv,
+and the install above has already downloaded most of it, so the first start does not run out of time:
 
 ```bash
 claude plugin marketplace add amrbhimani/Jig

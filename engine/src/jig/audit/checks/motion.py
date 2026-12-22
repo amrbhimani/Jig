@@ -55,6 +55,7 @@ def plan(ctx: Ctx) -> dict:
         tree = BVH(lo[ob_idx], hi[ob_idx])
         pairs = []
         static_owned = []
+        unswept = []  # of those, the ones the saved pose does not report as a clash (a press fit, a thread)
         for a in active:
             for k in tree.query_box(sb[a][0], sb[a][1], thr):
                 b = obstacles[k]
@@ -63,6 +64,8 @@ def plan(ctx: Ctx) -> dict:
                 p = pairs_saved.get((a, b) if a < b else (b, a))
                 if p is not None and p.overlapping:
                     static_owned.append([a, b])
+                    if p.kind != "clash" and not ctx.symmetric(b, d):
+                        unswept.append((a, b))
                     continue
                 v = ctx.speed_bound(d, [a], sb[a][0], sb[a][1])
                 pairs.append((d.label, a, b, rng[0], rng[1], v, thr))
@@ -70,6 +73,7 @@ def plan(ctx: Ctx) -> dict:
         if ctx.focus is not None and pairs:
             ctx.focus_joints.add(d.joint)
         info["pairs_overlapping_in_saved_pose_left_to_static"] = static_owned
+        info["overlapping_pairs_not_swept"] = unswept
         tasks.extend(pairs)
     tasks.sort(key=lambda t: _cost(ctx, t))  # cheap first: a spent budget leaves the fewest sweeps undone
     results = parallel.run_capped(ctx, "jig.audit.checks.motion.sweep_task", tasks, parallel.sweep_cap(ctx), min_tasks=8,
@@ -265,6 +269,19 @@ def _not_finished(ctx: Ctx, report, per_dof: dict) -> None:
             f"({ctx.opt.motion_budget_s:.0f} s on each worker) was spent first. Clashes there are possible.",
             parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[per_dof[label]["joint"]],
             numbers={"pairs": len(pairs), "budget_s": ctx.opt.motion_budget_s}, reason="motion check time budget spent"))
+    for label, info in sorted(per_dof.items()):  # a press fit that turns or slides: its own overlap hides any other
+        pairs = [ab for ab in info.get("overlapping_pairs_not_swept", []) if ctx.in_focus(ab)]
+        if not pairs:
+            continue
+        parts = sorted({p for ab in pairs for p in ab})
+        a, b = pairs[0]
+        more = f" (and {len(pairs) - 1} more pairs)" if len(pairs) > 1 else ""
+        report.unknowns.append(unknown(
+            "motion", "overlapping_pair_not_swept",
+            f"{ctx.label(a)} and {ctx.label(b)}{more} already overlap in the saved pose (a {ctx.pair(a, b).kind.replace('_', ' ')}), so moving "
+            f"{label} was not swept for them: whether it drives them further into each other is not known.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=[info["joint"]],
+            numbers={"pairs": len(pairs)}, reason="the parts overlap in the saved pose"))
     failed: dict[str, list] = {}
     for key, r in ctx.sweeps.items():
         if isinstance(key, tuple) and r.get("failed_booleans") and ctx.in_focus(key[1:]):

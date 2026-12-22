@@ -211,7 +211,7 @@ def test_the_audit(wrong_boolean, contacts_dir):
     assert f["numbers"]["overlap_volume_mm3"] == pytest.approx(200.0, rel=1e-6) and f["numbers"]["overlap_depth_mm"] == pytest.approx(2.0, abs=2e-3)
     ctx = Ctx(snap, Options(workers=1))
     pair = object.__new__(combined.Pair2)
-    pair.ctx, pair.a, pair.b, pair.booleans, pair.pose = ctx, "Plate:1", "Sunk:1", 0, lambda x, y: {}
+    pair.ctx, pair.a, pair.b, pair.booleans, pair.failed_booleans, pair.pose = ctx, "Plate:1", "Sunk:1", 0, 0, lambda x, y: {}
     assert pair.vol(0, 0) == pytest.approx(200.0, rel=1e-6)
     two = _bodies(_box(10, 10, 10), _box(10, 10, 10, (0, 0, 6)))
     ctx.local_shape = lambda cid: two
@@ -249,3 +249,16 @@ def contacts_dir(tmp_path_factory):
     out = tmp_path_factory.mktemp("contacts")
     write_robot(make_contacts(), out / "snapshot", imported_at="2026-12-16T00:00:00Z")
     return out
+
+
+def test_no_check_asks_the_kernel_for_a_shared_volume_by_itself():
+    """Every shared volume goes through jig.audit.shared: a boolean's zero is no proof (this file's first tests)."""
+    import re
+    from pathlib import Path
+
+    import jig
+
+    root = Path(jig.__file__).parent
+    asks = re.compile(r"geom\.(common|common_local|_common_of)\(|BRepAlgoAPI_Common|BOPAlgo_COMMON")
+    found = {str(f.relative_to(root)) for f in root.rglob("*.py") if asks.search(f.read_text(encoding="utf-8"))}
+    assert found <= {"audit/geom.py", "audit/shared.py", "snapshot/geometry.py"}

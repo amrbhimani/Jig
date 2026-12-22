@@ -265,14 +265,16 @@ def gap_task(ctx: Ctx, pair) -> dict:
 # ---------------------------------------------------------------- duplicates
 
 
-def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]]:
-    """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice)."""
+def bodies_task(ctx: Ctx, cid: str) -> list[tuple[int, int, float, bool]] | None:
+    """Pairs of a component's bodies that share volume: (i, j, shared mm3, the same solid twice).
+    None when its solids cannot be matched to its bodies (a body of two lumps, a mesh), so nothing was
+    compared."""
     from jig.audit import geom, shared
 
     out = []
     sols = geom.solids(ctx.local_shape(cid))
     if len(sols) != len(ctx.snap.components[cid].bodies):
-        return out
+        return None
     boxes = [geom.bbox(s) for s in sols]
     vols = [geom.volume(s) for s in sols]
     for i in range(len(sols)):
@@ -301,8 +303,8 @@ def _duplicates(ctx: Ctx, report, checked: dict) -> None:
         names = sorted({ctx.snap.components[c].name for c in unsure})
         report.unknowns.append(unknown(
             "modelling", "bodies_not_compared",
-            f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured (time limit, or the geometry "
-            f"kernel could not compute it): {', '.join(names[:6])}{' ...' if len(names) > 6 else ''}. Overlapping bodies count their volume and mass twice.",
+            f"Whether the bodies inside {len(unsure)} part(s) overlap one another was not measured (time limit, bodies that do not match "
+            f"the solids imported, or the geometry kernel could not compute it): {', '.join(names[:6])}{' ...' if len(names) > 6 else ''}. Overlapping bodies count their volume and mass twice.",
             parts=occs[:40], names=[ctx.name(o) for o in occs[:40]], numbers={"parts": len(unsure)}, reason="body overlap not measured"))
     for o in ctx.robot_ids:
         cid = ctx.occ[o].component
