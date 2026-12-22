@@ -272,7 +272,7 @@ over their free range.
   Pairs of the same two components in the same relative placement are checked once. Each pair's
   distance check and its overlap boolean run in worker processes under a CPU-time limit
   (`exact_cap_s`, default 20 s, with 10 times that in wall time as a backstop), also when there is only one: a boolean
-  can hang for good, and only a worker can be stopped; a pair past it is
+  can take many minutes, and only a worker can be stopped; a pair past it is
   kept as a possible contact (`kind: "unmeasured"`, so no part is called floating for want of
   it) and reported as an unknown `contact_not_measured` or `overlap_not_measured`, grouped by the
   two components, never as clear. A worker past its share of 3.5 GB (all workers and the main

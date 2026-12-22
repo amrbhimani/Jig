@@ -154,6 +154,8 @@ def _free_ranges(ctx: Ctx, spend, per_dof: dict, free: dict, thr: float) -> None
             got = firsthit.search(ctx, spend, d, rest, looks, {ab: c for ab, c in known.items() if c}, thr)
             hit = {tuple(h["parts"]) for h in got["hits"].values()} - swept
             tasks = [(label, a, b, *info["range"], v, thr) for a, b, v in rest if (a, b) in hit]
+            if tasks:
+                parallel.log.info("%s: over the whole turn: %s", label, "; ".join(f"{ctx.name(a)} and {ctx.name(b)}" for _l, a, b, *_ in tasks))
             _record(ctx, tasks, spend.run("jig.audit.checks.motion.sweep_task", tasks, "first parts hit"))
             swept |= hit
             # two surfaces drawn a few thousandths into each other: a finding, but no end to a free range

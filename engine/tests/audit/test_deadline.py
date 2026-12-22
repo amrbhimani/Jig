@@ -120,8 +120,8 @@ def test_running_workers_are_stopped_at_the_deadline(faulty):
 
 @pytest.mark.parametrize("stopped_by", ["its limit", "the deadline"])
 def test_one_task_that_never_ends_is_stopped_too(faulty, stopped_by):
-    """However few tasks there are, they get a worker where one can be had: one sweep of a real robot hung in a single
-    boolean for good, in the audit's own process, where nothing can stop it. As the motion check calls it."""
+    """However few tasks there are, they get a worker where one can be had: one sweep of a real robot took 14 minutes in
+    the audit's own process, where neither its limit nor the deadline can stop it. As the motion check calls it."""
     from jig.audit import firsthit, parallel
     from jig.audit.context import Ctx, Options
     from jig.snapshot.loader import load

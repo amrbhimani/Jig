@@ -155,15 +155,36 @@ def test_separated_never_rules_out_a_near_pair():
 
 
 def test_a_window_that_is_a_bound_changes_no_answer():
-    """mesh_distance leaves out its pre-test when the window is a bound of the distance: the same distance and points."""
+    """The same distance and points, whatever the window is, as long as they come within it."""
     rng = np.random.default_rng(4)
     for k in range(40):
         A, B = (rng.uniform(-1, 1, (60, 1, 3)) * 10 + rng.uniform(-1, 1, (60, 3, 3)) for _ in range(2))
         B = B + [rng.uniform(0, 25), 0, 0]
         d, pa, pb = trimesh.mesh_distance(A, B)
         for w in (d + 1e-9, d + 1.0, np.inf):
-            for bound in (False, True):
-                e, qa, qb = trimesh.mesh_distance(A, B, w, bound=bound)
-                assert e == d and np.array_equal(pa, qa) and np.array_equal(pb, qb), (k, w, bound)
+            e, qa, qb = trimesh.mesh_distance(A, B, w)
+            assert e == d and np.array_equal(pa, qa) and np.array_equal(pb, qb), (k, w)
         if d > 0:
-            assert trimesh.mesh_distance(A, B, d * 0.99, bound=True) is None
+            assert trimesh.mesh_distance(A, B, d * 0.99) is None
+
+
+def test_the_gap_of_a_ring_round_a_core_measures_few_pairs(monkeypatch):
+    """The rollers of a real robot: O-rings round a core, a window close to their distance. The separating axes rule out most
+    of the pairs whose boxes are near. Without them the search for the nearest part took 3.5 times as long there, ran
+    into its limit, and the gap was not told."""
+    a, b = np.meshgrid(np.linspace(0, 2 * np.pi, 97), np.linspace(0, 2 * np.pi, 17), indexing="ij")
+    P = np.stack([(20 + 1.5 * np.cos(b)) * np.cos(a), (20 + 1.5 * np.cos(b)) * np.sin(a), 1.5 * np.sin(b)], axis=-1)
+    core = np.stack([np.stack([18.45 * np.cos(a[:, 0]), 18.45 * np.sin(a[:, 0]), np.full(97, z)], axis=1) for z in (-10.0, 10.0)], axis=1)
+
+    def mesh(P):
+        p, q, s, t = P[:-1, :-1], P[1:, :-1], P[1:, 1:], P[:-1, 1:]
+        return np.concatenate([np.stack([p, q, s], axis=2).reshape(-1, 3, 3), np.stack([p, s, t], axis=2).reshape(-1, 3, 3)])
+
+    measured, real = [], trimesh.triangle_pairs
+    monkeypatch.setattr(trimesh, "triangle_pairs", lambda A, B: (measured.append(len(A)), real(A, B))[1])
+    d = trimesh.mesh_distance(mesh(P), mesh(core), 0.06)[0]
+    few = sum(measured)
+    measured.clear()
+    monkeypatch.setattr(trimesh, "separated", lambda A, B, w: np.zeros(len(A), dtype=bool))
+    assert d == pytest.approx(0.05, abs=1e-3) and trimesh.mesh_distance(mesh(P), mesh(core), 0.06)[0] == d
+    assert few < 0.5 * sum(measured)
