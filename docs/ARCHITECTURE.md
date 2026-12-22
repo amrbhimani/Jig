@@ -99,6 +99,7 @@ report = run(
 )
 report.findings   # list of dicts, ranked, most serious first
 report.unknowns   # list of dicts: what the CAD cannot show, never mixed into findings
+report.lines      # the same findings and unknowns as a person reads them, repeats folded: see below
 report.checked    # what was actually examined: counts, poses sampled, pairs tested, time_s
 report.checked["closest"]            # [{parts, clearance_mm, pose, points_mm}] for pairs that move relative
                                      # to each other and involve a focus occurrence, closest first
@@ -123,5 +124,24 @@ A finding is a plain dict:
   "summary": "One sentence a student can act on."
 }
 ```
+
+`report.findings` holds every pair and is what the fit stage reads. `report.lines` (in the report file, and the source of the command's reply) is a second view of the same list, `{"findings": [...], "unknowns": [...]}`, made by `jig.audit.groups` from the snapshot and the findings alone. A findings line has the fields of the finding it shows, and:
+
+```python
+{
+  "line": 3,                      # its place in the list, most serious first
+  "count": 4,                     # findings it stands for; over all lines they add up to len(report.findings)
+  "findings": ["interference-0007", ...],  # their ids
+  "places": [{"parts": [...], "hidden": False, "overlap_depth_mm": 1.0}, ...],  # one for each
+  "shallow": False,               # every one measured under 0.1 mm deep: listed after the others
+  "approximate": True,            # only when one was measured on a part known only as a mesh
+  "bought_part": [...],           # only for clashes between the pieces of one bought part: its occurrences
+  "severity_of_each": {"blocker": 4}  # and the severity of the findings (the line itself is a warning)
+}
+```
+
+The command's reply is at most 8,000 bytes: the ten most serious lines (`top`), then `unknowns` when every one fits, else `unknowns_by_kind`, a count and an example for each kind. A clash with a part in `focus` or a new part always has a line of its own.
+
+**Touch floor.** An overlap under 0.1 mm³, measured under 0.005 mm deep, with every separate piece of it that thin, is two surfaces drawn in one place: a touch in every check, listed in `report.checked["interference"]["overlaps_counted_as_touches"]`. It never applies to a part in `focus` or a new part, nor to an overlap whose depth was not measured.
 
 An overlay is a snapshot plus extra occurrences (a new part's shape and placement, attached to an existing occurrence so it moves with that occurrence's joints). It offers the same methods as a loaded snapshot and lives in `engine/src/jig/snapshot/overlay.py`.

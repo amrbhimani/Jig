@@ -12,11 +12,11 @@ import numpy as np
 
 from jig.audit import parallel
 from jig.audit.context import INTENDED_OVERLAP, Ctx, _log_progress
-from jig.audit.groups import alike, volume_text
+from jig.audit.groups import alike, depth_text, volume_text
 from jig.audit.report import finding, unknown
 
 DEPTH_BUDGET_S = 120.0  # CPU per worker for the depths of all clashes
-SKIN_MM = 0.005  # an overlap thinner than this on average (2 x volume / surface) is two surfaces drawn in one place
+SKIN_MM = 0.005  # an overlap no deeper than this, each piece of it no thicker (2 x volume / surface), is two surfaces drawn in one place
 SKIN_MAX_MM3 = 0.1  # and only a small one: a larger shared volume is always reported
 MODELLING_KINDS = {"misaligned_fit", "duplicate"}
 
@@ -66,9 +66,12 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
     skins = []
     for i, (a, b, info) in enumerate(found):
         d = depths[i]
-        if isinstance(d, dict) and not protected(ctx, a, b) and _is_skin(info.overlap_mm3, d.get("area_mm2")):
-            skins.append({"parts": [a, b], "overlap_volume_mm3": info.overlap_mm3, "mean_thickness_mm": 2 * info.overlap_mm3 / d["area_mm2"]})
-            continue
+        if isinstance(d, dict) and is_skin(info.overlap_mm3, d):
+            info.skin = True  # to the checks after this one it is a pair that touches: swept and searched like any other
+            if not protected(ctx, a, b):
+                skins.append({"parts": [a, b], "overlap_volume_mm3": info.overlap_mm3, "depth_mm": d["depth_mm"],
+                              "mean_thickness_mm": max(2 * v / area for v, area in d["solids"])})
+                continue
         dep = centre = None
         cut = isinstance(d, (parallel.TimedOut, parallel.NotRun))
         if cut:
@@ -89,7 +92,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         flexible = ctx.is_flexible(a) or ctx.is_flexible(b)
         hidden = ctx.hidden(a) or ctx.hidden(b)
         what = {"misaligned_fit": "sits off the axis of", "duplicate": "is placed twice on top of"}.get(info.kind, "overlaps")
-        depth_txt = f" {dep.depth_mm:.2f} mm deep" if dep is not None else (f" (its depth was not measured: {why})" if cut else "")
+        depth_txt = f" {depth_text(dep.depth_mm)} deep" if dep is not None else (f" (its depth was not measured: {why})" if cut else "")
         summary = (
             f"{ctx.label(a)} {what} {ctx.label(b)} in the saved pose: {volume_text(info.overlap_mm3)}{depth_txt}"
             + (" (a flexible part: check it is meant to deform)" if flexible else "")
@@ -169,7 +172,7 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
 def protected(ctx: Ctx, a: str, b: str) -> bool:
     """A clash with a part in focus or a new part: always reported as found, never folded or lowered."""
     new = getattr(ctx.snap, "is_new", None)
-    return any((ctx.focus is not None and o in ctx.focus) or (new is not None and new(o)) for o in (a, b))
+    return any(o in ctx.protect or (new is not None and new(o)) for o in (a, b))
 
 
 def _depth_order(ctx: Ctx, found: list) -> list[int]:
@@ -185,8 +188,12 @@ def _depth_order(ctx: Ctx, found: list) -> list[int]:
     return first + repeats
 
 
-def _is_skin(volume_mm3: float, area_mm2: float | None) -> bool:
-    return bool(area_mm2) and volume_mm3 < SKIN_MAX_MM3 and 2 * volume_mm3 / area_mm2 < SKIN_MM
+def is_skin(volume_mm3: float, d: dict) -> bool:
+    """Whether a measured overlap is only two surfaces drawn in one place: small, moving one part by less than
+    the floor clears it, and every separate piece of it is thinner than the floor (a thin face with one deep
+    pin is not)."""
+    return bool(volume_mm3 < SKIN_MAX_MM3 and d["exact"] and d["depth_mm"] < SKIN_MM and d["solids"]
+                and all(area > 0 and 2 * v / area < SKIN_MM for v, area in d["solids"]))
 
 
 def _area(shape) -> float:
@@ -211,7 +218,8 @@ def depth_task(ctx: Ctx, task) -> dict | None:
     dep = geom.overlap_depth(ctx.shape(a), ctx.shape(b), shp)
     _, centre = geom.volume_centroid(shp)
     return {"depth_mm": dep.depth_mm, "direction": dep.direction.tolist(), "point_from": dep.point_from.tolist(),
-            "point_to": dep.point_to.tolist(), "exact": dep.exact, "area_mm2": _area(shp), "centre": np.asarray(centre).tolist()}
+            "point_to": dep.point_to.tolist(), "exact": dep.exact,
+            "solids": [(geom.volume(x), _area(x)) for x in geom.solids(shp)], "centre": np.asarray(centre).tolist()}
 
 
 def _fit_numbers(info) -> dict:

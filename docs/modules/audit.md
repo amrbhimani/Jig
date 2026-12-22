@@ -37,16 +37,23 @@ audit.load_rules()                          # the rules as data
 `report.lines` (and `lines` in the report file, first) is the same list as a person reads it
 (`jig.audit.groups`); `findings` and `unknowns` keep every pair, unchanged, and are what the fit
 stage uses. In the lines:
-- clashes of the same two shapes in the same or the mirrored arrangement, sharing the same volume, are
-  one line with a count and every place (from volumes, second moments and placements, not names);
-- clashes between the pieces of one bought part (an assembly with a goBILDA or REV part number) are one
-  line for that part number, a `note` that keeps the severity of each;
+- clashes in the saved pose of the same two shapes, in the same or the mirrored arrangement and equally
+  deep, are one line with a count and every place; so are those of the same two components at other
+  places along one shared axis (rollers on a shaft). Equally deep is within 0.05 mm, or, when a depth
+  is not known, the same shared volume within 5 %. Shapes and arrangements are compared by volume,
+  moments and reach, not by name, and a part turned end for end is another arrangement;
+- clashes in the saved pose between the pieces of one bought part are one `warning` for each depth, with
+  `severity_of_each` and `bought_part`. Bought: an assembly named by its goBILDA or REV number and at
+  most the vendor's own description of it, with no joint that moves the two pieces apart;
 - findings, or unknowns, worded the same are one line with a count;
-- within a severity, lines shown by parts in view come before those with a hidden part;
-- a clash with a part in focus or a new part always has its own line, as found.
+- within a severity, lines shown by parts in view come before those with a hidden part, and clashes
+  measured under 0.1 mm deep come last; a depth that is not known counts as deep;
+- a clash with a part asked about (`focus`) or a new part always has its own line, as found.
 The counts of the lines add up to the number of findings. `jig.audit.groups.read(snap, report)` reads a
 saved report the same way, without a new audit. The command's reply has the ten most serious lines and
-stays under 8 KB: every unknown when they fit, else one row per kind with a count and an example.
+is never over 8,000 bytes: every unknown when they fit (`unknowns`), else one row per kind with a count
+and an example (`unknowns_by_kind`). It says how many blocker lines are not shown, how many of those
+have a hidden part, and how many overlaps were counted as `touches`.
 
 `audit.CHECKS` = interference, modelling, motion, clearance, combined, drivetrain, rules, mass, parts,
 unknowns. They run in the order `audit.RUN_ORDER`: rules, mass and parts first, then the pairs of the
@@ -62,8 +69,9 @@ jig audit <snapshot-dir> --since <old-snapshot-dir or old audit-report.json>
 jig audit score <report.json> <ground-truth.json>
 ```
 
-The first prints compact JSON: counts by severity, the top 10 findings, every unknown, the
-report path (default `audit-report.json` beside the snapshot folder) and the time.
+The first prints compact JSON of at most 8,000 bytes: counts by severity, the ten most serious lines, the
+unknowns (or one row per kind when they do not fit), the report path (default `audit-report.json` beside
+the snapshot folder) and the time.
 
 ## Named poses (snapshot format 1.1)
 
@@ -87,7 +95,8 @@ rigid groups, notes and import issues) and the settings into `checked.settings`.
   after (box distance 0.5 mm), every occurrence of the same part, and every part of an old pair
   finding or unknown that involves one of them;
 - interference, modelling, motion, clearance, combined and drivetrain rerun with that set as
-  their focus; rules, mass, parts and unknowns rerun in full (about a second); the default-material
+  their focus (what is run again, not parts asked about: the touch floor holds for them, and the old and new
+  touches are merged); rules, mass, parts and unknowns rerun in full (about a second); the default-material
   finding is about the whole robot's mass, so the modelling rerun gives it for the whole robot
   and the old one is not carried over;
 - every other old finding and unknown of a pair check is carried over with
@@ -247,11 +256,14 @@ From the exact distance, the shared volume and the round faces of the two parts:
 - The depths of all clashes share 120 s of CPU per worker and have a share of the deadline of their own
   after the pairs. One clash of every arrangement comes first, largest first, then the repeats; a clash
   whose depth was not measured is reported with its volume and the reason.
-- An overlap under 0.1 mm³ and thinner than 0.005 mm on average (twice its volume over its surface) is two
-  surfaces drawn in one place: a touch, listed in `checked.interference.overlaps_counted_as_touches`,
-  not a finding. Thin overlaps on a real robot were 0.0004 to 0.002 mm, the next ones 0.009 mm and up.
-  A part in focus or a new part has no such floor, and an overlap whose thickness was not measured in
-  time stays a finding.
+- The touch floor: an overlap under 0.1 mm³ whose measured depth is under 0.005 mm, and each separate piece
+  of it no thicker than that (twice its volume over its surface), is two surfaces drawn in one place. It is
+  a touch, listed in `checked.interference.overlaps_counted_as_touches`, not a finding. The motion sweeps,
+  combined searches and named poses treat the pair as any that touches, so a deeper clash on the way is
+  found. An overlap whose depth was not measured is a finding, and so is one of a part asked about
+  (`focus`) or a new part.
+- A pair that already clashes in the saved pose is not swept or searched: `clashing_pairs_not_swept` is an
+  unknown for each joint that moves such a pair, as moving it may go deeper or hit elsewhere.
 - A possible belt is a band whose name does not say so: it runs over a different part on each of two axes
   or more, keeps one thickness round them, closes a loop, and is not a piece of a bought part with what
   it wraps. Other parts that wrap round faces (cases, circuit boards) are in

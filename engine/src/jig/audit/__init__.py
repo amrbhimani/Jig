@@ -45,6 +45,7 @@ def run(
     exact_cap_s: float | None = 20.0,
     motion_budget_s: float | None = 600.0,
     deadline_s: float | None = DEADLINE_S,
+    rerun: bool = False,
 ):
     """Audit a loaded snapshot (or an overlay). See the module docstring and docs/modules/audit.md.
 
@@ -55,6 +56,7 @@ def run(
     is reported as an unknown (needs workers > 1; None: no limit).
     motion_budget_s: CPU the motion sweeps may use, per worker (the combined searches the same
     again); sweeps not started when it is spent are unknowns (None: no limit).
+    rerun: the focus is what --since runs again, not parts asked about: the touch floor holds for them too.
     deadline_s: wall-clock time for the whole audit (None: no limit). Each stage has a share of it;
     what a stage has not measured by then is a counted unknown ("not measured: deadline"), never a
     pass, and checked["deadline"] says the audit was cut off. The report is always complete in form."""
@@ -96,6 +98,8 @@ def run(
 
     contact.clear_caches()  # they are keyed by component id: an overlay may have changed a part since
     ctx = Ctx(snap, opt, focus)
+    if rerun:
+        ctx.protect = set()
     report = Report()
     enabled = set(wanted)
     times = {}
@@ -119,6 +123,10 @@ def run(
                 begin(name)
             mod = importlib.import_module(f"jig.audit.checks.{name}")
             mod.run(ctx, report, enabled)
+            if name in ("motion", "combined"):
+                _touches_in_motion(ctx, report, name)
+            if name == "motion":
+                _clashing_pairs_not_swept(ctx, report)
             times[name] = time.perf_counter() - t
         # the caller's poses, then the snapshot's named poses (starting, deployed) the CAD can reach
         all_poses = [dict(p) for p in (poses or [])]
@@ -183,8 +191,58 @@ def run(
     }
     from jig.audit import groups
 
-    report.lines = groups.read(snap, report, protect=ctx.focus or ())
+    report.lines = groups.read(snap, report, protect=ctx.protect)
     return report
+
+
+def _touches_in_motion(ctx, report, check: str) -> None:
+    """A pair under the touch floor in the saved pose is swept like any that touches. Where moving it finds
+    nothing deeper than the floor either (a carriage drawn 0.002 mm into its rail, all along), it stays a touch."""
+    from jig.audit.checks.interference import SKIN_MM, protected
+
+    pairs = ctx.pairs()
+
+    def skin(a, b) -> bool:
+        p = pairs.get((a, b) if a < b else (b, a))
+        return p is not None and p.skin and not protected(ctx, a, b)
+
+    keep = []
+    for f in report.findings:
+        if f["check"] == check and f["numbers"].get("overlap_depth_mm", 1.0) < SKIN_MM:
+            ps = f["parts"]
+            hit = ([k[1:] for k, r in ctx.sweeps.items() if isinstance(k, tuple) and r.get("clashes") and k[1] in ps and k[2] in ps]
+                   if check == "motion" else [tuple(ps)] if len(ps) == 2 else [])
+            if hit and all(skin(a, b) for a, b in hit):
+                report.checked.setdefault("interference", {}).setdefault("overlaps_counted_as_touches", []).append(
+                    {"parts": ps, "check": check, "pose": f["pose"], "depth_mm": f["numbers"]["overlap_depth_mm"]})
+                continue
+        keep.append(f)
+    report.findings[:] = keep
+
+
+def _clashing_pairs_not_swept(ctx, report) -> None:
+    """Pairs that already overlap in the saved pose are left out of the sweeps and searches: that they were not
+    checked in motion is an unknown for each joint, not something the report leaves unsaid."""
+    from jig.audit.context import INTENDED_OVERLAP
+    from jig.audit.report import unknown
+
+    pairs = ctx.pairs()
+    for label, info in sorted((ctx.sweeps.get("plan") or {}).items()):
+        left = []
+        for a, b in info.get("pairs_overlapping_in_saved_pose_left_to_static") or []:
+            p = pairs.get((a, b) if a < b else (b, a))
+            if p is not None and p.kind not in INTENDED_OVERLAP and ctx.in_focus([a, b]):
+                left.append((a, b))
+        if not left:
+            continue
+        parts = sorted({o for ab in left for o in ab})
+        report.unknowns.append(unknown(
+            "motion", "clashing_pairs_not_swept",
+            f"{len(left)} pair{'s' if len(left) > 1 else ''} of parts that already overlap{'' if len(left) > 1 else 's'} in the saved pose "
+            f"{'were' if len(left) > 1 else 'was'} not checked as {label} moves, alone, with another joint or in a named pose: "
+            "a deeper clash, or one elsewhere, is possible.",
+            parts=parts, names=[ctx.name(o) for o in parts], joints=[info["joint"]], numbers={"pairs": len(left), "parts": len(parts)},
+            reason="already overlapping in the saved pose"))
 
 
 def _mark_approximate(ctx, findings: list[dict]) -> None:

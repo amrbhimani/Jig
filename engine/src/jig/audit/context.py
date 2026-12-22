@@ -86,6 +86,7 @@ class PairInfo:
     detail: dict = field(default_factory=dict)
     unmeasured: str | None = None  # "contact" or "overlap": the exact check ran past its time cap
     overlap_points: object = None  # points of the shared solid, from the worker that measured it
+    skin: bool = False  # the overlap is under the touch floor (checks/interference.py): a touch everywhere else too
 
     @property
     def touching(self) -> bool:
@@ -93,7 +94,7 @@ class PairInfo:
 
     @property
     def overlapping(self) -> bool:
-        return self.overlap_mm3 > VOLUME_TOL_MM3
+        return self.overlap_mm3 > VOLUME_TOL_MM3 and not self.skin
 
 
 INTENDED_OVERLAP = {"press_fit", "thread"}
@@ -108,6 +109,7 @@ class Ctx:
         self.snap = snap
         self.opt = options or Options()
         self.focus = set(focus) if focus else None
+        self.protect: set[str] = set(self.focus or ())  # parts asked about: their clashes are reported as found (empty in a --since rerun)
         self.t0 = time.perf_counter()
         self.timings: dict[str, float] = {}
         occs = snap.structure.occurrences
