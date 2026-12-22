@@ -18,6 +18,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -162,8 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         p = step("pytest (installed wheel)",
                  [str(py), "-I", "-X", "utf8", "-m", "pytest", "-p", "no:cacheprovider", *args.pytest_args.split()],
                  cwd=proj, timeout=3600)
-        print(p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "")
-        results["pytest_tail"] = p.stdout.strip().splitlines()[-1:] if p.stdout else []
+        # The kernel can print after pytest's own last line, so look for the counts.
+        counts = [ln for ln in p.stdout.splitlines() if re.search(r"\d+ (passed|failed|error)", ln)]
+        results["pytest_tail"] = counts[-1:]
+        print(*counts[-1:], flush=True)
         if p.returncode != 0:
             failed.append("pytest")
     results["failed"] = failed
