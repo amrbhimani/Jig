@@ -12,7 +12,7 @@ from jig.audit import groups
 from jig.snapshot import transforms as tf
 from jig.snapshot.models import SourceDocument
 from jig.testrobot.definition import BodyDef, MaterialDef, OccurrenceDef, PartDef, RobotDef
-from jig.testrobot.recipes import box, union
+from jig.testrobot.recipes import box, cut, cyl_x, union
 
 ALU = "Aluminium 5052"
 
@@ -170,3 +170,23 @@ def test_the_depths_have_time_after_the_pairs_stop():
     ends = audit._stage_ends([*audit.RUN_ORDER, "poses"])
     assert ends["parts"] < ends["pairs"] < ends["interference"] < ends["drivetrain"] and ends["poses"] == pytest.approx(1.0)
     assert (ends["interference"] - ends["pairs"]) * audit.DEADLINE_S > 100
+
+
+def test_a_case_round_one_part_is_no_belt(tmp_path):
+    """A case of even thickness with rounded corners round a block with rounded corners: a closed band by
+    its shape, but round one part."""
+    from jig import audit
+
+    def rounded(r, x0, x1):
+        cs = [(y, z) for y in (-30.0, 30.0) for z in (-20.0, 20.0)]
+        s = union(box((x0, -30 - r, -20), (x1, 30 + r, 20)), box((x0, -30, -20 - r), (x1, 30, 20 + r)))
+        for y, z in cs:
+            s = union(s, cyl_x(x0, x1, y, z, r))
+        return s
+
+    parts = {"block": rounded(5.0, 0.0, 40.0), "case": cut(rounded(7.0, 0.0, 40.0), rounded(5.0, -1.0, 41.0))}
+    out = _write(tmp_path / "snapshot", parts, [("Block:1", "block", np.eye(4), None, False), ("Case:1", "case", np.eye(4), None, False)])
+    rep = audit.run(out, checks=["interference", "drivetrain"], workers=1)
+    assert not [u for u in rep.unknowns if u["kind"] == "possible_belt"]
+    (no,) = rep.checked["drivetrain"]["wraps_that_are_no_belt"]
+    assert no["part"] == "Case:1" and no["why_not"] == "it wraps one part, not one on each axis"
