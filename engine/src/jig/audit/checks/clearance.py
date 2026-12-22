@@ -44,7 +44,7 @@ def bridge(ctx: Ctx, a: str, b: str) -> str | None:
 
 
 def run(ctx: Ctx, report, enabled: set[str]) -> None:
-    from jig.audit import geom
+    from jig.audit import parallel
 
     floor, pref = ctx.opt.floor_mm, max(ctx.opt.preferred_mm, ctx.opt.floor_mm)
     per_dof = motion.plan(ctx)
@@ -58,8 +58,10 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         if r["clashes"] or cl is None or cl["distance_mm"] >= pref:
             continue
         rows.append((label, a, b, cl["distance_mm"], cl["value"], cl["point_a"], cl["point_b"], "sampled"))
-    # parts turning on their own axis: constant clearance, from the saved pose
+    # parts turning on their own axis: constant clearance, from the saved pose; each pair in a worker and within its limit
     sym_checked = 0
+    turning: list[tuple] = []  # (joint, dof's label, part, the part near it)
+    stopped: dict[str, list[tuple]] = {}  # why -> pairs past their own limit
     late: list[tuple] = []  # not measured before the deadline
     ids, lo, hi = ctx.boxes()
     idx = {o: i for i, o in enumerate(ids)}
@@ -77,14 +79,21 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
                 b = ids[k]
                 if b in moving or (ctx.focus is not None and not ctx.in_focus([a, b])):
                     continue
-                if ctx.past_stop():
-                    late.append((d.joint, a, b))
-                    continue
-                sym_checked += 1
-                dd = geom.distance(ctx.shape(a), ctx.shape(b))
-                ctx.note_closest(a, b, dd.distance_mm, {}, dd.point_a, dd.point_b)
-                if dd.distance_mm < pref:
-                    rows.append((d.label, a, b, dd.distance_mm, None, dd.point_a.tolist(), dd.point_b.tolist(), "measured"))
+                turning.append((d.joint, d.label, a, b))
+    pairs = list(dict.fromkeys(t[2:] for t in turning))
+    gaps = dict(zip(pairs, parallel.run_capped(ctx, "jig.audit.checks.modelling.gap_task", pairs, ctx.opt.exact_cap_s, min_tasks=1)))
+    for joint, label, a, b in turning:
+        r = gaps[a, b]
+        if isinstance(r, parallel.NotRun):
+            late.append((joint, a, b))
+            continue
+        if isinstance(r, parallel.TimedOut):
+            stopped.setdefault(r.why, []).append((joint, a, b))
+            continue
+        sym_checked += 1
+        ctx.note_closest(a, b, r["distance_mm"], {}, np.asarray(r["point_a"]), np.asarray(r["point_b"]))
+        if r["distance_mm"] < pref:
+            rows.append((label, a, b, r["distance_mm"], None, r["point_a"], r["point_b"], "measured"))
     found: dict[tuple, list] = {}
     for label, a, b, dist, value, pa, pb, conf in sorted(rows, key=lambda t: (t[0], t[1], t[2])):
         p = ctx.pair(a, b)
@@ -130,12 +139,16 @@ def run(ctx: Ctx, report, enabled: set[str]) -> None:
         )
     if late:
         ctx.note_cut("clearances", len(late))
-        parts = sorted({p for _j, a, b in late for p in (a, b)})
+    for missing, why in ((late, "deadline"), *((ab, f"the exact check {w}") for w, ab in sorted(stopped.items()))):
+        if not missing:
+            continue
+        parts = sorted({p for _j, a, b in missing for p in (a, b)})
         report.unknowns.append(unknown(
             "clearance", "clearances_not_measured",
-            f"{len(late)} clearances of parts turning on their own axis were not measured: deadline. Tight ones are possible.",
-            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({j for j, _a, _b in late}),
-            numbers={"pairs": len(late)}, reason="not measured: deadline"))
+            f"{len(missing)} clearance{'s' if len(missing) > 1 or missing is late else ''} of parts turning on their own axis {'were' if len(missing) > 1 or missing is late else 'was'} "
+            f"not measured: {why}. Tight ones are possible.",
+            parts=parts[:40], names=[ctx.name(p) for p in parts[:40]], joints=sorted({j for j, _a, _b in missing}),
+            numbers={"pairs": len(missing)}, reason=f"not measured: {why}"))
     belts = _belts(ctx, report, floor, pref, excluded)
     report.checked["clearance"] = {
         "floor_mm": floor,

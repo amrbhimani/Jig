@@ -81,7 +81,9 @@ the snapshot folder) and the time.
 ## Named poses (snapshot format 1.1)
 
 The snapshot's named poses (team.json: starting, deployed, others) are checked like given poses
-when the CAD can reach them. The starting-size rule is measured in the starting pose; with no
+when the CAD can reach them. The pairs near each other in them are measured together, all poses in one go, in worker
+processes and each within `exact_cap_s`, and so are the gaps beside parts that turn on their own axis; a pair past
+the limit is the unknown `pose_pairs_not_measured` or `clearances_not_measured`. The starting-size rule is measured in the starting pose; with no
 starting pose named, the saved pose is used and `starting_pose_not_named` is an unknown. A named
 pose the CAD cannot reach (`modelled: false`) is the unknown `named_pose_not_modelled`, and a
 part marked as differing from the real robot is the unknown `differs_from_real_robot`, so
