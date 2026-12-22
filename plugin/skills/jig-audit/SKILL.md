@@ -38,7 +38,7 @@ Work the audit did not finish is also an unknown; the `reason` (or the summary) 
 |---|---|---|
 | "not measured: deadline" | the whole audit ran out of time (`cut_off` is set) | the next section |
 | "ran past its N s limit" | one pair or sweep was too heavy for `exact_cap_s` (20 s) | rerun with `focus` on those parts and a larger `exact_cap_s` |
-| "time budget ... was spent first" | the motion sweeps, or the searches with two joints moved at once, used up `motion_budget_s` (CPU seconds on each worker). Normally only the deadline ends them; the budget counts when you gave one, and by default (600) when the audit has no deadline or runs in one process | leave `motion_budget_s` out if you gave one, else 0 (no limit) or a larger one; or `focus` |
+| "time budget ... was spent first" | the motion sweeps, or the searches with two joints moved at once, used up `motion_budget_s` (CPU seconds on each worker). There is none unless you gave one or the audit ran with one worker (then 600) | a larger `motion_budget_s` or 0 (no limit), or `focus` |
 | "did not finish: its worker process ended unexpectedly" | the system or somebody ended that process, often for memory | run it again with fewer other programs open, or `focus` on those parts |
 | "was stopped by an internal error in Jig" | a bug in Jig, counted in `task_errors` | report it with the error and file it names; that check was not done, and more time does not help |
 | "the geometry kernel could not compute" | that shape defeats the geometry library | more time does not help; ask for that spot to be looked at on the robot, or in Fusion |
@@ -50,13 +50,13 @@ If the reply has `cut_off`, that is the first thing you say, before any finding:
 
 1. **What was not measured, by stage**, with the counts from the report's `checked.deadline.not_measured`, in plain words, and which mechanisms (the `joints` and `names` of the unknowns with the reason "not measured: deadline"):
    - pairs in the saved pose: parts that may touch or overlap as drawn;
-   - motion sweeps: clashes while one joint moves (one unknown per joint);
+   - motion sweeps: clashes while one joint moves (one unknown per joint). On a large robot the default deadline can leave out the sweeps of parts that touch already as drawn: on a joint with no limits these run last, with gears and belts. Say they were not measured, and that a longer `deadline_s` gives them time;
    - clearances: how close parts turning on their own axis come;
    - combined searches: clashes with two joints moved at once;
    - pairs in named poses, gaps of floating parts, parts with several bodies, clash depths (the clash itself is reported, listed as if it were deep: say that its depth is not known);
    - pictures: findings without a picture. Nothing is unmeasured there, although the reply counts them with the rest: leave them out of the list.
 2. **The findings it did make**: they stand. The counts are a minimum: say "at least 4 blockers", never "4 blockers". A mechanism with no finding and an unmeasured stage is "not checked", never fine, and "no clash found" may name only stages that finished.
-3. **Offer the next run, and let the user pick**: when the deadline was a short one the user chose, the normal audit (say how long); otherwise a longer deadline (`deadline_s` 7200 for two hours; Claude Code ends any one engine call after 3 hours, with no report, so for more than that give the user the `jig audit ... --deadline-s 0 --motion-budget-s 0` command to run in a terminal; without the second option the motion check stops at its default budget); or a narrower audit, which is usually better: `focus` on the mechanism they care about, or `checks` limited to a stage that was cut. `since` does not help here: an audit that was cut off is no base for it and everything runs again. It helps after a change to a robot whose last audit finished.
+3. **Offer the next run, and let the user pick**: when the deadline was a short one the user chose, the normal audit (say how long); otherwise a longer deadline (`deadline_s` 7200 for two hours; Claude Code ends any one engine call after 3 hours, with no report, so for more than that give the user the `jig audit ... --deadline-s 0` command to run in a terminal); or a narrower audit, which is usually better: `focus` on the mechanism they care about, or `checks` limited to a stage that was cut. `since` does not help here: an audit that was cut off is no base for it and everything runs again. It helps after a change to a robot whose last audit finished.
 
 ## Reporting to the user
 
