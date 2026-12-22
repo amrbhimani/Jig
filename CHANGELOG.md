@@ -67,8 +67,8 @@ clean one. Start with the [guide](https://github.com/amrbhimani/Jig/blob/main/do
   in time. A few single ones are not: belts, the saved gap of a motion finding, a misaligned shaft. With one
   worker none is, and neither is the fit check of `jig check`. If the geometry kernel hangs in one of
   these, nothing stops it: end the command yourself and audit fewer parts at a time.
-- **The memory limit (3.5 GB) covers the audit's worker processes only.** The fit check of a new part, an
-  audit with one worker have no limit. The limit is checked ten times a second, so a
+- **The memory limit (3.5 GB) covers the audit's worker processes only.** The fit check of a new part
+  and an audit with one worker have no limit. The limit is checked ten times a second, so a
   very fast check can pass it for a moment.
 - **A part grounded inside an assembly is taken to move with that assembly.** Autodesk's documentation does
   not say so either way, and it has not been checked in Fusion.
