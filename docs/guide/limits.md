@@ -18,8 +18,8 @@ As of version 0.1.0 (December 2026):
   version. No team has checked its findings. If `cut_off` is in the reply, audit a few parts at a time ([how to name them](troubleshooting.md#the-audit-lists-many-unknowns-about-time)).
 - **Auditing a large robot again after a small change is not quick.** `jig audit --since` reruns the changed
   parts and everything connected to them. On a small robot that can take seconds. On the real robot above,
-  one changed part reaches about two thirds of the parts: expect 35 to 45 minutes, against about 50 for a
-  full audit. Both are estimates; `--since` has not been run there.
+  one changed part reaches about two thirds of the parts, so expect nearly the time of a full audit. That
+  comes from the rule it follows; `--since` has not been run there.
 - **Sending parts to Fusion has run in the developers' sandbox only**, not in a team's own project.
 - **Nobody has been through a whole design conversation with it**, from the first question to a part in
   Fusion. The steps have been tried one by one, by stand-ins for the user.
@@ -57,6 +57,10 @@ The CAD is not the robot. Jig reports these as **unknowns**, in their own list, 
 - **Joints with no limits.** Their real range is unknown. A rotation is checked exactly as far as it turns
   freely, to the first part it hits on each side; what lies past that is one warning with approximate angles
   that asks for the limits. Clearances past that are not measured. A slide is not swept at all.
+  The nearest distance reported on the way is measured, but between two measured angles the parts can come
+  up to 0.5 mm nearer, or 0.68 mm where Jig searched on their meshes (`to_within_mm` in the report). If a gap
+  has to hold to half a millimetre, set the joint's limits or check that spot in Fusion. "At least 5 mm" has
+  no such margin: nothing comes nearer than that.
 - **Poses that are not modelled.** An intake locked at 0° in the CAD may deploy to 90° on the
   robot; Jig cannot check where it goes.
 - **Team notes that disagree with the CAD.** "The channel is about 146 mm wide" when the CAD says
@@ -83,6 +87,8 @@ And some things it cannot know at all:
   with one worker, have none.
   Whatever is not finished is listed as an unknown, never as passed. On a
   large robot that list can be long; `--motion-budget-s` gives the sweeps more time.
+  With one worker the audit can end later than its deadline, because a motion sweep that has started is
+  finished first.
 - **Exact distances to mesh-only parts.** A part hidden in Fusion arrives as triangles. Findings that
   measure one are marked `approximate`.
 - **Very thin overlaps of parts that touch.** Where the geometry kernel finds no overlap and the parts' meshes

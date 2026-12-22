@@ -49,7 +49,8 @@ clean one. Start with the [guide](https://github.com/amrbhimani/Jig/blob/main/do
   drawn a few thousandths of a millimetre into both sides of a slot or a corner. In one test 0.002 mm was
   reported as 2.00 mm. No clash is hidden by this.
 - **A joint with no limits is checked only as far as it turns freely**, to the first part it hits on each
-  side. Clearances past that are not measured. A slide with no limits is not moved at all. Set the limits
+  side. Clearances past that are not measured. The nearest distance it reports on the way can be up to 0.5 mm
+  too large, or 0.68 mm for some parts; "at least 5 mm" means nothing comes nearer. A slide with no limits is not moved at all. Set the limits
   in Fusion.
 - **Two parts that already overlap are not checked in motion.** The report says so, as an unknown. An overlap
   you accepted stays accepted, with a sentence that its growth in motion was not checked.
@@ -58,6 +59,8 @@ clean one. Start with the [guide](https://github.com/amrbhimani/Jig/blob/main/do
 - **`jig check` says little about problems that were already there beside a new part:** a team note that
   contradicts the CAD, a bought part drawn at the wrong size, a clash between two old parts. Audit the
   whole robot before you approve a brief. The plugin's planner is told to name these to you first.
+- **An audit with one worker can run past its deadline.** A motion sweep that has started is finished first.
+  With two or more workers it is stopped.
 - **The memory limit (3.5 GB) covers the audit's worker processes only.** The fit check of a new part, an
   audit with one worker and some named poses have no limit. The limit is checked ten times a second, so a
   very fast check can pass it for a moment.
@@ -72,10 +75,10 @@ More are in [limits](https://github.com/amrbhimani/Jig/blob/main/docs/guide/limi
 number is in [STATUS](https://github.com/amrbhimani/Jig/blob/main/docs/STATUS.md).
 
 ### Planned for 0.1.1
-Speed on a large robot first. Every gain below is an estimate for one real robot of about 2,000 occurrences,
-where a full audit of 0.1.0 is expected to take about 50 minutes; none has been measured.
+Speed on a large robot first. Every gain below is an estimate for one real robot of about 2,000 occurrences;
+none has been measured. PENDING (director): how long its full audit takes with 0.1.0.
 - Keep the results of pairs and sweeps between audits: after one changed part you wait 3 to 6 minutes
-  instead of 35 to 45.
+  instead of nearly as long as for a full audit.
 - Check the inside of bought assemblies last, or only when you ask: about 10 minutes less. What is left out
   is counted as not checked, never as passed.
 - Follow touching parts through a joint's travel on their meshes, and use the exact shapes only where the meshes
@@ -85,6 +88,7 @@ where a full audit of 0.1.0 is expected to take about 50 minutes; none has been 
 
 Then:
 - Run every audit check in a worker process, so that the memory limit covers them all.
+- Stop at the deadline in an audit with one worker too, also in the middle of a motion sweep.
 - Judge a thin overlap one face at a time, and measure a clash's depth without the faces it only touches.
 - Give a tighter bound than 0.17 mm where moving a part by 0.005 mm frees it.
 - Fold overlaps inside a bought part into one line per part number (57 lines for 14 numbers on one robot).
@@ -161,6 +165,10 @@ For those who used Jig from `main`, newest first.
   every clearance in between. What it would hit past that is one warning per joint that asks for the
   joint's limits in Fusion; the report lists every pair with its approximate angles
   (`checked.motion.joints`, `free_range` and `beyond_free_range`). See docs/decisions/015.
+- The closest approach on the way says how sure it is: the parts may come nearer by `to_within_mm` (0.5 to
+  0.68 mm). "At least 5 mm" is said only when nothing is nearer.
+- When time runs out, how far the joint turns has been measured first. Left out first, as unknowns, are the
+  whole-turn sweeps of parts that touch already, gears and belts.
 - A new or changed part, or a part in `--focus`, is still a finding of its own over the whole turn.
 - Sweeps sample only the joint values at which two parts can come near each other, found all at once.
 - Two joints moved together: most pairs of parts are shown to stay clear in slabs of one joint's range, without
