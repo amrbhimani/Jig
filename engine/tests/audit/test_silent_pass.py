@@ -330,6 +330,22 @@ def test_an_overlapping_pair_that_is_not_swept_is_an_unknown(snap):
     assert set(u["parts"]) == {"Rod:1", "Bush:1"} and u["joints"] == ["Rod"] and "press fit" in u["summary"]
 
 
+def test_a_new_part_pressed_on_the_shaft_it_moves_with_is_not_unknown(snap):
+    """A collar pressed on the rod: attached to it, they never move against each other. Attached to
+    the base, the rod slides through it, and that was not measured."""
+    from jig.pipeline import audit_adapter as ad
+    from jig.snapshot.overlay import NewPart, Overlay
+    from jig.testrobot.recipes import build
+
+    collar = build(cut(cyl_x(48, 58, 70, 11, 9.0), cyl_x(47, 59, 70, 11, 5.0)))
+    for to, status in (("Rod:1", []), ("Base:1", ["overlapping_pair_not_swept"])):
+        ov = Overlay(snap, [NewPart("collar", "Collar", collar, tuple(np.eye(4).ravel()), attach_to=to)])
+        occ = next(o for o in ov.occurrences if "ollar" in o)
+        rep = ad.run_audit(ov, focus=[occ], poses=[{}, {"Rod": 5.0}], floor_mm=3.0)
+        assert [u["kind"] for u in rep["unmeasured"]] == status, to
+        assert not [f for f in rep["findings"] if f["severity"] == "blocker"]
+
+
 def test_a_slide_with_no_limits_says_it_was_not_swept(snap):
     from jig.pipeline import audit_adapter as ad
     from jig.pipeline.fit import _unmeasured_for
