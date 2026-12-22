@@ -42,7 +42,7 @@ def register(subparsers) -> None:
                         "and the reply says cut_off (default 3300, 55 minutes; 0: no limit)")
     p.add_argument("--include-reference", action="store_true", help="audit parts tagged 'reference' too")
     p.add_argument("--since", default=None, metavar="OLD",
-                   help="rerun only what changed since an earlier audit: the old snapshot folder (its audit-report.json beside it) "
+                   help="rerun what changed since an earlier audit and everything connected to it (on a large robot nearly all of it): the old snapshot folder (its audit-report.json beside it) "
                         "or the old report; the rest is carried over, marked carried_over")
     p.set_defaults(func=_main)
 
